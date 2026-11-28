@@ -16,6 +16,21 @@
 	],
 	"redirects": [
 		{
+			"source": "/docs/use/vercel.md",
+			"destination": "/docs/use/agent-tools.md#connectors",
+			"permanent": true
+		},
+		{
+			"source": "/docs/reference/settings.md",
+			"destination": "/docs/reference/configuration.md",
+			"permanent": true
+		},
+		{
+			"source": "/docs/quickstart.md",
+			"destination": "/docs/index.md",
+			"permanent": true
+		},
+		{
 			"source": "/docs/use/vercel",
 			"destination": "/docs/use/agent-tools#connectors",
 			"permanent": true

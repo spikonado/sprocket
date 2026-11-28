@@ -1,7 +1,7 @@
 {
 	"$schema": "https://mintlify.com/docs.json",
 	"name": "Sprocket",
-	"description": "Docs for Sprocket, the AI agent for hardware and software.",
+	"description": "Install Sprocket, the AI agent for hardware and software, run tasks, and connect models and tools.",
 	"colors": {
 		"primary": "#006AC0",
 		"light": "#8CC0E7",

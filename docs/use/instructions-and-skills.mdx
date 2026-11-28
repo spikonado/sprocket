@@ -1,11 +1,13 @@
 ---
-title: Instructions and skills
-description: Set project rules with AGENTS.md and add workflows with skills.
+title: AGENTS.md and skills
+description: Set project rules with AGENTS.md and add workflows with SKILL.md. Covers file locations, precedence, and requesting skills.
 ---
+
+Use `AGENTS.md` to give Sprocket project rules, such as test commands and coding conventions. Use skills to define workflows the agent loads when a task needs them.
 
 ## AGENTS.md
 
-Put project instructions, such as test commands or the target branch for pull requests, in `AGENTS.md`. Sprocket loads:
+Sprocket loads instructions from:
 
 1. `~/.agents/AGENTS.md`, your personal file for every project.
 2. Every `AGENTS.md` from the project root down to the folder you opened.
