@@ -38,6 +38,7 @@ jobs:
             rust:
               - *ci
               - crates/**
+              - integrations/**
               - Cargo.toml
               - Cargo.lock
               - rust-toolchain.toml
@@ -54,6 +55,7 @@ jobs:
             web:
               - *ci
               - apps/**
+              - integrations/**
               - npm/**
               - packages/**
               - scripts/**
