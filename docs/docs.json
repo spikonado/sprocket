@@ -1,7 +1,7 @@
 {
 	"$schema": "https://mintlify.com/docs.json",
 	"name": "Sprocket",
-	"description": "Docs for Sprocket, the AI agent for hardware and software.",
+	"description": "Install Sprocket, the AI agent for hardware and software, run tasks, and connect models and tools.",
 	"colors": {
 		"primary": "#006AC0",
 		"light": "#8CC0E7",
@@ -13,6 +13,9 @@
 		"href": "https://usesprocket.dev"
 	},
 	"favicon": "/favicon.svg",
+	"contextual": {
+		"options": ["copy", "view", "chatgpt", "claude", "t3"]
+	},
 	"navbar": {
 		"links": [{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" }],
 		"primary": { "type": "github", "href": "https://github.com/spikonado/sprocket" }
@@ -38,7 +41,7 @@
 				"groups": [
 					{
 						"group": "Get started",
-						"pages": ["index", "quickstart", "install"]
+						"pages": ["index", "install"]
 					},
 					{
 						"group": "Use Sprocket",
@@ -50,7 +53,6 @@
 							"use/hardware",
 							"use/purchases",
 							"use/github",
-							"use/vercel",
 							"use/time-tracking"
 						]
 					},
@@ -63,7 +65,6 @@
 						"pages": [
 							"reference/cli",
 							"reference/configuration",
-							"reference/settings",
 							"reference/keyboard-shortcuts",
 							"troubleshooting"
 						]
