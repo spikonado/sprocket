@@ -8,6 +8,7 @@ pub struct ModelSettings {
     pub model: String,
     pub reasoning: String,
     pub fast: bool,
+    pub provider: CompletionProvider,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -17,21 +18,14 @@ pub struct SettingsOverrides {
     pub fast: Option<bool>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ResolvedSettings {
-    pub model: String,
-    pub reasoning: String,
-    pub fast: bool,
-    pub provider: CompletionProvider,
-}
-
 pub fn resolve_settings(
     catalog: &ModelCatalog,
     providers: &[CompletionProvider],
     saved: Option<&ModelSettings>,
     overrides: &SettingsOverrides,
-) -> anyhow::Result<ResolvedSettings> {
+) -> anyhow::Result<ModelSettings> {
     let find = |id: &str| catalog.models.iter().find(|model| model.id == id);
+    let saved_provider = saved.map(|saved| saved.provider);
     let saved = saved.filter(|saved| find(&saved.model).is_some());
     let model_id = overrides
         .model
@@ -49,9 +43,10 @@ pub fn resolve_settings(
             ids.join(", ")
         )
     })?;
-    let provider = providers
-        .iter()
-        .copied()
+    let provider = saved_provider
+        .filter(|provider| providers.contains(provider))
+        .into_iter()
+        .chain(providers.iter().copied())
         .find(|provider| provider.serves(&model.route))
         .with_context(|| {
             format!(
@@ -84,7 +79,7 @@ pub fn resolve_settings(
         Some(false) => false,
         None => saved.is_some_and(|saved| saved.fast) && model.supports_fast(),
     };
-    Ok(ResolvedSettings {
+    Ok(ModelSettings {
         model: model.id.clone(),
         reasoning: reasoning.clone(),
         fast,

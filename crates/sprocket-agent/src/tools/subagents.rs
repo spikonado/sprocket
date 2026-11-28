@@ -24,7 +24,7 @@ use super::context::{AgentToolContext, cancelled_error, cancelled_read, tool_err
 use super::job::execute_tool_job_with_id;
 use crate::catalog::{SubagentModelChoice, model_catalog};
 use crate::convex::{MutationFailure, RuntimeClient};
-use crate::run_settings::{ResolvedSettings, SettingsOverrides, resolve_settings};
+use crate::run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
 use crate::secret_redaction::redact_secrets;
 use crate::subagents::{
     CreateSubagentRunResponse, SharedSubagentLauncher, SubagentControlResponse,
@@ -957,31 +957,44 @@ async fn resolve_child_settings(
     context: &AgentToolContext,
     thread_id: Option<&str>,
     overrides: &SettingsOverrides,
-) -> Result<ResolvedSettings, ToolExecutionError> {
+) -> Result<ModelSettings, ToolExecutionError> {
     let providers = enabled_providers(context).await?;
     let catalog = model_catalog(&context.gateway_url)
         .await
         .map_err(tool_error)?;
     // Saved settings pass as explicit overrides so a stale model, reasoning level, or fast
     // mode fails instead of falling back to catalog defaults the agent never chose.
-    let (overrides, hint) = match thread_id {
+    let (overrides, saved, hint) = match thread_id {
         Some(thread_id) => {
             let saved = fetch_thread::<SubagentThreadSnapshot>(context, SNAPSHOT, thread_id)
                 .await?
                 .settings;
+            let saved = ModelSettings {
+                model: saved.model,
+                reasoning: saved.reasoning,
+                fast: saved.fast,
+                provider: saved.completion_provider,
+            };
             let overrides = SettingsOverrides {
-                model: overrides.model.clone().or(Some(saved.model)),
-                reasoning: overrides.reasoning.clone().or(Some(saved.reasoning)),
+                model: Some(overrides.model.as_ref().unwrap_or(&saved.model).clone()),
+                reasoning: Some(
+                    overrides
+                        .reasoning
+                        .as_ref()
+                        .unwrap_or(&saved.reasoning)
+                        .clone(),
+                ),
                 fast: overrides.fast.or(Some(saved.fast)),
             };
             (
                 overrides,
+                Some(saved),
                 "; use control_subagent send with model, reasoning, and fast to choose new settings",
             )
         }
-        None => (overrides.clone(), ""),
+        None => (overrides.clone(), None, ""),
     };
-    resolve_settings(&catalog, &providers, None, &overrides)
+    resolve_settings(&catalog, &providers, saved.as_ref(), &overrides)
         .map_err(|error| tool_failure(format!("{error:#}{hint}")))
 }
 
