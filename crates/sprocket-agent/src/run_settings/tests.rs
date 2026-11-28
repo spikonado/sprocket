@@ -24,6 +24,7 @@ fn saved(model: &str, reasoning: &str, fast: bool) -> ModelSettings {
         model: model.into(),
         reasoning: reasoning.into(),
         fast,
+        provider: Spikonado,
     }
 }
 
@@ -31,7 +32,7 @@ fn resolve(
     providers: &[CompletionProvider],
     saved: Option<ModelSettings>,
     overrides: SettingsOverrides,
-) -> anyhow::Result<ResolvedSettings> {
+) -> anyhow::Result<ModelSettings> {
     resolve_settings(&catalog(), providers, saved.as_ref(), &overrides)
 }
 
@@ -47,7 +48,7 @@ fn new_threads_use_the_catalog_default_on_the_first_serving_provider() {
     let resolved = resolve(&[Spikonado], None, Default::default()).unwrap();
     assert_eq!(
         resolved,
-        ResolvedSettings {
+        ModelSettings {
             model: "default".into(),
             reasoning: "high".into(),
             fast: false,
@@ -82,20 +83,39 @@ fn new_threads_use_the_catalog_default_on_the_first_serving_provider() {
 
 #[test]
 fn follow_ups_keep_saved_settings() {
-    let resolved = resolve(
-        &[Spikonado],
-        Some(saved("default", "medium", true)),
+    for overrides in [
+        SettingsOverrides::default(),
+        SettingsOverrides {
+            model: Some("default".into()),
+            reasoning: Some("medium".into()),
+            fast: Some(true),
+        },
+    ] {
+        let settings = saved("default", "medium", true);
+        let resolved = resolve(&[Anthropic, Spikonado], Some(settings.clone()), overrides).unwrap();
+        assert_eq!(resolved, settings);
+    }
+}
+
+#[test]
+fn follow_ups_replace_disabled_or_incompatible_providers() {
+    let disabled = resolve(
+        &[Chatgpt],
+        Some(saved("gpt", "xhigh", false)),
         Default::default(),
-    );
-    assert_eq!(
-        resolved.unwrap(),
-        ResolvedSettings {
-            model: "default".into(),
-            reasoning: "medium".into(),
-            fast: true,
-            provider: Spikonado,
-        }
-    );
+    )
+    .unwrap();
+    assert_eq!(disabled.provider, Chatgpt);
+
+    let mut settings = saved("gpt", "xhigh", false);
+    settings.provider = Chatgpt;
+    let changed_model = resolve(
+        &[Chatgpt, Openrouter, Spikonado],
+        Some(settings),
+        model("default"),
+    )
+    .unwrap();
+    assert_eq!(changed_model.provider, Openrouter);
 }
 
 #[test]
@@ -113,7 +133,7 @@ fn a_model_change_resets_reasoning_and_keeps_supported_fast() {
 #[test]
 fn unsupported_saved_settings_fall_back_quietly() {
     let removed = resolve(
-        &[Spikonado],
+        &[Anthropic, Spikonado],
         Some(saved("removed", "max", true)),
         Default::default(),
     );
@@ -123,6 +143,7 @@ fn unsupported_saved_settings_fall_back_quietly() {
         ("default", "high")
     );
     assert!(!removed.fast);
+    assert_eq!(removed.provider, Spikonado);
 
     let no_fast_model = resolve(
         &[Spikonado],

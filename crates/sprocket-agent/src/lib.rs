@@ -36,7 +36,7 @@ pub use claude_code::ClaudeCode;
 pub use muse::Muse;
 pub use output::{RunOutcome, RunOutput};
 pub use run::{AgentRun, finalize_failed_start, run_agent, start_agent_run};
-pub use run_settings::{ModelSettings, ResolvedSettings, SettingsOverrides, resolve_settings};
+pub use run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
 pub use types::CompletionProvider;
 pub use types::RunAgentRequest;
 pub use types::{ChatGptAccess, ChatGptCredentials, CliLocator};

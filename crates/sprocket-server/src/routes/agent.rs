@@ -115,7 +115,16 @@ async fn run_agent_handler(
         reasoning: Some(payload.reasoning_effort.clone()),
         fast: Some(payload.fast_mode),
     };
-    let settings = run_settings::resolve(&rpc, None, &overrides)
+    let saved = match &payload.thread_id {
+        Some(thread_id) => Some(
+            run_settings::thread_settings(&rpc, thread_id)
+                .await
+                .map_err(ApiError::bad_request)?
+                .into_model_settings(),
+        ),
+        None => None,
+    };
+    let settings = run_settings::resolve(&rpc, saved.as_ref(), &overrides)
         .await
         .map_err(ApiError::bad_request)?;
     payload.completion_provider = settings.provider;

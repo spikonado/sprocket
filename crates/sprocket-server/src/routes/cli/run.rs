@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -6,9 +5,7 @@ use anyhow::Context;
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use convex::Value;
-use serde::Deserialize;
-use sprocket_agent::{ModelSettings, SettingsOverrides, model_catalog};
+use sprocket_agent::{SettingsOverrides, model_catalog};
 
 use super::client_session;
 use crate::AppState;
@@ -16,19 +13,9 @@ use crate::cli_protocol::*;
 use crate::cli_sessions::{CliSession, StartedRun, Submission};
 use crate::routes::agent::launch_run;
 use crate::routes::api_error::ApiError;
-use crate::routes::run_settings::{self, convex_client, gateway_url};
+use crate::routes::run_settings::{self, convex_client, gateway_url, thread_settings};
 use sprocket_host::agent_launch::{AgentLaunchRequest, WorkspaceAccess};
 use sprocket_host::project_attachments::repository_key_matches;
-use sprocket_host::transcript_client::{THREAD_NOT_FOUND, UserConvexClient};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ThreadSettings {
-    repository_key: String,
-    selected_model: String,
-    reasoning_effort: String,
-    fast_mode: bool,
-}
 
 pub(super) async fn list_models(
     State(state): State<AppState>,
@@ -128,16 +115,6 @@ async fn submit(
     Ok(StartedRun { user_id, run })
 }
 
-async fn thread_settings(
-    rpc: &UserConvexClient,
-    thread_id: &str,
-) -> anyhow::Result<ThreadSettings> {
-    let args = BTreeMap::from([("threadId".into(), Value::String(thread_id.to_owned()))]);
-    rpc.query::<Option<ThreadSettings>>("threads:getByThreadId", args)
-        .await?
-        .context(THREAD_NOT_FOUND)
-}
-
 async fn prepare_run(
     state: &AppState,
     client: &CliSession,
@@ -168,11 +145,7 @@ async fn prepare_run(
     .await
     .context("timed out moving the project's threads to its new repository key")??;
     let thread = match &request.thread_id {
-        Some(thread_id) => Some(
-            tokio::time::timeout(Duration::from_secs(20), thread_settings(&rpc, thread_id))
-                .await
-                .context("timed out reading the thread")??,
-        ),
+        Some(thread_id) => Some(thread_settings(&rpc, thread_id).await?),
         None => None,
     };
     if let Some(thread) = &thread {
@@ -181,11 +154,7 @@ async fn prepare_run(
             "thread belongs to a different repository"
         );
     }
-    let saved = thread.map(|thread| ModelSettings {
-        model: thread.selected_model,
-        reasoning: thread.reasoning_effort,
-        fast: thread.fast_mode,
-    });
+    let saved = thread.map(run_settings::ThreadSettings::into_model_settings);
     let overrides = SettingsOverrides {
         model: request.model.clone(),
         reasoning: request.reasoning.clone(),
