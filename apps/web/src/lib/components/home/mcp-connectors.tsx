@@ -56,7 +56,7 @@ export function McpLogo({ iconUrl }: { iconUrl?: string }) {
 			<img
 				src={iconUrl}
 				alt=""
-				className="rounded-sm bg-white object-contain p-0.5 scheme-light"
+				className="rounded-sm object-contain p-0.5"
 				loading="lazy"
 				referrerPolicy="no-referrer"
 				onError={() => setFailed(true)}
