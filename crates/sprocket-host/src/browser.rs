@@ -92,6 +92,10 @@ impl BrowserManager {
         &self.dashboard_client
     }
 
+    pub(crate) fn bin_dir(&self) -> PathBuf {
+        self.installer.bin_dir()
+    }
+
     pub fn prepare_tools(self: &Arc<Self>) {
         let manager = Arc::clone(self);
         tokio::spawn(async move {
@@ -275,7 +279,7 @@ impl BrowserManager {
                     self.signed_in_profile.clone().into_os_string(),
                 ),
             ],
-            [self.installer.bin_dir()],
+            [self.bin_dir()],
         )
     }
 
