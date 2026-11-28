@@ -79,6 +79,7 @@ export function useAddMcpConnector(
 	localApi: Pick<LocalApi, 'addMcpConnector' | 'setIntegrationEnabled'> | null
 ) {
 	const addRemote = useAction(api.mcpServers.add);
+	const removeRemote = useAction(api.mcpServers.remove);
 	const enableRemote = useEnableRemoteIntegration(userId, localApi);
 
 	return async (connector: NewMcpConnector): Promise<AddedConnector> => {
@@ -89,7 +90,12 @@ export function useAddMcpConnector(
 				headers: connector.transport.headers
 			});
 
-			await enableRemote(connectorId);
+			try {
+				await enableRemote(connectorId);
+			} catch (error) {
+				await removeRemote({ connectorId });
+				throw error;
+			}
 
 			return { type: 'remote', connectorId };
 		}

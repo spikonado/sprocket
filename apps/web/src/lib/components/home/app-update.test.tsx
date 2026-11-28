@@ -137,6 +137,12 @@ it.each(['outdated', 'failed'])(
 			);
 		}
 
+		localApi.installOrUpdateConnector.mockImplementation(async (_userId, id) => ({
+			...outdatedConnectors[id],
+			state: 'installing',
+			updateAvailable: false
+		}));
+
 		mount(true, false, localApi)({ ...available, status: 'idle', version: null });
 
 		const button = await screen.findByRole('button', {

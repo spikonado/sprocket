@@ -100,6 +100,11 @@ async fn integration_requires_explicit_setup_and_removes_old_versions_on_failed_
     );
     tool.ensure_installed().await.unwrap();
     assert!(!tool.version_dir().exists());
+    prune_versions(&tool.tool_dir, "2.0.0");
+    assert_eq!(
+        std::fs::read(tool.bin_dir().join(TOOL_EXECUTABLE)).unwrap(),
+        b"old executable"
+    );
 
     let shared = data.path().join("tools/python/keep");
     std::fs::create_dir_all(shared.parent().unwrap()).unwrap();

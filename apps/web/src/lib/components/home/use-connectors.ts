@@ -31,6 +31,7 @@ export function usePolledStatus<T>(
 	const setStatus = useCallback((next: T | null | ((current: T | null) => T | null)) => {
 		generation.current += 1;
 		setCurrentStatus(next);
+		setChecking(false);
 	}, []);
 
 	const reload = useCallback(async () => {
@@ -41,17 +42,27 @@ export function usePolledStatus<T>(
 		try {
 			const fetched = await fetchStatus();
 
-			if (generation.current === started) setCurrentStatus(fetched);
+			if (generation.current !== started) return;
+			setCurrentStatus(fetched);
 			setLoadError(null);
 		} catch (caught) {
-			setLoadError(caughtMessage.parse(caught) || failureMessage);
+			if (generation.current === started) {
+				setLoadError(caughtMessage.parse(caught) || failureMessage);
+			}
 		} finally {
-			setChecking(false);
+			if (generation.current === started) setChecking(false);
 		}
 	}, [fetchStatus, failureMessage]);
 
 	useEffect(() => {
+		setCurrentStatus(null);
+		setLoadError(null);
+		setChecking(false);
 		void reload();
+
+		return () => {
+			generation.current += 1;
+		};
 	}, [reload]);
 
 	const interval = pollMs(status);

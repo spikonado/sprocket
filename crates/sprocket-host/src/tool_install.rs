@@ -275,11 +275,22 @@ impl PinnedTool {
 
     pub(crate) async fn ensure_installed(&self) -> anyhow::Result<()> {
         if self.integration {
+            let _guard = self.ready.lock().await;
             ensure!(
                 self.software_state().await.is_available(),
                 "Install the {} integration in Settings first",
                 self.name
             );
+            let version = self
+                .installed_version()
+                .context("Integration software is no longer installed")?;
+            let version_dir = self.tool_dir.join(version);
+            let _lock = acquire_lock(version_dir.join(INSTALL_LOCK)).await?;
+            ensure!(
+                self.has_bin(&version_dir),
+                "Integration software is no longer installed"
+            );
+            lease_version(&self.lease, &version_dir).await?;
             return Ok(());
         }
         let mut ready = self.ready.lock().await;
@@ -319,7 +330,7 @@ impl PinnedTool {
             })
             .await??;
         }
-        lease_version(&self.lease, &version_dir).await;
+        lease_version(&self.lease, &version_dir).await?;
         let tool_dir = self.tool_dir.clone();
         let current = self.release.version.clone();
         if let Err(error) =
@@ -477,24 +488,17 @@ pub(crate) async fn acquire_lock(path: PathBuf) -> anyhow::Result<File> {
     }
 }
 
-async fn lease_version(lease: &Mutex<Option<File>>, version_dir: &Path) {
+async fn lease_version(lease: &Mutex<Option<File>>, version_dir: &Path) -> anyhow::Result<()> {
     let mut lease = lease.lock().await;
-    if lease.is_some() {
-        return;
-    }
     let path = version_dir.join(LEASE_LOCK);
-    let result = tokio::task::spawn_blocking(move || -> std::io::Result<File> {
+    let file = tokio::task::spawn_blocking(move || -> std::io::Result<File> {
         let file = open_lock_file(&path)?;
         file.lock_shared()?;
         Ok(file)
     })
-    .await
-    .map_err(std::io::Error::other)
-    .and_then(|result| result);
-    match result {
-        Ok(file) => *lease = Some(file),
-        Err(error) => tracing::warn!("Couldn't lease {}: {error}", version_dir.display()),
-    }
+    .await??;
+    *lease = Some(file);
+    Ok(())
 }
 
 pub(crate) fn prune_versions(tool_dir: &Path, current: &str) {

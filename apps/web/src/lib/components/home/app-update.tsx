@@ -55,8 +55,12 @@ export default function AppUpdate({
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
 	const outdated =
-		connectors?.filter((connector) => connector.updateAvailable || connector.state === 'failed') ??
-		[];
+		connectors?.filter(
+			(connector) =>
+				connector.updateAvailable ||
+				connector.state === 'failed' ||
+				connector.state === 'installing'
+		) ?? [];
 
 	const pending = outdated.filter((connector) => connector.state !== 'installing');
 	const updatesInstalling = outdated.length > pending.length;

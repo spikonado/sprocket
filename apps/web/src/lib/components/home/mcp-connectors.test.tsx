@@ -101,6 +101,12 @@ it.each([
 	}));
 
 	const setIntegrationEnabled = vi.fn<ConnectorsApi['setIntegrationEnabled']>(async () => {});
+	const removeRemote = vi.fn(async () => null);
+	convex.handleAction(api.mcpServers.remove, removeRemote);
+	const retryEnablement = url === 'https://mcp.linear.test/mcp';
+
+	if (retryEnablement)
+		setIntegrationEnabled.mockRejectedValueOnce(new Error('Account unavailable.'));
 
 	renderConnectors(convex, localApi({ addMcpConnector: addLocal, setIntegrationEnabled }));
 	fireEvent.click(screen.getByRole('button', { name: /^Custom MCP server/ }));
@@ -119,6 +125,13 @@ it.each([
 		target: { value: 'Bearer secret' }
 	});
 	fireEvent.click(form.getByRole('button', { name: 'Add integration' }));
+
+	if (retryEnablement) {
+		expect(await screen.findByText('Account unavailable.')).toBeTruthy();
+		expect(removeRemote).toHaveBeenCalledExactlyOnceWith({ connectorId: 'linear' });
+		fireEvent.click(form.getByRole('button', { name: 'Add integration' }));
+		await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(2));
+	}
 
 	if (remote) {
 		await waitFor(() =>
