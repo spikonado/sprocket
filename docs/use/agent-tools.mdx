@@ -1,9 +1,9 @@
 ---
 title: What the agent can do
-description: How the agent works with files, commands, the web, questions, and subagents, and which tools Sprocket installs.
+description: Build and test code, use browsers and desktop apps, connect services, and delegate work to subagents.
 ---
 
-The agent runs as your user in your real project folder. Commands aren't sandboxed.
+The agent writes and tests code, designs electronics, and works with the tools and accounts you connect. It runs as your user in your real project folder. Commands aren't sandboxed.
 
 ## Files
 
@@ -11,13 +11,19 @@ The agent edits files with patches that apply fully or not at all. It can read P
 
 ## Commands
 
-The agent runs shell commands and can leave them running in the background while it works on something else. It can read their output, type into them, and stop them. Running commands appear in the composer, where you can stop each one.
+The agent runs builds, tests, development servers, and flashing tools on your computer. It can leave commands running in the background, read their output, type into them, and stop them. Running commands appear in the composer, where you can stop each one.
 
 Commands belong to the thread and keep running after the agent's turn ends. They stop when the Sprocket server stops. On macOS, processes that detach from their shell can outlive the server.
 
 ## Web
 
 The agent searches the web and reads pages and documents, including PDFs up to 64 MiB. Searches go through Sprocket's servers. To read a page, Sprocket first fetches it from your machine and falls back to its servers.
+
+## Browser and desktop apps
+
+The agent can click through websites, fill forms, take screenshots, and test your app in a browser. Each thread gets its own browser session. The `using-the-signed-in-browser` skill covers sites that need your signed-in browser.
+
+For native desktop apps, the agent can read controls, click, type, and inspect the screen with `agent-desktop`.
 
 ## Questions
 
@@ -47,7 +53,13 @@ The agent links the pull requests it works on to the thread and waits for their 
 
 ## Purchases
 
-The agent can pay at online checkouts with your saved card. See [Purchases](/use/purchases) for approval and checkout limits.
+The agent can buy parts, tools, and subscriptions at online checkouts with your saved card. See [Purchases](/use/purchases) for approval and checkout limits.
+
+## Connectors
+
+Connectors give the agent access to the tools and accounts you already use. Open **Settings → Connectors** to browse services, sign in, or add a custom MCP server. The agent can also ask you to connect a service during a task.
+
+For example, connect GitHub for pull requests, Vercel for deployments and build logs, or KiCad for [schematics and PCB work](/use/hardware#kicad-connector).
 
 ## Tools Sprocket installs
 
@@ -64,6 +76,4 @@ Sprocket downloads these tools into its [data directory](/reference/configuratio
 | [uv](https://docs.astral.sh/uv/) and Python                                | Running Python                                     |
 | Git for Windows                                                            | Git and Git Bash, on Windows only                  |
 
-If you have your own Bun, Node.js, uv, Python, or Git on `PATH`, it takes precedence over Sprocket's copies. Each thread gets its own browser session.
-
-Install the optional [KiCad connector](/use/hardware) from Settings → Connectors. Sign in to [GitHub](/use/github) and [Vercel](/use/vercel) there too.
+If you have your own Bun, Node.js, uv, Python, or Git on `PATH`, it takes precedence over Sprocket's copies.
