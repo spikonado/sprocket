@@ -350,7 +350,13 @@ impl ArtifactWatchers {
                     }
                     if changed { guard.persist().await?; }
                     for artifact in artifacts {
-                        if artifact.user_id == user_id { metadata.insert(artifact.id.clone(), artifact); }
+                        if artifact.user_id != user_id { continue; }
+                        if let Some(previous) = metadata.insert(artifact.id.clone(), artifact.clone())
+                            && previous.repository_key != artifact.repository_key
+                        {
+                            self.publish(user_id, &previous.repository_key, vec![artifact.id.clone()]);
+                            self.publish(user_id, &artifact.repository_key, vec![artifact.id]);
+                        }
                     }
                 }
                 _ = poll.tick() => {}
