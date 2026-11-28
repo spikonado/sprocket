@@ -150,6 +150,7 @@ fn owned_cleanup_reports_locked_versions_and_preserves_symlink_targets() {
     assert!(owned.path().join("1.0.0").is_dir());
     assert!(!owned.path().join(".staging-partial").exists());
     assert!(independent.path().join("keep").is_file());
+    held.unlock().unwrap();
     drop(held);
     remove_owned_contents(owned.path()).unwrap();
     assert_eq!(std::fs::read_dir(owned.path()).unwrap().count(), 0);

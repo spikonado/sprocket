@@ -214,6 +214,7 @@ async fn locked_versions_report_cleanup_failure_and_do_not_prevent_other_cleanup
     assert!(connector.environment().is_empty());
     assert!(connector.uninstall().await.is_err());
 
+    held.unlock().unwrap();
     drop(held);
     connector.uninstall().await.unwrap();
     assert!(connector.installed_version().is_none());
