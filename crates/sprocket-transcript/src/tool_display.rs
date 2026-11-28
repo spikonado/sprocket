@@ -314,7 +314,7 @@ impl<'a> ToolDisplayInput<'a> {
                 })
                 .unwrap_or_else(|| "Pull requests".into()),
             "poll_pr" => pull_request(input).unwrap_or_else(|| "Pull request".into()),
-            "service_search" => field("query").unwrap_or("Services").into(),
+            "service_search" | "search_connectors" => field("query").unwrap_or("Connectors").into(),
             "service_describe" => input
                 .get("paths")
                 .and_then(Value::as_array)
@@ -409,7 +409,7 @@ fn label(name: &str) -> Option<String> {
             "set_cwd" => "Changed Directory",
             "link_prs" => "Linked PRs",
             "lookup_parts" => "Checked Parts",
-            "service_search" => "Searched Services",
+            "service_search" | "search_connectors" => "Searched Connectors",
             "service_describe" => "Described Service Tools",
             "service_call" => "Called Service Tool",
             "request_connector" => "Requested Connector",

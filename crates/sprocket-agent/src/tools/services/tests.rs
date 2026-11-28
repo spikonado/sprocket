@@ -6,6 +6,7 @@ fn snapshot(status: &str, answer: Option<QuestionAnswer>) -> QuestionSnapshot {
         question_id: "q1".to_string(),
         status: status.to_string(),
         answer,
+        detail: None,
     }
 }
 

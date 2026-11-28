@@ -795,7 +795,7 @@ async fn run_with_completion_model(
         .tool(tools.list_threads)
         .tool(tools.download_threads)
         .tool(tools.set_cwd)
-        .tool(tools.service_search)
+        .tool(tools.search_connectors)
         .tool(tools.service_describe)
         .tool(tools.service_call);
     let agent = if offer_github_tools {

@@ -436,7 +436,7 @@ export const vAgentQuestionDetail = v.union(
 	})
 );
 
-export const vServiceSearchPayload = v.object({
+export const vSearchConnectorsPayload = v.object({
 	query: v.string(),
 	limit: v.optional(v.number())
 });
@@ -529,7 +529,7 @@ export const vCurrentExecutorJobPayload = v.union(
 	vAskQuestionPayload,
 	vAwaitQuestionPayload,
 	vRequestConnectorPayload,
-	vServiceSearchPayload,
+	vSearchConnectorsPayload,
 	vServiceDescribePayload,
 	vServiceCallPayload,
 	vExecCommandPayload,
@@ -834,6 +834,7 @@ export const vAskQuestionAnswer = v.object({
 });
 
 const vQuestionResultFields = {
+	skills: v.optional(v.array(v.object({ name: v.string(), description: v.string() }))),
 	status: v.union(
 		v.literal('pending'),
 		v.literal('answered'),
@@ -1032,7 +1033,7 @@ const vListConnectorsResult = v.object({
 
 const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('disabled'));
 
-const vServiceSearchResult = v.object({
+const vSearchConnectorsResult = v.object({
 	results: v.array(
 		v.union(
 			v.object({
@@ -1040,6 +1041,13 @@ const vServiceSearchResult = v.object({
 				connector: v.string(),
 				description: v.optional(v.string()),
 				policy: vToolPolicy
+			}),
+			v.object({
+				status: v.literal('cli'),
+				connector: v.string(),
+				connectorId: v.string(),
+				command: v.string(),
+				description: v.string()
 			}),
 			v.object({
 				connector: v.string(),
@@ -1125,7 +1133,7 @@ export const vExecutorJobResult = v.union(
 	vArtifactResult,
 	vListArtifactsResult,
 	vListConnectorsResult,
-	vServiceSearchResult,
+	vSearchConnectorsResult,
 	vServiceDescribeResult,
 	vServiceCallResult,
 	vPollPrResult,
@@ -1160,6 +1168,7 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('ask_question'),
 	v.literal('poll_question'),
 	v.literal('request_connector'),
+	v.literal('search_connectors'),
 	v.literal('service_search'),
 	v.literal('service_describe'),
 	v.literal('service_call'),

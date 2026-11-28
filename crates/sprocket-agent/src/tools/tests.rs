@@ -193,6 +193,7 @@ fn read_skill_returns_complete_large_builtin_body() {
         name: "demo".to_string(),
         description: "Demo skill".to_string(),
         disable_model_invocation: true,
+        requires_connector: Some("kicad".to_string()),
         source: SkillSource::BuiltIn { contents },
     }];
 
@@ -207,12 +208,14 @@ fn read_skill_unknown_name_lists_available() {
             name: "alpha".to_string(),
             description: "A".to_string(),
             disable_model_invocation: false,
+            requires_connector: None,
             source: SkillSource::BuiltIn { contents: "" },
         },
         WorkspaceSkill {
             name: "bravo".to_string(),
             description: "B".to_string(),
             disable_model_invocation: false,
+            requires_connector: None,
             source: SkillSource::BuiltIn { contents: "" },
         },
     ];

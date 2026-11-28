@@ -10,11 +10,13 @@ fn context_with_connectors(
     instructions: &[WorkspaceInstruction],
     skills: &[WorkspaceSkill],
     connectors: &[String],
+    ready_connectors: &[String],
 ) -> WorkspaceContext {
     WorkspaceContext::new(
         instructions,
         skills,
         connectors,
+        ready_connectors,
         "thread-id",
         Path::new("/data/transcripts/user/thread-id"),
         Path::new("/tmp/project"),
@@ -22,7 +24,7 @@ fn context_with_connectors(
 }
 
 fn context(instructions: &[WorkspaceInstruction], skills: &[WorkspaceSkill]) -> WorkspaceContext {
-    context_with_connectors(instructions, skills, &[])
+    context_with_connectors(instructions, skills, &[], &[])
 }
 
 fn instructions_text(instructions: &[WorkspaceInstruction], skills: &[WorkspaceSkill]) -> String {
@@ -35,6 +37,7 @@ fn skill(name: &str, description: &str, disable_model_invocation: bool) -> Works
         name: name.to_string(),
         description: description.to_string(),
         disable_model_invocation,
+        requires_connector: None,
         source: SkillSource::BuiltIn { contents: "" },
     }
 }
@@ -54,14 +57,38 @@ fn renders_skills_for_model_invocation() {
     assert!(!text.contains("deploy"));
 
     let text = instructions_text(&[], &[skill("deploy", "Deploy production", true)]);
-    assert!(text.contains("No skills are installed."));
+    assert!(text.contains("No skills are available for model invocation."));
+}
+
+#[test]
+fn advertises_connector_skills_only_when_ready() {
+    let mut pcb_skill = skill("designing-pcbs", "Design boards", false);
+    pcb_skill.requires_connector = Some("kicad".to_string());
+    let mut manual_skill = skill("manual-pcb", "Manual board workflow", true);
+    manual_skill.requires_connector = Some("kicad".to_string());
+    let skills = [
+        skill("general", "General workflow", false),
+        pcb_skill,
+        manual_skill,
+    ];
+    let installed = ["KiCad connector v0.1.0 (KiCad 10.0.1)".to_string()];
+    let without_ready = context_with_connectors(&[], &skills, &installed, &[]);
+    let with_ready = context_with_connectors(&[], &skills, &installed, &["kicad".to_string()]);
+    let shown = without_ready.prompts(Path::new("/tmp/project"));
+    assert!(shown[0].text.contains("- name: general\n"));
+    assert!(!shown[0].text.contains("- name: designing-pcbs\n"));
+    let changes = unseen(&shown, with_ready.prompts(Path::new("/tmp/project")));
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].text.contains("- name: general\n"));
+    assert!(changes[0].text.contains("- name: designing-pcbs\n"));
+    assert!(!changes[0].text.contains("- name: manual-pcb\n"));
 }
 
 #[test]
 fn renders_installed_connectors() {
     let kicad = "KiCad connector v0.1.0 (KiCad 10.0.1)".to_string();
     let [instructions, _] =
-        context_with_connectors(&[], &[], &[kicad]).prompts(Path::new("/tmp/project"));
+        context_with_connectors(&[], &[], &[kicad], &[]).prompts(Path::new("/tmp/project"));
     assert!(instructions.text.contains(
         "## Installed connectors\n\n- KiCad connector v0.1.0 (KiCad 10.0.1)\n\nThe user installs connectors and signs in to their accounts in Settings → Connectors.\n\n"
     ));

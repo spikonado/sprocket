@@ -22,7 +22,7 @@ const MAX_DESCRIBE_PATHS: usize = 20;
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
 
 #[derive(Clone)]
-pub(crate) struct ServiceSearchTool(pub(super) AgentToolContext);
+pub(crate) struct SearchConnectorsTool(pub(super) AgentToolContext);
 
 #[derive(Clone)]
 pub(crate) struct ServiceDescribeTool(pub(super) AgentToolContext);
@@ -35,7 +35,7 @@ pub(crate) struct RequestConnectorTool(pub(super) AgentToolContext);
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ServiceSearchArgs {
+pub(crate) struct SearchConnectorsArgs {
     pub(crate) query: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = 25))]
@@ -45,7 +45,7 @@ pub(crate) struct ServiceSearchArgs {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServiceDescribeArgs {
-    /// Tool paths from service_search, as `<connectorId>/<toolName>`.
+    /// MCP tool paths from search_connectors, as `<connectorId>/<toolName>`.
     #[schemars(length(min = 1, max = 20))]
     pub(crate) paths: Vec<String>,
 }
@@ -90,7 +90,7 @@ impl<'de> Deserialize<'de> for ConnectorRequest {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RequestConnectorArgs {
-    /// A connector ID that service_search reports as not connected, or an MCP server to add.
+    /// A connector ID that search_connectors reports as not connected, or an MCP server to add.
     pub(crate) connector: ConnectorRequest,
     #[serde(
         rename = "yieldTimeMs",
@@ -142,19 +142,19 @@ fn stringify_field(object: &mut Value, key: &str) {
     }
 }
 
-impl rig::tool::Tool for ServiceSearchTool {
-    const NAME: &'static str = "service_search";
+impl rig::tool::Tool for SearchConnectorsTool {
+    const NAME: &'static str = "search_connectors";
     type Error = ToolExecutionError;
-    type Args = ServiceSearchArgs;
+    type Args = SearchConnectorsArgs;
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Search the tools of the user's connected services by keywords. Also lists matching services that aren't connected yet, which request_connector can set up."
+        "Search connectors by keywords. Returns connected CLI commands and MCP tools, plus matching connectors that request_connector can set up."
             .to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
-        json!(schemars::schema_for!(ServiceSearchArgs))
+        json!(schemars::schema_for!(SearchConnectorsArgs))
     }
 
     async fn call(
@@ -353,7 +353,7 @@ impl rig::tool::Tool for RequestConnectorTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Ask the user to connect a service. Poll the result with poll_question; `connected` means its tools are now in service_search."
+        "Ask the user to install or connect a service. Poll the result with poll_question; `connected` means its CLI or MCP tools are ready to use. Successful connections also list any skills the connector adds."
             .to_string()
     }
 
@@ -395,7 +395,7 @@ fn prepare_connector_request(
         ConnectorRequest::Known(id) => {
             let name = hub.connector_name(id.trim()).ok_or_else(|| {
                 tool_failure(format!(
-                    "Unknown connector '{id}'. Use an ID from service_search, or describe a custom MCP server."
+                    "Unknown connector '{id}'. Use an ID from search_connectors, or describe a custom MCP server."
                 ))
             })?;
             (name, json!({ "type": "known", "id": id.trim() }))

@@ -25,7 +25,7 @@ pub struct McpConnector {
 impl McpConnector {
     pub(crate) fn prompt_line(&self) -> String {
         format!(
-            "{} connector (MCP server; find its tools with service_search)",
+            "{} connector (MCP server; find its tools with search_connectors)",
             self.name
         )
     }

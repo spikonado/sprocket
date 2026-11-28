@@ -37,7 +37,7 @@ use self::payments::{CardCheckoutTool, PollCheckoutTool, ReportOrderTool};
 use self::pull_requests::{LinkPrsTool, PollPrTool};
 use self::questions::{AskQuestionTool, PollQuestionTool};
 use self::services::{
-    RequestConnectorTool, ServiceCallTool, ServiceDescribeTool, ServiceSearchTool,
+    RequestConnectorTool, SearchConnectorsTool, ServiceCallTool, ServiceDescribeTool,
 };
 use self::skills::ReadSkillTool;
 use self::subagents::{ControlSubagentTool, PollSubagentTool, SpawnSubagentTool};
@@ -74,9 +74,9 @@ pub(crate) const AGENT_TOOLS: &[(&str, NormalizeToolArgs)] = &[
     agent_tool::<RequestConnectorTool>(),
     agent_tool::<SaveArtifactTool>(),
     agent_tool::<ScrapeUrlTool>(),
+    agent_tool::<SearchConnectorsTool>(),
     agent_tool::<ServiceCallTool>(),
     agent_tool::<ServiceDescribeTool>(),
-    agent_tool::<ServiceSearchTool>(),
     agent_tool::<SetCwdTool>(),
     agent_tool::<SpawnSubagentTool>(),
     agent_tool::<WebSearchTool>(),
@@ -127,7 +127,7 @@ pub(crate) struct AgentToolSet {
     pub(crate) card_checkout: CardCheckoutTool,
     pub(crate) poll_checkout: PollCheckoutTool,
     pub(crate) report_order: ReportOrderTool,
-    pub(crate) service_search: ServiceSearchTool,
+    pub(crate) search_connectors: SearchConnectorsTool,
     pub(crate) service_describe: ServiceDescribeTool,
     pub(crate) service_call: ServiceCallTool,
     pub(crate) request_connector: RequestConnectorTool,
@@ -225,6 +225,7 @@ pub(crate) fn agent_tools(
         subagent_models: request.subagent_models.clone(),
         subagent_launcher: request.subagent_launcher.clone(),
         service_hub: request.service_hub.clone(),
+        skills: request.skills.clone(),
         can_ask_user: request.allow_interaction,
         posthog_session_id: request.posthog_session_id.clone(),
     };
@@ -269,7 +270,7 @@ pub(crate) fn agent_tools(
         cwd: context.cwd.clone(),
         card_checkout: CardCheckoutTool(context.clone()),
         poll_checkout: PollCheckoutTool(context.clone()),
-        service_search: ServiceSearchTool(context.clone()),
+        search_connectors: SearchConnectorsTool(context.clone()),
         service_describe: ServiceDescribeTool(context.clone()),
         service_call: ServiceCallTool(context.clone()),
         request_connector: RequestConnectorTool(context.clone()),

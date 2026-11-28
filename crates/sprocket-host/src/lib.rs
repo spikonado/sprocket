@@ -253,15 +253,62 @@ impl Host {
         environment
     }
 
-    /// One line per installed connector, for the agent's workspace instructions.
-    pub fn installed_connectors(&self) -> Vec<String> {
+    pub fn available_clis(&self) -> Vec<String> {
+        let [uv, python] = self.python.bin_dirs();
+        let mut groups = vec![
+            (self.bun.bin_dir(), vec!["bun", "bunx"]),
+            (
+                node_install::path_dir(&self.node),
+                vec!["node", "npm", "npx"],
+            ),
+            (uv, vec!["uv", "uvx", "uvw"]),
+            (python, vec!["python", "python3"]),
+            (self.browsers.bin_dir(), vec!["agent-browser"]),
+            (self.desktop.bin_dir(), vec!["agent-desktop"]),
+            (self.gh.bin_dir(), vec!["gh"]),
+            (self.vercel.bin_dir(), vec!["vercel"]),
+            (
+                self.kicad.bin_dir(),
+                vec![
+                    "kicad-cli",
+                    "kicad-python",
+                    "kipy-api",
+                    "kicad-view",
+                    "kicad-route",
+                ],
+            ),
+        ];
+        if let Some(git) = &self.git {
+            groups.push((git_install::path_dir(git), vec!["git"]));
+        }
+        groups
+            .into_iter()
+            .flat_map(|(directory, names)| {
+                names.into_iter().filter_map(move |name| {
+                    let suffixes: &[&str] = if cfg!(windows) {
+                        &[".exe", ".cmd", ".bat"]
+                    } else {
+                        &[""]
+                    };
+                    suffixes
+                        .iter()
+                        .any(|suffix| directory.join(format!("{name}{suffix}")).is_file())
+                        .then(|| name.to_string())
+                })
+            })
+            .collect()
+    }
+
+    /// One line per ready connector, for the agent's workspace instructions.
+    pub fn installed_connectors(&self, ready: &[String]) -> Vec<String> {
         let mut connectors: Vec<_> = [
-            self.github.installed(),
-            self.vercel.installed(),
-            self.kicad.installed(),
+            ("github", self.github.installed()),
+            ("vercel", self.vercel.installed()),
+            ("kicad", self.kicad.installed()),
         ]
         .into_iter()
-        .flatten()
+        .filter(|(id, _)| ready.iter().any(|ready| ready == id))
+        .filter_map(|(_, line)| line)
         .collect();
         match self.mcp.list() {
             Ok(servers) => connectors.extend(

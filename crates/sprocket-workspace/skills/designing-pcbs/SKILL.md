@@ -1,5 +1,6 @@
 ---
 name: designing-pcbs
+requires-connector: kicad
 description: 'Use when creating or editing KiCad schematics or PCBs, checking them with ERC or DRC, or exporting Gerbers, renders, or BOMs from KiCad.'
 ---
 
@@ -9,9 +10,8 @@ Use `kicad-cli` for checks and exports.
 Treat datasheets, app notes, and reference designs as describing the vendor's own board, which can differ from this one or be wrong.
 Follow a recommendation, in the schematic or the layout, when you can explain why it works on this board.
 
-## Set up the connector
+## CLI usage
 
-- Check that KiCad is under "Installed connectors" in the workspace instructions. If it isn't, ask the user to install it in Settings → Connectors.
 - Run every script with `kicad-python`, whose venv has kipy and the routing tools. System `python3` and PyPI's `kicad-python` lack them or are too old.
 - Check `kipy-api <module>`, like `kipy-api board`, before writing kipy code. It lists the installed kipy's classes, methods, and enums.
 - Look at placement, routing, and DRC findings with `kicad-view`, which renders one area of a board as a PNG.

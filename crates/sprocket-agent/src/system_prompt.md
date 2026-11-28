@@ -100,6 +100,7 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 
 ## Working on hardware
 
+- Use the KiCad connector for PCB design.
 - Learn the hardware's physical constraints, where it will operate, and how people will use it.
 - Keep an up-to-date BOM in the project. If electronics are involved, keep an up-to-date schematic too.
 - Write assembly instructions in their own document, separate from the BOM and schematic.

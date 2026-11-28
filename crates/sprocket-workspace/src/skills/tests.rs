@@ -40,7 +40,7 @@ fn discovers_across_sources_with_precedence_and_sorts() {
         "shared",
         "project wins",
         "project shared",
-        "disable-model-invocation: true\n",
+        "disable-model-invocation: true\nrequires-connector: kicad\n",
     );
     write_skill(
         &project_agents_skills,
@@ -72,7 +72,7 @@ fn discovers_across_sources_with_precedence_and_sorts() {
         ),
         (
             "delta",
-            "---\nname: delta\ndescription: from builtin\ndisable-model-invocation: true\n---\nbuiltin delta\n",
+            "---\nname: delta\ndescription: from builtin\ndisable-model-invocation: true\nrequires-connector: vercel\n---\nbuiltin delta\n",
         ),
     ];
 
@@ -105,6 +105,7 @@ fn discovers_across_sources_with_precedence_and_sorts() {
         .find(|skill| skill.name == "shared")
         .expect("shared skill");
     assert_eq!(shared.description, "project wins");
+    assert_eq!(shared.requires_connector.as_deref(), Some("kicad"));
     assert!(matches!(shared.source, SkillSource::File { .. }));
 
     let delta = loaded
@@ -113,6 +114,7 @@ fn discovers_across_sources_with_precedence_and_sorts() {
         .find(|skill| skill.name == "delta")
         .expect("delta skill");
     assert!(matches!(delta.source, SkillSource::BuiltIn { .. }));
+    assert_eq!(delta.requires_connector.as_deref(), Some("vercel"));
 
     fs::remove_dir_all(root).ok();
     fs::remove_dir_all(sprocket_user).ok();

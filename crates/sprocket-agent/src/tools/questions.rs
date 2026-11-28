@@ -9,6 +9,7 @@ use rig::tool::ToolExecutionError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sprocket_workspace::WorkspaceSkill;
 use sprocket_workspace::async_tools::ZeroPollCooldown;
 use tokio::sync::Mutex;
 use tokio::time::{Instant, sleep_until};
@@ -122,6 +123,7 @@ pub(super) struct QuestionSnapshot {
     pub(super) question_id: String,
     pub(super) status: String,
     pub(super) answer: Option<QuestionAnswer>,
+    pub(super) detail: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -139,6 +141,7 @@ impl QuestionPolls {
     async fn observe_pending<F, Fut>(
         &self,
         question_id: &str,
+        skills: &[WorkspaceSkill],
         fetch: F,
     ) -> Result<serde_json::Value, ToolExecutionError>
     where
@@ -158,7 +161,7 @@ impl QuestionPolls {
             .observe(
                 snapshot.status == "pending",
                 |error| tool_failure(error.message("Question is still awaiting an answer.")),
-                async { question_result_from_snapshot(&snapshot) },
+                async { question_result_from_snapshot(&snapshot, skills) },
             )
             .await
     }
@@ -234,14 +237,14 @@ impl rig::tool::Tool for PollQuestionTool {
                     _ = cancellation.cancelled() => Err(cancelled_error()),
                     result = async {
                         if yield_time_ms == 0 {
-                            return self.0.question_polls.observe_pending(&question_id, || {
+                            return self.0.question_polls.observe_pending(&question_id, &self.0.skills, || {
                                 fetch_question_snapshot(&runtime, &run_id, &question_id)
                             }).await;
                         }
                         let snapshot = fetch_question_snapshot(&runtime, &run_id, &question_id).await?;
                         observe_question(
                             &runtime, &run_id, &snapshot,
-                            yield_time_ms,
+                            yield_time_ms, &self.0.skills,
                         ).await
                     } => result,
                 }
@@ -328,8 +331,14 @@ pub(super) async fn ask_and_observe(
     yield_time_ms: u64,
 ) -> Result<serde_json::Value, ToolExecutionError> {
     let snapshot = create_agent_question(context, job_id, question).await?;
-    let result =
-        observe_question(&context.runtime, &context.run_id, &snapshot, yield_time_ms).await?;
+    let result = observe_question(
+        &context.runtime,
+        &context.run_id,
+        &snapshot,
+        yield_time_ms,
+        &context.skills,
+    )
+    .await?;
     Ok(question_creation_result(
         result,
         &snapshot.question_id,
@@ -408,10 +417,34 @@ fn question_creation_result(
 
 fn question_result_from_snapshot(
     snapshot: &QuestionSnapshot,
+    skills: &[WorkspaceSkill],
 ) -> Result<serde_json::Value, ToolExecutionError> {
     match snapshot.status.as_str() {
         status @ ("pending" | "timedOut" | "skipped") => Ok(json!({ "status": status })),
-        "answered" => Ok(json!({ "status": "answered", "answer": snapshot.answer })),
+        "answered" => {
+            let mut result = json!({ "status": "answered", "answer": snapshot.answer });
+            if snapshot
+                .answer
+                .as_ref()
+                .and_then(|answer| answer.option_id.as_deref())
+                == Some("connected")
+                && let Some(detail) = &snapshot.detail
+                && detail["type"] == "connector"
+                && detail["connector"]["type"] == "known"
+                && let Some(connector_id) = detail["connector"]["id"].as_str()
+            {
+                let connector_skills: Vec<_> = skills
+                    .iter()
+                    .filter(|skill| {
+                        !skill.disable_model_invocation
+                            && skill.requires_connector.as_deref() == Some(connector_id)
+                    })
+                    .map(|skill| json!({ "name": skill.name, "description": skill.description }))
+                    .collect();
+                result["skills"] = json!(connector_skills);
+            }
+            Ok(result)
+        }
         "cancelled" => Err(tool_failure(
             "Question was cancelled before it was answered.",
         )),
@@ -426,13 +459,15 @@ async fn observe_question(
     run_id: &str,
     snapshot: &QuestionSnapshot,
     yield_time_ms: u64,
+    skills: &[WorkspaceSkill],
 ) -> Result<serde_json::Value, ToolExecutionError> {
     if yield_time_ms == 0 || snapshot.status != "pending" {
-        return question_result_from_snapshot(snapshot);
+        return question_result_from_snapshot(snapshot, skills);
     }
     let deadline = Instant::now() + Duration::from_millis(yield_time_ms);
     question_result_from_snapshot(
         &settle_question(runtime, run_id, snapshot, Some(deadline)).await?,
+        skills,
     )
 }
 
