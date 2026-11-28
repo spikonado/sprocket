@@ -8,7 +8,7 @@ import {
 } from '@convex/lib/agentQuestions';
 import { catalogConnector } from '$lib/connectors/catalog';
 import GitHubConnector from './github-connector';
-import KiCadConnector from './kicad-connector';
+import ManagedCadConnector from './managed-cad-connector';
 import {
 	CatalogConnectorSetup,
 	RequestedConnectorSetup,
@@ -202,8 +202,13 @@ function ConnectorRequest({
 					localApi={setup.localApi}
 					onConnected={onConnected}
 				/>
-			) : connector.id === 'kicad' ? (
-				<KiCadConnector userId={setup.userId} localApi={setup.localApi} onConnected={onConnected} />
+			) : connector.id === 'kicad' || connector.id === 'solidcraft' ? (
+				<ManagedCadConnector
+					id={connector.id}
+					userId={setup.userId}
+					localApi={setup.localApi}
+					onConnected={onConnected}
+				/>
 			) : (
 				<p className="text-muted-foreground text-[13px]">
 					This version of Sprocket can’t set up “{connector.id}”.

@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeft, Plus } from 'lucide-react';
 import { catalogConnector, connectorCatalog, type CatalogConnector } from '$lib/connectors/catalog';
-import type { McpConnector } from '$lib/types/sprocket';
+import type { ConnectorStatus, McpConnector } from '$lib/types/sprocket';
 import { cn } from '$lib/utils';
 import { ConnectorRow, ConnectorTile, inputClass, secondaryButtonClass } from './connector-parts';
 import GitHubConnector, { GitHubRow, type GitHubApi } from './github-connector';
-import KiCadConnector, {
-	KiCadLogo,
-	kicadDescription,
-	kicadState,
-	type KiCadApi
-} from './kicad-connector';
+import ManagedCadConnector, {
+	ManagedCadLogo,
+	managedCadConnectors,
+	managedCadState,
+	managedCadVersion,
+	type ManagedCadApi
+} from './managed-cad-connector';
 import {
 	CatalogConnectorSetup,
 	CustomConnectorForm,
@@ -27,10 +28,10 @@ import { REMOTE_MCP_PREFIX, remoteMcpConnector } from './mcp-connectors-client';
 import { useConnectors } from './use-connectors';
 import VercelConnector, { VercelRow, type VercelApi } from './vercel-connector';
 
-export type ConnectorsApi = GitHubApi & VercelApi & KiCadApi & McpApi;
+export type ConnectorsApi = GitHubApi & VercelApi & ManagedCadApi & McpApi;
 
 type Selection =
-	| { type: 'github' | 'vercel' | 'kicad' | 'custom' }
+	| { type: 'github' | 'vercel' | ConnectorStatus['id'] | 'custom' }
 	| { type: 'local'; connector: McpConnector }
 	| { type: 'remote'; connectorId: string }
 	| { type: 'catalog'; entry: CatalogConnector };
@@ -96,8 +97,6 @@ function ConnectorList({
 }) {
 	const mcp = useMcpConnectorList(userId, localApi);
 	const { connectors, loadError } = useConnectors(userId, localApi);
-	const kicad = connectors?.find((entry) => entry.id === 'kicad');
-	const kicadAdded = kicad !== undefined && kicad.state !== 'notInstalled';
 	const [query, setQuery] = useState('');
 	const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -114,7 +113,15 @@ function ConnectorList({
 						!addedCatalogIds.has(entry.id) && matches(entry.id, entry.name, entry.description)
 				);
 
-	const showKiCadTile = kicad?.state === 'notInstalled' && matches('kicad', kicadDescription);
+	const addedCad = connectors?.filter((entry) => entry.state !== 'notInstalled');
+
+	const availableCad =
+		connectors?.filter(
+			(entry) =>
+				entry.state === 'notInstalled' &&
+				matches(entry.id, managedCadConnectors[entry.id].description)
+		) ?? [];
+
 	const errors = [mcp.loadError, loadError].filter(Boolean);
 
 	return (
@@ -122,8 +129,8 @@ function ConnectorList({
 			<ListSection title="Your connectors">
 				{!localApi && (
 					<p className="text-muted-foreground mb-3 text-[13px] leading-5">
-						Open Sprocket on your computer to manage GitHub, Vercel, KiCad, and MCP servers that run
-						there.
+						Open Sprocket on your computer to manage GitHub, Vercel, KiCad, SolidCraft, and MCP
+						servers that run there.
 					</p>
 				)}
 				<ul className="border-border divide-border divide-y overflow-hidden rounded-xl border empty:hidden">
@@ -141,15 +148,21 @@ function ConnectorList({
 							/>
 						</>
 					)}
-					{kicadAdded && (
-						<ConnectorRow
-							logo={<KiCadLogo />}
-							name="KiCad"
-							detail={kicad.kicadVersion ? `KiCad ${kicad.kicadVersion}` : kicadDescription}
-							state={kicadState(kicad)}
-							onOpen={() => onSelect({ type: 'kicad' })}
-						/>
-					)}
+					{addedCad?.map((connector) => {
+						const { name, description } = managedCadConnectors[connector.id];
+						const version = managedCadVersion(connector);
+
+						return (
+							<ConnectorRow
+								key={connector.id}
+								logo={<ManagedCadLogo id={connector.id} />}
+								name={name}
+								detail={version ? `${name} ${version}` : description}
+								state={managedCadState(connector)}
+								onOpen={() => onSelect({ type: connector.id })}
+							/>
+						);
+					})}
 					{mcp.local?.map((connector) => (
 						<ConnectorRow
 							key={connector.id}
@@ -203,14 +216,15 @@ function ConnectorList({
 					</button>
 				</div>
 				<ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Available connectors">
-					{showKiCadTile && (
+					{availableCad.map((connector) => (
 						<ConnectorTile
-							logo={<KiCadLogo />}
-							name="KiCad"
-							description={kicadDescription}
-							onOpen={() => onSelect({ type: 'kicad' })}
+							key={connector.id}
+							logo={<ManagedCadLogo id={connector.id} />}
+							name={managedCadConnectors[connector.id].name}
+							description={managedCadConnectors[connector.id].description}
+							onOpen={() => onSelect({ type: connector.id })}
 						/>
-					)}
+					))}
 					{availableCatalog.map((entry) => (
 						<ConnectorTile
 							key={entry.id}
@@ -221,7 +235,7 @@ function ConnectorList({
 						/>
 					))}
 				</ul>
-				{!showKiCadTile && availableCatalog.length === 0 && (
+				{availableCad.length === 0 && availableCatalog.length === 0 && (
 					<p className="text-muted-foreground text-[13px]">
 						No connectors match your search. Add it as a custom MCP server instead.
 					</p>
@@ -313,6 +327,7 @@ function ConnectorDetail({
 		case 'vercel':
 			return <VercelConnector userId={userId} localApi={localApi} />;
 		case 'kicad':
-			return <KiCadConnector userId={userId} localApi={localApi} />;
+		case 'solidcraft':
+			return <ManagedCadConnector id={selection.type} userId={userId} localApi={localApi} />;
 	}
 }

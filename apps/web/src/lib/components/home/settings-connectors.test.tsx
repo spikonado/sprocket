@@ -84,39 +84,58 @@ async function openConnector(name: string) {
 	fireEvent.click(await within(list).findByRole('button', { name: new RegExp(`^${name}`) }));
 }
 
-it('installs KiCad from the catalog and moves it to your connectors', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true });
+it.each([
+	{ id: 'kicad', name: 'KiCad' },
+	{ id: 'solidcraft', name: 'SolidCraft' }
+] as const)(
+	'installs $name from the catalog and moves it to your connectors',
+	async ({ id, name }) => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const status = (overrides: Partial<ConnectorStatus>) => kicad({ id, name, ...overrides });
 
-	const fetchConnectors = vi
-		.fn<LocalApi['fetchConnectors']>()
-		.mockResolvedValueOnce([kicad({})])
-		.mockResolvedValueOnce([kicad({})])
-		.mockResolvedValue([
-			kicad({ state: 'installed', updateAvailable: true, kicadVersion: '10.0.1' })
-		]);
+		const fetchConnectors = vi
+			.fn<LocalApi['fetchConnectors']>()
+			.mockResolvedValueOnce([status({})])
+			.mockResolvedValueOnce([status({})])
+			.mockResolvedValue([
+				status({
+					state: 'installed',
+					updateAvailable: true,
+					...(id === 'kicad' ? { kicadVersion: '10.0.1' } : { version: '10.0.1' })
+				})
+			]);
 
-	const { installOrUpdateConnector } = mount(fetchConnectors);
+		const installOrUpdateConnector = vi.fn<LocalApi['installOrUpdateConnector']>(async () =>
+			status({ state: 'installing' })
+		);
 
-	const available = await screen.findByRole('list', { name: 'Available connectors' });
-	fireEvent.click(await within(available).findByRole('button', { name: /^KiCad/ }));
-	fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+		const uninstallConnector = vi.fn<LocalApi['uninstallConnector']>(async () => status({}));
+		mount(fetchConnectors, { installOrUpdateConnector, uninstallConnector });
 
-	expect(installOrUpdateConnector).toHaveBeenCalledWith('user-a', 'kicad');
-	expect(
-		(await screen.findByRole<HTMLButtonElement>('button', { name: 'Installing…' })).disabled
-	).toBe(true);
-	await act(() => vi.advanceTimersByTimeAsync(2000));
-	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
-	expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy();
-	expect(screen.getByText('10.0.1')).toBeTruthy();
+		const available = await screen.findByRole('list', { name: 'Available connectors' });
+		fireEvent.click(await within(available).findByRole('button', { name: new RegExp(`^${name}`) }));
+		fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
 
-	fireEvent.click(screen.getByRole('button', { name: 'Back to connectors' }));
-	const list = await screen.findByRole('region', { name: 'Your connectors' });
-	expect(await within(list).findByText('Update available')).toBeTruthy();
-	expect(
-		within(screen.getByRole('list', { name: 'Available connectors' })).queryByText('KiCad')
-	).toBeNull();
-});
+		expect(installOrUpdateConnector).toHaveBeenCalledWith('user-a', id);
+		expect(
+			(await screen.findByRole<HTMLButtonElement>('button', { name: 'Installing…' })).disabled
+		).toBe(true);
+		await act(() => vi.advanceTimersByTimeAsync(2000));
+		expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy();
+		expect(screen.getByText('10.0.1')).toBeTruthy();
+
+		fireEvent.click(screen.getByRole('button', { name: 'Back to connectors' }));
+		const list = await screen.findByRole('region', { name: 'Your connectors' });
+		expect(await within(list).findByText('Update available')).toBeTruthy();
+		expect(
+			within(screen.getByRole('list', { name: 'Available connectors' })).queryByText(name)
+		).toBeNull();
+		await openConnector(name);
+		fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+		expect(uninstallConnector).toHaveBeenCalledWith('user-a', id);
+	}
+);
 
 it('offers a retry with the install error', async () => {
 	mount(async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })]);

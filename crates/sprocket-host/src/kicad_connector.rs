@@ -68,6 +68,8 @@ pub struct ConnectorStatus {
     pub error: Option<String>,
     pub update_available: bool,
     pub kicad_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -172,6 +174,7 @@ impl KiCadConnector {
             state,
             error,
             kicad_version,
+            version: None,
         }
     }
 

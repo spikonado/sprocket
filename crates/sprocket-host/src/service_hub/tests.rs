@@ -2,6 +2,21 @@ use super::*;
 use crate::mcp_store::{McpConnector, McpTransport};
 
 #[test]
+fn modeling_sessions_are_headless_and_grant_only_the_run_workspace() {
+    let workspace = Path::new("/projects/enclosure with spaces");
+    let args = solidcraft_args(Some(workspace));
+    assert!(args.iter().any(|arg| arg == "--headless"));
+    assert!(args.iter().any(|arg| arg == "--require-allow-path"));
+    let grants: Vec<_> = args
+        .windows(2)
+        .filter(|pair| pair[0] == "--allow-path")
+        .map(|pair| pair[1].as_str())
+        .collect();
+    assert_eq!(grants, [workspace.to_str().unwrap()]);
+    assert_eq!(solidcraft_args(None), ["mcp", "--headless"]);
+}
+
+#[test]
 fn unannotated_tools_need_approval_and_saved_policy_wins() {
     let mut server = McpServer {
         connector: McpConnector {
@@ -123,7 +138,7 @@ async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
         temporary: true,
     })
     .unwrap();
-    let hub = RunServiceHub::new(&host, "user");
+    let hub = RunServiceHub::new(&host, "user", None);
     hub.update_remote(vec![remote_server(Some("notion"), "needs_auth")]);
 
     assert_eq!(

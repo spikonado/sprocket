@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,7 @@ use crate::Host;
 use crate::connector_catalog;
 use crate::mcp_client::McpClient;
 use crate::mcp_store::{McpConnector, McpServer, McpTransport};
+use crate::solidcraft_connector::MCP_ID;
 use crate::tool_install::ToolInstall;
 use crate::vercel_connector::Account;
 
@@ -172,15 +174,20 @@ type ConnectionSlot = Arc<tokio::sync::Mutex<Option<Connection>>>;
 
 struct RunServiceHub {
     host: Host,
+    workspace: Option<PathBuf>,
     user_id: String,
     subscription: tokio::sync::Mutex<Option<sprocket_convex::Subscription>>,
     remote: Mutex<Vec<RemoteServer>>,
     connections: Mutex<HashMap<String, ConnectionSlot>>,
 }
 
-pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<String>, Vec<String>) {
-    let hub = RunServiceHub::new(host, user_id);
-    let ready = join_all(CliConnector::ALL.map(|connector| async move {
+pub async fn for_run(
+    host: &Host,
+    user_id: &str,
+    workspace: &Path,
+) -> (SharedServiceHub, Vec<String>, Vec<String>) {
+    let hub = RunServiceHub::new(host, user_id, Some(workspace));
+    let mut ready = join_all(CliConnector::ALL.map(|connector| async move {
         tokio::time::timeout(CLI_STATUS_TIMEOUT, connector.is_set_up(host))
             .await
             .unwrap_or(false)
@@ -190,6 +197,9 @@ pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<Strin
     .into_iter()
     .flatten()
     .collect::<Vec<_>>();
+    if host.solidcraft.executable().is_some() {
+        ready.push("solidcraft".into());
+    }
     let mut installed = host.installed_connectors(&ready);
     match hub.remote_servers().await {
         Ok(servers) => installed.extend(
@@ -204,9 +214,10 @@ pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<Strin
 }
 
 impl RunServiceHub {
-    fn new(host: &Host, user_id: &str) -> Self {
+    fn new(host: &Host, user_id: &str, workspace: Option<&Path>) -> Self {
         Self {
             host: host.clone(),
+            workspace: workspace.map(Path::to_path_buf),
             user_id: user_id.to_owned(),
             subscription: tokio::sync::Mutex::new(None),
             remote: Mutex::default(),
@@ -303,6 +314,11 @@ impl RunServiceHub {
         let mut slot = slot.lock().await;
         match slot.as_ref() {
             Some(Connection::Connected(client)) if !client.is_closed() => return Ok(client.clone()),
+            Some(Connection::Connected(_)) if server.connector.id == MCP_ID => {
+                bail!(
+                    "SolidCraft's modeling session closed. Start a new run and open the last saved design to continue."
+                );
+            }
             Some(Connection::Failed { error, at }) if at.elapsed() < RETRY_AFTER => {
                 bail!("{error}")
             }
@@ -330,6 +346,9 @@ impl RunServiceHub {
     }
 
     async fn server(&self, id: &str) -> anyhow::Result<McpServer> {
+        if id == MCP_ID {
+            return self.solidcraft_server().await;
+        }
         if let Some(remote_id) = remote_connector_id(id) {
             return self
                 .remote_servers()
@@ -341,6 +360,30 @@ impl RunServiceHub {
         }
         let id = id.to_string();
         self.host.mcp.run(move |store| store.get(&id)).await
+    }
+
+    async fn solidcraft_server(&self) -> anyhow::Result<McpServer> {
+        let command = self
+            .host
+            .solidcraft
+            .executable()
+            .context("Install SolidCraft in Settings → Connectors.")?;
+        Ok(McpServer {
+            connector: McpConnector {
+                id: MCP_ID.into(),
+                name: "SolidCraft".into(),
+                transport: McpTransport::Stdio {
+                    command: command.to_string_lossy().into_owned(),
+                    args: solidcraft_args(self.workspace.as_deref()),
+                    env: vec![],
+                },
+            },
+            policies: self
+                .host
+                .mcp
+                .run(|store| store.solidcraft_policies())
+                .await?,
+        })
     }
 
     async fn resolve(&self, path: &str) -> anyhow::Result<(McpServer, Arc<McpClient>, Tool)> {
@@ -406,6 +449,16 @@ impl ServiceHub for RunServiceHub {
                 self.remote_servers()
             );
             let mut servers = Vec::new();
+            let solidcraft_installed = self.host.solidcraft.executable().is_some();
+            if solidcraft_installed {
+                match self.solidcraft_server().await {
+                    Ok(server) => servers.push(server),
+                    Err(error) => result.unavailable.push(Unavailable {
+                        connector: "SolidCraft".into(),
+                        error: format!("{error:#}"),
+                    }),
+                }
+            }
             match local {
                 Ok(local) => servers.extend(local),
                 Err(error) => result.unavailable.push(Unavailable {
@@ -442,6 +495,21 @@ impl ServiceHub for RunServiceHub {
                 self.cli_hits(&keywords)
             );
             hits.extend(connector_hits(&keywords, &remote));
+            if !solidcraft_installed {
+                let score = keyword_score(
+                    &keywords,
+                    &["solidcraft CAD parametric 3D modeling mechanical enclosure STEP STL"],
+                );
+                if score > 0 {
+                    hits.push((
+                        score,
+                        SearchHit::NotConnected {
+                            connector: "SolidCraft".into(),
+                            connector_id: "solidcraft".into(),
+                        },
+                    ));
+                }
+            }
             for (server, tools) in servers {
                 match tools {
                     Ok(tools) => hits.extend(tools.into_iter().filter_map(|tool| {
@@ -562,6 +630,9 @@ impl ServiceHub for RunServiceHub {
     }
 
     fn connector_name(&self, id: &str) -> Option<String> {
+        if id == "solidcraft" {
+            return Some("SolidCraft".into());
+        }
         if let Some(connector) = CliConnector::from_id(id) {
             return Some(connector.name().to_string());
         }
@@ -576,6 +647,18 @@ impl ServiceHub for RunServiceHub {
             .find(|s| s.connector_id == remote_id)
             .map(|s| s.name.clone())
     }
+}
+
+fn solidcraft_args(workspace: Option<&Path>) -> Vec<String> {
+    let mut args = vec!["mcp".into(), "--headless".into()];
+    if let Some(workspace) = workspace {
+        args.extend([
+            "--allow-path".into(),
+            workspace.to_string_lossy().into_owned(),
+            "--require-allow-path".into(),
+        ]);
+    }
+    args
 }
 
 fn connector_hits(keywords: &[String], remote: &[RemoteServer]) -> Vec<(usize, SearchHit)> {
@@ -698,7 +781,7 @@ pub async fn list_server_tools(
     if remote_connector_id(id).is_some() {
         host.machines.register(user_id).await?;
     }
-    let hub = RunServiceHub::new(host, user_id);
+    let hub = RunServiceHub::new(host, user_id, None);
     let server = hub.server(id).await?;
     let client = hub.connection(&server).await?;
     Ok(client

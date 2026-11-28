@@ -286,12 +286,13 @@ function signInRequest(userId: string, { connector, ...target }: SignInTarget) {
 }
 
 const connectorStatusSchema = z.object({
-	id: z.literal('kicad'),
+	id: z.enum(['kicad', 'solidcraft']),
 	name: z.string(),
 	state: z.enum(['notInstalled', 'installing', 'failed', 'installed']),
 	error: z.string().nullable(),
 	updateAvailable: z.boolean(),
-	kicadVersion: z.string().nullable()
+	kicadVersion: z.string().nullable(),
+	version: z.string().nullable().optional()
 });
 
 const mcpConnectorSchema = z.object({

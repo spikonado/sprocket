@@ -222,12 +222,13 @@ export type GitHubSettingsUpdate = {
 };
 
 export type ConnectorStatus = {
-	id: 'kicad';
+	id: 'kicad' | 'solidcraft';
 	name: string;
 	state: 'notInstalled' | 'installing' | 'failed' | 'installed';
 	error: string | null;
 	updateAvailable: boolean;
 	kicadVersion: string | null;
+	version?: string | null;
 };
 
 export type ToolPolicy = 'enabled' | 'ask' | 'disabled';

@@ -251,14 +251,14 @@ export function CatalogConnectorSetup({
 	);
 }
 
-function McpToolList({
+export function McpToolList({
 	userId,
 	localApi,
 	connectorId,
 	remote
 }: {
 	userId: string;
-	localApi: McpApi;
+	localApi: Pick<McpApi, 'fetchMcpTools' | 'setMcpToolPolicy'>;
 	connectorId: string;
 	remote?: RemoteMcpServer;
 }) {

@@ -1,0 +1,35 @@
+{
+	"version": "0.51.2",
+	"platforms": {
+		"linux-x64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.51.2/solidcraft-cli-0.51.2-linux-x86_64.tar.gz",
+			"bytes": 100998895,
+			"sha256": "20fd6fa8cffbbfbeded6e50c8bba109f34be91ef3d8621b71b8e6a20f9da7e22"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.51.2/solidcraft-cli-0.51.2-linux-aarch64.tar.gz",
+			"bytes": 91262905,
+			"sha256": "4cce70f0ada4e6afc0acd77904cc1c799707d979f974548c85d09a9d3bc6dd31"
+		},
+		"darwin-x64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.51.2/solidcraft-cli-0.51.2-macos-universal.zip",
+			"bytes": 192324132,
+			"sha256": "614c7699779ec0cebde74b62bb601cab3b8b194d6a944b3a9efd441213161da2"
+		},
+		"darwin-arm64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.51.2/solidcraft-cli-0.51.2-macos-universal.zip",
+			"bytes": 192324132,
+			"sha256": "614c7699779ec0cebde74b62bb601cab3b8b194d6a944b3a9efd441213161da2"
+		},
+		"win32-x64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.51.2/solidcraft-cli-0.51.2-windows-x64.zip",
+			"bytes": 94174087,
+			"sha256": "2659d280d1903ec72fc5e9279e5e95b6d77b74e83cedca615eeb789ce54770d1"
+		},
+		"win32-arm64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.51.2/solidcraft-cli-0.51.2-windows-arm64.zip",
+			"bytes": 83758107,
+			"sha256": "1618385210c9003356be96a971d1b4235cb5cf15d84745be8cbd623b9359ee21"
+		}
+	}
+}

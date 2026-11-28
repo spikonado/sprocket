@@ -67,6 +67,39 @@ describe('workspace launch fragments', () => {
 	});
 });
 
+it('preserves managed CAD versions and routes SolidCraft actions', async () => {
+	const kicad = {
+		id: 'kicad',
+		name: 'KiCad',
+		state: 'installed',
+		error: null,
+		updateAvailable: false,
+		kicadVersion: '10.0.1'
+	};
+
+	const solidcraft = {
+		...kicad,
+		id: 'solidcraft',
+		name: 'SolidCraft',
+		kicadVersion: null,
+		version: '1.0.0'
+	};
+
+	const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
+		Response.json(init?.method ? solidcraft : [kicad, solidcraft])
+	);
+
+	vi.stubGlobal('fetch', fetch);
+	const client = createLocalClient('http://127.0.0.1:7731');
+	expect(await client.fetchConnectors('user-a')).toEqual([kicad, solidcraft]);
+	expect(await client.installOrUpdateConnector('user-a', 'solidcraft')).toEqual(solidcraft);
+	expect(await client.uninstallConnector('user-a', 'solidcraft')).toEqual(solidcraft);
+	expect(fetch.mock.calls.slice(1).map(([url, init]) => [url, init?.method])).toEqual([
+		['http://127.0.0.1:7731/api/connectors/solidcraft/install', 'POST'],
+		['http://127.0.0.1:7731/api/connectors/solidcraft/uninstall', 'POST']
+	]);
+});
+
 describe('KiCad component models', () => {
 	it('returns no stream for a board without models', async () => {
 		vi.stubGlobal(

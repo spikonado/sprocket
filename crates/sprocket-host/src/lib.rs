@@ -33,6 +33,7 @@ mod python_install;
 pub mod run_recovery;
 mod sealed_file;
 pub mod service_hub;
+pub mod solidcraft_connector;
 mod subagent_launcher;
 mod tool_install;
 pub mod transcript_client;
@@ -123,6 +124,7 @@ pub struct Host {
     pub package_updates: Arc<PackageUpdateManager>,
     pub browsers: Arc<BrowserManager>,
     pub kicad: Arc<KiCadConnector>,
+    pub solidcraft: Arc<solidcraft_connector::SolidCraftConnector>,
     pub kicad_scenes: Arc<KiCadScenes>,
     pub mcp: Arc<McpStore>,
     pub claude_code_cli: Arc<ClaudeCodeCli>,
@@ -197,6 +199,7 @@ impl Host {
             package_updates,
             browsers: BrowserManager::new(data_dir.to_path_buf())?,
             kicad: Arc::new(KiCadConnector::new(data_dir, Arc::clone(&python))?),
+            solidcraft: Arc::new(solidcraft_connector::SolidCraftConnector::new(data_dir)?),
             kicad_scenes: Arc::default(),
             mcp: Arc::new(McpStore::new(data_dir, sealed_file::os_key_store())),
             claude_code: sprocket_agent::ClaudeCode::new(
@@ -239,6 +242,7 @@ impl Host {
                 self.browsers.environment(),
                 [
                     self.kicad.bin_dir(),
+                    self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),
                     self.vercel.bin_dir(),
@@ -267,6 +271,7 @@ impl Host {
             (self.desktop.bin_dir(), vec!["agent-desktop"]),
             (self.gh.bin_dir(), vec!["gh"]),
             (self.vercel.bin_dir(), vec!["vercel"]),
+            (self.solidcraft.bin_dir(), vec!["solidcraft-cli"]),
             (
                 self.kicad.bin_dir(),
                 vec![
@@ -305,6 +310,7 @@ impl Host {
             ("github", self.github.installed()),
             ("vercel", self.vercel.installed()),
             ("kicad", self.kicad.installed()),
+            ("solidcraft", self.solidcraft.installed()),
         ]
         .into_iter()
         .filter(|(id, _)| ready.iter().any(|ready| ready == id))

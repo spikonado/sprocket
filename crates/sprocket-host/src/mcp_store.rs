@@ -10,6 +10,7 @@ use sprocket_agent::services::{ToolPolicy, loopback_http_url};
 use crate::profile::write_private_file;
 use crate::sealed_file::{KeyStore, SealedFile};
 use crate::service_hub::CliConnector;
+use crate::solidcraft_connector::MCP_ID;
 
 const SERVERS_FILE: &str = "mcp-servers.json";
 const SECRETS_FILE: &str = "mcp-secrets";
@@ -59,6 +60,8 @@ pub enum NewMcpTransport {
 #[derive(Default, Deserialize, Serialize)]
 struct ServersFile {
     servers: Vec<McpServer>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    solidcraft_policies: BTreeMap<String, ToolPolicy>,
 }
 
 type Secrets = BTreeMap<String, BTreeMap<String, String>>;
@@ -155,13 +158,22 @@ impl McpStore {
     pub fn set_policy(&self, id: &str, tool: &str, policy: ToolPolicy) -> anyhow::Result<()> {
         let _guard = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_servers()?;
-        let server = file
-            .servers
-            .iter_mut()
-            .find(|server| server.connector.id == id)
-            .with_context(|| format!("No MCP server has the ID '{id}'."))?;
-        server.policies.insert(tool.to_string(), policy);
+        let policies = if id == MCP_ID {
+            &mut file.solidcraft_policies
+        } else {
+            &mut file
+                .servers
+                .iter_mut()
+                .find(|server| server.connector.id == id)
+                .with_context(|| format!("No MCP server has the ID '{id}'."))?
+                .policies
+        };
+        policies.insert(tool.to_string(), policy);
         self.write_servers(&file)
+    }
+
+    pub(crate) fn solidcraft_policies(&self) -> anyhow::Result<BTreeMap<String, ToolPolicy>> {
+        Ok(self.read_servers()?.solidcraft_policies)
     }
 
     fn read_servers(&self) -> anyhow::Result<ServersFile> {
