@@ -1,8 +1,8 @@
 # Sprocket
 
-An AI agent for hardware and software.
+The best AI agent for hardware and software.
 
-Sprocket designs electronics, writes and tests code, and can buy what your project needs with your approval. It works in your project folder using shell commands, browsers, desktop apps, and connected services.
+Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
 
 [![Sprocket app with project threads and the agent's work](./assets/sprocket.webp)](https://usesprocket.dev)
 
@@ -13,10 +13,6 @@ Download the desktop app for macOS, Windows, or Linux from the [latest release](
 ```sh
 npx usesprocket --web
 ```
-
-Sign in, choose **Add project → Local folder**, and send the agent a task. The Free plan includes monthly AI usage, so you don't need an API key to start. You can also use your own API keys or provider subscriptions.
-
-Sprocket runs as your user on your real files. Commands aren't sandboxed. Thread content, artifacts, and attachments sync to the cloud. See [Data storage and privacy](https://usesprocket.dev/docs/account/data-and-privacy).
 
 ### Run a task from your terminal
 
@@ -32,13 +28,9 @@ sprocket run "Fix the failing tests"
 
 ## Documentation
 
-- [Agent tools and connectors](https://usesprocket.dev/docs/use/agent-tools): builds, browser testing, desktop apps, connected services, and subagents.
-- [Hardware development](https://usesprocket.dev/docs/use/hardware): parts, circuit boards, firmware, wiring, and assembly.
-- [AGENTS.md and skills](https://usesprocket.dev/docs/use/instructions-and-skills): project rules and reusable workflows.
-- [AI models and providers](https://usesprocket.dev/docs/use/models-and-providers): model selection, API keys, subscriptions, and fallback.
-- [CLI reference](https://usesprocket.dev/docs/reference/cli) and [troubleshooting](https://usesprocket.dev/docs/troubleshooting).
+You can view the complete documentation for Sprocket [here](https://usesprocket.dev/docs).
 
-For usage limits and costs, see [plans and pricing](https://usesprocket.dev/pricing). For help, email [aarav@spikonado.com](mailto:aarav@spikonado.com) or [open an issue](https://github.com/spikonado/sprocket/issues).
+For help, email [aarav@spikonado.com](mailto:aarav@spikonado.com) or [open an issue](https://github.com/spikonado/sprocket/issues).
 
 ## License
 
