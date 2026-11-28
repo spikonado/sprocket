@@ -83,6 +83,12 @@ pub enum SearchHit {
         connector: String,
         connector_id: String,
     },
+    Cli {
+        connector: String,
+        connector_id: String,
+        command: String,
+        description: String,
+    },
     #[serde(untagged)]
     Connected {
         path: String,

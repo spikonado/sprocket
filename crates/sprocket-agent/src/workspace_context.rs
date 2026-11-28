@@ -27,6 +27,7 @@ impl WorkspaceContext {
         workspace_instructions: &[WorkspaceInstruction],
         skills: &[WorkspaceSkill],
         connectors: &[String],
+        ready_connectors: &[String],
         thread_id: &str,
         transcript_dir: &Path,
         workspace_root: &Path,
@@ -34,7 +35,7 @@ impl WorkspaceContext {
         Self {
             instructions: format!(
                 "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Installed connectors\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
-                skills_section(skills),
+                skills_section(skills, ready_connectors),
                 connectors_section(connectors),
                 instructions_section(workspace_instructions)
             ),
@@ -76,17 +77,23 @@ pub(crate) fn unseen(shown: &[HiddenPrompt], live: [HiddenPrompt; 2]) -> Vec<Hid
         .collect()
 }
 
-fn skills_section(skills: &[WorkspaceSkill]) -> String {
+fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> String {
     let entries = skills
         .iter()
         .filter(|skill| !skill.disable_model_invocation)
+        .filter(|skill| {
+            skill
+                .requires_connector
+                .as_ref()
+                .is_none_or(|connector| ready_connectors.contains(connector))
+        })
         .map(|skill| {
             let description = collapse_whitespace(&skill.description);
             format!("- name: {}\n  description: {description}", skill.name)
         })
         .collect::<Vec<_>>();
     if entries.is_empty() {
-        "No skills are installed.".to_string()
+        "No skills are available for model invocation.".to_string()
     } else {
         format!("<SKILLS>\n{}\n</SKILLS>", entries.join("\n"))
     }

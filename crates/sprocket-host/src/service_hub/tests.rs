@@ -76,7 +76,9 @@ fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> 
                 connector,
                 connector_id,
             } => (connector_id, connector),
-            SearchHit::Connected { .. } => panic!("expected a connector setup request"),
+            SearchHit::Connected { .. } | SearchHit::Cli { .. } => {
+                panic!("expected a connector setup request")
+            }
         })
         .collect()
 }

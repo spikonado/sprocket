@@ -205,7 +205,7 @@ async fn launch_agent_inner(
         .begin(recovery, owner)
         .await
         .map_err(LaunchError::Internal)?;
-    let (service_hub, installed_connectors) =
+    let (service_hub, installed_connectors, ready_connectors) =
         crate::service_hub::for_run(&host, &payload.user_id).await;
     let request = RunAgentRequest {
         chatgpt_credentials: Some(host.chatgpt_credentials.for_user(payload.user_id.clone())),
@@ -237,6 +237,8 @@ async fn launch_agent_inner(
         subagent_launcher: Some(crate::subagent_launcher::launcher(&host)),
         transcript_store: Some(Arc::clone(&host.transcript)),
         installed_connectors,
+        ready_connectors,
+        available_clis: host.available_clis(),
         service_hub: Some(service_hub),
     };
 

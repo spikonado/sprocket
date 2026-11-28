@@ -106,20 +106,28 @@ fn base_instructions(
     model_id: &str,
     reasoning_effort: &str,
     co_author_commits: bool,
+    available_clis: &[String],
 ) -> String {
     let co_author = if co_author_commits {
         format!("\n{COMMIT_CO_AUTHOR_LINE}")
     } else {
         String::new()
     };
-    SYSTEM_PROMPT_TEMPLATE
+    let mut instructions = SYSTEM_PROMPT_TEMPLATE
         .trim_end()
         .replace(
             MODEL_IDENTITY_PLACEHOLDER,
             &format!("Your model is {model_label} ({model_id})."),
         )
         .replace(REASONING_EFFORT_PLACEHOLDER, reasoning_effort)
-        .replace(&format!("\n{COMMIT_CO_AUTHOR_PLACEHOLDER}"), &co_author)
+        .replace(&format!("\n{COMMIT_CO_AUTHOR_PLACEHOLDER}"), &co_author);
+    if !available_clis.is_empty() {
+        instructions.push_str(&format!(
+            "\n\nThe following CLIs are available to you: {}.\n",
+            available_clis.join(", ")
+        ));
+    }
+    instructions
 }
 
 async fn cleanup_twice<T, F, Fut>(
@@ -768,6 +776,7 @@ pub async fn run_agent(
                     &handoff.selected_model,
                     &handoff.reasoning_effort,
                     context.co_author_commits,
+                    &request.available_clis,
                 ),
                 usage_pricing: handoff_capabilities.usage_pricing,
                 route: handoff_capabilities.route,
@@ -866,6 +875,7 @@ pub async fn run_agent(
             &workspace_instructions,
             &skills,
             &request.installed_connectors,
+            &request.ready_connectors,
             &context.run.thread_id,
             &transcript_dir,
             &workspace_root,
@@ -875,6 +885,7 @@ pub async fn run_agent(
             &context.run.selected_model,
             &reasoning_effort,
             context.co_author_commits,
+            &request.available_clis,
         );
         let continue_without_prompt = should_continue_without_prompt(
             prior_history.continue_from_finished_turns,

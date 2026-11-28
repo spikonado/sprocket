@@ -4,6 +4,10 @@ Clients older than v0.4.2 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
+### Connector search tool rename
+
+Released agents submit `service_search` jobs. Keep accepting that job kind alongside `search_connectors` until those agents age out, then move `service_search` to the stored-only job kinds. Historical transcripts keep the old name readable.
+
 ### Transcript part format
 
 Released v0.5.x agents send completion `work`, separate `toolInvocations`, and section metadata on `beginToolJob`. Keep accepting those arguments. Current agents put `toolInvocationId` on each completion call item and send no section data. Completion `sections` are ignored, as described in "Retired transcript section summaries".

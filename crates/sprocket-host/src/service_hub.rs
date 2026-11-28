@@ -119,6 +119,28 @@ impl CliConnector {
         }
     }
 
+    fn command(self) -> &'static str {
+        match self {
+            Self::GitHub => "gh",
+            Self::Vercel => "vercel",
+            Self::KiCad => "kicad-cli",
+        }
+    }
+
+    fn guidance(self) -> &'static str {
+        match self {
+            Self::GitHub => {
+                "Run `gh` with exec_cmd. Use `gh --help` for commands or `gh api` for the GitHub API."
+            }
+            Self::Vercel => {
+                "Run `vercel` with exec_cmd. Use `vercel --help` for deployment, project, and domain commands."
+            }
+            Self::KiCad => {
+                "Read the designing-pcbs skill, then run `kicad-cli` with exec_cmd. Use `kicad-cli --help` for schematic and PCB commands."
+            }
+        }
+    }
+
     async fn is_set_up(self, host: &Host) -> bool {
         match self {
             Self::GitHub => {
@@ -156,9 +178,19 @@ struct RunServiceHub {
     connections: Mutex<HashMap<String, ConnectionSlot>>,
 }
 
-pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<String>) {
+pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<String>, Vec<String>) {
     let hub = RunServiceHub::new(host, user_id);
-    let mut installed = host.installed_connectors();
+    let ready = join_all(CliConnector::ALL.map(|connector| async move {
+        tokio::time::timeout(CLI_STATUS_TIMEOUT, connector.is_set_up(host))
+            .await
+            .unwrap_or(false)
+            .then(|| connector.id().to_string())
+    }))
+    .await
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+    let mut installed = host.installed_connectors(&ready);
     match hub.remote_servers().await {
         Ok(servers) => installed.extend(
             servers
@@ -168,7 +200,7 @@ pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<Strin
         ),
         Err(error) => tracing::warn!("couldn't list remote MCP connectors: {error:#}"),
     }
-    (Arc::new(hub), installed)
+    (Arc::new(hub), installed, ready)
 }
 
 impl RunServiceHub {
@@ -312,7 +344,8 @@ impl RunServiceHub {
     }
 
     async fn resolve(&self, path: &str) -> anyhow::Result<(McpServer, Arc<McpClient>, Tool)> {
-        let (id, name) = split_tool_path(path).context("Use a tool path from service_search.")?;
+        let (id, name) =
+            split_tool_path(path).context("Use an MCP tool path from search_connectors.")?;
         let server = self.server(id).await?;
         let client = self.connection(&server).await?;
         let tool = client
@@ -328,22 +361,32 @@ impl RunServiceHub {
         join_all(CliConnector::ALL.into_iter().filter_map(|connector| {
             let score = keyword_score(
                 keywords,
-                &[connector.id(), connector.name(), connector.keywords()],
+                &[
+                    connector.id(),
+                    connector.name(),
+                    connector.command(),
+                    connector.keywords(),
+                ],
             );
             (score > 0).then_some(async move {
                 let set_up =
                     tokio::time::timeout(CLI_STATUS_TIMEOUT, connector.is_set_up(&self.host))
                         .await
-                        .unwrap_or(true);
-                (!set_up).then(|| {
-                    (
-                        score,
-                        SearchHit::NotConnected {
-                            connector: connector.name().into(),
-                            connector_id: connector.id().into(),
-                        },
-                    )
-                })
+                        .ok()?;
+                let hit = if set_up {
+                    SearchHit::Cli {
+                        connector: connector.name().into(),
+                        connector_id: connector.id().into(),
+                        command: connector.command().into(),
+                        description: connector.guidance().into(),
+                    }
+                } else {
+                    SearchHit::NotConnected {
+                        connector: connector.name().into(),
+                        connector_id: connector.id().into(),
+                    }
+                };
+                Some((score, hit))
             })
         }))
         .await

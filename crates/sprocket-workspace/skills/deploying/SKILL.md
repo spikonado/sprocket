@@ -1,5 +1,6 @@
 ---
 name: deploying
+requires-connector: vercel
 description: 'Use when deploying a project, or checking, debugging, or configuring a deployment (logs, env vars, domains).'
 ---
 
@@ -7,10 +8,8 @@ If the project already deploys somewhere else, with a `fly.toml`, a `wrangler.to
 
 Otherwise deploy with the Vercel connector's CLI, `vercel`, from the project's root.
 
-## Set up the connector
+## CLI usage
 
-- Check that Vercel is under "Installed connectors" in the workspace instructions. If it isn't, ask the user to install it.
-- Run `vercel whoami`. If you aren't logged in, ask the user to sign in on the Vercel connector, then wait. Leave `vercel login` and tokens to the user.
 - Pass `--non-interactive` to every command, so a prompt fails with a message instead of waiting on input.
 - Read `vercel <command> --help` before using a flag you haven't used in this run. The CLI changes often.
 
