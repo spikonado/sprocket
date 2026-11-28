@@ -444,7 +444,7 @@ pub(super) enum ReplayedOutput {
 }
 
 impl ReplayedOutput {
-    fn into_content(self) -> Vec<ToolResultContent> {
+    pub(super) fn into_content(self) -> Vec<ToolResultContent> {
         match self {
             Self::Text(text) => vec![ToolResultContent::text(text)],
             Self::Image(ReplayedImage {
@@ -470,22 +470,28 @@ impl ReplayedOutput {
     }
 
     pub(super) fn into_history_items(self) -> anyhow::Result<Vec<AgentHistoryToolResultItem>> {
-        self.into_content()
-            .into_iter()
-            .map(|content| match content {
-                ToolResultContent::Image(image) => Ok(AgentHistoryToolResultItem::Image {
-                    image_json: serde_json::to_string(&image)
-                        .context("failed to serialize replayed image")?,
-                }),
-                ToolResultContent::Text(text) => {
-                    Ok(AgentHistoryToolResultItem::Text { text: text.text })
-                }
-                ToolResultContent::Json { value } => Ok(AgentHistoryToolResultItem::Text {
-                    text: value.to_string(),
-                }),
-            })
-            .collect()
+        history_items_from_content(self.into_content())
     }
+}
+
+pub(super) fn history_items_from_content(
+    content: Vec<ToolResultContent>,
+) -> anyhow::Result<Vec<AgentHistoryToolResultItem>> {
+    content
+        .into_iter()
+        .map(|content| match content {
+            ToolResultContent::Image(image) => Ok(AgentHistoryToolResultItem::Image {
+                image_json: serde_json::to_string(&image)
+                    .context("failed to serialize replayed image")?,
+            }),
+            ToolResultContent::Text(text) => {
+                Ok(AgentHistoryToolResultItem::Text { text: text.text })
+            }
+            ToolResultContent::Json { value } => Ok(AgentHistoryToolResultItem::Text {
+                text: value.to_string(),
+            }),
+        })
+        .collect()
 }
 
 async fn replay_image_output(

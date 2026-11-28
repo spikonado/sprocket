@@ -1,6 +1,83 @@
 use super::super::questions::QuestionAnswer;
 use super::*;
 
+#[tokio::test]
+async fn mcp_images_reach_the_model_as_images_and_replay_without_base64_text() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 2)
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    let data = STANDARD.encode(bytes.into_inner());
+    let output = json!({
+        "content": [
+            {"type": "text", "text": "Box render"},
+            {"type": "image", "data": data, "mimeType": "image/png"}
+        ],
+        "structuredContent": {"volume": 1000},
+        "isError": false
+    });
+    let persisted = persist_service_output(output, directory.path(), &WorkspaceCancellation::new())
+        .await
+        .unwrap();
+    assert!(persisted["content"][1].get("data").is_none());
+    let live = replay_service_output(&persisted, true).await.unwrap();
+    let [
+        ToolResultContent::Json { value },
+        ToolResultContent::Image(_),
+    ] = live.as_content()
+    else {
+        panic!("expected text and an image");
+    };
+    assert_eq!(value["content"][0]["text"], "Box render");
+    assert_eq!(value["structuredContent"]["volume"], 1000);
+    assert!(!value.to_string().contains(&data));
+    let mut stored = persisted.clone();
+    encode_stored_result(ServiceCallTool::NAME, &mut stored);
+    let history = replay_stored_service_output(&stored, true).await.unwrap();
+    let [
+        crate::types::AgentHistoryToolResultItem::Text { text },
+        crate::types::AgentHistoryToolResultItem::Image { .. },
+    ] = history.as_slice()
+    else {
+        panic!("expected service metadata and an image in history");
+    };
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap(), *value);
+    assert_eq!(
+        replay_service_output(&persisted, false)
+            .await
+            .unwrap()
+            .as_content()
+            .len(),
+        1
+    );
+
+    directory.close().unwrap();
+    let history = replay_stored_service_output(&stored, true).await.unwrap();
+    let [
+        crate::types::AgentHistoryToolResultItem::Text { text },
+        crate::types::AgentHistoryToolResultItem::Text { text: unavailable },
+    ] = history.as_slice()
+    else {
+        panic!("expected service output and an unavailable image notice");
+    };
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap(), *value);
+    assert!(unavailable.contains("not available in the local cache"));
+
+    let mut legacy = json!({"content": [{"type": "image", "mimeType": "image/png", "data": data}]});
+    encode_stored_result(ServiceCallTool::NAME, &mut legacy);
+    let history = replay_stored_service_output(&legacy, true).await.unwrap();
+    let [crate::types::AgentHistoryToolResultItem::Text { text }] = history.as_slice() else {
+        panic!("expected legacy image metadata");
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap(),
+        json!({
+            "content": [{"type": "image", "mimeType": "image/png"}]
+        })
+    );
+}
+
 fn snapshot(status: &str, answer: Option<QuestionAnswer>) -> QuestionSnapshot {
     QuestionSnapshot {
         question_id: "q1".to_string(),

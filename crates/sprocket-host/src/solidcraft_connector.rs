@@ -107,7 +107,7 @@ impl SolidCraftConnector {
         });
     }
 
-    pub async fn uninstall(&self) -> anyhow::Result<()> {
+    pub async fn uninstall(self: &Arc<Self>) -> anyhow::Result<()> {
         {
             let mut activity = self.activity();
             ensure!(
@@ -116,10 +116,20 @@ impl SolidCraftConnector {
             );
             *activity = Activity::Uninstalling;
         }
-        let result = self.remove_installs().await;
-        let failure = result.as_ref().err().map(|error| format!("{error:#}"));
-        *self.activity() = failure.map_or(Activity::Idle, Activity::Failed);
-        result
+        let connector = Arc::clone(self);
+        tokio::spawn(async move {
+            let result = tokio::spawn({
+                let connector = Arc::clone(&connector);
+                async move { connector.remove_installs().await }
+            })
+            .await
+            .context("SolidCraft removal task failed")
+            .and_then(|result| result);
+            let failure = result.as_ref().err().map(|error| format!("{error:#}"));
+            *connector.activity() = failure.map_or(Activity::Idle, Activity::Failed);
+            result
+        })
+        .await?
     }
 
     pub fn executable(&self) -> Option<PathBuf> {
@@ -215,9 +225,10 @@ impl SolidCraftConnector {
 
     async fn remove_installs(&self) -> anyhow::Result<()> {
         tokio::fs::create_dir_all(&self.root).await?;
-        let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
+        let lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
         let root = self.root.clone();
         tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+            let _lock = lock;
             for entry in fs::read_dir(&root)? {
                 let entry = entry?;
                 let name = entry.file_name().to_string_lossy().into_owned();

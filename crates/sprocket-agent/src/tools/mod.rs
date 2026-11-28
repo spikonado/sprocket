@@ -148,7 +148,7 @@ pub(crate) async fn hydrate_tool_history(
         };
         if tool.status != "started"
             && (parse_file::is_parse_file_tool(name)
-                || matches!(name, "scrape_url" | "screenshot_url"))
+                || matches!(name, "scrape_url" | "screenshot_url" | "service_call"))
         {
             let id = calls
                 .for_result(part)
@@ -169,6 +169,16 @@ pub(crate) async fn hydrate_tool_history(
                 continue;
             }
             let Some(output) = &tool.output else { continue };
+            if name == "service_call" {
+                *items = match services::replay_stored_service_output(output, supports_images).await
+                {
+                    Ok(items) => items,
+                    Err(error) => vec![AgentHistoryToolResultItem::Text {
+                        text: format!("Previous service output is not available: {error}."),
+                    }],
+                };
+                continue;
+            }
             let is_image =
                 output.get("outputType").and_then(serde_json::Value::as_str) == Some("image");
             if !is_image && !parse_file::is_parse_file_tool(name) {

@@ -10,7 +10,7 @@ fn seed_install(connector: &SolidCraftConnector, version: &str) {
 #[tokio::test]
 async fn failed_update_keeps_previous_install_usable_and_uninstall_removes_it() {
     let temp = tempfile::tempdir().unwrap();
-    let connector = SolidCraftConnector::new(temp.path()).unwrap();
+    let connector = Arc::new(SolidCraftConnector::new(temp.path()).unwrap());
     seed_install(&connector, "0.1.0");
     connector.finish(Err(anyhow::anyhow!("download failed")));
 
@@ -38,6 +38,34 @@ async fn incomplete_install_is_not_exposed_and_setup_operations_do_not_overlap()
     connector.start_install_or_update();
     assert!(connector.uninstall().await.is_err());
     assert_eq!(connector.status().await.state, ConnectorState::Installing);
+}
+
+#[tokio::test]
+async fn removal_finishes_when_the_request_disconnects() {
+    let temp = tempfile::tempdir().unwrap();
+    let connector = Arc::new(SolidCraftConnector::new(temp.path()).unwrap());
+    seed_install(&connector, "0.1.0");
+    let lock = acquire_lock(connector.root.join(INSTALL_LOCK))
+        .await
+        .unwrap();
+    {
+        let mut request = Box::pin(connector.uninstall());
+        assert!(futures::poll!(&mut request).is_pending());
+    }
+    connector.start_install_or_update();
+    assert!(matches!(*connector.activity(), Activity::Uninstalling));
+    assert!(connector.uninstall().await.is_err());
+    drop(lock);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while matches!(*connector.activity(), Activity::Uninstalling) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(connector.status().await.state, ConnectorState::NotInstalled);
+    assert!(!connector.root.join("0.1.0").exists());
+    connector.uninstall().await.unwrap();
 }
 
 #[test]

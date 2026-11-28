@@ -1,10 +1,20 @@
-use rig::tool::{Tool, ToolExecutionError};
+use std::path::Path;
+
+use anyhow::Context;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rig::message::{MimeType, ToolResultContent};
+use rig::tool::{Tool, ToolExecutionError, ToolOutput};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sprocket_workspace::WorkspaceCancellation;
 
 use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms};
 use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
+use super::convert::{
+    MAX_PARSE_FILE_IMAGE_BYTES, fit_image_for_model, history_items_from_content,
+    persist_image_bytes, replay_local_tool_output, run_cancellable_blocking,
+};
 use super::job::{execute_serialized_tool_job, execute_tool_job_with_id};
 use super::questions::{
     MAX_QUESTION_CHARS, NewQuestion, QuestionSnapshot, ask_and_observe, ask_and_settle,
@@ -220,7 +230,7 @@ impl rig::tool::Tool for ServiceCallTool {
     const NAME: &'static str = "service_call";
     type Error = ToolExecutionError;
     type Args = ServiceCallArgs;
-    type Output = serde_json::Value;
+    type Output = ToolOutput;
 
     fn description(&self) -> String {
         "Call a service tool by path. Some tools wait for the user's approval.".to_string()
@@ -237,14 +247,111 @@ impl rig::tool::Tool for ServiceCallTool {
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
         let payload = serde_json::to_value(&args).map_err(|e| tool_error(e.into()))?;
-        execute_tool_job_with_id(&self.0, Self::NAME, payload, |cancellation, job_id| {
-            let context = self.0.clone();
-            async move {
-                cancelled_read(&cancellation, call_service(context, hub, job_id, args)).await
-            }
-        })
-        .await
+        let cache_dir = self.0.transcript_dir.join(Self::NAME);
+        let persisted =
+            execute_tool_job_with_id(&self.0, Self::NAME, payload, |cancellation, job_id| {
+                let context = self.0.clone();
+                async move {
+                    let output =
+                        cancelled_read(&cancellation, call_service(context, hub, job_id, args))
+                            .await?;
+                    persist_service_output(output, &cache_dir, &cancellation)
+                        .await
+                        .map_err(tool_error)
+                }
+            })
+            .await?;
+        replay_service_output(&persisted, self.0.supports_images)
+            .await
+            .map_err(tool_error)
     }
+}
+
+async fn persist_service_output(
+    mut output: Value,
+    cache_dir: &Path,
+    cancellation: &WorkspaceCancellation,
+) -> anyhow::Result<Value> {
+    if let Some(content) = output.get_mut("content").and_then(Value::as_array_mut) {
+        for item in content {
+            if item.get("type").and_then(Value::as_str) != Some("image") {
+                continue;
+            }
+            let block = item.as_object_mut().context("MCP image is not an object")?;
+            let data = block
+                .get("data")
+                .and_then(Value::as_str)
+                .context("MCP image is missing data")?;
+            anyhow::ensure!(
+                data.len() <= MAX_PARSE_FILE_IMAGE_BYTES.div_ceil(3) * 4,
+                "MCP image exceeds the model image size limit"
+            );
+            let bytes = STANDARD
+                .decode(data)
+                .context("MCP image has invalid base64 data")?;
+            let image =
+                run_cancellable_blocking(cancellation, move || fit_image_for_model(bytes)).await?;
+            let path = persist_image_bytes(cache_dir, &image.bytes, &image.media_type).await?;
+            block.remove("data");
+            block.insert(
+                "image".to_string(),
+                json!({
+                    "outputType": "image",
+                    "path": path,
+                    "mediaType": image.media_type.to_mime_type(),
+                    "byteSize": image.bytes.len(),
+                    "width": image.width,
+                    "height": image.height,
+                }),
+            );
+        }
+    }
+    Ok(output)
+}
+
+async fn replay_service_output(
+    output: &Value,
+    supports_images: bool,
+) -> anyhow::Result<ToolOutput> {
+    let mut output = output.clone();
+    let mut images = Vec::new();
+    if let Some(items) = output.get_mut("content").and_then(Value::as_array_mut) {
+        for item in items {
+            if item.get("type").and_then(Value::as_str) != Some("image") {
+                continue;
+            }
+            item.as_object_mut()
+                .context("MCP image is not an object")?
+                .remove("data");
+            if supports_images && let Some(image) = item.get("image") {
+                match replay_local_tool_output(image).await {
+                    Ok(image) => images.extend(image.into_content()),
+                    Err(error) => images.push(ToolResultContent::text(format!(
+                        "Service image is not available in the local cache: {error}."
+                    ))),
+                }
+            }
+        }
+    }
+    let mut content = vec![ToolResultContent::json(output)];
+    content.extend(images);
+    Ok(ToolOutput::content(content)?)
+}
+
+pub(super) async fn replay_stored_service_output(
+    output: &Value,
+    supports_images: bool,
+) -> anyhow::Result<Vec<crate::types::AgentHistoryToolResultItem>> {
+    let mut output = output.clone();
+    for key in ["content", "structuredContent"] {
+        if let Some(value) = output.get_mut(key)
+            && let Some(encoded) = value.as_str()
+        {
+            *value = serde_json::from_str(encoded)?;
+        }
+    }
+    let replayed = replay_service_output(&output, supports_images).await?;
+    history_items_from_content(replayed.into_content())
 }
 
 async fn call_service(
