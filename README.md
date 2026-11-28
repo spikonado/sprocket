@@ -1,8 +1,32 @@
-# Sprocket
+<p align="center">
+  <a href="https://usesprocket.dev">
+    <img src="./apps/web/static/logo.svg" width="96" height="96" alt="Sprocket logo" />
+  </a>
+</p>
 
-An AI agent for hardware and software.
+<h1 align="center">Sprocket</h1>
 
-Sprocket designs electronics, writes and tests code, and can buy what your project needs with your approval. It works in your project folder using shell commands, browsers, desktop apps, and connected services.
+<p align="center">
+  <strong>The best AI agent for hardware and software.</strong><br />
+  Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
+</p>
+
+<p align="center">
+  <a href="https://usesprocket.dev">Website</a> ·
+  <a href="https://github.com/spikonado/sprocket/releases/latest">Download</a> ·
+  <a href="https://usesprocket.dev/docs">Documentation</a> ·
+  <a href="https://github.com/spikonado/sprocket/issues">Issues</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/spikonado/sprocket/releases/latest"><img src="https://img.shields.io/github/v/release/spikonado/sprocket?logo=github&amp;label=release" alt="Latest release" /></a>
+  <a href="https://www.npmjs.com/package/usesprocket"><img src="https://img.shields.io/npm/dm/usesprocket?logo=npm&amp;label=npm%20downloads" alt="Monthly npm downloads" /></a>
+  <a href="https://github.com/spikonado/sprocket/stargazers"><img src="https://img.shields.io/github/stars/spikonado/sprocket?logo=github&amp;label=stars" alt="GitHub stars" /></a>
+  <br />
+  <a href="https://github.com/spikonado/sprocket/releases"><img src="https://img.shields.io/github/downloads/spikonado/sprocket/total?logo=github&amp;label=release%20downloads" alt="Total GitHub release downloads" /></a>
+  <a href="https://github.com/spikonado/sprocket/graphs/contributors"><img src="https://img.shields.io/github/contributors/spikonado/sprocket?logo=github" alt="GitHub contributors" /></a>
+  <a href="https://github.com/spikonado/sprocket/actions/workflows/build-test.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/spikonado/sprocket/build-test.yml?branch=main&amp;logo=githubactions&amp;logoColor=white&amp;label=build%20%26%20test" alt="Build and test status on main" /></a>
+</p>
 
 [![Sprocket app with project threads and the agent's work](./assets/sprocket.webp)](https://usesprocket.dev)
 
@@ -13,10 +37,6 @@ Download the desktop app for macOS, Windows, or Linux from the [latest release](
 ```sh
 npx usesprocket --web
 ```
-
-Sign in, choose **Add project → Local folder**, and send the agent a task. The Free plan includes monthly AI usage, so you don't need an API key to start. You can also use your own API keys or provider subscriptions.
-
-Sprocket runs as your user on your real files. Commands aren't sandboxed. Thread content, artifacts, and attachments sync to the cloud. See [Data storage and privacy](https://usesprocket.dev/docs/account/data-and-privacy).
 
 ### Run a task from your terminal
 
@@ -32,13 +52,18 @@ sprocket run "Fix the failing tests"
 
 ## Documentation
 
-- [Agent tools and connectors](https://usesprocket.dev/docs/use/agent-tools): builds, browser testing, desktop apps, connected services, and subagents.
-- [Hardware development](https://usesprocket.dev/docs/use/hardware): parts, circuit boards, firmware, wiring, and assembly.
-- [AGENTS.md and skills](https://usesprocket.dev/docs/use/instructions-and-skills): project rules and reusable workflows.
-- [AI models and providers](https://usesprocket.dev/docs/use/models-and-providers): model selection, API keys, subscriptions, and fallback.
-- [CLI reference](https://usesprocket.dev/docs/reference/cli) and [troubleshooting](https://usesprocket.dev/docs/troubleshooting).
+[Read the documentation](https://usesprocket.dev/docs) for setup, features, and guides.
 
-For usage limits and costs, see [plans and pricing](https://usesprocket.dev/pricing). For help, email [aarav@spikonado.com](mailto:aarav@spikonado.com) or [open an issue](https://github.com/spikonado/sprocket/issues).
+For help, email [aarav@spikonado.com](mailto:aarav@spikonado.com) or [open an issue](https://github.com/spikonado/sprocket/issues).
+
+## Star history
+
+<a href="https://www.star-history.com/?repos=spikonado%2Fsprocket&amp;type=date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=spikonado/sprocket&amp;type=date&amp;theme=dark" />
+    <img src="https://api.star-history.com/chart?repos=spikonado/sprocket&amp;type=date" width="100%" alt="Sprocket's GitHub stars over time" />
+  </picture>
+</a>
 
 ## License
 
