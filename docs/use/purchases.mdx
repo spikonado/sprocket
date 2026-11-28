@@ -30,7 +30,7 @@ Open **Settings → Payments** and click **Add a card**. Scan the QR code with y
 
 The checkout page must use HTTPS and a payment processor that Agentcard recognizes. Approval alone doesn't mean the store accepted the order. If the payment result is unknown, check the store and your card before trying again to avoid a duplicate charge.
 
-Sprocket cancels a pending purchase when the agent's run ends, including when you stop it.
+When a run ends, Sprocket tries to cancel purchases still awaiting approval. Stopping a run doesn't reverse an approved payment.
 
 The agent can only start a purchase in a thread you started from the app. Subagents and `sprocket run` tasks can't start purchases.
 

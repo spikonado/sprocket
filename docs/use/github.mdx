@@ -25,7 +25,7 @@ Sprocket tells the agent to add Sprocket as a co-author on its commits. Turn thi
 
 ## Pull the latest code
 
-Turn on **Pull the latest code automatically** in [Settings → Version Control](/reference/configuration#version-control). Every 5 minutes, each computer running Sprocket attempts a fast-forward pull in its available project checkouts that use Git. Git pulls from the branch's upstream and refuses if the branches have diverged or the pull would overwrite local changes.
+Turn on **Pull the latest code automatically** in [Settings → Version Control](/reference/configuration#version-control). Every 5 minutes, each computer running Sprocket attempts a fast-forward pull in its available project checkouts with an `origin` remote. Git pulls from the branch's upstream and refuses if the branches have diverged or the pull would overwrite local changes.
 
 ## Turn off GitHub
 
