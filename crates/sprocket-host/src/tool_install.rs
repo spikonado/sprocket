@@ -23,9 +23,44 @@ pub(crate) type Unpack = fn(verified_download: &Path, empty_dir: &Path) -> anyho
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum ToolInstall {
+    NotInstalled,
     Installing,
     Installed,
     Failed { error: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum SoftwareState {
+    NotInstalled,
+    Installing,
+    Installed,
+    UpdateAvailable,
+    Retry { error: String },
+}
+
+impl SoftwareState {
+    pub fn is_available(&self) -> bool {
+        matches!(self, Self::Installed | Self::UpdateAvailable)
+    }
+}
+
+impl From<SoftwareState> for ToolInstall {
+    fn from(state: SoftwareState) -> Self {
+        match state {
+            SoftwareState::NotInstalled => Self::NotInstalled,
+            SoftwareState::Installing => Self::Installing,
+            SoftwareState::Installed | SoftwareState::UpdateAvailable => Self::Installed,
+            SoftwareState::Retry { error } => Self::Failed { error },
+        }
+    }
+}
+
+#[derive(Clone)]
+enum Activity {
+    Idle,
+    Installing,
+    Failed(String),
 }
 
 pub(crate) struct PinnedTool {
@@ -36,7 +71,8 @@ pub(crate) struct PinnedTool {
     client: reqwest::Client,
     ready: Mutex<bool>,
     lease: Mutex<Option<File>>,
-    failure: std::sync::Mutex<Option<String>>,
+    integration: bool,
+    activity: std::sync::Mutex<Activity>,
 }
 
 impl PinnedTool {
@@ -54,11 +90,26 @@ impl PinnedTool {
             client: download_client()?,
             ready: Mutex::new(false),
             lease: Mutex::new(None),
-            failure: std::sync::Mutex::new(None),
+            integration: false,
+            activity: std::sync::Mutex::new(Activity::Idle),
         })
     }
 
+    pub(crate) fn new_integration(
+        data_dir: &Path,
+        name: &'static str,
+        releases_json: &str,
+        unpack: Unpack,
+    ) -> anyhow::Result<Self> {
+        let mut tool = Self::new(data_dir, name, releases_json, unpack)?;
+        tool.integration = true;
+        Ok(tool)
+    }
+
     pub fn prepare(self: &Arc<Self>) {
+        if self.integration {
+            return;
+        }
         self.set_failure(None);
         let tool = Arc::clone(self);
         tokio::spawn(async move {
@@ -70,19 +121,16 @@ impl PinnedTool {
         });
     }
 
-    pub(crate) async fn retry_install(self: &Arc<Self>) -> ToolInstall {
-        self.prepare();
-        self.install_state().await
-    }
-
-    /// Kept for `install_state` until the next attempt.
-    fn set_failure(&self, failure: Option<String>) {
-        *self.lock_failure() = failure;
+    pub(crate) fn set_failure(&self, failure: Option<String>) {
+        *self.activity() = failure.map_or(Activity::Idle, Activity::Failed);
     }
 
     pub(crate) async fn install_state(&self) -> ToolInstall {
-        let failure = self.lock_failure().clone();
-        if let Some(error) = failure {
+        if self.integration {
+            return self.software_state().await.into();
+        }
+        let activity = self.activity().clone();
+        if let Activity::Failed(error) = activity {
             return ToolInstall::Failed { error };
         }
         if is_dir(&self.bin_dir()).await {
@@ -92,8 +140,8 @@ impl PinnedTool {
         }
     }
 
-    fn lock_failure(&self) -> std::sync::MutexGuard<'_, Option<String>> {
-        self.failure
+    fn activity(&self) -> std::sync::MutexGuard<'_, Activity> {
+        self.activity
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -107,7 +155,118 @@ impl PinnedTool {
     }
 
     pub fn bin_dir(&self) -> PathBuf {
-        self.version_dir().join("bin")
+        self.installed_version()
+            .map_or_else(|| self.version_dir(), |version| self.tool_dir.join(version))
+            .join("bin")
+    }
+
+    pub(crate) fn installed_version(&self) -> Option<String> {
+        if self.integration && !matches!(*self.activity(), Activity::Idle) {
+            return None;
+        }
+        if self.has_bin(&self.version_dir()) {
+            return Some(self.release.version.clone());
+        }
+        if !self.integration {
+            return None;
+        }
+        std::fs::read_dir(&self.tool_dir)
+            .ok()?
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .filter_map(|entry| {
+                let version = entry.file_name().into_string().ok()?;
+                (is_version(&version) && self.has_bin(&entry.path())).then_some(version)
+            })
+            .max_by_key(|version| {
+                version
+                    .trim_start_matches('v')
+                    .split('.')
+                    .map(|part| part.parse::<u64>().unwrap_or(0))
+                    .collect::<Vec<_>>()
+            })
+    }
+
+    fn has_bin(&self, version_dir: &Path) -> bool {
+        let bin = version_dir.join("bin");
+        if !self.integration {
+            return bin.is_dir();
+        }
+        let executable = if cfg!(windows) {
+            format!("{}.exe", self.name)
+        } else {
+            self.name.to_string()
+        };
+        std::fs::symlink_metadata(version_dir).is_ok_and(|metadata| metadata.file_type().is_dir())
+            && bin.join(executable).is_file()
+    }
+
+    pub(crate) async fn software_state(&self) -> SoftwareState {
+        match self.activity().clone() {
+            Activity::Installing => return SoftwareState::Installing,
+            Activity::Failed(error) => return SoftwareState::Retry { error },
+            Activity::Idle => {}
+        }
+        match self.installed_version() {
+            None => SoftwareState::NotInstalled,
+            Some(version) if version == self.release.version => SoftwareState::Installed,
+            Some(_) => SoftwareState::UpdateAvailable,
+        }
+    }
+
+    pub(crate) async fn install_or_update(&self) -> anyhow::Result<()> {
+        ensure!(self.integration, "{} is a host-owned tool", self.name);
+        let _guard = self.ready.lock().await;
+        *self.activity() = Activity::Installing;
+        let result = async {
+            tokio::fs::create_dir_all(&self.tool_dir).await?;
+            let _lock = acquire_lock(self.tool_dir.join(INSTALL_LOCK)).await?;
+            self.lease.lock().await.take();
+            match self.install_pinned().await {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    self.lease.lock().await.take();
+                    let cleanup = self.remove_owned_contents().await;
+                    match cleanup {
+                        Ok(()) => Err(error),
+                        Err(cleanup) => Err(error.context(format!("Cleanup failed: {cleanup:#}"))),
+                    }
+                }
+            }
+        }
+        .await;
+        self.set_failure(result.as_ref().err().map(|error| format!("{error:#}")));
+        result
+    }
+
+    pub(crate) async fn uninstall(&self) -> anyhow::Result<()> {
+        let _guard = self.ready.lock().await;
+        *self.activity() = Activity::Installing;
+        let result = async {
+            if !self.tool_dir.exists() {
+                return Ok(());
+            }
+            let _lock = acquire_lock(self.tool_dir.join(INSTALL_LOCK)).await?;
+            self.lease.lock().await.take();
+            self.remove_owned_contents().await
+        }
+        .await;
+        self.set_failure(result.as_ref().err().map(|error| format!("{error:#}")));
+        result
+    }
+
+    pub(crate) async fn setup_failed(&self, error: String) {
+        let cleanup = self.uninstall().await;
+        self.set_failure(Some(match cleanup {
+            Ok(()) => error,
+            Err(cleanup) => format!("{error}. Cleanup failed: {cleanup:#}"),
+        }));
+    }
+
+    async fn remove_owned_contents(&self) -> anyhow::Result<()> {
+        let root = self.tool_dir.clone();
+        tokio::task::spawn_blocking(move || remove_owned_contents(&root)).await??;
+        Ok(())
     }
 
     pub(crate) fn client(&self) -> &reqwest::Client {
@@ -115,11 +274,25 @@ impl PinnedTool {
     }
 
     pub(crate) async fn ensure_installed(&self) -> anyhow::Result<()> {
+        if self.integration {
+            ensure!(
+                self.software_state().await.is_available(),
+                "Install the {} integration in Settings first",
+                self.name
+            );
+            return Ok(());
+        }
         let mut ready = self.ready.lock().await;
         let bin = self.bin_dir();
         if *ready && is_dir(&bin).await {
             return Ok(());
         }
+        self.install_pinned().await?;
+        *ready = true;
+        Ok(())
+    }
+
+    async fn install_pinned(&self) -> anyhow::Result<()> {
         let name = self.name;
         let asset = self
             .release
@@ -127,9 +300,13 @@ impl PinnedTool {
             .get(release_platform()?)
             .with_context(|| format!("missing pinned {name} release"))?;
         let version_dir = self.version_dir();
+        let bin = version_dir.join("bin");
         tokio::fs::create_dir_all(&version_dir).await?;
         let _lock = acquire_lock(version_dir.join(INSTALL_LOCK)).await?;
-        if !is_dir(&bin).await {
+        if !self.has_bin(&version_dir) {
+            if self.integration && bin.exists() {
+                tokio::fs::remove_dir_all(&bin).await?;
+            }
             let download = version_dir.join("download");
             download_atomic(&self.client, &asset.url, &asset.checksum, &download).await?;
             let (staging_parent, unpack) = (version_dir.clone(), self.unpack);
@@ -150,7 +327,6 @@ impl PinnedTool {
         {
             tracing::warn!("Old {name} cleanup failed: {error}");
         }
-        *ready = true;
         Ok(())
     }
 }
@@ -351,12 +527,27 @@ pub(crate) fn prune_versions(tool_dir: &Path, current: &str) {
 }
 
 pub(crate) fn remove_version(tool_dir: &Path, name: &str, path: &Path) -> std::io::Result<()> {
+    remove_version_with_policy(tool_dir, name, path, false)
+}
+
+fn remove_version_with_policy(
+    tool_dir: &Path,
+    name: &str,
+    path: &Path,
+    strict: bool,
+) -> std::io::Result<()> {
     let mut locks = Vec::new();
     for lock in [INSTALL_LOCK, LEASE_LOCK] {
         let file = open_lock_file(&path.join(lock))?;
         match file.try_lock() {
             Ok(()) => locks.push(file),
             Err(std::fs::TryLockError::WouldBlock) => {
+                if strict {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        format!("{} is still in use", path.display()),
+                    ));
+                }
                 tracing::info!("Keeping {} while it is in use", path.display());
                 return Ok(());
             }
@@ -372,6 +563,31 @@ pub(crate) fn remove_version(tool_dir: &Path, name: &str, path: &Path) -> std::i
     #[cfg(not(windows))]
     drop(locks);
     std::fs::remove_dir_all(tombstone)
+}
+
+pub(crate) fn remove_owned_contents(root: &Path) -> anyhow::Result<()> {
+    let mut failure = None;
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        if entry.file_name() == INSTALL_LOCK {
+            continue;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let result = if entry.file_type()?.is_dir() {
+            if is_version(&name) {
+                remove_version_with_policy(root, &name, &path, true)
+            } else {
+                std::fs::remove_dir_all(&path)
+            }
+        } else {
+            std::fs::remove_file(&path)
+        };
+        if let Err(error) = result {
+            failure.get_or_insert(error);
+        }
+    }
+    failure.map_or(Ok(()), |error| Err(error.into()))
 }
 
 pub(crate) fn is_tombstone(name: &str) -> bool {

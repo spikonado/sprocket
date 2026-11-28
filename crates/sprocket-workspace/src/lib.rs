@@ -35,7 +35,7 @@ pub use browse::{
     FilesystemBrowseEntry, FilesystemBrowseResult, browse_filesystem,
     resolve_or_create_workspace_root,
 };
-pub use builtin_skills::BUILTIN_SKILLS;
+pub use builtin_skills::{BUILTIN_SKILL_INTEGRATIONS, BUILTIN_SKILLS, INTEGRATION_MANIFESTS};
 pub use cancellation::{WorkspaceCancellation, WorkspaceOperationCancelled};
 pub use command_container::CommandContainer;
 pub use command_output::CommandOutputLimits;

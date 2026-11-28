@@ -1,4 +1,4 @@
-import { useAction, type ConvexReactClient } from 'convex/react';
+import { useAction, useMutation, type ConvexReactClient } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
 import type { LocalApi, McpConnector, NewMcpConnector } from '$lib/types/sprocket';
@@ -57,11 +57,29 @@ function isRemoteMcpUrl(value: string): boolean {
 export type AddedConnector =
 	{ type: 'local'; connector: McpConnector } | { type: 'remote'; connectorId: string };
 
+export function useEnableRemoteIntegration(
+	userId: string,
+	localApi: Pick<LocalApi, 'setIntegrationEnabled'> | null
+) {
+	const setEnabled = useMutation(api.integrations.setEnabled);
+
+	return async (connectorId: string) => {
+		const id = `${REMOTE_MCP_PREFIX}${connectorId}`;
+
+		if (localApi) {
+			await localApi.setIntegrationEnabled(userId, id, true);
+		} else {
+			await setEnabled({ id, enabled: true });
+		}
+	};
+}
+
 export function useAddMcpConnector(
 	userId: string,
-	localApi: Pick<LocalApi, 'addMcpConnector'> | null
+	localApi: Pick<LocalApi, 'addMcpConnector' | 'setIntegrationEnabled'> | null
 ) {
 	const addRemote = useAction(api.mcpServers.add);
+	const enableRemote = useEnableRemoteIntegration(userId, localApi);
 
 	return async (connector: NewMcpConnector): Promise<AddedConnector> => {
 		if (connector.transport.type === 'http' && isRemoteMcpUrl(connector.transport.url)) {
@@ -71,10 +89,12 @@ export function useAddMcpConnector(
 				headers: connector.transport.headers
 			});
 
+			await enableRemote(connectorId);
+
 			return { type: 'remote', connectorId };
 		}
 
-		if (!localApi) throw new Error('Open Sprocket on this computer to add a local connector.');
+		if (!localApi) throw new Error('Open Sprocket on this computer to add a local integration.');
 
 		return { type: 'local', connector: await localApi.addMcpConnector(userId, connector) };
 	};

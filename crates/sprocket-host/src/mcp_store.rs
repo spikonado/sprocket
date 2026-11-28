@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 pub use sprocket_agent::services::McpTransport;
 use sprocket_agent::services::{ToolPolicy, loopback_http_url};
 
+use crate::integration::{Component, bundle};
 use crate::profile::write_private_file;
 use crate::sealed_file::{KeyStore, SealedFile};
-use crate::service_hub::CliConnector;
 
 const SERVERS_FILE: &str = "mcp-servers.json";
 const SECRETS_FILE: &str = "mcp-secrets";
@@ -114,8 +114,12 @@ impl McpStore {
         let _guard = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_servers()?;
         let id = unique_id(name, |id| {
-            CliConnector::from_id(id).is_some()
-                || file.servers.iter().any(|server| server.connector.id == id)
+            bundle(id).is_some_and(|bundle| {
+                bundle
+                    .components
+                    .iter()
+                    .any(|component| matches!(component, Component::Cli { .. }))
+            }) || file.servers.iter().any(|server| server.connector.id == id)
         });
         let connector = McpConnector {
             id,

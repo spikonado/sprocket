@@ -130,9 +130,14 @@ fn valid_host(host: &str) -> Result<String, ApiError> {
 
 async fn status_handler(
     State(state): State<AppState>,
-    AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
-) -> Json<GitHubConnectorStatus> {
-    Json(state.host.github.status().await)
+    AuthorizedQuery(request): AuthorizedQuery<UserRequest>,
+) -> Result<Json<GitHubConnectorStatus>, ApiError> {
+    state
+        .host
+        .integration_preferences(&request.user_id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(state.host.github.status().await))
 }
 
 async fn update_handler(
@@ -181,9 +186,13 @@ async fn sign_in_handler(
     State(state): State<AppState>,
     AuthorizedJson(request): AuthorizedJson<HostRequest>,
 ) -> Result<Json<SignInStatus>, ApiError> {
-    Ok(Json(
-        state.host.github.start_sign_in(&request.host()?).await,
-    ))
+    let host = request.host()?;
+    let status = if state.host.integration_ready("github").await {
+        state.host.github.start_sign_in(&host).await
+    } else {
+        state.host.github.start_setup_sign_in(&host).await
+    };
+    Ok(Json(status))
 }
 
 async fn cancel_sign_in_handler(

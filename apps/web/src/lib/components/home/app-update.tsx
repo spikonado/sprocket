@@ -31,7 +31,6 @@ function withRestartWhenReady(restartWhenReady: boolean) {
 	return (current: TrackedUpdate | null) => current && { ...current, restartWhenReady };
 }
 
-/** One button updates Sprocket and every connector, and restarts once both finish. */
 export default function AppUpdate({
 	userId,
 	localApi
@@ -54,7 +53,11 @@ export default function AppUpdate({
 	const { connectors, replace } = useConnectors(userId, localApi);
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
-	const outdated = connectors?.filter((connector) => connector.updateAvailable) ?? [];
+
+	const outdated =
+		connectors?.filter((connector) => connector.updateAvailable || connector.state === 'failed') ??
+		[];
+
 	const pending = outdated.filter((connector) => connector.state !== 'installing');
 	const updatesInstalling = outdated.length > pending.length;
 	const connectorsInstalling = connectors?.some((connector) => connector.state === 'installing');
@@ -93,7 +96,7 @@ export default function AppUpdate({
 
 	const title = [
 		sprocketLabel && updateState?.version ? `Sprocket ${updateState.version}` : null,
-		...outdated.map((connector) => `${connector.name} connector`)
+		...outdated.map((connector) => `${connector.name} integration`)
 	]
 		.filter(Boolean)
 		.join(', ');
@@ -159,16 +162,6 @@ export default function AppUpdate({
 		}
 	}
 
-	async function updateConnectors() {
-		if (!userId || !localApi) return;
-
-		await Promise.all(
-			pending.map(async (connector) =>
-				replace(await localApi.installOrUpdateConnector(userId, connector.id))
-			)
-		);
-	}
-
 	async function update(confirmed = false) {
 		if (!label || working) return;
 
@@ -186,10 +179,18 @@ export default function AppUpdate({
 		setFailedRequest(null);
 
 		try {
-			await Promise.all([
+			const results = await Promise.allSettled([
 				restartAwaitsConnectors ? undefined : updateSprocket(startedRevision),
-				restartNow ? undefined : updateConnectors()
+				...(!restartNow && userId && localApi
+					? pending.map(async (connector) =>
+							replace(await localApi.installOrUpdateConnector(userId, connector.id))
+						)
+					: [])
 			]);
+
+			const failure = results.find((result) => result.status === 'rejected');
+
+			if (failure) throw failure.reason;
 		} catch (error) {
 			setTracked(withRestartWhenReady(false));
 			setFailedRequest({

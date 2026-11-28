@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { convexClientErrorMessage } from '$lib/convex-error';
-import type { ConnectorStatus, LocalApi, ToolInstall } from '$lib/types/sprocket';
+import type {
+	ConnectorStatus,
+	IntegrationBundleStatus,
+	LocalApi,
+	ToolInstall
+} from '$lib/types/sprocket';
 
 const INSTALL_POLL_MS = 2000;
 const UPDATE_POLL_MS = 10 * 60_000;
+const INTEGRATIONS_LOAD_ERROR = "Couldn't check integrations on this computer.";
 
 export const caughtMessage = z
 	.instanceof(Error)
@@ -64,6 +70,12 @@ export function pollWhileInstalling(status: { install: ToolInstall } | null) {
 	return status?.install.state === 'installing' ? INSTALL_POLL_MS : null;
 }
 
+function pollInstallations(statuses: { state: string }[] | null) {
+	return statuses?.some((status) => status.state === 'installing')
+		? INSTALL_POLL_MS
+		: UPDATE_POLL_MS;
+}
+
 export function useConnectors(
 	userId: string | null,
 	localApi: Pick<LocalApi, 'fetchConnectors'> | null
@@ -77,14 +89,7 @@ export function useConnectors(
 		status: connectors,
 		setStatus: setConnectors,
 		loadError
-	} = usePolledStatus(
-		fetchConnectors,
-		(current) =>
-			current?.some((connector) => connector.state === 'installing')
-				? INSTALL_POLL_MS
-				: UPDATE_POLL_MS,
-		'Couldn’t check connectors on this computer.'
-	);
+	} = usePolledStatus(fetchConnectors, pollInstallations, INTEGRATIONS_LOAD_ERROR);
 
 	const replace = useCallback(
 		(status: ConnectorStatus) => {
@@ -97,4 +102,28 @@ export function useConnectors(
 	);
 
 	return { connectors, loadError, replace };
+}
+
+export function useIntegrationBundles(
+	userId: string,
+	localApi: Pick<LocalApi, 'fetchIntegrationBundles'> | null
+) {
+	const fetchBundles = useMemo(
+		() => (localApi ? () => localApi.fetchIntegrationBundles(userId) : null),
+		[localApi, userId]
+	);
+
+	const {
+		status: bundles,
+		setStatus,
+		loadError,
+		reload
+	} = usePolledStatus(fetchBundles, pollInstallations, INTEGRATIONS_LOAD_ERROR);
+
+	const replace = (next: IntegrationBundleStatus) =>
+		setStatus(
+			(current) => current && current.map((bundle) => (bundle.id === next.id ? next : bundle))
+		);
+
+	return { bundles, loadError, replace, reload };
 }

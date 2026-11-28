@@ -1,0 +1,7 @@
+{
+	"id": "exa",
+	"name": "Exa",
+	"description": "Official Exa MCP for web search, content fetching, and multi-step research.",
+	"iconUrl": "https://exa.ai/images/logo/exa-logomark-blue.svg",
+	"components": [{ "type": "mcp", "url": "https://mcp.exa.ai/mcp" }]
+}

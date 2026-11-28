@@ -1,0 +1,7 @@
+{
+	"id": "fireflies",
+	"name": "Fireflies.ai",
+	"description": "Search and analyze meeting transcripts, summaries, soundbites and analytics from Fireflies.ai",
+	"iconUrl": "https://fireflies.ai/icon.png",
+	"components": [{ "type": "mcp", "url": "https://api.fireflies.ai/mcp" }]
+}

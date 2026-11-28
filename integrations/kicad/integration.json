@@ -1,0 +1,35 @@
+{
+	"id": "kicad",
+	"name": "KiCad",
+	"description": "Design electronics with KiCad circuit schematics and PCBs, run ERC and DRC, and export manufacturing files.",
+	"components": [
+		{ "type": "software", "name": "KiCad" },
+		{
+			"type": "cli",
+			"command": "kicad-cli",
+			"guidance": "Use `kicad-cli` for checks and exports. Read the designing-pcbs skill before editing schematics or boards."
+		},
+		{
+			"type": "cli",
+			"command": "kicad-python",
+			"guidance": "Run KiCad Python scripts with `kicad-python`, whose environment includes kipy and the routing tools."
+		},
+		{
+			"type": "cli",
+			"command": "kipy-api",
+			"guidance": "Use `kipy-api` to inspect KiCad's Python IPC API."
+		},
+		{
+			"type": "cli",
+			"command": "kicad-view",
+			"guidance": "Use `kicad-view` to render KiCad boards for inspection."
+		},
+		{
+			"type": "cli",
+			"command": "kicad-route",
+			"guidance": "Use `kicad-route` for KiCad PCB routing. Read the designing-pcbs skill first."
+		},
+		{ "type": "skill", "name": "designing-pcbs" }
+	],
+	"installer": "kicad"
+}

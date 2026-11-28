@@ -197,7 +197,11 @@ fn parse_and_validate_builtin(
         name: parsed.name,
         description: parsed.description,
         disable_model_invocation: parsed.disable_model_invocation,
-        requires_connector: parsed.requires_connector,
+        requires_connector: crate::BUILTIN_SKILL_INTEGRATIONS
+            .iter()
+            .find(|(name, _)| *name == table_name)
+            .map(|(_, id)| (*id).to_string())
+            .or(parsed.requires_connector),
         source: SkillSource::BuiltIn { contents },
     })
 }

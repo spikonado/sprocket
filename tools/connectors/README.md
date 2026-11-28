@@ -1,16 +1,26 @@
 # Connectors
 
-`crates/sprocket-host/connector-catalog.json` is the reviewed list of remote MCP connectors. Edit it
-by hand. Each entry needs a kebab-case `id`, `name`, `description`, and an HTTPS Streamable HTTP
-`url`, and can have an `iconUrl`. Keep entries sorted by `id`. A connector's `id` is stored with
-users' servers, so don't rename one that has shipped.
+Each reviewed integration lives in `integrations/<id>/integration.json`. The manifest owns its
+name, description, optional icon, and components. Remote MCP components use HTTPS Streamable HTTP
+URLs. Keep the kebab-case `id` equal to its directory name. IDs are stored with users' servers,
+so keep shipped IDs stable.
+
+Import the manifest in `integrations/catalog.ts` and add it to `integrationCatalog` in ID order.
+The web app and MCP suggestion tooling use that catalog. The workspace build embeds the same
+manifests for the host.
+
+Package skills live in `integrations/<id>/skills/<name>/SKILL.md` and have a skill component in the
+manifest. Their integration requirement comes from package ownership, so their frontmatter needs
+no `requires-connector`. Standalone skills remain in `crates/sprocket-workspace/skills` and can
+still use `requires-connector` frontmatter. KiCad's separately released support files remain in
+`tools/kicad`.
 
 MCP registries only suggest additions. `suggest-connectors.ts` reads the
 [official MCP Registry](https://registry.modelcontextprotocol.io) and writes up to ten servers to
 `candidates.json`, one per registrable domain, in registry name order. A suggestion must be active
 and latest, and have an HTTPS Streamable HTTP remote without URL templates on the domain its
 registry namespace proves. Domain checks use the Public Suffix List, including private suffixes.
-Domains already in the connector list are skipped.
+Domains already in remote MCP package components are skipped.
 
 `excluded.json` rejects suggestion ids, which are the first label of the registrable domain, for
 example `smithery` for `ai.smithery`. It lists GitHub and Vercel because they have CLI connectors.

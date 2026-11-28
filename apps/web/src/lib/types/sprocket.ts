@@ -1,4 +1,5 @@
 import type { Id } from '@convex/_generated/dataModel';
+import type { IntegrationPackage } from '../../../../../integrations/catalog';
 import type { Infer } from 'convex/values';
 import {
 	vRunStatus,
@@ -178,7 +179,10 @@ export type ChatGptBrowserLoginStart = {
 };
 
 export type ToolInstall =
-	{ state: 'installing' } | { state: 'installed' } | { state: 'failed'; error: string };
+	| { state: 'notInstalled' }
+	| { state: 'installing' }
+	| { state: 'installed' }
+	| { state: 'failed'; error: string };
 
 export type SignInStatus =
 	| { state: 'idle' }
@@ -222,12 +226,25 @@ export type GitHubSettingsUpdate = {
 };
 
 export type ConnectorStatus = {
-	id: 'kicad';
+	id: 'github' | 'vercel' | 'kicad';
 	name: string;
 	state: 'notInstalled' | 'installing' | 'failed' | 'installed';
 	error: string | null;
 	updateAvailable: boolean;
 	kicadVersion: string | null;
+};
+
+export type IntegrationPreference = { id: string; enabled: boolean };
+
+export type IntegrationBundleStatus = Pick<
+	IntegrationPackage,
+	'id' | 'name' | 'description' | 'components'
+> & {
+	enabled: boolean;
+	state: 'notInstalled' | 'installing' | 'needsAuth' | 'ready' | 'failed';
+	error: string | null;
+	updateAvailable: boolean;
+	version: string | null;
 };
 
 export type ToolPolicy = 'enabled' | 'ask' | 'disabled';
@@ -474,6 +491,10 @@ export type LocalApi = {
 	fetchConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	startConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	cancelConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
+	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
+	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
+	uninstallIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
+	setIntegrationEnabled: (userId: string, id: string, enabled: boolean) => Promise<void>;
 	fetchConnectors: (userId: string) => Promise<ConnectorStatus[]>;
 	installOrUpdateConnector: (userId: string, id: ConnectorStatus['id']) => Promise<ConnectorStatus>;
 	uninstallConnector: (userId: string, id: ConnectorStatus['id']) => Promise<ConnectorStatus>;

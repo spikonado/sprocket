@@ -50,6 +50,31 @@ pub fn apply_settings(settings: GitHubSettings) {
     forget_cached_credentials();
 }
 
+pub fn set_enabled(enabled: bool) {
+    let changed = {
+        let mut settings = SETTINGS
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = settings.disabled == enabled;
+        settings.disabled = !enabled;
+        changed
+    };
+    if changed {
+        forget_cached_credentials();
+    }
+}
+
+pub fn apply_host_settings(settings: GitHubSettings) {
+    {
+        let mut current = SETTINGS
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        current.disabled_hosts = settings.disabled_hosts;
+        current.signed_in_hosts = settings.signed_in_hosts;
+    }
+    forget_cached_credentials();
+}
+
 pub fn forget_cached_credentials() {
     credentials::clear_cache();
 }
@@ -69,9 +94,11 @@ pub enum CredentialSource {
 
 #[derive(Debug, thiserror::Error)]
 pub enum GitHubError {
-    #[error("No GitHub credential for {0}: sign in under Settings → Connectors, or set GH_TOKEN.")]
+    #[error(
+        "No GitHub credential for {0}. Sign in through Settings → Integrations or set GH_TOKEN."
+    )]
     NoCredential(String),
-    #[error("GitHub access to {0} is turned off in Settings → Connectors.")]
+    #[error("GitHub access to {0} is turned off in Settings → Integrations.")]
     Disabled(String),
     #[error("GitHub rate limit reached")]
     RateLimited { retry_after: Option<Duration> },
@@ -117,6 +144,19 @@ impl GitHubApi {
     pub async fn connect(host: &str) -> Result<Self, GitHubError> {
         let host = host.trim().to_ascii_lowercase();
         let credential = credentials::resolve(&host).await?;
+        Self::from_credential(host, credential)
+    }
+
+    pub(super) async fn connect_for_status(host: &str) -> Result<Self, GitHubError> {
+        let host = host.trim().to_ascii_lowercase();
+        let credential = credentials::resolve_login(&host).await?;
+        Self::from_credential(host, credential)
+    }
+
+    fn from_credential(
+        host: String,
+        credential: credentials::ResolvedCredential,
+    ) -> Result<Self, GitHubError> {
         let graphql_url = graphql_url(&host)?;
         let http = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)

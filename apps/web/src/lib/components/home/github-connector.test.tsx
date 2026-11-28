@@ -1,10 +1,9 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GitHubStatus } from '$lib/types/sprocket';
 import GitHubConnector, { type GitHubApi } from './github-connector';
 
 afterEach(() => {
-	cleanup();
 	vi.useRealTimers();
 });
 
@@ -22,10 +21,16 @@ const signedIn: GitHubStatus = {
 function mount(status: GitHubStatus = signedIn) {
 	const api = {
 		fetchGitHubStatus: vi.fn<GitHubApi['fetchGitHubStatus']>(async () => status),
-		updateGitHubSettings: vi.fn<GitHubApi['updateGitHubSettings']>(async (_userId, update) => ({
-			...status,
-			enabled: update.enabled ?? status.enabled
-		})),
+		updateGitHubSettings: vi.fn<GitHubApi['updateGitHubSettings']>(async (_userId, update) => {
+			status = {
+				...status,
+				hosts: status.hosts.map((host) =>
+					host.host === update.host?.host ? { ...host, enabled: update.host.enabled } : host
+				)
+			};
+
+			return status;
+		}),
 		signOutGitHub: vi.fn<GitHubApi['signOutGitHub']>(async () => status),
 		installConnectorCli: vi.fn<GitHubApi['installConnectorCli']>(async () => ({
 			state: 'installing'
@@ -49,9 +54,10 @@ function mount(status: GitHubStatus = signedIn) {
 }
 
 it('shows how each host signs in', async () => {
-	mount();
+	mount({ ...signedIn, enabled: false });
 
 	expect(await screen.findByText('Signed in as octocat · gh login')).toBeTruthy();
+	expect(screen.getByText('Ready')).toBeTruthy();
 	expect(screen.getByText('2.81.0')).toBeTruthy();
 	expect(screen.getByText('Not signed in')).toBeTruthy();
 	expect(screen.getByText('Signed in as robot · environment token')).toBeTruthy();
@@ -99,32 +105,50 @@ it('signs in to a new Enterprise host', async () => {
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
 });
 
-it('turns one host off, and turns GitHub back on after an older install turned it off', async () => {
+it('turns one host off and back on', async () => {
 	const api = mount();
+	const hostSwitch = await screen.findByRole('switch', { name: 'Use github.com' });
 
-	fireEvent.click(await screen.findByRole('switch', { name: 'Use github.com' }));
-	await waitFor(() =>
+	fireEvent.click(hostSwitch);
+	await waitFor(() => {
 		expect(api.updateGitHubSettings).toHaveBeenLastCalledWith('user-a', {
 			host: { host: 'github.com', enabled: false }
-		})
-	);
-	cleanup();
-
-	const off = mount({ ...signedIn, enabled: false });
-
-	fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
-	await waitFor(() =>
-		expect(off.updateGitHubSettings).toHaveBeenLastCalledWith('user-a', { enabled: true })
-	);
-	expect(await screen.findByRole('switch', { name: 'Use github.com' })).toBeTruthy();
+		});
+		expect(hostSwitch.getAttribute('aria-checked')).toBe('false');
+	});
+	fireEvent.click(hostSwitch);
+	await waitFor(() => {
+		expect(api.updateGitHubSettings).toHaveBeenLastCalledWith('user-a', {
+			host: { host: 'github.com', enabled: true }
+		});
+		expect(hostSwitch.getAttribute('aria-checked')).toBe('true');
+	});
 });
 
-it('retries a failed GitHub CLI install', async () => {
-	const api = mount({ ...signedIn, install: { state: 'failed', error: 'Download failed.' } });
+it.each<GitHubStatus['install']>([
+	{ state: 'notInstalled' },
+	{ state: 'failed', error: 'Download failed.' }
+])('installs GitHub software from $state before allowing sign-in', async (install) => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	const api = mount({ ...signedIn, install });
 
-	expect(await screen.findByText('Download failed.')).toBeTruthy();
-	fireEvent.click(screen.getByRole('button', { name: 'Retry install' }));
+	const installButton = await screen.findByRole('button', { name: 'Install software' });
+	expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', true);
+	expect(screen.getByRole('button', { name: 'Add a GitHub Enterprise host' })).toHaveProperty(
+		'disabled',
+		true
+	);
+
+	if (install.state === 'failed') expect(screen.getByText(install.error)).toBeTruthy();
+
+	api.fetchGitHubStatus.mockResolvedValue(signedIn);
+	fireEvent.click(installButton);
 
 	expect(api.installConnectorCli).toHaveBeenCalledWith('user-a', 'github');
+	expect(api.installConnectorCli).toHaveBeenCalledTimes(1);
 	expect(await screen.findByText('Installing…')).toBeTruthy();
+	await act(() => vi.advanceTimersByTimeAsync(2000));
+	await waitFor(() =>
+		expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false)
+	);
 });

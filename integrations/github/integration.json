@@ -1,0 +1,13 @@
+{
+	"id": "github",
+	"name": "GitHub",
+	"description": "Review repositories, issues, pull requests, and GitHub Actions with the GitHub CLI.",
+	"components": [
+		{
+			"type": "cli",
+			"command": "gh",
+			"guidance": "Use `gh` for GitHub repositories, issues, pull requests, and Actions. Read `gh <command> --help` before using unfamiliar flags."
+		}
+	],
+	"installer": "github"
+}

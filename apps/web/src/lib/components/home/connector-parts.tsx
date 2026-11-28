@@ -39,6 +39,9 @@ export function cliState<Status extends { install: ToolInstall }>(
 
 	if (status.install.state === 'failed') return { tone: 'attention', label: 'Install failed' };
 
+	if (status.install.state === 'notInstalled')
+		return { tone: 'attention', label: 'Needs software' };
+
 	return whenInstalled(status);
 }
 
@@ -54,7 +57,7 @@ export function useConnectorAction<Key extends string>(name: string) {
 		try {
 			await run();
 		} catch (caught) {
-			setError(caughtMessage.parse(caught) || `Couldn’t update ${name} on this computer.`);
+			setError(caughtMessage.parse(caught) || `Couldn't update ${name} on this computer.`);
 		} finally {
 			setPending(null);
 		}
@@ -63,13 +66,13 @@ export function useConnectorAction<Key extends string>(name: string) {
 	return { pending, error, act };
 }
 
-/** Calls `onConnected` whenever `connected` turns true, including on mount. */
 export function useOnConnected(connected: boolean, onConnected: (() => void) | undefined) {
 	const notify = useEffectEvent(() => onConnected?.());
+	const canNotify = onConnected !== undefined;
 
 	useEffect(() => {
-		if (connected) notify();
-	}, [connected]);
+		if (connected && canNotify) notify();
+	}, [connected, canNotify]);
 }
 
 export function StateBadge({ state }: { state: ConnectorState }) {
@@ -253,8 +256,8 @@ export function cliFooter({
 	version,
 	checking,
 	busy,
-	retrying,
-	onRetry,
+	installing,
+	onInstall,
 	onRefresh
 }: {
 	name: string;
@@ -262,8 +265,8 @@ export function cliFooter({
 	version: string | null;
 	checking: boolean;
 	busy: boolean;
-	retrying: boolean;
-	onRetry: () => void;
+	installing: boolean;
+	onInstall: () => void;
 	onRefresh: () => void;
 }): PanelFooter {
 	return {
@@ -279,15 +282,15 @@ export function cliFooter({
 			),
 		actions: (
 			<>
-				{install?.state === 'failed' && (
+				{(install?.state === 'notInstalled' || install?.state === 'failed') && (
 					<button
 						type="button"
 						className={rowPrimaryButtonClass}
-						disabled={retrying}
-						onClick={onRetry}
+						disabled={busy}
+						onClick={onInstall}
 					>
-						{retrying && <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />}
-						Retry install
+						{installing && <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />}
+						Install software
 					</button>
 				)}
 				<button

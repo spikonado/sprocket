@@ -59,7 +59,7 @@ pub async fn status() -> GitHubStatus {
             login: None,
             problem: None,
         };
-        if settings.disabled || !status.enabled {
+        if !status.enabled {
             statuses.push(status);
         } else {
             checks.spawn(checked(status));
@@ -92,7 +92,7 @@ async fn checked(mut status: HostStatus) -> HostStatus {
 }
 
 async fn check_credential(status: &mut HostStatus) {
-    let api = match GitHubApi::connect(&status.host).await {
+    let api = match GitHubApi::connect_for_status(&status.host).await {
         Ok(api) => api,
         Err(GitHubError::NoCredential(_)) => return,
         Err(error) => {

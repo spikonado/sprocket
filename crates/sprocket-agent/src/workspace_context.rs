@@ -34,7 +34,7 @@ impl WorkspaceContext {
     ) -> Self {
         Self {
             instructions: format!(
-                "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Installed connectors\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
+                "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Installed integrations\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
                 skills_section(skills, ready_connectors),
                 connectors_section(connectors),
                 instructions_section(workspace_instructions)
@@ -100,17 +100,17 @@ fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> Str
 }
 
 fn connectors_section(connectors: &[String]) -> String {
-    if connectors.is_empty() {
-        return "No connectors are installed. The user installs connectors in Settings → Connectors."
-            .to_string();
-    }
-    let connectors = connectors
-        .iter()
-        .map(|connector| format!("- {connector}"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let connectors = if connectors.is_empty() {
+        "No enabled integrations are installed on this computer.".to_string()
+    } else {
+        connectors
+            .iter()
+            .map(|connector| format!("- {connector}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     format!(
-        "{connectors}\n\nThe user installs connectors and signs in to their accounts in Settings → Connectors."
+        "{connectors}\n\nSet up integrations in Settings → Integrations. Enablement applies across the user's account. On each computer that will run the agent, install software first, then sign in if required. Disabling hides integration tool listings, services, and skills but doesn't block shell commands."
     )
 }
 

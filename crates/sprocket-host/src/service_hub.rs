@@ -14,11 +14,10 @@ use sprocket_agent::services::{
 };
 
 use crate::Host;
-use crate::connector_catalog;
+use crate::integration::{self, Bundle, Component};
+use crate::integration_preferences::{IntegrationPreference, enabled};
 use crate::mcp_client::McpClient;
 use crate::mcp_store::{McpConnector, McpServer, McpTransport};
-use crate::tool_install::ToolInstall;
-use crate::vercel_connector::Account;
 
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 const CLI_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
@@ -61,6 +60,22 @@ impl RemoteServer {
         format!("{REMOTE_PREFIX}{}", self.connector_id)
     }
 
+    fn ready_integration_ids(&self, preferences: &[IntegrationPreference]) -> Vec<String> {
+        if self.status != ConnectorStatus::Connected || !enabled(preferences, &self.id()) {
+            return Vec::new();
+        }
+        let mut ids = vec![self.id()];
+        if let Some(bundle) = self
+            .catalog_id
+            .as_deref()
+            .and_then(integration::bundle)
+            .filter(|bundle| bundle.installer.is_none())
+        {
+            ids.push(bundle.id.clone());
+        }
+        ids
+    }
+
     fn config(&self) -> McpServer {
         McpServer {
             connector: McpConnector {
@@ -76,89 +91,6 @@ impl RemoteServer {
                 .iter()
                 .map(|p| (p.tool.clone(), p.policy))
                 .collect(),
-        }
-    }
-}
-
-/// Connectors built on a CLI. MCP servers can't take their IDs.
-#[derive(Clone, Copy)]
-pub(crate) enum CliConnector {
-    GitHub,
-    Vercel,
-    KiCad,
-}
-
-impl CliConnector {
-    const ALL: [Self; 3] = [Self::GitHub, Self::Vercel, Self::KiCad];
-
-    pub(crate) fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|connector| connector.id() == id)
-    }
-
-    fn id(self) -> &'static str {
-        match self {
-            Self::GitHub => "github",
-            Self::Vercel => "vercel",
-            Self::KiCad => "kicad",
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::GitHub => "GitHub",
-            Self::Vercel => "Vercel",
-            Self::KiCad => "KiCad",
-        }
-    }
-
-    fn keywords(self) -> &'static str {
-        match self {
-            Self::GitHub => "repositories issues pull requests code git",
-            Self::Vercel => "deploy deployments hosting projects domains",
-            Self::KiCad => "pcb schematic electronics circuit board",
-        }
-    }
-
-    fn command(self) -> &'static str {
-        match self {
-            Self::GitHub => "gh",
-            Self::Vercel => "vercel",
-            Self::KiCad => "kicad-cli",
-        }
-    }
-
-    fn guidance(self) -> &'static str {
-        match self {
-            Self::GitHub => {
-                "Run `gh` with exec_cmd. Use `gh --help` for commands or `gh api` for the GitHub API."
-            }
-            Self::Vercel => {
-                "Run `vercel` with exec_cmd. Use `vercel --help` for deployment, project, and domain commands."
-            }
-            Self::KiCad => {
-                "Read the designing-pcbs skill, then run `kicad-cli` with exec_cmd. Use `kicad-cli --help` for schematic and PCB commands."
-            }
-        }
-    }
-
-    async fn is_set_up(self, host: &Host) -> bool {
-        match self {
-            Self::GitHub => {
-                let status = host.github.status().await;
-                status.install == ToolInstall::Installed
-                    && status.github.enabled
-                    && status
-                        .github
-                        .hosts
-                        .iter()
-                        .any(|host| host.enabled && host.login.is_some())
-            }
-            Self::Vercel => {
-                let status = host.vercel.status().await;
-                status.install == ToolInstall::Installed
-                    && matches!(status.account, Account::SignedIn { .. })
-            }
-            Self::KiCad => host.kicad.installed().is_some(),
         }
     }
 }
@@ -180,24 +112,61 @@ struct RunServiceHub {
 
 pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<String>, Vec<String>) {
     let hub = RunServiceHub::new(host, user_id);
-    let ready = join_all(CliConnector::ALL.map(|connector| async move {
-        tokio::time::timeout(CLI_STATUS_TIMEOUT, connector.is_set_up(host))
-            .await
-            .unwrap_or(false)
-            .then(|| connector.id().to_string())
-    }))
+    let preferences = match hub.preferences().await {
+        Ok(preferences) => preferences,
+        Err(error) => {
+            tracing::warn!("couldn't sync integration preferences: {error:#}");
+            return (Arc::new(hub), Vec::new(), Vec::new());
+        }
+    };
+    let (mut ready, mut installed): (Vec<_>, Vec<_>) = join_all(
+        integration::bundles()
+            .iter()
+            .filter(|bundle| bundle.installer.is_some())
+            .map(|bundle| async {
+                if !hub.integration_ready(bundle, &preferences).await {
+                    return None;
+                }
+                let commands: Vec<_> = bundle
+                    .components
+                    .iter()
+                    .filter_map(|component| match component {
+                        Component::Cli { command, .. } => Some(command.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                Some((
+                    bundle.id.clone(),
+                    format!("{} integration (`{}`)", bundle.name, commands.join("`, `")),
+                ))
+            }),
+    )
     .await
     .into_iter()
     .flatten()
-    .collect::<Vec<_>>();
-    let mut installed = host.installed_connectors(&ready);
-    match hub.remote_servers().await {
-        Ok(servers) => installed.extend(
-            servers
+    .unzip();
+    match host.mcp.run(|store| store.list()).await {
+        Ok(servers) => {
+            for server in servers
                 .into_iter()
-                .filter(|s| s.status == ConnectorStatus::Connected)
-                .map(|s| s.config().connector.prompt_line()),
-        ),
+                .filter(|server| enabled(&preferences, &server.connector.id))
+            {
+                ready.push(server.connector.id.clone());
+                installed.push(server.connector.prompt_line());
+            }
+        }
+        Err(error) => tracing::warn!("couldn't list local MCP connectors: {error:#}"),
+    }
+    match hub.remote_servers().await {
+        Ok(servers) => {
+            for server in servers {
+                let ids = server.ready_integration_ids(&preferences);
+                if !ids.is_empty() {
+                    ready.extend(ids);
+                    installed.push(server.config().connector.prompt_line());
+                }
+            }
+        }
         Err(error) => tracing::warn!("couldn't list remote MCP connectors: {error:#}"),
     }
     (Arc::new(hub), installed, ready)
@@ -212,6 +181,26 @@ impl RunServiceHub {
             remote: Mutex::default(),
             connections: Mutex::default(),
         }
+    }
+
+    async fn preferences(&self) -> anyhow::Result<Vec<IntegrationPreference>> {
+        tokio::time::timeout(
+            REMOTE_TIMEOUT,
+            self.host.integration_preferences(&self.user_id),
+        )
+        .await
+        .context("Integration preferences did not sync in time.")?
+    }
+
+    async fn integration_ready(
+        &self,
+        bundle: &Bundle,
+        preferences: &[IntegrationPreference],
+    ) -> bool {
+        enabled(preferences, &bundle.id)
+            && tokio::time::timeout(CLI_STATUS_TIMEOUT, self.host.integration_ready(&bundle.id))
+                .await
+                .unwrap_or(false)
     }
 
     async fn remote_servers(&self) -> anyhow::Result<Vec<RemoteServer>> {
@@ -343,9 +332,17 @@ impl RunServiceHub {
         self.host.mcp.run(move |store| store.get(&id)).await
     }
 
-    async fn resolve(&self, path: &str) -> anyhow::Result<(McpServer, Arc<McpClient>, Tool)> {
+    async fn resolve(
+        &self,
+        path: &str,
+        preferences: &[IntegrationPreference],
+    ) -> anyhow::Result<(McpServer, Arc<McpClient>, Tool)> {
         let (id, name) =
             split_tool_path(path).context("Use an MCP tool path from search_connectors.")?;
+        ensure!(
+            enabled(preferences, id),
+            "This integration is disabled in Settings."
+        );
         let server = self.server(id).await?;
         let client = self.connection(&server).await?;
         let tool = client
@@ -357,36 +354,51 @@ impl RunServiceHub {
         Ok((server, client, tool))
     }
 
-    async fn cli_hits(&self, keywords: &[String]) -> Vec<(usize, SearchHit)> {
-        join_all(CliConnector::ALL.into_iter().filter_map(|connector| {
-            let score = keyword_score(
-                keywords,
-                &[
-                    connector.id(),
-                    connector.name(),
-                    connector.command(),
-                    connector.keywords(),
-                ],
-            );
-            (score > 0).then_some(async move {
-                let set_up =
-                    tokio::time::timeout(CLI_STATUS_TIMEOUT, connector.is_set_up(&self.host))
-                        .await
-                        .ok()?;
-                let hit = if set_up {
-                    SearchHit::Cli {
-                        connector: connector.name().into(),
-                        connector_id: connector.id().into(),
-                        command: connector.command().into(),
-                        description: connector.guidance().into(),
-                    }
+    async fn cli_hits(
+        &self,
+        keywords: &[String],
+        preferences: &[IntegrationPreference],
+    ) -> Vec<(usize, SearchHit)> {
+        join_all(integration::bundles().iter().filter_map(|bundle| {
+            let commands: Vec<_> = bundle
+                .components
+                .iter()
+                .filter_map(|component| {
+                    let Component::Cli { command, guidance } = component else {
+                        return None;
+                    };
+                    let score = keyword_score(
+                        keywords,
+                        &[&bundle.id, &bundle.name, command, &bundle.description],
+                    );
+                    (score > 0).then_some((score, command, guidance))
+                })
+                .collect();
+            (!commands.is_empty()).then_some(async move {
+                if self.integration_ready(bundle, preferences).await {
+                    commands
+                        .into_iter()
+                        .map(|(score, command, guidance)| {
+                            (
+                                score,
+                                SearchHit::Cli {
+                                    connector: bundle.name.clone(),
+                                    connector_id: bundle.id.clone(),
+                                    command: command.clone(),
+                                    description: guidance.clone(),
+                                },
+                            )
+                        })
+                        .collect::<Vec<_>>()
                 } else {
-                    SearchHit::NotConnected {
-                        connector: connector.name().into(),
-                        connector_id: connector.id().into(),
-                    }
-                };
-                Some((score, hit))
+                    vec![(
+                        commands.iter().map(|(score, ..)| *score).max().unwrap(),
+                        SearchHit::NotConnected {
+                            connector: bundle.name.clone(),
+                            connector_id: bundle.id.clone(),
+                        },
+                    )]
+                }
             })
         }))
         .await
@@ -401,6 +413,16 @@ impl ServiceHub for RunServiceHub {
         Box::pin(async move {
             let mut result = SearchResults::default();
             let keywords: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
+            let preferences = match self.preferences().await {
+                Ok(preferences) => preferences,
+                Err(error) => {
+                    result.unavailable.push(Unavailable {
+                        connector: "Integration preferences".into(),
+                        error: format!("{error:#}"),
+                    });
+                    return result;
+                }
+            };
             let (local, remote) = tokio::join!(
                 self.host.mcp.run(|store| store.list()),
                 self.remote_servers()
@@ -434,14 +456,39 @@ impl ServiceHub for RunServiceHub {
                         .clone()
                 }
             };
+            let disabled_local = servers
+                .iter()
+                .filter(|server| remote_connector_id(&server.connector.id).is_none())
+                .filter(|server| !enabled(&preferences, &server.connector.id))
+                .filter_map(|server| {
+                    let score =
+                        keyword_score(&keywords, &[&server.connector.id, &server.connector.name]);
+                    (score > 0).then(|| {
+                        (
+                            score,
+                            SearchHit::NotConnected {
+                                connector: server.connector.name.clone(),
+                                connector_id: server.connector.id.clone(),
+                            },
+                        )
+                    })
+                })
+                .collect::<Vec<_>>();
             let (servers, mut hits) = tokio::join!(
-                join_all(servers.into_iter().map(|server| async move {
-                    let tools = async { self.connection(&server).await?.tools().await }.await;
-                    (server, tools)
-                })),
-                self.cli_hits(&keywords)
+                join_all(
+                    servers
+                        .into_iter()
+                        .filter(|server| enabled(&preferences, &server.connector.id))
+                        .map(|server| async move {
+                            let tools =
+                                async { self.connection(&server).await?.tools().await }.await;
+                            (server, tools)
+                        })
+                ),
+                self.cli_hits(&keywords, &preferences)
             );
-            hits.extend(connector_hits(&keywords, &remote));
+            hits.extend(disabled_local);
+            hits.extend(connector_hits(&keywords, &remote, &preferences));
             for (server, tools) in servers {
                 match tools {
                     Ok(tools) => hits.extend(tools.into_iter().filter_map(|tool| {
@@ -490,10 +537,19 @@ impl ServiceHub for RunServiceHub {
     fn describe<'a>(&'a self, paths: &'a [String]) -> BoxFuture<'a, Descriptions> {
         Box::pin(async move {
             let mut result = Descriptions::default();
+            let preferences = match self.preferences().await {
+                Ok(preferences) => preferences,
+                Err(error) => {
+                    tracing::warn!("couldn't sync integration preferences: {error:#}");
+                    result.missing.extend_from_slice(paths);
+                    return result;
+                }
+            };
+            let preferences = &preferences;
             for (path, resolved) in join_all(
                 paths
                     .iter()
-                    .map(|path| async move { (path, self.resolve(path).await) }),
+                    .map(|path| async move { (path, self.resolve(path, preferences).await) }),
             )
             .await
             {
@@ -526,7 +582,8 @@ impl ServiceHub for RunServiceHub {
 
     fn tool<'a>(&'a self, path: &'a str) -> BoxFuture<'a, anyhow::Result<ServiceTool>> {
         Box::pin(async move {
-            let (server, _, tool) = self.resolve(path).await?;
+            let preferences = self.preferences().await?;
+            let (server, _, tool) = self.resolve(path, &preferences).await?;
             Ok(ServiceTool {
                 policy: effective_policy(&server, &tool),
                 connector: server.connector.name,
@@ -541,7 +598,8 @@ impl ServiceHub for RunServiceHub {
         arguments: JsonObject,
     ) -> BoxFuture<'a, anyhow::Result<Value>> {
         Box::pin(async move {
-            let (server, client, tool) = self.resolve(path).await?;
+            let preferences = self.preferences().await?;
+            let (server, client, tool) = self.resolve(path, &preferences).await?;
             ensure!(
                 effective_policy(&server, &tool) != ToolPolicy::Disabled,
                 "This service tool is disabled in Settings."
@@ -562,11 +620,8 @@ impl ServiceHub for RunServiceHub {
     }
 
     fn connector_name(&self, id: &str) -> Option<String> {
-        if let Some(connector) = CliConnector::from_id(id) {
-            return Some(connector.name().to_string());
-        }
-        if let Some(connector) = connector_catalog::find(id) {
-            return Some(connector.name.clone());
+        if let Some(bundle) = integration::bundle(id) {
+            return Some(bundle.name.clone());
         }
         let remote_id = remote_connector_id(id)?;
         self.remote
@@ -578,19 +633,34 @@ impl ServiceHub for RunServiceHub {
     }
 }
 
-fn connector_hits(keywords: &[String], remote: &[RemoteServer]) -> Vec<(usize, SearchHit)> {
+fn has_mcp(bundle: &Bundle) -> bool {
+    bundle
+        .components
+        .iter()
+        .any(|component| matches!(component, Component::Mcp { .. }))
+}
+
+fn connector_hits(
+    keywords: &[String],
+    remote: &[RemoteServer],
+    preferences: &[IntegrationPreference],
+) -> Vec<(usize, SearchHit)> {
     let needs_auth = remote
         .iter()
-        .filter(|server| server.status == ConnectorStatus::NeedsAuth)
+        .filter(|server| {
+            server.status == ConnectorStatus::NeedsAuth || !enabled(preferences, &server.id())
+        })
         .map(|server| {
             let catalog = server
                 .catalog_id
                 .as_deref()
-                .and_then(connector_catalog::find);
+                .and_then(integration::bundle)
+                .filter(|bundle| has_mcp(bundle));
             (server.id(), &server.name, catalog)
         });
-    let not_added = connector_catalog::CATALOG
+    let not_added = integration::bundles()
         .iter()
+        .filter(|bundle| has_mcp(bundle))
         .filter(|connector| {
             !remote
                 .iter()
@@ -720,6 +790,24 @@ pub async fn list_server_tools(
                 title: tool.title,
                 description: tool.description.map(|value| value.into_owned()),
             }
+        })
+        .collect())
+}
+
+pub(crate) async fn remote_preferences(
+    host: &Host,
+    user_id: &str,
+) -> anyhow::Result<Vec<IntegrationPreference>> {
+    let servers: Vec<RemoteServer> = host
+        .convex_client_for(user_id)
+        .await?
+        .query(LIST_REMOTE_SERVERS, BTreeMap::new())
+        .await?;
+    Ok(servers
+        .into_iter()
+        .map(|server| IntegrationPreference {
+            id: server.id(),
+            enabled: server.status == ConnectorStatus::Connected,
         })
         .collect())
 }

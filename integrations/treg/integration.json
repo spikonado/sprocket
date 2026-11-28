@@ -1,0 +1,7 @@
+{
+	"id": "treg",
+	"name": "treg",
+	"description": "Live data for AI agents. Search the catalog, read the price, call the tool; keys stay server-side.",
+	"iconUrl": "https://treg.to/favicon.svg",
+	"components": [{ "type": "mcp", "url": "https://treg.to/mcp/" }]
+}

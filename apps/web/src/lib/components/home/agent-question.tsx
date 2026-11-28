@@ -1,5 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@convex/_generated/api';
 import {
 	AGENT_DECIDE_OPTION_ID,
 	CONNECTED_OPTION_ID,
@@ -7,12 +9,14 @@ import {
 	type AgentQuestionOption
 } from '@convex/lib/agentQuestions';
 import { catalogConnector } from '$lib/connectors/catalog';
+import { primaryButtonClass, useConnectorAction } from './connector-parts';
 import GitHubConnector from './github-connector';
 import KiCadConnector from './kicad-connector';
 import {
 	CatalogConnectorSetup,
 	RequestedConnectorSetup,
-	RemoteConnectorSetup
+	RemoteConnectorSetup,
+	normalizedMcpUrl
 } from './mcp-connectors';
 import { REMOTE_MCP_PREFIX } from './mcp-connectors-client';
 import type { ConnectorsApi } from './settings-connectors';
@@ -156,15 +160,67 @@ function ConnectorRequest({
 }) {
 	const { connector } = detail;
 	const catalog = connector.type === 'known' ? catalogConnector(connector.id) : undefined;
+	const preferences = useQuery(api.integrations.listMine, {});
+	const servers = useQuery(api.mcpServers.listMine, {});
+	const setEnabled = useMutation(api.integrations.setEnabled);
+	const { pending, error, act } = useConnectorAction<'enable'>('the integration');
+
+	const remote = catalog
+		? servers?.find((server) => server.catalogId === catalog.id)
+		: connector.type === 'http'
+			? servers?.find((server) => server.url === normalizedMcpUrl(connector.url))
+			: undefined;
+
+	const preferenceId =
+		remote || catalog
+			? remote
+				? `${REMOTE_MCP_PREFIX}${remote.connectorId}`
+				: null
+			: connector.type === 'known'
+				? connector.id
+				: null;
+
+	const builtin =
+		preferenceId === 'github' || preferenceId === 'vercel' || preferenceId === 'kicad';
+
+	const enabled =
+		preferences !== undefined &&
+		(!(catalog || connector.type === 'http') || servers !== undefined) &&
+		(preferenceId
+			? (preferences.find(({ id }) => id === preferenceId)?.enabled ?? !builtin)
+			: true);
+
+	const connected = enabled && pending === null ? onConnected : undefined;
 
 	const openSprocket = (
 		<p className="text-muted-foreground text-[13px]">
-			Open Sprocket on the computer running this agent to set up the connector.
+			Open Sprocket on the computer running this agent to set up the integration.
 		</p>
 	);
 
 	return (
 		<div className="mt-2 space-y-3">
+			{setup && preferenceId && preferences !== undefined && !enabled && (
+				<button
+					type="button"
+					className={primaryButtonClass}
+					disabled={pending !== null}
+					onClick={() =>
+						void act('enable', async () => {
+							if (setup.localApi)
+								await setup.localApi.setIntegrationEnabled(setup.userId, preferenceId, true);
+							else await setEnabled({ id: preferenceId, enabled: true });
+						})
+					}
+				>
+					Enable for your account
+				</button>
+			)}
+			{error && (
+				<p role="alert" className="text-destructive text-[12px]">
+					{error}
+				</p>
+			)}
 			{!setup ? (
 				openSprocket
 			) : connector.type !== 'known' ? (
@@ -172,38 +228,30 @@ function ConnectorRequest({
 					userId={setup.userId}
 					localApi={setup.localApi}
 					connector={connector}
-					onConnected={onConnected}
+					onConnected={connected}
 				/>
 			) : catalog ? (
 				<CatalogConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}
 					entry={catalog}
-					onConnected={onConnected}
+					onConnected={connected}
 				/>
 			) : connector.id.startsWith(REMOTE_MCP_PREFIX) ? (
 				<RemoteConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}
 					connectorId={connector.id}
-					onConnected={onConnected}
+					onConnected={connected}
 				/>
 			) : !setup.localApi ? (
 				openSprocket
 			) : connector.id === 'github' ? (
-				<GitHubConnector
-					userId={setup.userId}
-					localApi={setup.localApi}
-					onConnected={onConnected}
-				/>
+				<GitHubConnector userId={setup.userId} localApi={setup.localApi} onConnected={connected} />
 			) : connector.id === 'vercel' ? (
-				<VercelConnector
-					userId={setup.userId}
-					localApi={setup.localApi}
-					onConnected={onConnected}
-				/>
+				<VercelConnector userId={setup.userId} localApi={setup.localApi} onConnected={connected} />
 			) : connector.id === 'kicad' ? (
-				<KiCadConnector userId={setup.userId} localApi={setup.localApi} onConnected={onConnected} />
+				<KiCadConnector userId={setup.userId} localApi={setup.localApi} onConnected={connected} />
 			) : (
 				<p className="text-muted-foreground text-[13px]">
 					This version of Sprocket can’t set up “{connector.id}”.

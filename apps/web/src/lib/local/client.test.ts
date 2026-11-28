@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
 	ChatGptStatus,
+	IntegrationBundleStatus,
+	LocalApi,
 	TranscriptEvent,
 	TranscriptRow,
 	TranscriptSnapshot
@@ -655,6 +657,204 @@ describe('transcript attachment fetch', () => {
 			})
 		);
 	});
+});
+
+describe('integration bundles', () => {
+	const bundle: IntegrationBundleStatus = {
+		id: 'github',
+		name: 'GitHub',
+		description: 'Manage repositories and pull requests',
+		components: [{ type: 'cli', command: 'gh', guidance: 'Use gh for GitHub operations' }],
+		enabled: true,
+		state: 'needsAuth',
+		error: null,
+		updateAvailable: false,
+		version: '2.105.0'
+	};
+
+	const setupCases = [
+		{
+			id: 'kicad',
+			path: '/api/integrations/kicad/install',
+			params: { userId: 'user-1' },
+			result: { ...bundle, id: 'kicad', state: 'installing' },
+			run: (client: LocalApi) => client.installIntegration('user-1', 'kicad')
+		},
+		...(['github', 'vercel'] as const).map((id) => ({
+			id,
+			path: `/api/connectors/${id}/install`,
+			params: { userId: 'user-1' },
+			result: { state: 'installing' },
+			run: (client: LocalApi) => client.installConnectorCli('user-1', id)
+		})),
+		{
+			id: 'github',
+			path: '/api/connectors/github/sign-in',
+			params: { userId: 'user-1', host: 'github.example.com' },
+			result: { state: 'starting' },
+			run: (client: LocalApi) =>
+				client.startConnectorSignIn('user-1', { connector: 'github', host: 'github.example.com' })
+		},
+		{
+			id: 'vercel',
+			path: '/api/connectors/vercel/sign-in',
+			params: { userId: 'user-1' },
+			result: { state: 'starting' },
+			run: (client: LocalApi) => client.startConnectorSignIn('user-1', { connector: 'vercel' })
+		}
+	];
+
+	it.each(setupCases)(
+		'awaits enabling $id before setup at $path',
+		async ({ id, path, params, result, run }) => {
+			const enabled = Promise.withResolvers<Response>();
+
+			const fetch = vi
+				.fn()
+				.mockReturnValueOnce(enabled.promise)
+				.mockResolvedValueOnce(Response.json(result));
+
+			vi.stubGlobal('fetch', fetch);
+			const setup = run(createLocalClient('http://127.0.0.1:7731'));
+
+			expect(fetch).toHaveBeenCalledExactlyOnceWith(
+				'http://127.0.0.1:7731/api/integrations/enabled',
+				expect.objectContaining({
+					method: 'POST',
+					body: JSON.stringify({ userId: 'user-1', id, enabled: true })
+				})
+			);
+			enabled.resolve(new Response(null, { status: 204 }));
+			await expect(setup).resolves.toEqual(result);
+			expect(fetch).toHaveBeenCalledTimes(2);
+			expect(fetch).toHaveBeenNthCalledWith(
+				2,
+				`http://127.0.0.1:7731${path}`,
+				expect.objectContaining({ method: 'POST', body: JSON.stringify(params) })
+			);
+		}
+	);
+
+	it.each(setupCases)('stops setup at $path when enabling fails', async ({ run }) => {
+		const fetch = vi.fn(async () =>
+			Response.json({ error: 'Preference write failed.' }, { status: 503 })
+		);
+
+		vi.stubGlobal('fetch', fetch);
+
+		await expect(run(createLocalClient('http://127.0.0.1:7731'))).rejects.toThrow(
+			'Preference write failed.'
+		);
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('gets bundle state without requiring a setup action', async () => {
+		const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+			expect(init?.method ?? 'GET').toBe('GET');
+
+			return Response.json([bundle]);
+		});
+
+		vi.stubGlobal('fetch', fetch);
+
+		await expect(
+			createLocalClient('http://127.0.0.1:7731').fetchIntegrationBundles('user & machine')
+		).resolves.toEqual([bundle]);
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			'http://127.0.0.1:7731/api/integrations/bundles?userId=user+%26+machine',
+			expect.objectContaining({ credentials: 'include' })
+		);
+	});
+
+	it('uninstalls an encoded bundle ID without changing its preference', async () => {
+		const result = { ...bundle, id: 'custom/bundle', state: 'notInstalled', version: null };
+		const fetch = vi.fn(async () => Response.json(result));
+		vi.stubGlobal('fetch', fetch);
+
+		await expect(
+			createLocalClient('http://127.0.0.1:7731').uninstallIntegration('user-1', result.id)
+		).resolves.toEqual(result);
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			'http://127.0.0.1:7731/api/integrations/custom%2Fbundle/uninstall',
+			expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
+		);
+	});
+
+	it.each(['github', 'vercel', 'kicad'] as const)(
+		'updates $id without changing its preference',
+		async (id) => {
+			const fetch = vi.fn(async () =>
+				Response.json({ ...bundle, id, enabled: false, state: 'installing' })
+			);
+
+			vi.stubGlobal('fetch', fetch);
+
+			await expect(
+				createLocalClient('http://127.0.0.1:7731').installOrUpdateConnector('user-1', id)
+			).resolves.toEqual({
+				id,
+				name: bundle.name,
+				state: 'installing',
+				error: null,
+				updateAvailable: false,
+				kicadVersion: bundle.version
+			});
+			expect(fetch).toHaveBeenCalledExactlyOnceWith(
+				`http://127.0.0.1:7731/api/integrations/${id}/install`,
+				expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
+			);
+		}
+	);
+
+	it.each([
+		{ id: 'github', enabled: false },
+		{ id: 'vercel', enabled: true },
+		{ id: 'kicad', enabled: false },
+		{ id: 'remote:linear', enabled: true },
+		{ id: 'remote:custom-server', enabled: false },
+		{ id: 'local-server', enabled: true }
+	])('posts the enabled preference for $id unchanged', async ({ id, enabled }) => {
+		const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+		vi.stubGlobal('fetch', fetch);
+
+		await createLocalClient('http://127.0.0.1:7731').setIntegrationEnabled('user-1', id, enabled);
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			'http://127.0.0.1:7731/api/integrations/enabled',
+			expect.objectContaining({
+				method: 'POST',
+				body: JSON.stringify({ userId: 'user-1', id, enabled })
+			})
+		);
+	});
+});
+
+describe('connector CLI status', () => {
+	it.each([
+		{
+			method: 'fetchGitHubStatus',
+			connector: 'github',
+			status: { install: { state: 'notInstalled' }, enabled: true, cliVersion: null, hosts: [] }
+		},
+		{
+			method: 'fetchVercelStatus',
+			connector: 'vercel',
+			status: { install: { state: 'notInstalled' }, version: '', account: { state: 'signedOut' } }
+		}
+	] as const)(
+		'reads $connector status before its CLI is installed',
+		async ({ method, connector, status }) => {
+			const fetch = vi.fn(async () => Response.json(status));
+			vi.stubGlobal('fetch', fetch);
+
+			await expect(createLocalClient('http://127.0.0.1:7731')[method]('user-1')).resolves.toEqual(
+				status
+			);
+			expect(fetch).toHaveBeenCalledExactlyOnceWith(
+				`http://127.0.0.1:7731/api/connectors/${connector}?userId=user-1`,
+				expect.objectContaining({ credentials: 'include' })
+			);
+		}
+	);
 });
 
 describe('chatgpt local sign-in', () => {

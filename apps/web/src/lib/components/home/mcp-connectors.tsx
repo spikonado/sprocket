@@ -21,6 +21,7 @@ import { caughtMessage, usePolledStatus } from './use-connectors';
 import {
 	remoteMcpConnector,
 	useAddMcpConnector,
+	useEnableRemoteIntegration,
 	type AddedConnector,
 	type RemoteMcpServer
 } from './mcp-connectors-client';
@@ -33,6 +34,7 @@ export type McpApi = Pick<
 	| 'removeMcpConnector'
 	| 'fetchMcpTools'
 	| 'setMcpToolPolicy'
+	| 'setIntegrationEnabled'
 >;
 
 type RequestedMcpConnector = Exclude<
@@ -81,7 +83,7 @@ function secretNames(transport: Transport) {
 	return transport.type === 'stdio' ? transport.env : transport.headers;
 }
 
-function normalizedMcpUrl(value: string) {
+export function normalizedMcpUrl(value: string) {
 	const url = URL.parse(value.trim());
 
 	if (!url) return null;
@@ -107,13 +109,17 @@ export function useMcpConnectorList(userId: string, localApi: McpApi | null) {
 		[localApi, userId]
 	);
 
-	const { status: local, loadError } = usePolledStatus(
+	const {
+		status: local,
+		loadError,
+		reload
+	} = usePolledStatus(
 		fetchConnectors,
 		noPolling,
-		'Couldn’t check MCP connectors on this computer.'
+		'Could not check MCP integrations on this computer.'
 	);
 
-	return { local, remote, loadError };
+	return { local, remote, loadError, reload };
 }
 
 export function McpConnectorPanel({
@@ -143,6 +149,7 @@ export function McpConnectorPanel({
 	const toolsApi = needsAuth || notConnected ? null : localApi;
 	const line = transportLine(connector.transport);
 	const secrets = secretNames(connector.transport);
+	const enableRemote = useEnableRemoteIntegration(userId, localApi);
 
 	const oauth = useMcpOAuth(
 		loading
@@ -151,7 +158,8 @@ export function McpConnectorPanel({
 				? { connectorId: remote.connectorId }
 				: notConnected
 					? { catalog }
-					: null
+					: null,
+		enableRemote
 	);
 
 	const state: ConnectorState = loading
@@ -193,7 +201,7 @@ export function McpConnectorPanel({
 							})
 						}
 					>
-						Remove
+						{remote ? 'Remove connection' : 'Remove from this computer'}
 					</button>
 				)
 			}}
@@ -294,7 +302,7 @@ function McpToolList({
 		status: tools,
 		setStatus: setTools,
 		loadError
-	} = usePolledStatus(fetchTools, noPolling, 'Couldn’t load this connector’s tools.');
+	} = usePolledStatus(fetchTools, noPolling, 'Could not load tools for this integration.');
 
 	const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -438,7 +446,7 @@ export function CustomConnectorForm({
 	const [args, setArgs] = useState('');
 	const [url, setUrl] = useState('');
 	const [secrets, setSecrets] = useState<SecretRow[]>([]);
-	const { pending, error, act } = useConnectorAction<'add'>('the connector');
+	const { pending, error, act } = useConnectorAction<'add'>('the integration');
 	const busy = pending !== null;
 	const target = type === 'stdio' ? command.trim() : url.trim();
 
@@ -484,7 +492,7 @@ export function CustomConnectorForm({
 			<form
 				className="border-border space-y-3 border-t p-5"
 				onSubmit={submit}
-				aria-label="Custom connector"
+				aria-label="Custom integration"
 			>
 				<div role="group" aria-label="Connection" className="flex gap-1.5">
 					{(
@@ -607,7 +615,7 @@ export function CustomConnectorForm({
 						className={primaryButtonClass}
 						disabled={busy || !name.trim() || !target}
 					>
-						Add connector
+						Add integration
 					</button>
 				</div>
 			</form>
@@ -624,11 +632,12 @@ export function RequestedConnectorSetup({
 	userId: string;
 	localApi: McpApi | null;
 	connector: RequestedMcpConnector;
-	onConnected: () => void;
+	onConnected?: () => void;
 }) {
 	const addConnector = useAddMcpConnector(userId, localApi);
 	const remoteServers = useQuery(api.mcpServers.listMine, connector.type === 'http' ? {} : 'skip');
-	const [addedRemoteId, setAddedRemoteId] = useState<string | null>(null);
+	const [addedConnector, setAddedConnector] = useState<AddedConnector | null>(null);
+	const addedRemoteId = addedConnector?.type === 'remote' ? addedConnector.connectorId : null;
 	const requestedUrl = connector.type === 'http' ? normalizedMcpUrl(connector.url) : null;
 
 	const remote = remoteServers?.find((server) =>
@@ -637,14 +646,16 @@ export function RequestedConnectorSetup({
 
 	const names = secretNames(connector);
 	const [values, setValues] = useState<Record<string, string>>({});
-	const { pending, error, act } = useConnectorAction<'connect'>(connector.name);
+	const { pending, error, act } = useConnectorAction<'add'>(connector.name);
 	const busy = pending !== null;
+
+	useOnConnected(addedConnector?.type === 'local', onConnected);
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
 		const secrets = Object.fromEntries(names.map((name) => [name, values[name] ?? '']));
 
-		void act('connect', async () => {
+		void act('add', async () => {
 			const added = await addConnector({
 				name: connector.name,
 				transport:
@@ -653,8 +664,7 @@ export function RequestedConnectorSetup({
 						: { type: 'http', url: connector.url, headers: secrets }
 			});
 
-			if (added.type === 'remote') setAddedRemoteId(added.connectorId);
-			else onConnected();
+			setAddedConnector(added);
 		});
 	}
 
@@ -666,7 +676,7 @@ export function RequestedConnectorSetup({
 				connector={remoteMcpConnector(remote)}
 				remote={remote}
 				onConnected={onConnected}
-				onRemoved={() => setAddedRemoteId(null)}
+				onRemoved={() => setAddedConnector(null)}
 			/>
 		);
 	}
@@ -683,7 +693,7 @@ export function RequestedConnectorSetup({
 			<form
 				className="border-border space-y-3 border-t p-5"
 				onSubmit={submit}
-				aria-label={`Connect ${connector.name}`}
+				aria-label={`Add ${connector.name}`}
 			>
 				<pre className="bg-hover-fill/60 text-foreground overflow-x-auto rounded-lg px-3 py-2 font-mono text-[12px] leading-5 break-all whitespace-pre-wrap">
 					{transportLine(connector)}
@@ -713,7 +723,7 @@ export function RequestedConnectorSetup({
 						className={primaryButtonClass}
 						disabled={busy || addedRemoteId !== null}
 					>
-						Connect
+						Add integration
 					</button>
 				</div>
 			</form>
@@ -742,8 +752,8 @@ export function RemoteConnectorSetup({
 		return (
 			<p className="text-muted-foreground text-[13px]">
 				{servers === undefined
-					? 'Checking connector…'
-					: 'This connector was removed. Add it again in Settings → Connectors.'}
+					? 'Checking integration…'
+					: 'This integration was removed. Add it again in Settings → Integrations.'}
 			</p>
 		);
 	}

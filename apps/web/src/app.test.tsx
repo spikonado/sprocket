@@ -159,6 +159,10 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		fetchConnectorSignIn: unused,
 		startConnectorSignIn: unused,
 		cancelConnectorSignIn: unused,
+		fetchIntegrationBundles: unused,
+		installIntegration: unused,
+		uninstallIntegration: unused,
+		setIntegrationEnabled: unused,
 		fetchConnectors: unused,
 		installOrUpdateConnector: unused,
 		uninstallConnector: unused,
@@ -204,6 +208,8 @@ function museStatus(state: MuseStatus['state']): MuseStatus {
 function createConvexFixtures(): ConvexTestClient {
 	const client = new ConvexTestClient();
 	client.registerQuery(api.uiPreferences.getMine, {});
+	client.registerQuery(api.integrations.listMine, []);
+	client.registerQuery(api.mcpServers.listMine, []);
 	client.registerQuery(api.uiPreferences.getMyProviderOrder, [...defaultProviderOrder]);
 	client.registerQuery(api.usage.getMyUsage, {
 		tier: 'free',
@@ -1323,7 +1329,7 @@ it('answers a connector request once the requested server is added', async () =>
 
 	expect(screen.getByText('npx linear-mcp')).toBeTruthy();
 	fireEvent.change(screen.getByLabelText('LINEAR_API_KEY'), { target: { value: 'lin_secret' } });
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Add integration' }));
 
 	await waitFor(() =>
 		expect(mutation).toHaveBeenCalledWith(

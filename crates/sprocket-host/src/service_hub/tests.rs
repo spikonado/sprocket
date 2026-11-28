@@ -69,7 +69,7 @@ fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> 
         .split_whitespace()
         .map(str::to_lowercase)
         .collect::<Vec<_>>();
-    connector_hits(&keywords, remote)
+    connector_hits(&keywords, remote, &[])
         .into_iter()
         .map(|(_, hit)| match hit {
             SearchHit::NotConnected {
@@ -93,9 +93,26 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
             [("remote:work-tracker-2".into(), "Work tracker".into())]
         );
     }
+    assert!(remote.ready_integration_ids(&[]).is_empty());
 
     remote.status = ConnectorStatus::Connected;
-    assert!(not_connected("Jira", &[remote]).is_empty());
+    assert!(not_connected("Jira", std::slice::from_ref(&remote)).is_empty());
+    assert_eq!(
+        remote.ready_integration_ids(&[]),
+        ["remote:work-tracker-2", "atlassian"]
+    );
+
+    let preferences = [IntegrationPreference {
+        id: remote.id(),
+        enabled: false,
+    }];
+    assert!(remote.ready_integration_ids(&preferences).is_empty());
+    let hits = connector_hits(&["jira".into()], &[remote], &preferences);
+    assert!(
+        matches!(&hits[0].1, SearchHit::NotConnected { connector_id, .. }
+        if connector_id == "remote:work-tracker-2")
+    );
+    assert_eq!(hits.len(), 1);
 }
 
 #[test]
@@ -138,4 +155,44 @@ async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
     assert_eq!(hub.connector_name("github").as_deref(), Some("GitHub"));
     assert_eq!(hub.connector_name("remote:notion"), None);
     assert_eq!(hub.connector_name("unknown"), None);
+
+    let preferences = [
+        IntegrationPreference {
+            id: "github".into(),
+            enabled: false,
+        },
+        IntegrationPreference {
+            id: "remote:atlassian".into(),
+            enabled: false,
+        },
+        IntegrationPreference {
+            id: "local-files".into(),
+            enabled: false,
+        },
+    ];
+    for path in ["remote:atlassian/read", "local-files/read"] {
+        let error = hub.resolve(path, &preferences).await.err().unwrap();
+        assert!(error.to_string().contains("integration is disabled"));
+    }
+    assert!(hub.connections.lock().unwrap().is_empty());
+
+    let error = hub
+        .resolve("new-files/read", &preferences)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("No MCP server has the ID 'new-files'")
+    );
+
+    let mut remote = remote_server(Some("github"), "connected");
+    remote.connector_id = "github".into();
+    remote.name = "Remote GitHub".into();
+    assert_eq!(
+        remote.ready_integration_ids(&preferences),
+        ["remote:github"]
+    );
+    assert!(connector_hits(&["github".into()], &[remote], &preferences).is_empty());
 }

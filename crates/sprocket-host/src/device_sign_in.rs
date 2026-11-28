@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::future::Future;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -7,8 +8,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
-use tokio::sync::mpsc;
-use tokio::task::AbortHandle;
+use tokio::sync::{mpsc, oneshot};
 
 /// Device codes from GitHub and Vercel expire well before this.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -24,10 +24,17 @@ pub enum SignInStatus {
     Failed { error: String },
 }
 
+impl SignInStatus {
+    pub(crate) fn is_running(&self) -> bool {
+        matches!(self, Self::Starting | Self::Waiting { .. })
+    }
+}
+
 struct Session {
     id: u64,
     status: SignInStatus,
-    task: Option<AbortHandle>,
+    cancel: Option<oneshot::Sender<()>>,
+    task: tokio::task::JoinHandle<()>,
 }
 
 /// Runs CLI logins that print a device URL and code, such as `gh auth login --web` and
@@ -45,20 +52,15 @@ impl DeviceSignIns {
             .map_or(SignInStatus::Idle, |session| session.status.clone())
     }
 
-    /// Starts `command` unless a sign-in for `key` is already running, and calls
-    /// `signed_in` once it exits successfully.
-    pub fn start(
+    pub fn start<F: Future<Output = ()> + Send + 'static>(
         self: &Arc<Self>,
         key: &str,
         mut command: Command,
-        signed_in: impl FnOnce() + Send + 'static,
+        finished: impl FnOnce(Result<(), String>) -> F + Send + 'static,
     ) -> SignInStatus {
         let mut sessions = self.lock();
         if let Some(session) = sessions.get(key)
-            && matches!(
-                session.status,
-                SignInStatus::Starting | SignInStatus::Waiting { .. }
-            )
+            && session.status.is_running()
         {
             return session.status.clone();
         }
@@ -70,48 +72,65 @@ impl DeviceSignIns {
             .kill_on_drop(true)
             .spawn();
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let (status, task) = match spawned {
-            Ok(child) => (
-                SignInStatus::Starting,
-                Some(
-                    tokio::spawn(Arc::clone(self).watch(key.to_string(), id, child, signed_in))
-                        .abort_handle(),
-                ),
-            ),
-            Err(error) => (
-                SignInStatus::Failed {
-                    error: format!("Couldn't start signing in: {error}"),
-                },
-                None,
-            ),
-        };
+        let (cancel, canceled) = oneshot::channel();
+        let runner = Arc::clone(self);
+        let key_owned = key.to_string();
+        let task = tokio::spawn(async move {
+            match spawned {
+                Ok(child) => runner.watch(key_owned, id, child, canceled, finished).await,
+                Err(error) => {
+                    let error = format!("Couldn't start signing in: {error}");
+                    finished(Err(error.clone())).await;
+                    runner.update(&key_owned, id, SignInStatus::Failed { error });
+                }
+            }
+        });
+        let status = SignInStatus::Starting;
         sessions.insert(
             key.to_string(),
             Session {
                 id,
                 status: status.clone(),
+                cancel: Some(cancel),
                 task,
             },
         );
         status
     }
 
-    /// Aborting the watcher drops the child, which `kill_on_drop` stops.
     pub fn cancel(&self, key: &str) -> SignInStatus {
-        if let Some(session) = self.lock().remove(key)
-            && let Some(task) = session.task
+        let mut sessions = self.lock();
+        if let Some(session) = sessions.get_mut(key)
+            && session.status.is_running()
         {
-            task.abort();
+            if let Some(cancel) = session.cancel.take() {
+                let _ = cancel.send(());
+            }
+            return session.status.clone();
         }
+        sessions.remove(key);
         SignInStatus::Idle
     }
 
-    async fn watch(
+    pub(crate) async fn cancel_all(&self) {
+        let sessions: Vec<_> = self.lock().drain().map(|(_, session)| session).collect();
+        for mut session in sessions {
+            if let Some(cancel) = session.cancel.take() {
+                let _ = cancel.send(());
+            }
+            if let Err(error) = session.task.await {
+                tracing::warn!("Sign-in runner stopped: {error}");
+            }
+        }
+    }
+
+    async fn watch<F: Future<Output = ()>>(
         self: Arc<Self>,
         key: String,
         id: u64,
         mut child: tokio::process::Child,
-        signed_in: impl FnOnce(),
+        mut canceled: oneshot::Receiver<()>,
+        finished: impl FnOnce(Result<(), String>) -> F,
     ) {
         let (lines, mut output) = mpsc::unbounded_channel();
         if let Some(stdout) = child.stdout.take() {
@@ -131,18 +150,19 @@ impl DeviceSignIns {
                         }
                         keep_last_line(&mut last_line, &line);
                     }
-                    exit = child.wait() => return exit,
+                    exit = child.wait() => return Some(exit),
+                    _ = &mut canceled => return None,
                 }
             }
         })
         .await;
         let error = match exit {
-            Ok(Ok(status)) if status.success() => {
+            Ok(Some(Ok(status))) if status.success() => {
+                finished(Ok(())).await;
                 self.remove(&key, id);
-                signed_in();
                 return;
             }
-            Ok(Ok(status)) => {
+            Ok(Some(Ok(status))) => {
                 while let Ok(Some(line)) =
                     tokio::time::timeout(FINAL_OUTPUT_WAIT, output.recv()).await
                 {
@@ -150,9 +170,19 @@ impl DeviceSignIns {
                 }
                 last_line.unwrap_or_else(|| format!("Signing in exited with {status}."))
             }
-            Ok(Err(error)) => format!("Signing in failed: {error}"),
+            Ok(Some(Err(error))) => format!("Signing in failed: {error}"),
+            Ok(None) => {
+                let _ = child.kill().await;
+                drop(child);
+                finished(Err("Signing in canceled.".to_string())).await;
+                self.remove(&key, id);
+                return;
+            }
             Err(_) => "Signing in timed out. Try again.".to_string(),
         };
+        let _ = child.kill().await;
+        drop(child);
+        finished(Err(error.clone())).await;
         self.update(&key, id, SignInStatus::Failed { error });
     }
 

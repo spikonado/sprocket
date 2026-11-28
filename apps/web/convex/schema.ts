@@ -75,6 +75,14 @@ export default defineSchema({
 		headerNames: v.array(v.string()),
 		status: vMcpServerStatus
 	}).index('by_userId_and_connectorId', ['userId', 'connectorId']),
+	integrationAdoptions: defineTable({
+		userId: v.string()
+	}).index('by_userId', ['userId']),
+	integrationPreferences: defineTable({
+		userId: v.string(),
+		id: v.string(),
+		enabled: v.boolean()
+	}).index('by_userId_and_id', ['userId', 'id']),
 	mcpToolPolicies: defineTable({
 		userId: v.string(),
 		connectorId: v.string(),

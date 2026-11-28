@@ -207,6 +207,7 @@ async fn launch_agent_inner(
         .map_err(LaunchError::Internal)?;
     let (service_hub, installed_connectors, ready_connectors) =
         crate::service_hub::for_run(&host, &payload.user_id).await;
+    let available_clis = host.available_clis(&ready_connectors);
     let request = RunAgentRequest {
         chatgpt_credentials: Some(host.chatgpt_credentials.for_user(payload.user_id.clone())),
         claude_code: host.claude_code.clone(),
@@ -238,7 +239,7 @@ async fn launch_agent_inner(
         transcript_store: Some(Arc::clone(&host.transcript)),
         installed_connectors,
         ready_connectors,
-        available_clis: host.available_clis(),
+        available_clis,
         service_hub: Some(service_hub),
     };
 

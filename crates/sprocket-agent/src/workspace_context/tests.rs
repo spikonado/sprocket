@@ -61,7 +61,7 @@ fn renders_skills_for_model_invocation() {
 }
 
 #[test]
-fn advertises_connector_skills_only_when_ready() {
+fn advertises_integration_skills_only_when_ready() {
     let mut pcb_skill = skill("designing-pcbs", "Design boards", false);
     pcb_skill.requires_connector = Some("kicad".to_string());
     let mut manual_skill = skill("manual-pcb", "Manual board workflow", true);
@@ -71,7 +71,7 @@ fn advertises_connector_skills_only_when_ready() {
         pcb_skill,
         manual_skill,
     ];
-    let installed = ["KiCad connector v0.1.0 (KiCad 10.0.1)".to_string()];
+    let installed = ["KiCad integration v0.1.0 (KiCad 10.0.1)".to_string()];
     let without_ready = context_with_connectors(&[], &skills, &installed, &[]);
     let with_ready = context_with_connectors(&[], &skills, &installed, &["kicad".to_string()]);
     let shown = without_ready.prompts(Path::new("/tmp/project"));
@@ -85,17 +85,22 @@ fn advertises_connector_skills_only_when_ready() {
 }
 
 #[test]
-fn renders_installed_connectors() {
-    let kicad = "KiCad connector v0.1.0 (KiCad 10.0.1)".to_string();
+fn renders_installed_integrations() {
+    let kicad = "KiCad integration v0.1.0 (KiCad 10.0.1)".to_string();
     let [instructions, _] =
         context_with_connectors(&[], &[], &[kicad], &[]).prompts(Path::new("/tmp/project"));
-    assert!(instructions.text.contains(
-        "## Installed connectors\n\n- KiCad connector v0.1.0 (KiCad 10.0.1)\n\nThe user installs connectors and signs in to their accounts in Settings → Connectors.\n\n"
-    ));
+    assert!(
+        instructions
+            .text
+            .contains("## Installed integrations\n\n- KiCad integration v0.1.0 (KiCad 10.0.1)\n\n")
+    );
+    assert!(instructions.text.contains("Settings → Integrations"));
 
-    assert!(instructions_text(&[], &[]).contains(
-        "## Installed connectors\n\nNo connectors are installed. The user installs connectors in Settings → Connectors.\n\n"
+    let empty = instructions_text(&[], &[]);
+    assert!(empty.contains(
+        "## Installed integrations\n\nNo enabled integrations are installed on this computer.\n\n"
     ));
+    assert!(empty.contains("Settings → Integrations"));
 }
 
 #[test]

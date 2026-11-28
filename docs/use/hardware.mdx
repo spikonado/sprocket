@@ -9,25 +9,26 @@ Sprocket can help build a device with off-the-shelf boards and modules or design
 
 Ask the agent to compare parts, read datasheets, write a bill of materials, and prepare assembly instructions. It can check live JLCPCB and LCSC stock and prices, and make step-by-step [wiring diagrams](#wiring-diagrams) for boards and modules. To order parts or pay for manufacturing, see [Purchases](/use/purchases).
 
-## KiCad connector
+## KiCad integration
 
-The KiCad connector lets the agent create and edit schematics and boards, run electrical and design rule checks, and export Gerbers, renders, and bills of materials. It includes KiCad, its Python API, and libraries. Routing tools are included except on Windows Arm.
+The KiCad integration lets the agent create and edit schematics and boards, run electrical and design rule checks, and export Gerbers, renders, and bills of materials. It includes KiCad, its Python API, libraries, and PCB design skills. Routing tools are included except on Windows Arm.
 
 <Steps>
-	<Step title="Open Settings → Connectors">
-		Do this in Sprocket on the computer that will run the agent. Connectors install on that
-		computer.
+	<Step title="Open Settings → Integrations">
+		Enable KiCad for your account. Install its software separately on each computer that will run
+		the agent.
 	</Step>
 	<Step title="Install KiCad">
-		Click **Install**. Allow 10 GiB of free disk space if the connector needs to download KiCad.
+		On the computer that will run the agent, click **Install software**. Allow 10 GiB of free disk
+		space if the integration needs to download KiCad. KiCad doesn't require sign-in.
 	</Step>
 </Steps>
 
-The connector runs on macOS on Apple silicon and Intel, Windows on x64 and Arm, and Linux x64. It uses an existing KiCad installation if it finds version 10.99 or newer with API server support. Otherwise it downloads a KiCad nightly build. If you uninstall or downgrade the KiCad installation it uses, reinstall the connector.
+The integration runs on macOS on Apple silicon and Intel, Windows on x64 and Arm, and Linux x64. It uses an existing KiCad installation if it finds version 10.99 or newer with API server support. Otherwise it downloads a KiCad nightly build. If you uninstall or downgrade the KiCad installation it uses, reinstall the integration.
 
-When a connector update is ready, **Settings → Connectors** shows an **Update** button.
+Use the app's **Update available** button for updates. See [Integrations](/use/agent-tools#integrations) for disabling, uninstalling, and retrying a failed installation. Uninstalling the integration keeps independently installed KiCad and shared Python and uv.
 
-<Info>Connectors are experimental.</Info>
+<Info>Integrations are experimental.</Info>
 
 ## View designs
 
@@ -45,7 +46,7 @@ In the board view:
 In the 3D view:
 
 - Drag to orbit. Right-drag, middle-drag, or Shift-drag to pan. Scroll or pinch to zoom at the pointer.
-- The board, copper, solder mask, silkscreen, and holes show right away. Component models load in the background and need the KiCad connector.
+- The board, copper, solder mask, silkscreen, and holes show right away. Component models load in the background and need the KiCad integration.
 - **Components** shows or hides the component models. **Fit board** fits the whole board in view. **Flip board** turns the board over.
 - When the board file changes, the board updates at the same camera angle.
 
@@ -53,7 +54,7 @@ The board view doesn't draw images or barcodes yet.
 
 ## Wiring diagrams
 
-For projects built from modules and dev boards, the agent can save a wiring diagram as a `.wiring.json` artifact. You don't need the KiCad connector to view it.
+For projects built from modules and dev boards, the agent can save a wiring diagram as a `.wiring.json` artifact. You don't need the KiCad integration to view it.
 
 - Pick a build step to see its wires, with earlier wires faded, or pick **Show all**.
 - Click a part to focus its connections. Click it again to go back to the steps.

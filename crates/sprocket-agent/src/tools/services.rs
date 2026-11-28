@@ -90,7 +90,7 @@ impl<'de> Deserialize<'de> for ConnectorRequest {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RequestConnectorArgs {
-    /// A connector ID that search_connectors reports as not connected, or an MCP server to add.
+    /// An integration ID from search_connectors that needs setup, or a custom MCP server to add.
     pub(crate) connector: ConnectorRequest,
     #[serde(
         rename = "yieldTimeMs",
@@ -107,7 +107,7 @@ fn service_hub(context: &AgentToolContext) -> Result<SharedServiceHub, ToolExecu
     context
         .service_hub
         .clone()
-        .ok_or_else(|| tool_failure("Connectors aren't available in this run."))
+        .ok_or_else(|| tool_failure("Integrations aren't available in this run."))
 }
 
 // Convex rejects object keys that start with `$` or `_`, such as `$schema` and `_meta`, so jobs
@@ -149,7 +149,7 @@ impl rig::tool::Tool for SearchConnectorsTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Search connectors by keywords. Returns connected CLI commands and MCP tools, plus matching connectors that request_connector can set up."
+        "Search integrations by keywords. Returns CLI commands and MCP tools from enabled integrations ready on this computer, plus matching integrations to set up with request_connector."
             .to_string()
     }
 
@@ -258,13 +258,13 @@ async fn call_service(
         ToolPolicy::Enabled => {}
         ToolPolicy::Disabled => {
             return Err(tool_failure(format!(
-                "{} is turned off in Settings > Connectors.",
+                "{} is turned off in Settings > Integrations.",
                 args.path
             )));
         }
         ToolPolicy::Ask if !context.can_ask_user => {
             return Err(tool_failure(format!(
-                "{} needs the user's approval, which this run can't ask for. The user can allow it in Settings > Connectors.",
+                "{} needs the user's approval, which this run can't ask for. The user can allow it in Settings > Integrations.",
                 args.path
             )));
         }
@@ -353,7 +353,7 @@ impl rig::tool::Tool for RequestConnectorTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Ask the user to install or connect a service. Poll the result with poll_question; `connected` means its CLI or MCP tools are ready to use. Successful connections also list any skills the connector adds."
+        "Ask the user to set up an integration or add a custom MCP server. Integration setup enables it across the account, installs software on this computer, then signs in if required. Poll with poll_question; `connected` means its tools are ready on this computer and lists any added skills. Install standalone skills and CLIs separately."
             .to_string()
     }
 
@@ -395,7 +395,7 @@ fn prepare_connector_request(
         ConnectorRequest::Known(id) => {
             let name = hub.connector_name(id.trim()).ok_or_else(|| {
                 tool_failure(format!(
-                    "Unknown connector '{id}'. Use an ID from search_connectors, or describe a custom MCP server."
+                    "Unknown integration '{id}'. Use an ID from search_connectors, or describe a custom MCP server."
                 ))
             })?;
             (name, json!({ "type": "known", "id": id.trim() }))
@@ -416,7 +416,7 @@ fn prepare_connector_request(
         }
     };
     Ok(NewQuestion {
-        question: format!("Connect {name}?"),
+        question: format!("Set up {name} on this computer?"),
         options: Vec::new(),
         timeout_ms: args.timeout_ms,
         detail: Some(json!({ "type": "connector", "connector": connector })),

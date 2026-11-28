@@ -9,6 +9,7 @@ import type { UpdateState } from '$lib/updates';
 import AppUpdate, { type ConnectorUpdatesApi } from './app-update';
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	vi.clearAllMocks();
@@ -81,7 +82,7 @@ it('installs a package update on the first click and prevents another request wh
 		expect.stringContaining('/api/update/install'),
 		expect.objectContaining({ method: 'POST' })
 	);
-	expect(button.hasAttribute('disabled')).toBe(true);
+	expect(button).toHaveProperty('disabled', true);
 	fireEvent.click(button);
 	expect(fetcher).toHaveBeenCalledTimes(1);
 
@@ -101,52 +102,127 @@ const outdatedKiCad: ConnectorStatus = {
 	kicadVersion: '10.0.1'
 };
 
+const outdatedConnectors: Record<ConnectorStatus['id'], ConnectorStatus> = {
+	github: { ...outdatedKiCad, id: 'github', name: 'GitHub', kicadVersion: null },
+	vercel: { ...outdatedKiCad, id: 'vercel', name: 'Vercel', kicadVersion: null },
+	kicad: outdatedKiCad
+};
+
 function connectorApi() {
 	return {
-		fetchConnectors: vi.fn().mockResolvedValue([outdatedKiCad]),
-		installOrUpdateConnector: vi.fn().mockResolvedValue({ ...outdatedKiCad, state: 'installing' })
+		fetchConnectors: vi.fn().mockResolvedValue(Object.values(outdatedConnectors)),
+		installOrUpdateConnector: vi
+			.fn<ConnectorUpdatesApi['installOrUpdateConnector']>()
+			.mockImplementation(async (_userId, id) => ({
+				...outdatedConnectors[id],
+				state: 'installing'
+			}))
 	};
 }
 
-it('offers connector updates when Sprocket itself is current', async () => {
-	const localApi = connectorApi();
-	mount(true, false, localApi)({ ...available, status: 'idle', version: null });
-	const button = await screen.findByRole('button', { name: 'Update available' });
-	expect(button.title).toBe('KiCad connector');
+it.each(['outdated', 'failed'])(
+	'updates every %s integration when Sprocket itself is current',
+	async (state) => {
+		const localApi = connectorApi();
 
-	await act(async () => fireEvent.click(button));
-	expect(localApi.installOrUpdateConnector).toHaveBeenCalledWith('user-test', 'kicad');
-	expect(screen.getByRole('button', { name: 'Installing update…' })).toHaveProperty(
-		'disabled',
-		true
-	);
-});
+		if (state === 'failed') {
+			localApi.fetchConnectors.mockResolvedValue(
+				Object.values(outdatedConnectors).map((connector) => ({
+					...connector,
+					state: 'failed',
+					error: 'Installation failed',
+					updateAvailable: false,
+					kicadVersion: null
+				}))
+			);
+		}
 
-it('updates Sprocket and connectors together and restarts only after both finish', async () => {
+		mount(true, false, localApi)({ ...available, status: 'idle', version: null });
+
+		const button = await screen.findByRole('button', {
+			name: state === 'failed' ? 'Retry update' : 'Update available'
+		});
+
+		expect(button.title).toBe('GitHub integration, Vercel integration, KiCad integration');
+
+		await act(async () => fireEvent.click(button));
+		expect(localApi.installOrUpdateConnector.mock.calls).toEqual([
+			['user-test', 'github'],
+			['user-test', 'vercel'],
+			['user-test', 'kicad']
+		]);
+		expect(screen.getByRole('button', { name: 'Installing update…' })).toHaveProperty(
+			'disabled',
+			true
+		);
+	}
+);
+
+it('updates Sprocket and integrations together and restarts only after all finish', async () => {
 	const fetcher = vi
 		.fn()
-		.mockResolvedValueOnce(Response.json({ ...available, status: 'installing' }));
+		.mockResolvedValueOnce(Response.json({ ...available, status: 'installing' }))
+		.mockRejectedValueOnce(new Error('Restart failed'));
 
 	vi.stubGlobal('fetch', fetcher);
 	const localApi = connectorApi();
 	const publish = mount(true, false, localApi);
 	publish(available);
 	const button = await screen.findByRole('button', { name: 'Update available' });
-	await waitFor(() => expect(button.title).toBe('Sprocket 1.1.0, KiCad connector'));
+	await waitFor(() =>
+		expect(button.title).toBe(
+			'Sprocket 1.1.0, GitHub integration, Vercel integration, KiCad integration'
+		)
+	);
 
+	vi.useFakeTimers();
 	await act(async () => fireEvent.click(button));
 	expect(fetcher).toHaveBeenCalledWith(
 		expect.stringContaining('/api/update/install'),
 		expect.objectContaining({ method: 'POST' })
 	);
-	expect(localApi.installOrUpdateConnector).toHaveBeenCalledWith('user-test', 'kicad');
+	expect(localApi.installOrUpdateConnector).toHaveBeenCalledTimes(3);
 
 	publish({ ...available, status: 'installed' });
 	expect(screen.getByRole('button', { name: 'Installing update…' })).toBeTruthy();
 	expect(fetcher).toHaveBeenCalledTimes(1);
+
+	localApi.fetchConnectors.mockResolvedValue(
+		Object.values(outdatedConnectors).map((connector) => ({
+			...connector,
+			state: connector.id === 'kicad' ? 'installing' : 'installed',
+			updateAvailable: connector.id === 'kicad'
+		}))
+	);
+	await act(async () => vi.advanceTimersByTimeAsync(2_000));
+	expect(screen.getByRole('button', { name: 'Installing update…' })).toHaveProperty(
+		'disabled',
+		true
+	);
+	expect(fetcher).toHaveBeenCalledTimes(1);
+
+	localApi.fetchConnectors.mockResolvedValue(
+		Object.values(outdatedConnectors).map((connector) => ({
+			...connector,
+			updateAvailable: false
+		}))
+	);
+	await act(async () => vi.advanceTimersByTimeAsync(2_000));
+	expect(fetcher).toHaveBeenNthCalledWith(
+		2,
+		expect.stringContaining('/api/update/restart'),
+		expect.objectContaining({ method: 'POST' })
+	);
+	expect(screen.getByRole('alert').textContent).toBe('Restart failed');
+	expect(screen.getByRole('button', { name: 'Restart Sprocket' })).toHaveProperty(
+		'disabled',
+		false
+	);
+	await act(async () => vi.advanceTimersByTimeAsync(2_000));
+	expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
-it('installs outdated connectors before restarting into an installed update', async () => {
+it('installs outdated integrations before restarting into an installed update', async () => {
 	const fetcher = vi.fn();
 	vi.stubGlobal('fetch', fetcher);
 	const localApi = connectorApi();
@@ -155,13 +231,75 @@ it('installs outdated connectors before restarting into an installed update', as
 
 	await act(async () => fireEvent.click(button));
 	expect(screen.queryByRole('dialog')).toBeNull();
-	expect(localApi.installOrUpdateConnector).toHaveBeenCalledWith('user-test', 'kicad');
+	expect(localApi.installOrUpdateConnector).toHaveBeenCalledTimes(3);
 	expect(fetcher).not.toHaveBeenCalled();
 });
 
-it('offers the Sprocket restart once a connector update has failed', async () => {
+it.each([
+	['request', 'github'],
+	['installation', 'github'],
+	['installation', 'vercel'],
+	['installation', 'kicad']
+] as const)(
+	'waits for concurrent updates before retrying %s errors for %s',
+	async (failure, failedId) => {
+		const localApi = connectorApi();
+		const installation = Promise.withResolvers<ConnectorStatus>();
+		const pendingId = failedId === 'kicad' ? 'vercel' : 'kicad';
+		localApi.installOrUpdateConnector.mockImplementation(async (_userId, id) => {
+			if (id === pendingId) return installation.promise;
+
+			if (id !== failedId) return { ...outdatedConnectors[id], updateAvailable: false };
+
+			if (failure === 'request') throw new Error('Download failed');
+
+			return {
+				...outdatedConnectors[id],
+				state: 'failed',
+				error: 'Download failed',
+				updateAvailable: false
+			};
+		});
+		mount(true, false, localApi)({ ...available, status: 'idle', version: null });
+		const button = await screen.findByRole('button', { name: 'Update available' });
+		await act(async () => fireEvent.click(button));
+		expect(button).toHaveProperty('disabled', true);
+		fireEvent.click(button);
+		expect(localApi.installOrUpdateConnector).toHaveBeenCalledTimes(3);
+
+		await act(async () =>
+			installation.resolve({ ...outdatedConnectors[pendingId], updateAvailable: false })
+		);
+		expect(screen.getByRole('alert').textContent).toBe('Download failed');
+
+		const retry = screen.getByRole('button', {
+			name: failure === 'request' ? 'Update available' : 'Retry update'
+		});
+
+		expect(retry.title).toBe(`${outdatedConnectors[failedId].name} integration`);
+		expect(retry).toHaveProperty('disabled', false);
+
+		localApi.installOrUpdateConnector.mockResolvedValue({
+			...outdatedConnectors[failedId],
+			updateAvailable: false
+		});
+		await act(async () => fireEvent.click(retry));
+		expect(localApi.installOrUpdateConnector.mock.calls).toEqual([
+			['user-test', 'github'],
+			['user-test', 'vercel'],
+			['user-test', 'kicad'],
+			['user-test', failedId]
+		]);
+		expect(screen.queryByRole('button')).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
+	}
+);
+
+it('offers the Sprocket restart once an integration update has failed', async () => {
 	const localApi = connectorApi();
-	localApi.fetchConnectors.mockResolvedValue([{ ...outdatedKiCad, error: 'Download failed' }]);
+	localApi.fetchConnectors.mockResolvedValue([
+		{ ...outdatedKiCad, state: 'failed', error: 'Download failed', updateAvailable: false }
+	]);
 	mount(true, false, localApi)({ ...available, status: 'installed' });
 	expect(await screen.findByText('Download failed')).toBeTruthy();
 	expect(screen.getByRole('button', { name: 'Restart Sprocket' })).toBeTruthy();

@@ -8,7 +8,7 @@ use crate::tool_install::{PinnedTool, set_executable};
 const GH: &str = if cfg!(windows) { "gh.exe" } else { "gh" };
 
 pub(crate) fn installer(data_dir: &Path) -> anyhow::Result<PinnedTool> {
-    PinnedTool::new(
+    PinnedTool::new_integration(
         data_dir,
         "gh",
         include_str!("../../../tools/gh/releases.json"),

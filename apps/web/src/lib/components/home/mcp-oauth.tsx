@@ -17,7 +17,10 @@ export type McpOAuthTarget = { connectorId: string } | { catalog: CatalogConnect
 type McpOAuthParts = { button: ReactNode; details: ReactNode };
 
 /** The Connect button goes in the card header; `details` holds the fields and status below it. */
-export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
+export function useMcpOAuth(
+	target: McpOAuthTarget | null,
+	enableIntegration: (connectorId: string) => Promise<void>
+): McpOAuthParts {
 	const convex = useConvex();
 	const addRemote = useAction(api.mcpServers.add);
 	const startOAuth = useAction(api.mcpServers.startOAuth);
@@ -44,16 +47,18 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 
 			if (loginWindow) loginWindow.opener = null;
 
-			let connectorId: string;
+			const connectorId =
+				'connectorId' in target
+					? target.connectorId
+					: await addRemote({
+							name: target.catalog.name,
+							url: target.catalog.url,
+							catalogId: target.catalog.id
+						});
 
-			if ('connectorId' in target) connectorId = target.connectorId;
-			else {
-				const { catalog } = target;
-				connectorId = await addRemote({
-					name: catalog.name,
-					url: catalog.url,
-					catalogId: catalog.id
-				});
+			await enableIntegration(connectorId);
+
+			if ('catalog' in target) {
 				const server = await waitForMcpConnector(convex, connectorId);
 
 				if (server.status === 'connected') {

@@ -35,7 +35,7 @@ function useVercelStatus(userId: string, localApi: VercelApi) {
 	const polled = usePolledStatus(
 		fetchStatus,
 		pollWhileInstalling,
-		'Couldn’t check Vercel on this computer.'
+		"Couldn't check Vercel on this computer."
 	);
 
 	return { ...polled, state: vercelState(polled.status, polled.loadError) };
@@ -80,8 +80,7 @@ export default function VercelConnector({
 
 	const signIn = useDeviceSignIn(localApi, userId, { connector: 'vercel' }, () => void reload());
 	const { pending, error, act } = useConnectorAction<'install' | 'signOut'>('Vercel');
-	const installed = status?.install.state === 'installed';
-	const account = installed ? status.account : null;
+	const account = status?.install.state === 'installed' ? status.account : null;
 	const busy = pending !== null;
 
 	useOnConnected(account?.state === 'signedIn', onConnected);
@@ -128,8 +127,8 @@ export default function VercelConnector({
 				version: status?.version ?? null,
 				checking,
 				busy,
-				retrying: pending === 'install',
-				onRetry: () =>
+				installing: pending === 'install',
+				onInstall: () =>
 					void act('install', async () => {
 						const install = await localApi.installConnectorCli(userId, 'vercel');
 						setStatus((current) => current && { ...current, install });
@@ -156,7 +155,7 @@ function accountDetail(account: VercelStatus['account']) {
 		: `Signed in as ${account.login} with VERCEL_TOKEN`;
 }
 
-function VercelMark() {
+export function VercelMark() {
 	return (
 		<svg viewBox="0 0 76 65" fill="currentColor" aria-hidden="true" className="p-[14%]">
 			<path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />

@@ -8,14 +8,21 @@ mod checkout_pulls;
 pub mod claude_code_cli;
 mod cli_install;
 pub mod command_sessions;
-mod connector_catalog;
 pub mod convex_clients;
 mod desktop_install;
 pub mod device_sign_in;
 mod gh_install;
 mod git_install;
+#[path = "../../../integrations/github/bundle.rs"]
+mod github_bundle;
+#[path = "../../../integrations/github/installer.rs"]
 pub mod github_connector;
+pub mod integration;
+pub mod integration_preferences;
+#[path = "../../../integrations/kicad/bundle.rs"]
+mod kicad_bundle;
 mod kicad_cache;
+#[path = "../../../integrations/kicad/installer.rs"]
 pub mod kicad_connector;
 pub mod kicad_scenes;
 pub mod lifetime;
@@ -37,6 +44,9 @@ mod subagent_launcher;
 mod tool_install;
 pub mod transcript_client;
 pub mod transcript_watch;
+#[path = "../../../integrations/vercel/bundle.rs"]
+mod vercel_bundle;
+#[path = "../../../integrations/vercel/installer.rs"]
 pub mod vercel_connector;
 mod wakatime;
 mod watch_registry;
@@ -70,8 +80,8 @@ use crate::package_update::PackageUpdateManager;
 use crate::project_attachments::{ProjectAttachmentRecord, ProjectAttachmentStore};
 use crate::python_install::PythonTools;
 use crate::run_recovery::RunRecovery;
-pub use crate::tool_install::ToolInstall;
 use crate::tool_install::{PinnedTool, append_path, prepend_path};
+pub use crate::tool_install::{SoftwareState, ToolInstall};
 use crate::transcript_client::UserConvexClient;
 use crate::transcript_watch::TranscriptWatchers;
 use crate::vercel_connector::VercelConnector;
@@ -223,8 +233,6 @@ impl Host {
         self.browsers.prepare_tools();
         self.bun.prepare();
         self.desktop.prepare();
-        self.gh.prepare();
-        self.vercel.prepare();
         if let Some(git) = &self.git {
             git.prepare();
         }
@@ -253,7 +261,7 @@ impl Host {
         environment
     }
 
-    pub fn available_clis(&self) -> Vec<String> {
+    pub fn available_clis(&self, ready_integrations: &[String]) -> Vec<String> {
         let [uv, python] = self.python.bin_dirs();
         let mut groups = vec![
             (self.bun.bin_dir(), vec!["bun", "bunx"]),
@@ -265,18 +273,6 @@ impl Host {
             (python, vec!["python", "python3"]),
             (self.browsers.bin_dir(), vec!["agent-browser"]),
             (self.desktop.bin_dir(), vec!["agent-desktop"]),
-            (self.gh.bin_dir(), vec!["gh"]),
-            (self.vercel.bin_dir(), vec!["vercel"]),
-            (
-                self.kicad.bin_dir(),
-                vec![
-                    "kicad-cli",
-                    "kicad-python",
-                    "kipy-api",
-                    "kicad-view",
-                    "kicad-route",
-                ],
-            ),
         ];
         if let Some(git) = &self.git {
             groups.push((git_install::path_dir(git), vec!["git"]));
@@ -296,29 +292,17 @@ impl Host {
                         .then(|| name.to_string())
                 })
             })
+            .chain(
+                integration::bundles()
+                    .iter()
+                    .filter(|bundle| ready_integrations.contains(&bundle.id))
+                    .flat_map(|bundle| &bundle.components)
+                    .filter_map(|component| match component {
+                        integration::Component::Cli { command, .. } => Some(command.clone()),
+                        _ => None,
+                    }),
+            )
             .collect()
-    }
-
-    /// One line per ready connector, for the agent's workspace instructions.
-    pub fn installed_connectors(&self, ready: &[String]) -> Vec<String> {
-        let mut connectors: Vec<_> = [
-            ("github", self.github.installed()),
-            ("vercel", self.vercel.installed()),
-            ("kicad", self.kicad.installed()),
-        ]
-        .into_iter()
-        .filter(|(id, _)| ready.iter().any(|ready| ready == id))
-        .filter_map(|(_, line)| line)
-        .collect();
-        match self.mcp.list() {
-            Ok(servers) => connectors.extend(
-                servers
-                    .into_iter()
-                    .map(|server| server.connector.prompt_line()),
-            ),
-            Err(error) => tracing::warn!("couldn't list MCP connectors: {error:#}"),
-        }
-        connectors
     }
 
     #[cfg(any(test, feature = "test-support"))]
