@@ -205,6 +205,8 @@ async fn launch_agent_inner(
         .begin(recovery, owner)
         .await
         .map_err(LaunchError::Internal)?;
+    let (service_hub, installed_connectors) =
+        crate::service_hub::for_run(&host, &payload.user_id).await;
     let request = RunAgentRequest {
         chatgpt_credentials: Some(host.chatgpt_credentials.for_user(payload.user_id.clone())),
         claude_code: host.claude_code.clone(),
@@ -234,7 +236,8 @@ async fn launch_agent_inner(
         automatic_recovery,
         subagent_launcher: Some(crate::subagent_launcher::launcher(&host)),
         transcript_store: Some(Arc::clone(&host.transcript)),
-        installed_connectors: host.installed_connectors(),
+        installed_connectors,
+        service_hub: Some(service_hub),
     };
 
     let cleanup_request = request.clone();
@@ -284,6 +287,14 @@ async fn launch_agent_inner(
                 let thread_id = run.thread_id().to_string();
                 let user_id = run.user_id().to_string();
                 let transcript_run = transcript_watchers.open_run(&user_id, &thread_id).await;
+                let wakatime = crate::wakatime::WakaTimeSession::start(
+                    &transcript,
+                    &user_id,
+                    &thread_id,
+                    &run_id,
+                    &command_workspace_root,
+                )
+                .await;
                 if records_message
                     && let Err(error) = project_attachments
                         .record_message_sent(&attachment_key, crate::now_ms())
@@ -328,6 +339,9 @@ async fn launch_agent_inner(
                 };
                 let result = run_agent(run, sessions, live, transcript).await;
                 transcript_run.finish().await;
+                if let Some(wakatime) = wakatime {
+                    wakatime.finish().await;
+                }
                 if let Some(output) = &output {
                     output.finish(result.as_ref().err().map(ToString::to_string));
                 }

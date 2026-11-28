@@ -5,6 +5,7 @@ import { vCreditPackExpiry, vPackPrice, vPrice } from '@convex/lib/pricingValida
 import { workMembership } from '@convex/lib/workSections';
 import { vProviderOrderEntry } from '@convex/lib/providerOrder';
 import {
+	vAgentQuestionDetail,
 	vAgentQuestionStatus,
 	vAskQuestionAnswer,
 	vAskQuestionOption,
@@ -15,6 +16,9 @@ import {
 	vExecutorJobStatus,
 	vLegacyArtifactType,
 	vLinkedPullRequest,
+	vMcpServerAuth,
+	vMcpServerStatus,
+	vMcpToolPolicy,
 	vModelCallUsage,
 	vPurchaseStatus,
 	vReasoningEffort,
@@ -23,6 +27,7 @@ import {
 	vTokenUsageTotals,
 	vBillingInterval,
 	vSubscriptionStatus,
+	vTokenEndpointAuthMethod,
 	vTranscriptCompletionBody,
 	vTranscriptPartKind,
 	vTranscriptPromptBody,
@@ -60,6 +65,43 @@ export default defineSchema({
 		runIds: v.array(v.id('runs')),
 		updatedAt: v.number()
 	}).index('by_userId_and_machineId', ['userId', 'machineId']),
+	mcpServers: defineTable({
+		userId: v.string(),
+		connectorId: v.string(),
+		name: v.string(),
+		url: v.string(),
+		catalogId: v.optional(v.string()),
+		auth: vMcpServerAuth,
+		headerNames: v.array(v.string()),
+		status: vMcpServerStatus
+	}).index('by_userId_and_connectorId', ['userId', 'connectorId']),
+	mcpToolPolicies: defineTable({
+		userId: v.string(),
+		connectorId: v.string(),
+		tool: v.string(),
+		policy: vMcpToolPolicy
+	}).index('by_userId_and_connectorId_and_tool', ['userId', 'connectorId', 'tool']),
+	// Dynamically registered clients, shared by every user of an authorization server.
+	mcpOAuthClients: defineTable({
+		issuer: v.string(),
+		clientId: v.string(),
+		clientVaultName: v.optional(v.string()),
+		tokenEndpointAuthMethod: vTokenEndpointAuthMethod
+	}).index('by_issuer', ['issuer']),
+	mcpOAuthStates: defineTable({
+		state: v.string(),
+		userId: v.string(),
+		connectorId: v.string(),
+		codeVerifier: v.string(),
+		clientId: v.string(),
+		clientVaultName: v.optional(v.string()),
+		tokenEndpointAuthMethod: vTokenEndpointAuthMethod,
+		issuer: v.string(),
+		issuerParameterRequired: v.boolean(),
+		tokenEndpoint: v.string(),
+		resource: v.string(),
+		expiresAt: v.number()
+	}).index('by_state', ['state']),
 	tiers: defineTable({
 		tierId: v.string(),
 		label: v.string(),
@@ -403,6 +445,7 @@ export default defineSchema({
 		jobId: v.id('executorJobs'),
 		question: v.string(),
 		options: v.array(vAskQuestionOption),
+		detail: v.optional(vAgentQuestionDetail),
 		status: vAgentQuestionStatus,
 		answer: v.optional(vAskQuestionAnswer),
 		requiresContinuation: v.optional(v.boolean()),

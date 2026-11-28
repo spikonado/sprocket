@@ -1,0 +1,146 @@
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useAction, useConvex } from 'convex/react';
+import { ConvexError } from 'convex/values';
+import { z } from 'zod';
+import { api } from '@convex/_generated/api';
+import type { CatalogConnector } from '$lib/connectors/catalog';
+import { inputClass, primaryButtonClass } from './connector-parts';
+import { caughtMessage } from './use-connectors';
+import { waitForMcpConnector } from './mcp-connectors-client';
+
+const clientRequiredError = z.object({ code: z.literal('client_required') });
+
+type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
+
+export type McpOAuthTarget = { connectorId: string } | { catalog: CatalogConnector };
+
+type McpOAuthParts = { button: ReactNode; details: ReactNode };
+
+/** The Connect button goes in the card header; `details` holds the fields and status below it. */
+export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
+	const convex = useConvex();
+	const addRemote = useAction(api.mcpServers.add);
+	const startOAuth = useAction(api.mcpServers.startOAuth);
+	const formId = useId();
+
+	const [status, setStatus] = useState<OAuthStatus>('ready');
+
+	const [clientId, setClientId] = useState('');
+	const [clientSecret, setClientSecret] = useState('');
+	const [error, setError] = useState<string | null>(null);
+
+	async function connect(event: FormEvent) {
+		event.preventDefault();
+
+		if (!target) return;
+		const needsClient = status === 'client_required';
+		const bridge = window.sprocketDesktopBridge;
+		const loginWindow = bridge ? null : window.open('about:blank', '_blank');
+		setStatus('starting');
+		setError(null);
+
+		try {
+			if (!bridge && !loginWindow) throw new Error('Allow popups to connect this server.');
+
+			if (loginWindow) loginWindow.opener = null;
+
+			let connectorId: string;
+
+			if ('connectorId' in target) connectorId = target.connectorId;
+			else {
+				const { catalog } = target;
+				connectorId = await addRemote({
+					name: catalog.name,
+					url: catalog.url,
+					catalogId: catalog.id
+				});
+				const server = await waitForMcpConnector(convex, connectorId);
+
+				if (server.status === 'connected') {
+					loginWindow?.close();
+					setStatus('ready');
+
+					return;
+				}
+			}
+
+			const { authorizationUrl } = await startOAuth({
+				connectorId,
+				...(needsClient && {
+					client: { clientId: clientId.trim(), clientSecret: clientSecret.trim() || undefined }
+				})
+			});
+
+			if (bridge) await bridge.openExternal(authorizationUrl);
+			else loginWindow?.location.replace(authorizationUrl);
+			setClientSecret('');
+			setStatus('authorizing');
+		} catch (caught) {
+			loginWindow?.close();
+
+			const requiresClient =
+				caught instanceof ConvexError && clientRequiredError.safeParse(caught.data).success;
+
+			setStatus(requiresClient || needsClient ? 'client_required' : 'ready');
+			setError(caughtMessage.parse(caught) || 'Couldn’t start sign-in.');
+		}
+	}
+
+	if (!target) return { button: null, details: null };
+
+	const button = (
+		<button
+			type="submit"
+			form={formId}
+			className={primaryButtonClass}
+			disabled={status === 'starting'}
+		>
+			{status === 'starting' ? 'Connecting…' : 'Connect'}
+		</button>
+	);
+
+	const details = (
+		<form
+			id={formId}
+			className="space-y-3 px-5 pb-5 empty:hidden"
+			onSubmit={(event) => void connect(event)}
+		>
+			{status === 'client_required' && (
+				<>
+					<label className="block space-y-1.5 text-[12px]">
+						<span>Client ID</span>
+						<input
+							className={inputClass}
+							value={clientId}
+							onChange={(event) => setClientId(event.currentTarget.value)}
+							required
+							autoComplete="off"
+						/>
+					</label>
+					<label className="block space-y-1.5 text-[12px]">
+						<span>Client secret (optional)</span>
+						<input
+							className={inputClass}
+							type="password"
+							value={clientSecret}
+							onChange={(event) => setClientSecret(event.currentTarget.value)}
+							autoComplete="off"
+						/>
+					</label>
+				</>
+			)}
+			{status === 'authorizing' && (
+				<p role="status" className="text-muted-foreground text-[12px]">
+					Finish connecting in your browser. This card updates when sign-in completes.
+				</p>
+			)}
+			{error && (
+				<p role="alert" className="text-destructive text-[12px]">
+					{error}
+				</p>
+			)}
+		</form>
+	);
+
+	return { button, details };
+}
