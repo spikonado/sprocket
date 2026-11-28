@@ -100,6 +100,7 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 
 ## Working on hardware
 
+- Before creating or editing PCBs, check "Installed connectors" for KiCad. If it is missing, call `request_connector` with `{"connector":"kicad"}` and wait for setup to finish. Then read the `designing-pcbs` skill.
 - Learn the hardware's physical constraints, where it will operate, and how people will use it.
 - Keep an up-to-date BOM in the project. If electronics are involved, keep an up-to-date schematic too.
 - Write assembly instructions in their own document, separate from the BOM and schematic.
