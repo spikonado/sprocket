@@ -1,8 +1,28 @@
-# Sprocket
+<p align="center">
+  <a href="https://usesprocket.dev">
+    <img src="./apps/web/static/logo.svg" width="96" height="96" alt="Sprocket logo" />
+  </a>
+</p>
 
-The best AI agent for hardware and software.
+<h1 align="center">Sprocket</h1>
 
-Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
+<p align="center">
+  <strong>The best AI agent for hardware and software.</strong><br />
+  Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
+</p>
+
+<p align="center">
+  <a href="https://usesprocket.dev">Website</a> ·
+  <a href="https://github.com/spikonado/sprocket/releases/latest">Download</a> ·
+  <a href="https://usesprocket.dev/docs">Documentation</a> ·
+  <a href="https://github.com/spikonado/sprocket/issues">Issues</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/spikonado/sprocket/releases/latest"><img src="https://img.shields.io/github/v/release/spikonado/sprocket?logo=github&amp;label=release" alt="Latest release" /></a>
+  <a href="https://www.npmjs.com/package/usesprocket"><img src="https://img.shields.io/npm/dm/usesprocket?logo=npm&amp;label=npm%20downloads" alt="Monthly npm downloads" /></a>
+  <a href="https://github.com/spikonado/sprocket/stargazers"><img src="https://img.shields.io/github/stars/spikonado/sprocket?logo=github&amp;label=stars" alt="GitHub stars" /></a>
+</p>
 
 [![Sprocket app with project threads and the agent's work](./assets/sprocket.webp)](https://usesprocket.dev)
 
@@ -28,9 +48,18 @@ sprocket run "Fix the failing tests"
 
 ## Documentation
 
-You can view the complete documentation for Sprocket [here](https://usesprocket.dev/docs).
+[Read the documentation](https://usesprocket.dev/docs) for setup, features, and guides.
 
 For help, email [aarav@spikonado.com](mailto:aarav@spikonado.com) or [open an issue](https://github.com/spikonado/sprocket/issues).
+
+## Star history
+
+<a href="https://www.star-history.com/?repos=spikonado%2Fsprocket&amp;type=date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=spikonado/sprocket&amp;type=date&amp;theme=dark" />
+    <img src="https://api.star-history.com/chart?repos=spikonado/sprocket&amp;type=date" width="100%" alt="Sprocket's GitHub stars over time" />
+  </picture>
+</a>
 
 ## License
 
