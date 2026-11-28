@@ -13,6 +13,9 @@
 		"href": "https://usesprocket.dev"
 	},
 	"favicon": "/favicon.svg",
+	"contextual": {
+		"options": ["copy", "view", "chatgpt", "claude", "t3"]
+	},
 	"navbar": {
 		"links": [{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" }],
 		"primary": { "type": "github", "href": "https://github.com/spikonado/sprocket" }
