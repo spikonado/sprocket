@@ -14,6 +14,7 @@ import type { Doc } from '@convex/_generated/dataModel';
 import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
 import { getUserId } from '@convex/lib/auth';
+import { setIntegrationEnabled } from '@convex/integrations';
 import { requireMachineProcess } from '@convex/lib/machineRuns';
 import {
 	callbackUrl,
@@ -195,6 +196,7 @@ export const insertServer = internalMutation({
 
 		for (let suffix = 2; taken.has(connectorId); suffix++) connectorId = `${base}-${suffix}`;
 		await ctx.db.insert('mcpServers', { ...args, connectorId });
+		await setIntegrationEnabled(ctx, args.userId, `remote:${connectorId}`, true);
 
 		return connectorId;
 	}

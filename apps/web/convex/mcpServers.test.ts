@@ -119,9 +119,10 @@ describe('remote MCP servers', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('accepts only global unicast IPv6 literals', async () => {
+	it('adds only public IPv6 servers and enables them for their owner', async () => {
 		stubVault(() => new Response(null));
-		const asUser = initConvexTest().withIdentity({ subject: USER });
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
 
 		const add = (host: string) =>
 			asUser.action(api.mcpServers.add, { name: 'IPv6 server', url: `https://[${host}]/mcp` });
@@ -130,7 +131,17 @@ describe('remote MCP servers', () => {
 			await expect(add(host)).rejects.toThrow('public HTTPS server');
 		}
 
-		await expect(add('2606:4700:4700::1111')).resolves.toBeTypeOf('string');
+		const connectorId = await add('2606:4700:4700::1111');
+		const id = `remote:${connectorId}`;
+		expect(await asUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: true }]);
+		await asUser.mutation(api.integrations.setEnabled, { id, enabled: false });
+		await asUser.action(api.mcpServers.remove, { connectorId });
+		const otherUser = t.withIdentity({ subject: 'user_bob' });
+		await otherUser.mutation(api.integrations.setEnabled, { id, enabled: false });
+
+		expect(await add('2606:4700:4700::1111')).toBe(connectorId);
+		expect(await asUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: true }]);
+		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: false }]);
 	});
 
 	it('picks the pasted client, then CIMD, then DCR, then asks for a client', async () => {
