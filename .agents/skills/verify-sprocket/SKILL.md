@@ -73,6 +73,7 @@ agent-browser snapshot -i
 
 [features/README.md](features/README.md) indexes one recipe per feature. Read it before driving.
 
+- Use GPT-6 Luna (`gpt-6-luna`) for verification prompts unless the check requires a specific model.
 - `snapshot -i` gives refs. Plain `snapshot` also shows alerts, banners and errors.
 - `snapshot` doesn't print `aria-pressed`. Read it with `agent-browser get attr <ref> aria-pressed`.
 - Take refs with `$V/ref.sh`, for example `agent-browser click $($V/ref.sh 'button "Files"')`. Dialogs show in plain `snapshot` only, while `snapshot -i` lists their controls.
