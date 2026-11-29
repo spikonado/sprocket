@@ -57,7 +57,6 @@ it('shows how each host signs in', async () => {
 	mount({ ...signedIn, enabled: false });
 
 	expect(await screen.findByText('Signed in as octocat · gh login')).toBeTruthy();
-	expect(screen.getByText('Ready')).toBeTruthy();
 	expect(screen.getByText('2.81.0')).toBeTruthy();
 	expect(screen.getByText('Not signed in')).toBeTruthy();
 	expect(screen.getByText('Signed in as robot · environment token')).toBeTruthy();
@@ -132,7 +131,7 @@ it.each<GitHubStatus['install']>([
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	const api = mount({ ...signedIn, install });
 
-	const installButton = await screen.findByRole('button', { name: 'Install software' });
+	const installButton = await screen.findByRole('button', { name: 'Install' });
 	expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', true);
 	expect(screen.getByRole('button', { name: 'Add a GitHub Enterprise host' })).toHaveProperty(
 		'disabled',

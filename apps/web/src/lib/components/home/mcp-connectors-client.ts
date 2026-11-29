@@ -7,7 +7,7 @@ export type RemoteMcpServer = FunctionReturnType<typeof api.mcpServers.listMine>
 
 export const REMOTE_MCP_PREFIX = 'remote:';
 
-export function waitForMcpConnector(convex: ConvexReactClient, connectorId: string) {
+export function waitForMcpConnector(convex: ConvexReactClient, integrationId: string) {
 	return new Promise<RemoteMcpServer>((resolve, reject) => {
 		const watch = convex.watchQuery(api.mcpServers.listMine, {});
 
@@ -15,7 +15,7 @@ export function waitForMcpConnector(convex: ConvexReactClient, connectorId: stri
 			try {
 				const server = watch
 					.localQueryResult()
-					?.find((server) => server.connectorId === connectorId);
+					?.find((server) => server.integrationId === integrationId);
 
 				if (server) {
 					unsubscribe();
@@ -34,7 +34,7 @@ export function waitForMcpConnector(convex: ConvexReactClient, connectorId: stri
 
 export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
 	return {
-		id: `${REMOTE_MCP_PREFIX}${server.connectorId}`,
+		id: `${REMOTE_MCP_PREFIX}${server.integrationId}`,
 		name: server.name,
 		transport: { type: 'http', url: server.url, headers: server.headerNames }
 	};
@@ -55,7 +55,7 @@ function isRemoteMcpUrl(value: string): boolean {
 }
 
 export type AddedConnector =
-	{ type: 'local'; connector: McpConnector } | { type: 'remote'; connectorId: string };
+	{ type: 'local'; connector: McpConnector } | { type: 'remote'; integrationId: string };
 
 export function useEnableRemoteIntegration(
 	userId: string,
@@ -63,8 +63,8 @@ export function useEnableRemoteIntegration(
 ) {
 	const setEnabled = useMutation(api.integrations.setEnabled);
 
-	return async (connectorId: string) => {
-		const id = `${REMOTE_MCP_PREFIX}${connectorId}`;
+	return async (integrationId: string) => {
+		const id = `${REMOTE_MCP_PREFIX}${integrationId}`;
 
 		if (localApi) {
 			await localApi.setIntegrationEnabled(userId, id, true);
@@ -82,13 +82,13 @@ export function useAddMcpConnector(
 
 	return async (connector: NewMcpConnector): Promise<AddedConnector> => {
 		if (connector.transport.type === 'http' && isRemoteMcpUrl(connector.transport.url)) {
-			const connectorId = await addRemote({
+			const integrationId = await addRemote({
 				name: connector.name,
 				url: connector.transport.url,
 				headers: connector.transport.headers
 			});
 
-			return { type: 'remote', connectorId };
+			return { type: 'remote', integrationId };
 		}
 
 		if (!localApi) throw new Error('Open Sprocket on this computer to add a local integration.');

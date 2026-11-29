@@ -221,7 +221,6 @@ export type VercelStatus = {
 };
 
 export type GitHubSettingsUpdate = {
-	enabled?: boolean;
 	host?: { host: string; enabled: boolean };
 };
 

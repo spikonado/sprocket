@@ -74,7 +74,7 @@ it.each<VercelStatus['install']>([
 	const signedOut = vercel({ state: 'signedOut' });
 	const api = mount({ ...signedOut, install });
 
-	const installButton = await screen.findByRole('button', { name: 'Install software' });
+	const installButton = await screen.findByRole('button', { name: 'Install' });
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 
 	if (install.state === 'failed') expect(screen.getByText(install.error)).toBeTruthy();

@@ -39,7 +39,7 @@ pub(super) struct ResolvedCredential {
 pub(super) async fn resolve(host: &str) -> Result<ResolvedCredential, GitHubError> {
     {
         let settings = read_settings();
-        if settings.disabled || settings.disabled_hosts.contains(host) {
+        if !super::enabled() || settings.disabled_hosts.contains(host) {
             return Err(GitHubError::Disabled(host.to_string()));
         }
     }

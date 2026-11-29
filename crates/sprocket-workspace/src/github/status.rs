@@ -71,7 +71,7 @@ pub async fn status() -> GitHubStatus {
     statuses
         .sort_by(|a, b| (a.host != PUBLIC_HOST, &a.host).cmp(&(b.host != PUBLIC_HOST, &b.host)));
     GitHubStatus {
-        enabled: !settings.disabled,
+        enabled: super::enabled(),
         cli_version: cli_version.as_deref().and_then(parse_cli_version),
         hosts: statuses,
     }

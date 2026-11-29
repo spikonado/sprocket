@@ -23,7 +23,7 @@ fn unannotated_tools_need_approval_and_saved_policy_wins() {
     assert_eq!(effective_policy(&server, &tool), ToolPolicy::Disabled);
 
     let remote = RemoteServer {
-        connector_id: server.connector.id.clone(),
+        integration_id: server.connector.id.clone(),
         catalog_id: None,
         name: "Files".into(),
         url: "https://files.example/mcp".into(),
@@ -53,7 +53,7 @@ fn unannotated_tools_need_approval_and_saved_policy_wins() {
 
 fn remote_server(catalog_id: Option<&str>, status: &str) -> RemoteServer {
     serde_json::from_value(serde_json::json!({
-        "connectorId": "atlassian",
+        "integrationId": "atlassian",
         "catalogId": catalog_id,
         "name": "Work tracker",
         "url": "https://work.example/mcp",
@@ -74,8 +74,8 @@ fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> 
         .map(|(_, hit)| match hit {
             SearchHit::NotConnected {
                 connector,
-                connector_id,
-            } => (connector_id, connector),
+                integration_id,
+            } => (integration_id, connector),
             SearchHit::Connected { .. } | SearchHit::Cli { .. } => {
                 panic!("expected a connector setup request")
             }
@@ -86,7 +86,7 @@ fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> 
 #[test]
 fn catalog_search_reuses_remote_request_until_auth_completes() {
     let mut remote = remote_server(Some("atlassian"), "needs_auth");
-    remote.connector_id = "work-tracker-2".into();
+    remote.integration_id = "work-tracker-2".into();
     for query in ["atlassian", "Rovo", "Jira", "work-tracker-2"] {
         assert_eq!(
             not_connected(query, std::slice::from_ref(&remote)),
@@ -109,8 +109,8 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
     assert!(remote.ready_integration_ids(&preferences).is_empty());
     let hits = connector_hits(&["jira".into()], &[remote], &preferences);
     assert!(
-        matches!(&hits[0].1, SearchHit::NotConnected { connector_id, .. }
-        if connector_id == "remote:work-tracker-2")
+        matches!(&hits[0].1, SearchHit::NotConnected { integration_id, .. }
+        if integration_id == "remote:work-tracker-2")
     );
     assert_eq!(hits.len(), 1);
 }
@@ -188,7 +188,7 @@ async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
     );
 
     let mut remote = remote_server(Some("github"), "connected");
-    remote.connector_id = "github".into();
+    remote.integration_id = "github".into();
     remote.name = "Remote GitHub".into();
     assert_eq!(
         remote.ready_integration_ids(&preferences),

@@ -45,7 +45,7 @@ pub(crate) struct SearchConnectorsArgs {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServiceDescribeArgs {
-    /// MCP tool paths from search_connectors, as `<connectorId>/<toolName>`.
+    /// MCP tool paths from search_connectors, as `<integrationId>/<toolName>`.
     #[schemars(length(min = 1, max = 20))]
     pub(crate) paths: Vec<String>,
 }

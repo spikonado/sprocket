@@ -37,7 +37,7 @@ fn skill(name: &str, description: &str, disable_model_invocation: bool) -> Works
         name: name.to_string(),
         description: description.to_string(),
         disable_model_invocation,
-        requires_connector: None,
+        requires_integration: None,
         source: SkillSource::BuiltIn { contents: "" },
     }
 }
@@ -63,9 +63,9 @@ fn renders_skills_for_model_invocation() {
 #[test]
 fn advertises_integration_skills_only_when_ready() {
     let mut pcb_skill = skill("designing-pcbs", "Design boards", false);
-    pcb_skill.requires_connector = Some("kicad".to_string());
+    pcb_skill.requires_integration = Some("kicad".to_string());
     let mut manual_skill = skill("manual-pcb", "Manual board workflow", true);
-    manual_skill.requires_connector = Some("kicad".to_string());
+    manual_skill.requires_integration = Some("kicad".to_string());
     let skills = [
         skill("general", "General workflow", false),
         pcb_skill,

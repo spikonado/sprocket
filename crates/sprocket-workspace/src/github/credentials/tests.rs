@@ -72,12 +72,11 @@ fn gh_switches_to_the_updated_owned_binary() {
 
 #[tokio::test]
 async fn disabled_integration_can_still_report_its_native_login() {
-    use crate::github::{GitHubApi, apply_host_settings, apply_settings, set_enabled, settings};
+    use crate::github::{GitHubApi, apply_settings, enabled, set_enabled, settings};
 
     let previous = settings();
-    let mut disabled = previous.clone();
-    disabled.disabled = true;
-    apply_settings(disabled);
+    let previously_enabled = enabled();
+    set_enabled(false);
     let host = "status.integration-test.example";
     lock_tokens().insert(
         host.into(),
@@ -92,8 +91,8 @@ async fn disabled_integration_can_still_report_its_native_login() {
     ));
     let mut host_update = previous.clone();
     host_update.disabled_hosts.insert("blocked.example".into());
-    apply_host_settings(host_update);
-    assert!(settings().disabled);
+    apply_settings(host_update);
+    assert!(!enabled());
     set_enabled(true);
     assert!(settings().disabled_hosts.contains("blocked.example"));
     lock_tokens().insert(
@@ -102,4 +101,5 @@ async fn disabled_integration_can_still_report_its_native_login() {
     );
     assert!(GitHubApi::connect(host).await.is_ok());
     apply_settings(previous);
+    set_enabled(previously_enabled);
 }

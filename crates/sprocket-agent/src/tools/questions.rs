@@ -431,13 +431,13 @@ fn question_result_from_snapshot(
                 && let Some(detail) = &snapshot.detail
                 && detail["type"] == "connector"
                 && detail["connector"]["type"] == "known"
-                && let Some(connector_id) = detail["connector"]["id"].as_str()
+                && let Some(integration_id) = detail["connector"]["id"].as_str()
             {
                 let connector_skills: Vec<_> = skills
                     .iter()
                     .filter(|skill| {
                         !skill.disable_model_invocation
-                            && skill.requires_connector.as_deref() == Some(connector_id)
+                            && skill.requires_integration.as_deref() == Some(integration_id)
                     })
                     .map(|skill| json!({ "name": skill.name, "description": skill.description }))
                     .collect();

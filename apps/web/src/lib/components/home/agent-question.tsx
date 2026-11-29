@@ -174,7 +174,7 @@ function ConnectorRequest({
 	const preferenceId =
 		remote || catalog
 			? remote
-				? `${REMOTE_MCP_PREFIX}${remote.connectorId}`
+				? `${REMOTE_MCP_PREFIX}${remote.integrationId}`
 				: null
 			: connector.type === 'known'
 				? connector.id
@@ -241,7 +241,7 @@ function ConnectorRequest({
 				<RemoteConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}
-					connectorId={connector.id}
+					integrationId={connector.id}
 					onConnected={connected}
 				/>
 			) : !setup.localApi ? (

@@ -7,6 +7,7 @@ pub mod status;
 pub use agent_environment::agent_environment;
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -28,11 +29,11 @@ pub fn hide_console_window(_command: &mut tokio::process::Command) {
 }
 
 static SETTINGS: LazyLock<RwLock<GitHubSettings>> = LazyLock::new(Default::default);
+static ENABLED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GitHubSettings {
-    pub disabled: bool,
     pub disabled_hosts: BTreeSet<String>,
     /// Enterprise hosts signed in to from Settings, since listing `gh`'s own hosts takes
     /// a network check per host.
@@ -50,29 +51,14 @@ pub fn apply_settings(settings: GitHubSettings) {
     forget_cached_credentials();
 }
 
-pub fn set_enabled(enabled: bool) {
-    let changed = {
-        let mut settings = SETTINGS
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let changed = settings.disabled == enabled;
-        settings.disabled = !enabled;
-        changed
-    };
-    if changed {
-        forget_cached_credentials();
-    }
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
 }
 
-pub fn apply_host_settings(settings: GitHubSettings) {
-    {
-        let mut current = SETTINGS
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        current.disabled_hosts = settings.disabled_hosts;
-        current.signed_in_hosts = settings.signed_in_hosts;
+pub fn set_enabled(enabled: bool) {
+    if ENABLED.swap(enabled, Ordering::Relaxed) != enabled {
+        forget_cached_credentials();
     }
-    forget_cached_credentials();
 }
 
 pub fn forget_cached_credentials() {

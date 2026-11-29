@@ -53,7 +53,6 @@ impl HostRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SettingsUpdate {
     user_id: String,
-    enabled: Option<bool>,
     host: Option<HostUpdate>,
 }
 
@@ -152,9 +151,6 @@ async fn update_handler(
         .host
         .github
         .update(|settings| {
-            if let Some(enabled) = update.enabled {
-                settings.disabled = !enabled;
-            }
             if let Some((host, enabled)) = host {
                 if enabled {
                     settings.disabled_hosts.remove(&host);

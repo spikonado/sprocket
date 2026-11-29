@@ -107,7 +107,7 @@ async fn connected_questions_report_skills_on_creation_and_fresh_polls() {
     .map(|(name, connector, disabled)| WorkspaceSkill {
         name: name.to_string(),
         description: format!("Use {name}"),
-        requires_connector: connector.map(str::to_string),
+        requires_integration: connector.map(str::to_string),
         disable_model_invocation: disabled,
         source: sprocket_workspace::SkillSource::BuiltIn { contents: "" },
     })

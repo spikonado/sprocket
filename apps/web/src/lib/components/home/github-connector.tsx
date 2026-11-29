@@ -1,21 +1,18 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { cn } from '$lib/utils';
-import type { GitHubHostStatus, GitHubStatus, LocalApi } from '$lib/types/sprocket';
+import type { GitHubHostStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
-	ConnectorRow,
 	PanelSection,
 	Switch,
 	cliFooter,
-	cliState,
 	inputClass,
 	primaryButtonClass,
 	rowPrimaryButtonClass,
 	rowSecondaryButtonClass,
 	useConnectorAction,
-	useOnConnected,
-	type ConnectorState
+	useOnConnected
 } from './connector-parts';
 import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
@@ -33,28 +30,6 @@ const sourceLabels: Record<NonNullable<GitHubHostStatus['source']>, string> = {
 	gitHubCli: 'gh login'
 };
 
-function gitHubState(status: GitHubStatus | null, loadError: string | null): ConnectorState {
-	return cliState(status, loadError, ({ hosts }) => {
-		const active = hosts.filter((host) => host.enabled);
-
-		if (active.length === 0) return { tone: 'off', label: 'Off' };
-
-		if (active.some((host) => host.problem)) return { tone: 'attention', label: 'Needs attention' };
-
-		if (active.some((host) => host.login)) return { tone: 'ready', label: 'Ready' };
-
-		return { tone: 'attention', label: 'Needs sign-in' };
-	});
-}
-
-function signedInAccounts(status: GitHubStatus | null) {
-	const accounts = (status?.hosts ?? [])
-		.filter((host) => host.enabled && host.login)
-		.map((host) => `${host.login} on ${host.host}`);
-
-	return accounts.length > 0 ? accounts.join(', ') : description;
-}
-
 function useGitHubStatus(userId: string, localApi: GitHubApi) {
 	const fetchStatus = useCallback(() => localApi.fetchGitHubStatus(userId), [localApi, userId]);
 
@@ -64,58 +39,41 @@ function useGitHubStatus(userId: string, localApi: GitHubApi) {
 		"Couldn't check GitHub on this computer."
 	);
 
-	return { ...polled, state: gitHubState(polled.status, polled.loadError) };
-}
-
-export function GitHubRow({
-	userId,
-	localApi,
-	onOpen
-}: {
-	userId: string;
-	localApi: GitHubApi;
-	onOpen: () => void;
-}) {
-	const { status, state } = useGitHubStatus(userId, localApi);
-
-	return (
-		<ConnectorRow
-			logo={<GitHubMark />}
-			name="GitHub"
-			detail={signedInAccounts(status)}
-			state={state}
-			onOpen={onOpen}
-		/>
-	);
+	return polled;
 }
 
 export default function GitHubConnector({
 	userId,
 	localApi,
-	onConnected
+	onConnected,
+	actions
 }: {
 	userId: string;
 	localApi: GitHubApi;
 	onConnected?: () => void;
+	actions?: ReactNode;
 }) {
-	const { status, setStatus, loadError, checking, reload, state } = useGitHubStatus(
-		userId,
-		localApi
-	);
+	const { status, setStatus, loadError, checking, reload } = useGitHubStatus(userId, localApi);
 
 	const { pending, error, act } = useConnectorAction<string>('GitHub');
 
 	const installed = status?.install.state === 'installed';
 	const busy = pending !== null;
 
-	useOnConnected(state.tone === 'ready', onConnected);
+	const activeHosts = status?.hosts.filter((host) => host.enabled) ?? [];
+	useOnConnected(
+		installed &&
+			!activeHosts.some((host) => host.problem) &&
+			activeHosts.some((host) => host.login),
+		onConnected
+	);
 
 	return (
 		<ConnectorPanel
 			logo={<GitHubMark />}
 			name="GitHub"
 			description={description}
-			state={state}
+			actions={actions}
 			error={error ?? loadError}
 			footer={cliFooter({
 				name: 'GitHub CLI',

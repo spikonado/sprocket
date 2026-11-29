@@ -207,10 +207,6 @@ Each of these Convex variants goes once a full production scan confirms no retai
 
 ## Local data directory shims
 
-### Integration account preference adoption
-
-`Host::integration_preferences` seeds account preferences from existing local installations, MCP connections, and the legacy `github-settings.json` global disable flag. The first upgraded machine adopts once; later machines preserve that account state. Remove legacy installation seeding and the global disable flag migration once releases through v0.5.3 are outside the direct-upgrade window. Keep GitHub per-host settings and native CLI credentials.
-
 ### Saved run requests with storage IDs
 
 Run recovery records saved by released servers carry `storageIds`, so `AgentLaunchRequest.file_ids` accepts it as an alias. Remove the alias once releases through v0.5.x are outside the direct-upgrade window.

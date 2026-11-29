@@ -83,7 +83,7 @@ fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> Str
         .filter(|skill| !skill.disable_model_invocation)
         .filter(|skill| {
             skill
-                .requires_connector
+                .requires_integration
                 .as_ref()
                 .is_none_or(|connector| ready_connectors.contains(connector))
         })

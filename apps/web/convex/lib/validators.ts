@@ -1045,13 +1045,13 @@ const vSearchConnectorsResult = v.object({
 			v.object({
 				status: v.literal('cli'),
 				connector: v.string(),
-				connectorId: v.string(),
+				integrationId: v.string(),
 				command: v.string(),
 				description: v.string()
 			}),
 			v.object({
 				connector: v.string(),
-				connectorId: v.string(),
+				integrationId: v.string(),
 				status: v.literal('not_connected')
 			})
 		)

@@ -12,14 +12,14 @@ const clientRequiredError = z.object({ code: z.literal('client_required') });
 
 type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
 
-export type McpOAuthTarget = { connectorId: string } | { catalog: CatalogConnector };
+export type McpOAuthTarget = { integrationId: string } | { catalog: CatalogConnector };
 
 type McpOAuthParts = { button: ReactNode; details: ReactNode };
 
 /** The Connect button goes in the card header; `details` holds the fields and status below it. */
 export function useMcpOAuth(
 	target: McpOAuthTarget | null,
-	enableIntegration: (connectorId: string) => Promise<void>
+	enableIntegration: (integrationId: string) => Promise<void>
 ): McpOAuthParts {
 	const convex = useConvex();
 	const addRemote = useAction(api.mcpServers.add);
@@ -47,19 +47,19 @@ export function useMcpOAuth(
 
 			if (loginWindow) loginWindow.opener = null;
 
-			const connectorId =
-				'connectorId' in target
-					? target.connectorId
+			const integrationId =
+				'integrationId' in target
+					? target.integrationId
 					: await addRemote({
 							name: target.catalog.name,
 							url: target.catalog.url,
 							catalogId: target.catalog.id
 						});
 
-			await enableIntegration(connectorId);
+			await enableIntegration(integrationId);
 
 			if ('catalog' in target) {
-				const server = await waitForMcpConnector(convex, connectorId);
+				const server = await waitForMcpConnector(convex, integrationId);
 
 				if (server.status === 'connected') {
 					loginWindow?.close();
@@ -70,7 +70,7 @@ export function useMcpOAuth(
 			}
 
 			const { authorizationUrl } = await startOAuth({
-				connectorId,
+				integrationId,
 				...(needsClient && {
 					client: { clientId: clientId.trim(), clientSecret: clientSecret.trim() || undefined }
 				})

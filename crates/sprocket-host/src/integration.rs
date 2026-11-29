@@ -4,7 +4,7 @@ use futures::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
 
 use crate::Host;
-use crate::integration_preferences::IntegrationPreference;
+use crate::integration_preferences::{IntegrationPreference, enabled};
 use crate::kicad_connector::{ConnectorState, ConnectorStatus};
 use crate::tool_install::SoftwareState;
 
@@ -144,10 +144,7 @@ impl Host {
             name: &bundle.name,
             description: &bundle.description,
             components: &bundle.components,
-            enabled: preferences
-                .iter()
-                .find(|preference| preference.id == bundle.id)
-                .is_some_and(|preference| preference.enabled),
+            enabled: enabled(preferences, &bundle.id),
             state,
             error,
             update_available,

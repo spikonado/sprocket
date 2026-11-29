@@ -81,11 +81,11 @@ impl ToolPolicy {
 pub enum SearchHit {
     NotConnected {
         connector: String,
-        connector_id: String,
+        integration_id: String,
     },
     Cli {
         connector: String,
-        connector_id: String,
+        integration_id: String,
         command: String,
         description: String,
     },
@@ -163,7 +163,7 @@ pub trait ServiceHub: Send + Sync {
     fn connector_name(&self, id: &str) -> Option<String>;
 }
 
-/// Splits `<connectorId>/<toolName>`. Connector IDs never contain `/`, tool names may.
+/// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.
 pub fn split_tool_path(path: &str) -> Option<(&str, &str)> {
     let (connector, tool) = path.split_once('/')?;
     (!connector.is_empty() && !tool.is_empty()).then_some((connector, tool))

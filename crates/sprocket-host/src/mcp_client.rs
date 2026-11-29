@@ -89,7 +89,7 @@ impl McpClient {
     pub(crate) async fn connect_remote(
         host: &Host,
         user_id: &str,
-        connector_id: &str,
+        integration_id: &str,
         url: &str,
     ) -> anyhow::Result<Self> {
         tokio::time::timeout(REQUEST_TIMEOUT, async {
@@ -97,8 +97,8 @@ impl McpClient {
             let client = host.convex_client_for(user_id).await?;
             let args = BTreeMap::from([
                 (
-                    "connectorId".into(),
-                    convex::Value::from(connector_id.to_owned()),
+                    "integrationId".into(),
+                    convex::Value::from(integration_id.to_owned()),
                 ),
                 (
                     "machineId".into(),

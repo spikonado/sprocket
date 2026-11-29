@@ -763,7 +763,7 @@ async fn run_with_completion_model(
         target_params(&target)
     };
     let tool_call_tracker = ToolCallTracker::new(&request.run_id, &request.claim_id);
-    let offer_github_tools = !sprocket_workspace::github::settings().disabled;
+    let offer_github_tools = sprocket_workspace::github::enabled();
     let tools = agent_tools(
         runtime.clone(),
         &request,

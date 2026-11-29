@@ -26,7 +26,7 @@ const REMOTE_TIMEOUT: Duration = Duration::from_secs(5);
 const REMOTE_PREFIX: &str = "remote:";
 const LIST_REMOTE_SERVERS: &str = "mcpServers:listMine";
 
-fn remote_connector_id(id: &str) -> Option<&str> {
+fn remote_integration_id(id: &str) -> Option<&str> {
     id.strip_prefix(REMOTE_PREFIX)
 }
 
@@ -40,7 +40,7 @@ enum ConnectorStatus {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RemoteServer {
-    connector_id: String,
+    integration_id: String,
     catalog_id: Option<String>,
     name: String,
     url: String,
@@ -57,7 +57,7 @@ struct RemotePolicy {
 
 impl RemoteServer {
     fn id(&self) -> String {
-        format!("{REMOTE_PREFIX}{}", self.connector_id)
+        format!("{REMOTE_PREFIX}{}", self.integration_id)
     }
 
     fn ready_integration_ids(&self, preferences: &[IntegrationPreference]) -> Vec<String> {
@@ -255,7 +255,7 @@ impl RunServiceHub {
         let mut connections = self.connections.lock().unwrap_or_else(|e| e.into_inner());
         for previous in remote.iter() {
             if !servers.iter().any(|s| {
-                s.connector_id == previous.connector_id
+                s.integration_id == previous.integration_id
                     && s.url == previous.url
                     && s.status == previous.status
             }) {
@@ -266,12 +266,12 @@ impl RunServiceHub {
     }
 
     async fn connection(&self, server: &McpServer) -> anyhow::Result<Arc<McpClient>> {
-        let remote = match remote_connector_id(&server.connector.id) {
+        let remote = match remote_integration_id(&server.connector.id) {
             Some(id) => {
                 let remote = self.remote.lock().unwrap_or_else(|e| e.into_inner());
                 let remote = remote
                     .iter()
-                    .find(|s| s.connector_id == id)
+                    .find(|s| s.integration_id == id)
                     .context("Connector was removed.")?;
                 ensure!(
                     remote.status == ConnectorStatus::Connected,
@@ -319,12 +319,12 @@ impl RunServiceHub {
     }
 
     async fn server(&self, id: &str) -> anyhow::Result<McpServer> {
-        if let Some(remote_id) = remote_connector_id(id) {
+        if let Some(remote_id) = remote_integration_id(id) {
             return self
                 .remote_servers()
                 .await?
                 .into_iter()
-                .find(|s| s.connector_id == remote_id)
+                .find(|s| s.integration_id == remote_id)
                 .map(|s| s.config())
                 .with_context(|| format!("No MCP server has the ID '{id}'."));
         }
@@ -383,7 +383,7 @@ impl RunServiceHub {
                                 score,
                                 SearchHit::Cli {
                                     connector: bundle.name.clone(),
-                                    connector_id: bundle.id.clone(),
+                                    integration_id: bundle.id.clone(),
                                     command: command.clone(),
                                     description: guidance.clone(),
                                 },
@@ -395,7 +395,7 @@ impl RunServiceHub {
                         commands.iter().map(|(score, ..)| *score).max().unwrap(),
                         SearchHit::NotConnected {
                             connector: bundle.name.clone(),
-                            connector_id: bundle.id.clone(),
+                            integration_id: bundle.id.clone(),
                         },
                     )]
                 }
@@ -458,7 +458,7 @@ impl ServiceHub for RunServiceHub {
             };
             let disabled_local = servers
                 .iter()
-                .filter(|server| remote_connector_id(&server.connector.id).is_none())
+                .filter(|server| remote_integration_id(&server.connector.id).is_none())
                 .filter(|server| !enabled(&preferences, &server.connector.id))
                 .filter_map(|server| {
                     let score =
@@ -468,7 +468,7 @@ impl ServiceHub for RunServiceHub {
                             score,
                             SearchHit::NotConnected {
                                 connector: server.connector.name.clone(),
-                                connector_id: server.connector.id.clone(),
+                                integration_id: server.connector.id.clone(),
                             },
                         )
                     })
@@ -623,12 +623,12 @@ impl ServiceHub for RunServiceHub {
         if let Some(bundle) = integration::bundle(id) {
             return Some(bundle.name.clone());
         }
-        let remote_id = remote_connector_id(id)?;
+        let remote_id = remote_integration_id(id)?;
         self.remote
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .iter()
-            .find(|s| s.connector_id == remote_id)
+            .find(|s| s.integration_id == remote_id)
             .map(|s| s.name.clone())
     }
 }
@@ -685,7 +685,7 @@ fn connector_hits(
                     score,
                     SearchHit::NotConnected {
                         connector: name.clone(),
-                        connector_id: id,
+                        integration_id: id,
                     },
                 )
             })
@@ -736,14 +736,14 @@ pub async fn set_tool_policy(
     tool: &str,
     policy: ToolPolicy,
 ) -> anyhow::Result<()> {
-    if let Some(id) = remote_connector_id(id) {
+    if let Some(id) = remote_integration_id(id) {
         let _: Value = host
             .convex_client_for(user_id)
             .await?
             .mutate(
                 "mcpServers:setPolicy",
                 BTreeMap::from([
-                    ("connectorId".into(), id.to_owned().into()),
+                    ("integrationId".into(), id.to_owned().into()),
                     ("tool".into(), tool.to_owned().into()),
                     (
                         "policy".into(),
@@ -765,7 +765,7 @@ pub async fn list_server_tools(
     user_id: &str,
     id: &str,
 ) -> anyhow::Result<Vec<ServerTool>> {
-    if remote_connector_id(id).is_some() {
+    if remote_integration_id(id).is_some() {
         host.machines.register(user_id).await?;
     }
     let hub = RunServiceHub::new(host, user_id);
@@ -790,24 +790,6 @@ pub async fn list_server_tools(
                 title: tool.title,
                 description: tool.description.map(|value| value.into_owned()),
             }
-        })
-        .collect())
-}
-
-pub(crate) async fn remote_preferences(
-    host: &Host,
-    user_id: &str,
-) -> anyhow::Result<Vec<IntegrationPreference>> {
-    let servers: Vec<RemoteServer> = host
-        .convex_client_for(user_id)
-        .await?
-        .query(LIST_REMOTE_SERVERS, BTreeMap::new())
-        .await?;
-    Ok(servers
-        .into_iter()
-        .map(|server| IntegrationPreference {
-            id: server.id(),
-            enabled: server.status == ConnectorStatus::Connected,
         })
         .collect())
 }

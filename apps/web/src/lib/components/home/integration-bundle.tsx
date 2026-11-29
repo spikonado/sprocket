@@ -4,10 +4,8 @@ import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
 	primaryButtonClass,
-	rowSecondaryButtonClass,
-	unloadedState,
-	useConnectorAction,
-	type ConnectorState
+	secondaryButtonClass,
+	useConnectorAction
 } from './connector-parts';
 
 export type IntegrationSoftwareApi = Pick<
@@ -15,111 +13,102 @@ export type IntegrationSoftwareApi = Pick<
 	'fetchIntegrationBundles' | 'installIntegration' | 'uninstallIntegration'
 >;
 
-export function bundleState(bundle: IntegrationBundleStatus): ConnectorState {
-	switch (bundle.state) {
-		case 'notInstalled':
-			return { tone: 'attention', label: 'Needs software' };
-		case 'installing':
-			return { tone: 'working', label: 'Installing…' };
-		case 'failed':
-			return { tone: 'attention', label: 'Install failed' };
-		case 'needsAuth':
-			return { tone: 'attention', label: 'Needs sign-in' };
-		case 'ready':
-			return { tone: 'ready', label: 'Ready' };
-	}
+type SoftwareActionProps = {
+	userId: string;
+	localApi: IntegrationSoftwareApi | null;
+	id: string;
+	name: string;
+	bundle: IntegrationBundleStatus | undefined;
+	onChange: (bundle: IntegrationBundleStatus) => void;
+};
+
+function isInstalled(bundle: IntegrationBundleStatus | undefined) {
+	return bundle?.state === 'ready' || bundle?.state === 'needsAuth';
 }
 
-export function IntegrationSoftware({
+export function IntegrationSoftwareAction({
 	userId,
 	localApi,
 	id,
 	name,
-	description,
-	logo,
 	bundle,
-	loadError,
-	onChange,
-	children
-}: {
-	userId: string;
-	localApi: IntegrationSoftwareApi;
-	id: string;
-	name: string;
-	description: string;
-	logo: ReactNode;
-	bundle: IntegrationBundleStatus | undefined;
-	loadError: string | null;
-	onChange: (bundle: IntegrationBundleStatus) => void;
-	children?: ReactNode;
-}) {
+	onChange
+}: SoftwareActionProps) {
 	const { pending, error, act } = useConnectorAction<'install' | 'uninstall'>(name);
 	const installing = bundle?.state === 'installing';
-	const installed = bundle?.state === 'ready' || bundle?.state === 'needsAuth';
+	const installed = isInstalled(bundle);
 	const busy = pending !== null || installing;
 
-	const uninstall = (
-		<button
-			type="button"
-			className={rowSecondaryButtonClass}
-			disabled={busy}
-			onClick={() =>
-				void act('uninstall', async () => onChange(await localApi.uninstallIntegration(userId, id)))
-			}
-		>
-			Uninstall from this computer
-		</button>
+	return (
+		<div className="flex min-w-0 flex-col items-end gap-1.5">
+			<button
+				type="button"
+				className={installed ? secondaryButtonClass : primaryButtonClass}
+				disabled={!localApi || !bundle || busy}
+				onClick={() => {
+					if (!localApi) return;
+					void act(installed ? 'uninstall' : 'install', async () =>
+						onChange(
+							await (installed
+								? localApi.uninstallIntegration(userId, id)
+								: localApi.installIntegration(userId, id))
+						)
+					);
+				}}
+			>
+				{busy && (
+					<LoaderCircle
+						className="size-3.5 animate-spin motion-reduce:animate-none"
+						aria-hidden="true"
+					/>
+				)}
+				{installing || pending === 'install'
+					? 'Installing…'
+					: pending === 'uninstall'
+						? 'Uninstalling…'
+						: installed
+							? 'Uninstall'
+							: 'Install'}
+			</button>
+			{(error ?? bundle?.error) && (
+				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">
+					{error ?? bundle?.error}
+				</p>
+			)}
+		</div>
+	);
+}
+
+export function IntegrationSoftware({
+	description,
+	logo,
+	loadError,
+	enablement,
+	children,
+	...props
+}: SoftwareActionProps & {
+	description: string;
+	logo: ReactNode;
+	loadError: string | null;
+	enablement?: ReactNode;
+	children?: (actions: ReactNode) => ReactNode;
+}) {
+	const actions = (
+		<>
+			{enablement}
+			<IntegrationSoftwareAction {...props} />
+		</>
 	);
 
-	if (installed && children) {
-		return (
-			<div className="space-y-3">
-				{children}
-				<div className="flex flex-wrap items-center justify-between gap-3 px-1 text-[12px]">
-					<p className="text-muted-foreground">
-						Uninstalling keeps your sign-in and account setting.
-					</p>
-					{uninstall}
-				</div>
-				{error && (
-					<p role="alert" className="text-destructive text-[12px]">
-						{error}
-					</p>
-				)}
-			</div>
-		);
-	}
+	if (isInstalled(props.bundle) && children) return children(actions);
 
 	return (
 		<ConnectorPanel
 			logo={logo}
-			name={name}
+			name={props.name}
 			description={description}
-			state={bundle ? bundleState(bundle) : unloadedState(loadError)}
-			error={error ?? bundle?.error ?? loadError}
-			actions={
-				bundle &&
-				!installed && (
-					<button
-						type="button"
-						className={primaryButtonClass}
-						disabled={busy}
-						onClick={() =>
-							void act('install', async () =>
-								onChange(await localApi.installIntegration(userId, id))
-							)
-						}
-					>
-						{installing && <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />}
-						{installing ? 'Installing…' : 'Install software'}
-					</button>
-				)
-			}
-			footer={
-				installed
-					? { info: bundle.version ?? 'Installed on this computer', actions: uninstall }
-					: undefined
-			}
+			error={loadError}
+			actions={actions}
 		/>
 	);
 }

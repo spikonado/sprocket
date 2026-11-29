@@ -1,15 +1,12 @@
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import type { LocalApi, VercelStatus } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
-	ConnectorRow,
 	cliFooter,
-	cliState,
 	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction,
-	useOnConnected,
-	type ConnectorState
+	useOnConnected
 } from './connector-parts';
 import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
@@ -18,16 +15,6 @@ export type VercelApi = SignInApi &
 	Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel' | 'installConnectorCli'>;
 
 const description = 'Lets the agent deploy your projects';
-
-function vercelState(status: VercelStatus | null, loadError: string | null): ConnectorState {
-	return cliState(status, loadError, ({ account }) => {
-		if (account.state === 'signedIn') return { tone: 'ready', label: 'Ready' };
-
-		if (account.state === 'problem') return { tone: 'attention', label: 'Needs attention' };
-
-		return { tone: 'attention', label: 'Needs sign-in' };
-	});
-}
 
 function useVercelStatus(userId: string, localApi: VercelApi) {
 	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
@@ -38,45 +25,21 @@ function useVercelStatus(userId: string, localApi: VercelApi) {
 		"Couldn't check Vercel on this computer."
 	);
 
-	return { ...polled, state: vercelState(polled.status, polled.loadError) };
-}
-
-export function VercelRow({
-	userId,
-	localApi,
-	onOpen
-}: {
-	userId: string;
-	localApi: VercelApi;
-	onOpen: () => void;
-}) {
-	const { status, state } = useVercelStatus(userId, localApi);
-	const account = status?.install.state === 'installed' ? status.account : null;
-
-	return (
-		<ConnectorRow
-			logo={<VercelMark />}
-			name="Vercel"
-			detail={account?.state === 'signedIn' ? accountDetail(account) : description}
-			state={state}
-			onOpen={onOpen}
-		/>
-	);
+	return polled;
 }
 
 export default function VercelConnector({
 	userId,
 	localApi,
-	onConnected
+	onConnected,
+	actions
 }: {
 	userId: string;
 	localApi: VercelApi;
 	onConnected?: () => void;
+	actions?: ReactNode;
 }) {
-	const { status, setStatus, loadError, checking, reload, state } = useVercelStatus(
-		userId,
-		localApi
-	);
+	const { status, setStatus, loadError, checking, reload } = useVercelStatus(userId, localApi);
 
 	const signIn = useDeviceSignIn(localApi, userId, { connector: 'vercel' }, () => void reload());
 	const { pending, error, act } = useConnectorAction<'install' | 'signOut'>('Vercel');
@@ -118,8 +81,12 @@ export default function VercelConnector({
 			logo={<VercelMark />}
 			name="Vercel"
 			description={account ? accountDetail(account) : description}
-			state={state}
-			actions={action}
+			actions={
+				<>
+					{actions}
+					{action}
+				</>
+			}
 			error={error ?? loadError}
 			footer={cliFooter({
 				name: 'Vercel CLI',

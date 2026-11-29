@@ -33,46 +33,8 @@ impl Host {
         user_id: &str,
     ) -> anyhow::Result<Vec<IntegrationPreference>> {
         let client = self.convex_client_for(user_id).await?;
-        let adopted: bool = client
-            .query("integrations:isAdopted", BTreeMap::new())
-            .await?;
         let preferences: Vec<IntegrationPreference> =
-            if adopted {
-                client.query(LIST_PREFERENCES, BTreeMap::new()).await?
-            } else {
-                let mut entries = Vec::new();
-                for bundle in integration::bundles()
-                    .iter()
-                    .filter(|bundle| bundle.installer.is_some())
-                {
-                    let installed = match self.integration_installer(bundle) {
-                        Some(installer) => installer.version().await.is_some(),
-                        None => false,
-                    };
-                    entries.push(IntegrationPreference {
-                        id: bundle.id.clone(),
-                        enabled: installed
-                            && (bundle.id != "github"
-                                || !sprocket_workspace::github::settings().disabled),
-                    });
-                }
-                entries.extend(self.mcp.run(|store| store.list()).await?.into_iter().map(
-                    |server| IntegrationPreference {
-                        id: server.connector.id,
-                        enabled: true,
-                    },
-                ));
-                entries.extend(crate::service_hub::remote_preferences(self, user_id).await?);
-                client
-                    .mutate(
-                        "integrations:adopt",
-                        BTreeMap::from([(
-                            "entries".into(),
-                            convex::Value::try_from(serde_json::to_value(entries)?)?,
-                        )]),
-                    )
-                    .await?
-            };
+            client.query(LIST_PREFERENCES, BTreeMap::new()).await?;
         apply_preferences(&preferences);
         Ok(preferences)
     }
@@ -83,7 +45,6 @@ impl Host {
         id: &str,
         enabled: bool,
     ) -> anyhow::Result<Vec<IntegrationPreference>> {
-        self.integration_preferences(user_id).await?;
         let client = self.convex_client_for(user_id).await?;
         let _: serde_json::Value = client
             .mutate(
@@ -100,3 +61,6 @@ impl Host {
         Ok(preferences)
     }
 }
+
+#[cfg(test)]
+mod tests;

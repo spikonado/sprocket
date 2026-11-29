@@ -11,8 +11,8 @@ manifests for the host.
 
 Package skills live in `integrations/<id>/skills/<name>/SKILL.md` and have a skill component in the
 manifest. Their integration requirement comes from package ownership, so their frontmatter needs
-no `requires-connector`. Standalone skills remain in `crates/sprocket-workspace/skills` and can
-still use `requires-connector` frontmatter. KiCad's separately released support files remain in
+no `requires-integration`. Standalone skills remain in `crates/sprocket-workspace/skills` and can
+still use `requires-integration` frontmatter. KiCad's separately released support files remain in
 `tools/kicad`.
 
 MCP registries only suggest additions. `suggest-connectors.ts` reads the

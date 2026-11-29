@@ -14,6 +14,6 @@ fn builtin_skills_load_with_integration_requirements() {
             .iter()
             .find(|skill| skill.name == name)
             .expect("packaged skill");
-        assert_eq!(skill.requires_connector.as_deref(), Some(integration));
+        assert_eq!(skill.requires_integration.as_deref(), Some(integration));
     }
 }

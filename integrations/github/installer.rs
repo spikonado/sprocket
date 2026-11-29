@@ -109,7 +109,7 @@ impl GitHubConnector {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        github::apply_host_settings(GitHubSettings::default());
+        github::apply_settings(GitHubSettings::default());
         github::forget_cached_credentials();
         Ok(())
     }
@@ -131,7 +131,7 @@ impl GitHubConnector {
         let path = self.path.clone();
         tokio::task::spawn_blocking(move || crate::profile::write_private_file(&path, &bytes))
             .await??;
-        github::apply_host_settings(settings);
+        github::apply_settings(settings);
         Ok(())
     }
 
