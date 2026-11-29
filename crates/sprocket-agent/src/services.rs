@@ -159,7 +159,7 @@ pub trait ServiceHub: Send + Sync {
         policy: ToolPolicy,
     ) -> BoxFuture<'a, anyhow::Result<()>>;
 
-    /// The name of a connector `request_connector` can set up by ID.
+    /// The name of an integration `request_integration` can set up by ID.
     fn connector_name(&self, id: &str) -> Option<String>;
 }
 

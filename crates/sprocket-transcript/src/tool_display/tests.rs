@@ -120,9 +120,9 @@ fn tool_labels_and_summaries() {
             "linear/search, linear/create_issue",
         ),
         (
-            "request_connector",
+            "request_integration",
             json!({"connector": {"type": "http", "name": "Local issues", "url": "http://localhost/mcp"}}),
-            Some("Requested Connector"),
+            Some("Requested Integration"),
             "Local issues",
         ),
     ] {

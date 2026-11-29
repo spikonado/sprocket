@@ -338,7 +338,7 @@ impl RunServiceHub {
         preferences: &[IntegrationPreference],
     ) -> anyhow::Result<(McpServer, Arc<McpClient>, Tool)> {
         let (id, name) =
-            split_tool_path(path).context("Use an MCP tool path from search_connectors.")?;
+            split_tool_path(path).context("Use an MCP tool path from search_integrations.")?;
         ensure!(
             enabled(preferences, id),
             "This integration is disabled in Settings."

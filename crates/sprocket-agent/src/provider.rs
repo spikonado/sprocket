@@ -794,7 +794,7 @@ async fn run_with_completion_model(
         .tool(tools.list_threads)
         .tool(tools.download_threads)
         .tool(tools.set_cwd)
-        .tool(tools.search_connectors)
+        .tool(tools.search_integrations)
         .tool(tools.service_describe)
         .tool(tools.service_call)
         .tool(tools.link_prs)
@@ -803,7 +803,7 @@ async fn run_with_completion_model(
         agent
             .tool(tools.ask_question)
             .tool(tools.poll_question)
-            .tool(tools.request_connector)
+            .tool(tools.request_integration)
     } else {
         agent
     };

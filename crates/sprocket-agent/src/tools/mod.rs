@@ -37,7 +37,7 @@ use self::payments::{CardCheckoutTool, PollCheckoutTool, ReportOrderTool};
 use self::pull_requests::{LinkPrsTool, PollPrTool};
 use self::questions::{AskQuestionTool, PollQuestionTool};
 use self::services::{
-    RequestConnectorTool, SearchConnectorsTool, ServiceCallTool, ServiceDescribeTool,
+    RequestIntegrationTool, SearchIntegrationsTool, ServiceCallTool, ServiceDescribeTool,
 };
 use self::skills::ReadSkillTool;
 use self::subagents::{ControlSubagentTool, PollSubagentTool, SpawnSubagentTool};
@@ -71,10 +71,10 @@ pub(crate) const AGENT_TOOLS: &[(&str, NormalizeToolArgs)] = &[
     agent_tool::<PollSubagentTool>(),
     agent_tool::<ReadSkillTool>(),
     agent_tool::<ReportOrderTool>(),
-    agent_tool::<RequestConnectorTool>(),
+    agent_tool::<RequestIntegrationTool>(),
     agent_tool::<SaveArtifactTool>(),
     agent_tool::<ScrapeUrlTool>(),
-    agent_tool::<SearchConnectorsTool>(),
+    agent_tool::<SearchIntegrationsTool>(),
     agent_tool::<ServiceCallTool>(),
     agent_tool::<ServiceDescribeTool>(),
     agent_tool::<SetCwdTool>(),
@@ -127,10 +127,10 @@ pub(crate) struct AgentToolSet {
     pub(crate) card_checkout: CardCheckoutTool,
     pub(crate) poll_checkout: PollCheckoutTool,
     pub(crate) report_order: ReportOrderTool,
-    pub(crate) search_connectors: SearchConnectorsTool,
+    pub(crate) search_integrations: SearchIntegrationsTool,
     pub(crate) service_describe: ServiceDescribeTool,
     pub(crate) service_call: ServiceCallTool,
-    pub(crate) request_connector: RequestConnectorTool,
+    pub(crate) request_integration: RequestIntegrationTool,
 }
 
 pub(crate) async fn hydrate_tool_history(
@@ -270,10 +270,10 @@ pub(crate) fn agent_tools(
         cwd: context.cwd.clone(),
         card_checkout: CardCheckoutTool(context.clone()),
         poll_checkout: PollCheckoutTool(context.clone()),
-        search_connectors: SearchConnectorsTool(context.clone()),
+        search_integrations: SearchIntegrationsTool(context.clone()),
         service_describe: ServiceDescribeTool(context.clone()),
         service_call: ServiceCallTool(context.clone()),
-        request_connector: RequestConnectorTool(context.clone()),
+        request_integration: RequestIntegrationTool(context.clone()),
         report_order: ReportOrderTool(context),
     }
 }

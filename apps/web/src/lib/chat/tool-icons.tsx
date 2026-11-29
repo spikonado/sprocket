@@ -95,12 +95,14 @@ export function toolKindIcon(kind: string): LucideIcon {
 			return PackageSearch;
 		case 'service_search':
 		case 'search_connectors':
+		case 'search_integrations':
 			return TextSearch;
 		case 'service_describe':
 			return BookOpen;
 		case 'service_call':
 			return Plug;
 		case 'request_connector':
+		case 'request_integration':
 			return Unplug;
 		case 'write_stdin':
 			return SquareTerminal;

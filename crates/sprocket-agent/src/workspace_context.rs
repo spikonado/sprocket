@@ -100,7 +100,7 @@ fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> Str
 }
 
 fn connectors_section(connectors: &[String]) -> String {
-    let connectors = if connectors.is_empty() {
+    if connectors.is_empty() {
         "No enabled integrations are installed on this computer.".to_string()
     } else {
         connectors
@@ -108,10 +108,7 @@ fn connectors_section(connectors: &[String]) -> String {
             .map(|connector| format!("- {connector}"))
             .collect::<Vec<_>>()
             .join("\n")
-    };
-    format!(
-        "{connectors}\n\nSet up integrations in Settings → Integrations. Enablement applies across the user's account. On each computer that will run the agent, install software first, then sign in if required. Disabling hides integration tool listings, services, and skills but doesn't block shell commands."
-    )
+    }
 }
 
 fn instructions_section(workspace_instructions: &[WorkspaceInstruction]) -> String {

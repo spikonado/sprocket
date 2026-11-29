@@ -22,7 +22,7 @@ const MAX_DESCRIBE_PATHS: usize = 20;
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
 
 #[derive(Clone)]
-pub(crate) struct SearchConnectorsTool(pub(super) AgentToolContext);
+pub(crate) struct SearchIntegrationsTool(pub(super) AgentToolContext);
 
 #[derive(Clone)]
 pub(crate) struct ServiceDescribeTool(pub(super) AgentToolContext);
@@ -31,11 +31,11 @@ pub(crate) struct ServiceDescribeTool(pub(super) AgentToolContext);
 pub(crate) struct ServiceCallTool(pub(super) AgentToolContext);
 
 #[derive(Clone)]
-pub(crate) struct RequestConnectorTool(pub(super) AgentToolContext);
+pub(crate) struct RequestIntegrationTool(pub(super) AgentToolContext);
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SearchConnectorsArgs {
+pub(crate) struct SearchIntegrationsArgs {
     pub(crate) query: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1, max = 25))]
@@ -45,7 +45,7 @@ pub(crate) struct SearchConnectorsArgs {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServiceDescribeArgs {
-    /// MCP tool paths from search_connectors, as `<integrationId>/<toolName>`.
+    /// MCP tool paths from search_integrations, as `<integrationId>/<toolName>`.
     #[schemars(length(min = 1, max = 20))]
     pub(crate) paths: Vec<String>,
 }
@@ -89,8 +89,8 @@ impl<'de> Deserialize<'de> for ConnectorRequest {
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RequestConnectorArgs {
-    /// An integration ID from search_connectors that needs setup, or a custom MCP server to add.
+pub(crate) struct RequestIntegrationArgs {
+    /// An integration ID from search_integrations that needs setup, or a custom MCP server to add.
     pub(crate) connector: ConnectorRequest,
     #[serde(
         rename = "yieldTimeMs",
@@ -142,19 +142,19 @@ fn stringify_field(object: &mut Value, key: &str) {
     }
 }
 
-impl rig::tool::Tool for SearchConnectorsTool {
-    const NAME: &'static str = "search_connectors";
+impl rig::tool::Tool for SearchIntegrationsTool {
+    const NAME: &'static str = "search_integrations";
     type Error = ToolExecutionError;
-    type Args = SearchConnectorsArgs;
+    type Args = SearchIntegrationsArgs;
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Search integrations by keywords. Returns CLI commands and MCP tools from enabled integrations ready on this computer, plus matching integrations to set up with request_connector."
+        "Search integrations by keywords. Returns CLI commands and MCP tools from enabled integrations ready on this computer, plus matching integrations to set up with request_integration."
             .to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
-        json!(schemars::schema_for!(SearchConnectorsArgs))
+        json!(schemars::schema_for!(SearchIntegrationsArgs))
     }
 
     async fn call(
@@ -346,10 +346,10 @@ fn blocking_question(question: &str, detail: Value) -> NewQuestion {
     }
 }
 
-impl rig::tool::Tool for RequestConnectorTool {
-    const NAME: &'static str = "request_connector";
+impl rig::tool::Tool for RequestIntegrationTool {
+    const NAME: &'static str = "request_integration";
     type Error = ToolExecutionError;
-    type Args = RequestConnectorArgs;
+    type Args = RequestIntegrationArgs;
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
@@ -359,7 +359,7 @@ impl rig::tool::Tool for RequestConnectorTool {
 
     fn parameters(&self) -> serde_json::Value {
         with_question_waits(
-            json!(schemars::schema_for!(RequestConnectorArgs)),
+            json!(schemars::schema_for!(RequestIntegrationArgs)),
             self.0.max_yield_ms,
         )
     }
@@ -388,14 +388,14 @@ impl rig::tool::Tool for RequestConnectorTool {
 }
 
 fn prepare_connector_request(
-    args: &RequestConnectorArgs,
+    args: &RequestIntegrationArgs,
     hub: &dyn ServiceHub,
 ) -> Result<NewQuestion, ToolExecutionError> {
     let (name, connector) = match &args.connector {
         ConnectorRequest::Known(id) => {
             let name = hub.connector_name(id.trim()).ok_or_else(|| {
                 tool_failure(format!(
-                    "Unknown integration '{id}'. Use an ID from search_connectors, or describe a custom MCP server."
+                    "Unknown integration '{id}'. Use an ID from search_integrations, or describe a custom MCP server."
                 ))
             })?;
             (name, json!({ "type": "known", "id": id.trim() }))

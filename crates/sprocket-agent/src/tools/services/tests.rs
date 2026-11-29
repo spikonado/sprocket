@@ -75,11 +75,11 @@ fn stored_service_jobs_have_no_keys_convex_rejects() {
 
 #[test]
 fn connector_requests_name_the_wrong_custom_field() {
-    let args: RequestConnectorArgs =
+    let args: RequestIntegrationArgs =
         serde_json::from_value(json!({ "connector": "linear" })).unwrap();
     assert!(matches!(args.connector, ConnectorRequest::Known(id) if id == "linear"));
 
-    let error = serde_json::from_value::<RequestConnectorArgs>(
+    let error = serde_json::from_value::<RequestIntegrationArgs>(
         json!({ "connector": { "name": "Local", "type": "stdio" } }),
     )
     .unwrap_err();

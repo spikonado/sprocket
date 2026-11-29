@@ -85,22 +85,16 @@ fn advertises_integration_skills_only_when_ready() {
 }
 
 #[test]
-fn renders_installed_integrations() {
-    let kicad = "KiCad integration v0.1.0 (KiCad 10.0.1)".to_string();
-    let [instructions, _] =
-        context_with_connectors(&[], &[], &[kicad], &[]).prompts(Path::new("/tmp/project"));
-    assert!(
-        instructions
-            .text
-            .contains("## Installed integrations\n\n- KiCad integration v0.1.0 (KiCad 10.0.1)\n\n")
-    );
-    assert!(instructions.text.contains("Settings → Integrations"));
-
-    let empty = instructions_text(&[], &[]);
-    assert!(empty.contains(
-        "## Installed integrations\n\nNo enabled integrations are installed on this computer.\n\n"
-    ));
-    assert!(empty.contains("Settings → Integrations"));
+fn renders_installed_integrations_as_a_list() {
+    let kicad = "KiCad integration v0.1.0 (KiCad 10.0.1)";
+    let [instructions, _] = context_with_connectors(&[], &[], &[kicad.to_string()], &[])
+        .prompts(Path::new("/tmp/project"));
+    let integrations = instructions
+        .text
+        .split("\n\n## ")
+        .find_map(|section| section.strip_prefix("Installed integrations\n\n"))
+        .unwrap();
+    assert_eq!(integrations, format!("- {kicad}"));
 }
 
 #[test]

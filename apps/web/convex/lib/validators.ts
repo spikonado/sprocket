@@ -436,7 +436,7 @@ export const vAgentQuestionDetail = v.union(
 	})
 );
 
-export const vSearchConnectorsPayload = v.object({
+export const vSearchIntegrationsPayload = v.object({
 	query: v.string(),
 	limit: v.optional(v.number())
 });
@@ -452,7 +452,7 @@ export const vServiceCallPayload = v.object({
 	arguments: v.string()
 });
 
-export const vRequestConnectorPayload = v.object({
+export const vRequestIntegrationPayload = v.object({
 	connector: v.union(v.string(), vCustomConnector),
 	yieldTimeMs: v.optional(v.number()),
 	timeoutMs: v.optional(v.union(v.number(), v.null()))
@@ -528,8 +528,8 @@ export const vCurrentExecutorJobPayload = v.union(
 	vApplyPatchPayload,
 	vAskQuestionPayload,
 	vAwaitQuestionPayload,
-	vRequestConnectorPayload,
-	vSearchConnectorsPayload,
+	vRequestIntegrationPayload,
+	vSearchIntegrationsPayload,
 	vServiceDescribePayload,
 	vServiceCallPayload,
 	vExecCommandPayload,
@@ -1033,7 +1033,7 @@ const vListConnectorsResult = v.object({
 
 const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('disabled'));
 
-const vSearchConnectorsResult = v.object({
+const vSearchIntegrationsResult = v.object({
 	results: v.array(
 		v.union(
 			v.object({
@@ -1133,7 +1133,7 @@ export const vExecutorJobResult = v.union(
 	vArtifactResult,
 	vListArtifactsResult,
 	vListConnectorsResult,
-	vSearchConnectorsResult,
+	vSearchIntegrationsResult,
 	vServiceDescribeResult,
 	vServiceCallResult,
 	vPollPrResult,
@@ -1167,9 +1167,8 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('apply_patch'),
 	v.literal('ask_question'),
 	v.literal('poll_question'),
-	v.literal('request_connector'),
-	v.literal('search_connectors'),
-	v.literal('service_search'),
+	v.literal('request_integration'),
+	v.literal('search_integrations'),
 	v.literal('service_describe'),
 	v.literal('service_call'),
 	v.literal('exec_cmd'),
@@ -1225,6 +1224,9 @@ export const vExecutorJobKind = v.union(
 
 export const vStoredExecutorJobKind = v.union(
 	vExecutorJobKind,
+	v.literal('request_connector'),
+	v.literal('search_connectors'),
+	v.literal('service_search'),
 	v.literal('create_artifact'),
 	v.literal('update_artifact')
 );
