@@ -162,8 +162,10 @@ impl rig::tool::Tool for SearchIntegrationsTool {
             return Err(tool_failure("query cannot be empty"));
         }
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
-            cancelled_read(&cancellation, async { Ok::<SearchResults, _>(hub.search(&query).await) })
-                .await
+            cancelled_read(&cancellation, async {
+                Ok::<SearchResults, _>(hub.search(&query).await)
+            })
+            .await
         })
         .await
     }

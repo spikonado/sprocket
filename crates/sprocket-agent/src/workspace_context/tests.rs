@@ -71,7 +71,7 @@ fn advertises_integration_skills_only_when_ready() {
         pcb_skill,
         manual_skill,
     ];
-    let installed = ["KiCad integration v0.1.0 (KiCad 10.0.1)".to_string()];
+    let installed = ["KiCad integration: Use `kicad-cli` for checks and exports.".to_string()];
     let without_ready = context_with_connectors(&[], &skills, &installed, &[]);
     let with_ready = context_with_connectors(&[], &skills, &installed, &["kicad".to_string()]);
     let shown = without_ready.prompts(Path::new("/tmp/project"));
@@ -85,16 +85,28 @@ fn advertises_integration_skills_only_when_ready() {
 }
 
 #[test]
-fn renders_installed_integrations_as_a_list() {
-    let kicad = "KiCad integration v0.1.0 (KiCad 10.0.1)";
-    let [instructions, _] = context_with_connectors(&[], &[], &[kicad.to_string()], &[])
-        .prompts(Path::new("/tmp/project"));
+fn renders_ready_integrations_with_tool_usage() {
+    let entries = [
+        "KiCad integration: Use `kicad-cli` for checks and exports.".to_string(),
+        "Files integration (MCP server, ID `files`)".to_string(),
+    ];
+    let [instructions, _] =
+        context_with_connectors(&[], &[], &entries, &["kicad".into(), "files".into()])
+            .prompts(Path::new("/tmp/project"));
     let integrations = instructions
         .text
         .split("\n\n## ")
-        .find_map(|section| section.strip_prefix("Installed integrations\n\n"))
+        .find_map(|section| section.strip_prefix("Ready integrations\n\n"))
         .unwrap();
-    assert_eq!(integrations, format!("- {kicad}"));
+    assert!(integrations.starts_with(&format!("- {}\n- {}\n\n", entries[0], entries[1])));
+    for tool in [
+        "exec_cmd",
+        "search_integrations",
+        "service_describe",
+        "service_call",
+    ] {
+        assert!(integrations.contains(&format!("`{tool}`")));
+    }
 }
 
 #[test]

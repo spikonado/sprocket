@@ -120,60 +120,71 @@ pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<Strin
             return (Arc::new(hub), Vec::new(), Vec::new());
         }
     };
-    let (mut ready, mut installed): (Vec<_>, Vec<_>) = join_all(
-        integration::bundles()
-            .iter()
-            .filter(|bundle| bundle.installer.is_some())
-            .map(|bundle| async {
-                if !hub.integration_ready(bundle, &preferences).await {
-                    return None;
-                }
-                let commands: Vec<_> = bundle
-                    .components
-                    .iter()
-                    .filter_map(|component| match component {
-                        Component::Cli { command, .. } => Some(command.as_str()),
-                        _ => None,
-                    })
-                    .collect();
-                Some((
-                    bundle.id.clone(),
-                    format!("{} integration (`{}`)", bundle.name, commands.join("`, `")),
-                ))
-            }),
-    )
-    .await
-    .into_iter()
-    .flatten()
-    .unzip();
-    match host.mcp.run(|store| store.list()).await {
-        Ok(servers) => {
-            for server in servers
-                .into_iter()
-                .filter(|server| enabled(&preferences, &server.connector.id))
-            {
-                ready.push(server.connector.id.clone());
-                installed.push(server.connector.prompt_line());
-            }
-        }
-        Err(error) => tracing::warn!("couldn't list local MCP connectors: {error:#}"),
-    }
-    match hub.remote_servers().await {
-        Ok(servers) => {
-            for server in servers {
-                let ids = server.ready_integration_ids(&preferences);
-                if !ids.is_empty() {
-                    ready.extend(ids);
-                    installed.push(server.config().connector.prompt_line());
-                }
-            }
-        }
-        Err(error) => tracing::warn!("couldn't list remote MCP connectors: {error:#}"),
-    }
-    (Arc::new(hub), installed, ready)
+    let (local, remote) = tokio::join!(host.mcp.run(|store| store.list()), hub.remote_servers());
+    let local = local.unwrap_or_else(|error| {
+        tracing::warn!("couldn't list local MCP connectors: {error:#}");
+        Vec::new()
+    });
+    let remote = remote.unwrap_or_else(|error| {
+        tracing::warn!("couldn't list remote MCP connectors: {error:#}");
+        Vec::new()
+    });
+    let (integrations, ready) = hub.ready_integrations(&preferences, &local, &remote).await;
+    (Arc::new(hub), integrations, ready)
+}
+
+fn cli_prompt_line(bundle: &Bundle) -> String {
+    let guidance = bundle
+        .components
+        .iter()
+        .filter_map(|component| match component {
+            Component::Cli { guidance, .. } => Some(guidance.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("{} integration: {guidance}", bundle.name)
 }
 
 impl RunServiceHub {
+    async fn ready_integrations(
+        &self,
+        preferences: &[IntegrationPreference],
+        local: &[McpServer],
+        remote: &[RemoteServer],
+    ) -> (Vec<String>, Vec<String>) {
+        let (mut ready, mut integrations): (Vec<_>, Vec<_>) = join_all(
+            integration::bundles()
+                .iter()
+                .filter(|bundle| bundle.installer.is_some())
+                .map(|bundle| async {
+                    if !self.integration_ready(bundle, preferences).await {
+                        return None;
+                    }
+                    Some((bundle.id.clone(), cli_prompt_line(bundle)))
+                }),
+        )
+        .await
+        .into_iter()
+        .flatten()
+        .unzip();
+        for server in local
+            .iter()
+            .filter(|server| enabled(preferences, &server.connector.id))
+        {
+            ready.push(server.connector.id.clone());
+            integrations.push(server.connector.prompt_line());
+        }
+        for server in remote {
+            let ids = server.ready_integration_ids(preferences);
+            if !ids.is_empty() {
+                ready.extend(ids);
+                integrations.push(server.config().connector.prompt_line());
+            }
+        }
+        (integrations, ready)
+    }
+
     fn new(host: &Host, user_id: &str) -> Self {
         Self {
             host: host.clone(),

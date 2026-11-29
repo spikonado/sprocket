@@ -64,6 +64,61 @@ fn remote_server(catalog_id: Option<&str>, status: &str) -> RemoteServer {
     .unwrap()
 }
 
+#[tokio::test]
+async fn workspace_advertises_only_enabled_ready_integrations_without_connecting_mcp() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::load(crate::HostConfig {
+        data_dir: directory.path().into(),
+        convex_deployment_url: "https://example.convex.cloud".into(),
+        native_login_callback_url: "http://localhost/auth/callback".into(),
+        browser_sessions: None,
+        temporary: true,
+    })
+    .unwrap();
+    let hub = RunServiceHub::new(&host, "user");
+    let local = McpServer {
+        connector: McpConnector {
+            id: "local-files".into(),
+            name: "Local files".into(),
+            transport: McpTransport::Stdio {
+                command: "/nonexistent/mcp-server".into(),
+                args: vec![],
+                env: vec![],
+            },
+        },
+        policies: Default::default(),
+    };
+    let mut disabled_local = local.clone();
+    disabled_local.connector.id = "disabled-files".into();
+    let connected = remote_server(Some("atlassian"), "connected");
+    let mut needs_auth = remote_server(Some("notion"), "needs_auth");
+    needs_auth.integration_id = "auth-pending".into();
+    let mut disabled_remote = remote_server(Some("linear"), "connected");
+    disabled_remote.integration_id = "disabled-remote".into();
+    let preferences = integration::bundles()
+        .iter()
+        .filter(|bundle| bundle.installer.is_some())
+        .map(|bundle| bundle.id.clone())
+        .chain([disabled_local.connector.id.clone(), disabled_remote.id()])
+        .map(|id| IntegrationPreference { id, enabled: false })
+        .collect::<Vec<_>>();
+
+    let (instructions, ready) = hub
+        .ready_integrations(
+            &preferences,
+            &[local, disabled_local],
+            &[connected, needs_auth, disabled_remote],
+        )
+        .await;
+    assert_eq!(ready, ["local-files", "remote:atlassian", "atlassian"]);
+    assert_eq!(instructions.len(), 2);
+    assert!(instructions[0].contains("Local files integration"));
+    assert!(instructions[0].contains("`local-files`"));
+    assert!(instructions[1].contains("Work tracker integration"));
+    assert!(instructions[1].contains("`remote:atlassian`"));
+    assert!(hub.connections.lock().unwrap().is_empty());
+}
+
 fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<String> {
     let keywords = query
         .split_whitespace()
@@ -139,17 +194,17 @@ async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
     hub.update_remote(vec![remote_server(Some("notion"), "needs_auth")]);
 
     assert_eq!(
-        hub.connector_name("atlassian").as_deref(),
+        hub.integration_name("atlassian").as_deref(),
         Some("Atlassian Rovo")
     );
-    assert_eq!(hub.connector_name("notion").as_deref(), Some("Notion"));
+    assert_eq!(hub.integration_name("notion").as_deref(), Some("Notion"));
     assert_eq!(
-        hub.connector_name("remote:atlassian").as_deref(),
+        hub.integration_name("remote:atlassian").as_deref(),
         Some("Work tracker")
     );
-    assert_eq!(hub.connector_name("github").as_deref(), Some("GitHub"));
-    assert_eq!(hub.connector_name("remote:notion"), None);
-    assert_eq!(hub.connector_name("unknown"), None);
+    assert_eq!(hub.integration_name("github").as_deref(), Some("GitHub"));
+    assert_eq!(hub.integration_name("remote:notion"), None);
+    assert_eq!(hub.integration_name("unknown"), None);
 
     let preferences = [
         IntegrationPreference {

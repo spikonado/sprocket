@@ -34,7 +34,7 @@ impl WorkspaceContext {
     ) -> Self {
         Self {
             instructions: format!(
-                "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Installed integrations\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
+                "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Ready integrations\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
                 skills_section(skills, ready_connectors),
                 connectors_section(connectors),
                 instructions_section(workspace_instructions)
@@ -101,13 +101,16 @@ fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> Str
 
 fn connectors_section(connectors: &[String]) -> String {
     if connectors.is_empty() {
-        "No enabled integrations are installed on this computer.".to_string()
+        "No integrations are ready to use.".to_string()
     } else {
-        connectors
+        let entries = connectors
             .iter()
             .map(|connector| format!("- {connector}"))
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n");
+        format!(
+            "{entries}\n\nRun CLI commands with `exec_cmd`. For MCP integrations, discover tools with `search_integrations`, read their schemas with `service_describe`, then call them with `service_call`. MCP servers connect on demand. This list does not confirm they are reachable."
+        )
     }
 }
 
