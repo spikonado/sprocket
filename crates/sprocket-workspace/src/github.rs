@@ -29,7 +29,7 @@ pub fn hide_console_window(_command: &mut tokio::process::Command) {
 }
 
 static SETTINGS: LazyLock<RwLock<GitHubSettings>> = LazyLock::new(Default::default);
-static ENABLED: AtomicBool = AtomicBool::new(false);
+static ENABLED: AtomicBool = AtomicBool::new(true);
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

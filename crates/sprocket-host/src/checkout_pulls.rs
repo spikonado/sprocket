@@ -32,7 +32,12 @@ pub(crate) fn spawn(host: Host) -> JoinHandle<()> {
 }
 
 async fn pull_checkouts(host: &Host) -> anyhow::Result<()> {
-    if !enabled(host).await? {
+    let Some(session) = host.native_auth.browser_session(false).await? else {
+        return Ok(());
+    };
+    // Also keeps a restarted host's GitHub access in line with the account preference.
+    host.integration_preferences(&session.user.id).await?;
+    if !auto_pull_enabled(host, &session.user.id).await? {
         return Ok(());
     }
     for project in host.project_attachments.list().await? {
@@ -51,12 +56,9 @@ async fn pull_checkouts(host: &Host) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn enabled(host: &Host) -> anyhow::Result<bool> {
-    let Some(session) = host.native_auth.browser_session(false).await? else {
-        return Ok(false);
-    };
+async fn auto_pull_enabled(host: &Host, user_id: &str) -> anyhow::Result<bool> {
     let preferences: Option<Preferences> = host
-        .convex_client_for(&session.user.id)
+        .convex_client_for(user_id)
         .await?
         .query("uiPreferences:getMine", BTreeMap::new())
         .await?;

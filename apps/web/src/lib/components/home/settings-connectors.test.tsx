@@ -21,7 +21,6 @@ function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBun
 		name: 'KiCad',
 		description: 'Design PCBs',
 		components: [{ type: 'software', name: 'KiCad' }],
-		enabled: false,
 		state: 'notInstalled',
 		error: null,
 		updateAvailable: false,
@@ -49,9 +48,7 @@ function mount(
 		kicad({ state: 'installing' })
 	);
 
-	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () =>
-		kicad({ enabled: true })
-	);
+	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => kicad());
 
 	const setIntegrationEnabled = vi.fn<LocalApi['setIntegrationEnabled']>(
 		async (_userId, id, enabled) => {
@@ -100,19 +97,18 @@ async function openIntegration(name: string) {
 	await act(async () => fireEvent.click(button));
 }
 
+async function openAvailable(name: string) {
+	const list = screen.getByRole('list', { name: 'Available integrations' });
+	const button = await within(list).findByRole('button', { name: new RegExp(`^${name}`) });
+	await act(async () => fireEvent.click(button));
+}
+
 it('keeps account enablement separate from installing and uninstalling software', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	let installed = false;
 	const calls = mount(async () => [kicad(installed ? { state: 'ready', version: '10.0.1' } : {})]);
-	fireEvent.click(
-		within(screen.getByRole('list', { name: 'Available integrations' })).getByRole('button', {
-			name: /^KiCad/
-		})
-	);
-	fireEvent.click(screen.getByRole('switch', { name: 'Enable KiCad' }));
-	expect(calls.setIntegrationEnabled).toHaveBeenCalledWith('user-a', 'kicad', true);
+	await openAvailable('KiCad');
 	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.installIntegration).not.toHaveBeenCalled();
 
 	await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Install' })));
 	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
@@ -126,22 +122,26 @@ it('keeps account enablement separate from installing and uninstalling software'
 	expect(calls.uninstallIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setIntegrationEnabled).toHaveBeenCalledTimes(2);
+	expect(calls.setIntegrationEnabled).toHaveBeenCalledTimes(1);
 
 	fireEvent.click(screen.getByRole('button', { name: 'Back to integrations' }));
-	const list = screen.getByRole('region', { name: 'Installed integrations' });
-	expect(await within(list).findByRole('button', { name: 'Install' })).toBeTruthy();
+	const list = screen.getByRole('list', { name: 'Available integrations' });
+	expect(await within(list).findByRole('button', { name: /^KiCad/ })).toBeTruthy();
 });
 
-it('enables the account when installing from the list on another computer', async () => {
-	const calls = mount(async () => [kicad()], {}, [{ id: 'kicad', enabled: true }]);
-	const list = within(screen.getByRole('region', { name: 'Installed integrations' }));
-	const install = await list.findByRole('button', { name: 'Install' });
+it('enables a disabled integration when installing it', async () => {
+	const calls = mount(async () => [kicad()], {}, [{ id: 'kicad', enabled: false }]);
+	await openAvailable('KiCad');
+	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
+	const install = await screen.findByRole('button', { name: 'Install' });
 	await waitFor(() => expect(install).toHaveProperty('disabled', false));
 	await act(async () => fireEvent.click(install));
 	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
-	expect(await list.findByRole('button', { name: 'Installing…' })).toHaveProperty('disabled', true);
-	expect(list.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
+	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
+		'disabled',
+		true
+	);
+	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 	expect(calls.setIntegrationEnabled).toHaveBeenCalledWith('user-a', 'kicad', true);
 });
 
@@ -158,7 +158,7 @@ it('shows failed setup and preserves the preference when saving it fails', async
 	expect(screen.getByText('Not enough disk space.')).toBeTruthy();
 	fireEvent.click(screen.getByRole('switch', { name: 'Enable KiCad' }));
 	expect(await screen.findByText('Account unavailable.')).toBeTruthy();
-	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
+	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 });
 
 it('saves an MCP tool permission and reverts it when the save fails', async () => {

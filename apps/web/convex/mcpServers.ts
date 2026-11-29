@@ -14,7 +14,6 @@ import type { Doc } from '@convex/_generated/dataModel';
 import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
 import { getUserId } from '@convex/lib/auth';
-import { setIntegrationEnabled } from '@convex/integrations';
 import { requireMachineProcess } from '@convex/lib/machineRuns';
 import {
 	callbackUrl,
@@ -196,7 +195,6 @@ export const insertServer = internalMutation({
 
 		for (let suffix = 2; taken.has(integrationId); suffix++) integrationId = `${base}-${suffix}`;
 		await ctx.db.insert('mcpServers', { ...args, integrationId });
-		await setIntegrationEnabled(ctx, args.userId, `remote:${integrationId}`, true);
 
 		return integrationId;
 	}
@@ -285,6 +283,15 @@ export const deleteServer = internalMutation({
 		for await (const policy of serverPolicies(ctx, userId, integrationId)) {
 			await ctx.db.delete('mcpToolPolicies', policy._id);
 		}
+
+		const preference = await ctx.db
+			.query('integrationPreferences')
+			.withIndex('by_userId_and_id', (q) =>
+				q.eq('userId', userId).eq('id', `remote:${integrationId}`)
+			)
+			.unique();
+
+		if (preference) await ctx.db.delete('integrationPreferences', preference._id);
 
 		return null;
 	}

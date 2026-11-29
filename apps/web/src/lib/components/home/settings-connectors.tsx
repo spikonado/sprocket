@@ -98,9 +98,7 @@ export default function SettingsConnectors({
 
 	const preferenceId = selectionId(selection, mcp.remote);
 
-	const enabled = preferenceId
-		? integrationEnabled(preferences, preferenceId, bundle?.enabled)
-		: false;
+	const enabled = preferenceId ? integrationEnabled(preferences, preferenceId) : false;
 
 	return (
 		<section className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -242,14 +240,12 @@ function ConnectorList({
 
 	const local = localPackages.map((entry) => {
 		const bundle = bundles?.find((bundle) => bundle.id === entry.id);
-		const enabled = integrationEnabled(preferences, entry.id, bundle?.enabled);
+		const enabled = integrationEnabled(preferences, entry.id);
 
 		return { entry, bundle, enabled };
 	});
 
-	const addedLocal = local.filter(
-		({ bundle, enabled }) => enabled || (bundle && bundle.state !== 'notInstalled')
-	);
+	const addedLocal = local.filter(({ bundle }) => bundle && bundle.state !== 'notInstalled');
 
 	const availableLocal = local.filter(
 		(integration) => !addedLocal.includes(integration) && matches(integration.entry)

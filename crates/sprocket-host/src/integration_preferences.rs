@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::Host;
-use crate::integration;
 use crate::native_auth::NativeAuthManager;
 
 const LIST_PREFERENCES: &str = "integrations:listMine";
@@ -18,10 +17,7 @@ pub(crate) fn enabled(preferences: &[IntegrationPreference], id: &str) -> bool {
     preferences
         .iter()
         .find(|preference| preference.id == id)
-        .map_or_else(
-            || !integration::bundle(id).is_some_and(|bundle| bundle.installer.is_some()),
-            |preference| preference.enabled,
-        )
+        .is_none_or(|preference| preference.enabled)
 }
 
 async fn apply_preferences(
@@ -55,10 +51,10 @@ impl Host {
         user_id: &str,
         id: &str,
         enabled: bool,
-    ) -> anyhow::Result<Vec<IntegrationPreference>> {
-        let generation = self.native_auth.account_generation().await;
-        let client = self.convex_client_for(user_id).await?;
-        let _: serde_json::Value = client
+    ) -> anyhow::Result<()> {
+        let _: serde_json::Value = self
+            .convex_client_for(user_id)
+            .await?
             .mutate(
                 "integrations:setEnabled",
                 BTreeMap::from([
@@ -67,10 +63,8 @@ impl Host {
                 ]),
             )
             .await?;
-        let preferences: Vec<IntegrationPreference> =
-            client.query(LIST_PREFERENCES, BTreeMap::new()).await?;
-        apply_preferences(&self.native_auth, user_id, generation, &preferences).await;
-        Ok(preferences)
+        self.integration_preferences(user_id).await?;
+        Ok(())
     }
 }
 

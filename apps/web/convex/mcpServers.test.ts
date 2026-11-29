@@ -119,7 +119,7 @@ describe('remote MCP servers', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('adds only public IPv6 servers and enables them for their owner', async () => {
+	it('adds only public IPv6 servers and forgets their owner preference on removal', async () => {
 		stubVault(() => new Response(null));
 		const t = initConvexTest();
 		const asUser = t.withIdentity({ subject: USER });
@@ -133,14 +133,13 @@ describe('remote MCP servers', () => {
 
 		const integrationId = await add('2606:4700:4700::1111');
 		const id = `remote:${integrationId}`;
-		expect(await asUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: true }]);
 		await asUser.mutation(api.integrations.setEnabled, { id, enabled: false });
 		await asUser.action(api.mcpServers.remove, { integrationId });
 		const otherUser = t.withIdentity({ subject: 'user_bob' });
 		await otherUser.mutation(api.integrations.setEnabled, { id, enabled: false });
 
 		expect(await add('2606:4700:4700::1111')).toBe(integrationId);
-		expect(await asUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: true }]);
+		expect(await asUser.query(api.integrations.listMine, {})).toEqual([]);
 		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: false }]);
 	});
 
