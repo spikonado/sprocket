@@ -169,6 +169,6 @@ impl Host {
         bundle(id)
             .filter(|bundle| bundle.has_software())
             .and_then(|bundle| self.integration_installer(bundle))
-            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no software to install."))
+            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local software."))
     }
 }
