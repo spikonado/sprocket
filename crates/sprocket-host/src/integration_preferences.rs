@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Host;
 use crate::integration;
+use crate::native_auth::NativeAuthManager;
 
 const LIST_PREFERENCES: &str = "integrations:listMine";
 
@@ -23,8 +24,17 @@ pub(crate) fn enabled(preferences: &[IntegrationPreference], id: &str) -> bool {
         )
 }
 
-fn apply_preferences(preferences: &[IntegrationPreference]) {
-    sprocket_workspace::github::set_enabled(enabled(preferences, "github"));
+async fn apply_preferences(
+    native_auth: &NativeAuthManager,
+    user_id: &str,
+    generation: u64,
+    preferences: &[IntegrationPreference],
+) {
+    native_auth
+        .apply_if_current_account(user_id, generation, || {
+            sprocket_workspace::github::set_enabled(enabled(preferences, "github"));
+        })
+        .await;
 }
 
 impl Host {
@@ -32,10 +42,11 @@ impl Host {
         &self,
         user_id: &str,
     ) -> anyhow::Result<Vec<IntegrationPreference>> {
+        let generation = self.native_auth.account_generation().await;
         let client = self.convex_client_for(user_id).await?;
         let preferences: Vec<IntegrationPreference> =
             client.query(LIST_PREFERENCES, BTreeMap::new()).await?;
-        apply_preferences(&preferences);
+        apply_preferences(&self.native_auth, user_id, generation, &preferences).await;
         Ok(preferences)
     }
 
@@ -45,6 +56,7 @@ impl Host {
         id: &str,
         enabled: bool,
     ) -> anyhow::Result<Vec<IntegrationPreference>> {
+        let generation = self.native_auth.account_generation().await;
         let client = self.convex_client_for(user_id).await?;
         let _: serde_json::Value = client
             .mutate(
@@ -57,7 +69,7 @@ impl Host {
             .await?;
         let preferences: Vec<IntegrationPreference> =
             client.query(LIST_PREFERENCES, BTreeMap::new()).await?;
-        apply_preferences(&preferences);
+        apply_preferences(&self.native_auth, user_id, generation, &preferences).await;
         Ok(preferences)
     }
 }

@@ -50,11 +50,13 @@ function mount(
 	vi.stubEnv('VITE_LOCAL_API_URL', 'http://127.0.0.1:7300');
 	const sockets = stubWebSocket();
 
-	render(
+	const view = (userId: string) => (
 		<ConvexTestProvider client={client}>
-			<AppUpdate userId="user-test" localApi={localApi} />
+			<AppUpdate userId={userId} localApi={localApi} />
 		</ConvexTestProvider>
 	);
+
+	const { rerender } = render(view('user-test'));
 	sockets[0]?.open();
 
 	const publish = (state: UpdateState) =>
@@ -65,7 +67,10 @@ function mount(
 	const setContinuation = (enabled: boolean) =>
 		act(() => client.registerQuery(api.uiPreferences.getMine, preferences(enabled)));
 
-	return Object.assign(publish, { setContinuation });
+	return Object.assign(publish, {
+		setContinuation,
+		switchAccount: (id: string) => rerender(view(id))
+	});
 }
 
 it('installs a package update on the first click and prevents another request while busy', async () => {
@@ -193,6 +198,17 @@ it('updates Sprocket and integrations together and restarts only after all finis
 	expect(screen.getByRole('button', { name: 'Installing update…' })).toBeTruthy();
 	expect(fetcher).toHaveBeenCalledTimes(1);
 
+	const accountLoad = Promise.withResolvers<ConnectorStatus[]>();
+	localApi.fetchConnectors.mockReturnValueOnce(accountLoad.promise);
+	await act(async () => publish.switchAccount('user-next'));
+	expect(screen.getByRole('button', { name: 'Restart Sprocket' })).toHaveProperty('disabled', true);
+	expect(fetcher).toHaveBeenCalledTimes(1);
+	await act(async () =>
+		accountLoad.resolve(
+			Object.values(outdatedConnectors).map((connector) => ({ ...connector, state: 'installing' }))
+		)
+	);
+
 	localApi.fetchConnectors.mockResolvedValue(
 		Object.values(outdatedConnectors).map((connector) => ({
 			...connector,
@@ -226,6 +242,29 @@ it('updates Sprocket and integrations together and restarts only after all finis
 	);
 	await act(async () => vi.advanceTimersByTimeAsync(2_000));
 	expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('keeps restart blocked after an integration load fails until a refresh succeeds', async () => {
+	const fetcher = vi.fn().mockRejectedValue(new Error('Restart failed'));
+	vi.stubGlobal('fetch', fetcher);
+	const localApi = connectorApi();
+	localApi.fetchConnectors.mockRejectedValueOnce(new Error('Integrations unavailable'));
+	vi.useFakeTimers();
+	const publish = mount(true, false, localApi);
+	await act(async () => publish({ ...available, status: 'installed' }));
+	expect(screen.getByRole('alert').textContent).toBe('Integrations unavailable');
+	const button = screen.getByRole('button', { name: 'Restart Sprocket' });
+	expect(button).toHaveProperty('disabled', true);
+
+	localApi.fetchConnectors.mockResolvedValue([]);
+	await act(async () => vi.advanceTimersByTimeAsync(10 * 60_000));
+	expect(screen.queryByRole('alert')).toBeNull();
+	expect(button).toHaveProperty('disabled', false);
+	await act(async () => fireEvent.click(button));
+	expect(fetcher).toHaveBeenCalledWith(
+		expect.stringContaining('/api/update/restart'),
+		expect.objectContaining({ method: 'POST' })
+	);
 });
 
 it('installs outdated integrations before restarting into an installed update', async () => {

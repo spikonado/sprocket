@@ -50,7 +50,7 @@ export default function AppUpdate({
 	const [failedRequest, setFailedRequest] = useState<FailedRequest | null>(null);
 	const [busy, setBusy] = useState(false);
 	const revisionRef = useRef(0);
-	const { connectors, replace } = useConnectors(userId, localApi);
+	const { connectors, loadError, replace } = useConnectors(userId, localApi);
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
@@ -70,7 +70,8 @@ export default function AppUpdate({
 	const sprocketWorking =
 		updateState?.status === 'downloading' || updateState?.status === 'installing';
 
-	const working = busy || sprocketWorking || connectorsInstalling;
+	const connectorsLoading = Boolean(localApi && userId && connectors === null);
+	const working = busy || sprocketWorking || connectorsInstalling || connectorsLoading;
 	const restartReady = updateState?.status === 'installed' || updateState?.status === 'downloaded';
 	const restartAwaitsConnectors = restartReady && pending.some((connector) => !connector.error);
 	const restartNow = restartReady && !restartAwaitsConnectors;
@@ -213,7 +214,7 @@ export default function AppUpdate({
 
 	if (!label) return null;
 
-	const error = requestError || updateState?.error || connectorError;
+	const error = requestError || updateState?.error || connectorError || loadError;
 
 	return (
 		<div className="mb-1" aria-live="polite">
