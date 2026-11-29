@@ -38,11 +38,12 @@ const linear: McpConnector = {
 function mount(
 	fetchIntegrationBundles: LocalApi['fetchIntegrationBundles'],
 	overrides: Partial<ConnectorsApi> = {},
-	preferences: IntegrationPreference[] = []
+	preferences: IntegrationPreference[] | null = []
 ) {
 	const client = new ConvexTestClient();
 	client.registerQuery(api.mcpServers.listMine, []);
-	client.registerQuery(api.integrations.listMine, preferences);
+
+	if (preferences !== null) client.registerQuery(api.integrations.listMine, preferences);
 
 	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
 		kicad({ state: 'installing' })
@@ -89,7 +90,7 @@ function mount(
 		</ConvexTestProvider>
 	);
 
-	return { installIntegration, uninstallIntegration, setIntegrationEnabled };
+	return { client, installIntegration, uninstallIntegration, setIntegrationEnabled };
 }
 
 async function openIntegration(name: string) {
@@ -146,20 +147,34 @@ it('enables a disabled integration when installing it', async () => {
 	expect(calls.setIntegrationEnabled).toHaveBeenCalledWith('user-a', 'kicad', true);
 });
 
-it('shows failed setup and preserves the preference when saving it fails', async () => {
+it('waits for account preferences and preserves them when saving fails', async () => {
 	const setIntegrationEnabled = vi.fn<LocalApi['setIntegrationEnabled']>(async () => {
 		throw new Error('Account unavailable.');
 	});
 
-	mount(async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })], {
-		setIntegrationEnabled
-	});
+	const { client } = mount(
+		async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })],
+		{ setIntegrationEnabled },
+		null
+	);
+
+	const list = await screen.findByRole('region', { name: 'Installed integrations' });
+	expect(await within(list).findByRole('switch', { name: 'Enable KiCad' })).toHaveProperty(
+		'disabled',
+		true
+	);
 	await openIntegration('KiCad');
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.getByText('Not enough disk space.')).toBeTruthy();
-	fireEvent.click(screen.getByRole('switch', { name: 'Enable KiCad' }));
+	const enable = screen.getByRole('switch', { name: 'Enable KiCad' });
+	expect(enable).toHaveProperty('disabled', true);
+	await act(async () =>
+		client.registerQuery(api.integrations.listMine, [{ id: 'kicad', enabled: false }])
+	);
+	expect(enable).toHaveProperty('disabled', false);
+	fireEvent.click(enable);
 	expect(await screen.findByText('Account unavailable.')).toBeTruthy();
-	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
+	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
 });
 
 it('saves an MCP tool permission and reverts it when the save fails', async () => {

@@ -654,7 +654,7 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 			await screen.findByRole('button', { name: 'Sign out' });
 		}
 
-		expect(onAnswer).toHaveBeenCalledExactlyOnceWith('connected');
+		await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('connected'));
 	}
 );
 

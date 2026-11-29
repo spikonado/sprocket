@@ -260,10 +260,7 @@ impl Installer for VercelConnector {
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
-        Box::pin(async move {
-            VercelConnector::software_state(self).is_available()
-                && matches!(self.status().await.account, Account::SignedIn { .. })
-        })
+        Box::pin(async move { matches!(self.status().await.account, Account::SignedIn { .. }) })
     }
 
     fn version(&self) -> BoxFuture<'_, Option<String>> {

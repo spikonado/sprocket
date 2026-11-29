@@ -143,7 +143,7 @@ export default function SettingsConnectors({
 											id={preferenceId}
 											name={selection.type === 'builtin' ? selection.entry.name : 'integration'}
 											enabled={enabled}
-											loading={preferences === undefined && bundle === undefined}
+											loading={preferences === undefined}
 										/>
 									)
 								}
@@ -288,7 +288,7 @@ function ConnectorList({
 										id={entry.id}
 										name={entry.name}
 										enabled={enabled}
-										loading={preferences === undefined && bundle === undefined}
+										loading={preferences === undefined}
 									/>
 									{installsSoftware(entry) && (
 										<IntegrationSoftwareAction

@@ -161,11 +161,12 @@ impl Installer for GitHubConnector {
 
     fn ready(&self) -> BoxFuture<'_, bool> {
         Box::pin(async move {
-            github::status::status()
-                .await
-                .hosts
-                .iter()
-                .any(|host| host.enabled && host.login.is_some())
+            self.gh.install_state().await == ToolInstall::Installed
+                && github::status::status()
+                    .await
+                    .hosts
+                    .iter()
+                    .any(|host| host.enabled && host.login.is_some())
         })
     }
 
