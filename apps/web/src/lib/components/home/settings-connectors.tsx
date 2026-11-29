@@ -15,6 +15,7 @@ import type {
 } from '$lib/types/sprocket';
 import { cn } from '$lib/utils';
 import {
+	ConnectorPanel,
 	ConnectorRow,
 	Switch,
 	inputClass,
@@ -555,13 +556,18 @@ function ConnectorDetail({
 				/>
 			);
 		case 'builtin': {
+			const { entry } = selection;
+
 			if (!localApi)
 				return (
-					<p className="text-muted-foreground text-[13px]">
-						Open Sprocket on your computer to set up this integration.
-					</p>
+					<ConnectorPanel
+						logo={integrationLogo(entry)}
+						name={entry.name}
+						description="Open Sprocket on your computer to set up this integration."
+						actions={enablement}
+						error={null}
+					/>
 				);
-			const { entry } = selection;
 
 			return (
 				<IntegrationSoftware
