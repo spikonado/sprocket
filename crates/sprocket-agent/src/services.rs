@@ -73,26 +73,20 @@ impl ToolPolicy {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(
-    tag = "status",
-    rename_all = "snake_case",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "status", rename_all = "snake_case")]
 pub enum SearchHit {
     NotConnected {
-        connector: String,
-        integration_id: String,
+        integration: String,
     },
     Cli {
-        connector: String,
-        integration_id: String,
+        integration: String,
         command: String,
         description: String,
     },
     #[serde(untagged)]
     Connected {
         path: String,
-        connector: String,
+        integration: String,
         description: String,
         policy: ToolPolicy,
     },
@@ -100,7 +94,8 @@ pub enum SearchHit {
 
 #[derive(Debug, Serialize)]
 pub struct Unavailable {
-    pub connector: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub integration: Option<String>,
     pub error: String,
 }
 
@@ -141,7 +136,7 @@ pub struct ServiceTool {
 
 /// The machine's connected services for one run. Dropping it disconnects them.
 pub trait ServiceHub: Send + Sync {
-    fn search<'a>(&'a self, query: &'a str, limit: usize) -> BoxFuture<'a, SearchResults>;
+    fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults>;
 
     fn describe<'a>(&'a self, paths: &'a [String]) -> BoxFuture<'a, Descriptions>;
 
@@ -160,7 +155,7 @@ pub trait ServiceHub: Send + Sync {
     ) -> BoxFuture<'a, anyhow::Result<()>>;
 
     /// The name of an integration `request_integration` can set up by ID.
-    fn connector_name(&self, id: &str) -> Option<String>;
+    fn integration_name(&self, id: &str) -> Option<String>;
 }
 
 /// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.

@@ -437,7 +437,10 @@ export const vAgentQuestionDetail = v.union(
 );
 
 export const vSearchIntegrationsPayload = v.object({
-	query: v.string(),
+	query: v.string()
+});
+
+const vSearchConnectorsPayload = vSearchIntegrationsPayload.extend({
 	limit: v.optional(v.number())
 });
 
@@ -453,6 +456,12 @@ export const vServiceCallPayload = v.object({
 });
 
 export const vRequestIntegrationPayload = v.object({
+	integration: v.union(v.string(), vCustomConnector),
+	yieldTimeMs: v.optional(v.number()),
+	timeoutMs: v.optional(v.union(v.number(), v.null()))
+});
+
+const vRequestConnectorPayload = v.object({
 	connector: v.union(v.string(), vCustomConnector),
 	yieldTimeMs: v.optional(v.number()),
 	timeoutMs: v.optional(v.union(v.number(), v.null()))
@@ -530,6 +539,8 @@ export const vCurrentExecutorJobPayload = v.union(
 	vAwaitQuestionPayload,
 	vRequestIntegrationPayload,
 	vSearchIntegrationsPayload,
+	vRequestConnectorPayload,
+	vSearchConnectorsPayload,
 	vServiceDescribePayload,
 	vServiceCallPayload,
 	vExecCommandPayload,
@@ -1038,6 +1049,32 @@ const vSearchIntegrationsResult = v.object({
 		v.union(
 			v.object({
 				path: v.string(),
+				integration: v.string(),
+				description: v.string(),
+				policy: vToolPolicy
+			}),
+			v.object({
+				status: v.literal('cli'),
+				integration: v.string(),
+				command: v.string(),
+				description: v.string()
+			}),
+			v.object({
+				integration: v.string(),
+				status: v.literal('not_connected')
+			})
+		)
+	),
+	unavailable: v.optional(
+		v.array(v.object({ integration: v.optional(v.string()), error: v.string() }))
+	)
+});
+
+const vSearchConnectorsResult = v.object({
+	results: v.array(
+		v.union(
+			v.object({
+				path: v.string(),
 				connector: v.string(),
 				description: v.optional(v.string()),
 				policy: vToolPolicy
@@ -1045,13 +1082,13 @@ const vSearchIntegrationsResult = v.object({
 			v.object({
 				status: v.literal('cli'),
 				connector: v.string(),
-				integrationId: v.string(),
+				connectorId: v.string(),
 				command: v.string(),
 				description: v.string()
 			}),
 			v.object({
 				connector: v.string(),
-				integrationId: v.string(),
+				connectorId: v.string(),
 				status: v.literal('not_connected')
 			})
 		)
@@ -1134,6 +1171,7 @@ export const vExecutorJobResult = v.union(
 	vListArtifactsResult,
 	vListConnectorsResult,
 	vSearchIntegrationsResult,
+	vSearchConnectorsResult,
 	vServiceDescribeResult,
 	vServiceCallResult,
 	vPollPrResult,
@@ -1169,6 +1207,9 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('poll_question'),
 	v.literal('request_integration'),
 	v.literal('search_integrations'),
+	v.literal('request_connector'),
+	v.literal('search_connectors'),
+	v.literal('service_search'),
 	v.literal('service_describe'),
 	v.literal('service_call'),
 	v.literal('exec_cmd'),
@@ -1224,9 +1265,6 @@ export const vExecutorJobKind = v.union(
 
 export const vStoredExecutorJobKind = v.union(
 	vExecutorJobKind,
-	v.literal('request_connector'),
-	v.literal('search_connectors'),
-	v.literal('service_search'),
 	v.literal('create_artifact'),
 	v.literal('update_artifact')
 );

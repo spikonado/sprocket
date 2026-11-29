@@ -16,8 +16,6 @@ use crate::services::{
     SharedServiceHub, ToolPolicy,
 };
 
-const DEFAULT_SEARCH_LIMIT: usize = 10;
-const MAX_SEARCH_LIMIT: usize = 25;
 const MAX_DESCRIBE_PATHS: usize = 20;
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
 
@@ -37,9 +35,6 @@ pub(crate) struct RequestIntegrationTool(pub(super) AgentToolContext);
 #[serde(deny_unknown_fields)]
 pub(crate) struct SearchIntegrationsArgs {
     pub(crate) query: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 25))]
-    pub(crate) limit: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -60,7 +55,7 @@ pub(crate) struct ServiceCallArgs {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
-pub(crate) struct CustomConnector {
+pub(crate) struct CustomMcpServer {
     name: String,
     #[serde(flatten)]
     transport: McpTransport,
@@ -69,14 +64,13 @@ pub(crate) struct CustomConnector {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-pub(crate) enum ConnectorRequest {
+pub(crate) enum IntegrationRequest {
     Known(String),
-    Custom(CustomConnector),
+    Custom(CustomMcpServer),
 }
 
-// Derived untagged deserialization reports only "did not match any variant", which hides
-// which custom field is wrong.
-impl<'de> Deserialize<'de> for ConnectorRequest {
+// Preserve field errors that derived untagged deserialization would hide.
+impl<'de> Deserialize<'de> for IntegrationRequest {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match Value::deserialize(deserializer)? {
             Value::String(id) => Ok(Self::Known(id)),
@@ -90,8 +84,8 @@ impl<'de> Deserialize<'de> for ConnectorRequest {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RequestIntegrationArgs {
-    /// An integration ID from search_integrations that needs setup, or a custom MCP server to add.
-    pub(crate) connector: ConnectorRequest,
+    /// The `integration` ID from a `not_connected` search result, or a custom MCP server.
+    pub(crate) integration: IntegrationRequest,
     #[serde(
         rename = "yieldTimeMs",
         default = "default_yield_ms",
@@ -167,14 +161,9 @@ impl rig::tool::Tool for SearchIntegrationsTool {
         if query.is_empty() {
             return Err(tool_failure("query cannot be empty"));
         }
-        let limit = args.limit.map_or(DEFAULT_SEARCH_LIMIT, |limit| {
-            (limit as usize).clamp(1, MAX_SEARCH_LIMIT)
-        });
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
-            cancelled_read(&cancellation, async {
-                Ok::<SearchResults, _>(hub.search(&query, limit).await)
-            })
-            .await
+            cancelled_read(&cancellation, async { Ok::<SearchResults, _>(hub.search(&query).await) })
+                .await
         })
         .await
     }
@@ -353,8 +342,7 @@ impl rig::tool::Tool for RequestIntegrationTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Ask the user to set up an integration or add a custom MCP server. Integration setup enables it across the account, installs software on this computer, then signs in if required. Poll with poll_question; `connected` means its tools are ready on this computer and lists any added skills. Install standalone skills and CLIs separately."
-            .to_string()
+        "Ask the user to set up an integration or add a custom MCP server.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -370,7 +358,7 @@ impl rig::tool::Tool for RequestIntegrationTool {
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
-        let question = prepare_connector_request(&args, hub.as_ref())?;
+        let question = prepare_integration_request(&args, hub.as_ref())?;
         let yield_time_ms = YieldMode::Action.normalize(args.yield_time_ms, self.0.max_yield_ms);
         let payload = serde_json::to_value(&args).map_err(|e| tool_error(e.into()))?;
         execute_tool_job_with_id(&self.0, Self::NAME, payload, |cancellation, job_id| {
@@ -387,20 +375,21 @@ impl rig::tool::Tool for RequestIntegrationTool {
     }
 }
 
-fn prepare_connector_request(
+fn prepare_integration_request(
     args: &RequestIntegrationArgs,
     hub: &dyn ServiceHub,
 ) -> Result<NewQuestion, ToolExecutionError> {
-    let (name, connector) = match &args.connector {
-        ConnectorRequest::Known(id) => {
-            let name = hub.connector_name(id.trim()).ok_or_else(|| {
+    let (name, connector) = match &args.integration {
+        IntegrationRequest::Known(id) => {
+            let id = id.trim();
+            let name = hub.integration_name(id).ok_or_else(|| {
                 tool_failure(format!(
                     "Unknown integration '{id}'. Use an ID from search_integrations, or describe a custom MCP server."
                 ))
             })?;
-            (name, json!({ "type": "known", "id": id.trim() }))
+            (name, json!({ "type": "known", "id": id }))
         }
-        ConnectorRequest::Custom(custom) => {
+        IntegrationRequest::Custom(custom) => {
             let name = custom.name.trim();
             if name.is_empty() {
                 return Err(tool_failure("name cannot be empty"));

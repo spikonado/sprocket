@@ -121,6 +121,24 @@ fn tool_labels_and_summaries() {
         ),
         (
             "request_integration",
+            json!({"integration": "github"}),
+            Some("Requested Integration"),
+            "github",
+        ),
+        (
+            "request_integration",
+            json!({"integration": {"type": "http", "name": "Local issues", "url": "http://localhost/mcp"}}),
+            Some("Requested Integration"),
+            "Local issues",
+        ),
+        (
+            "request_connector",
+            json!({"connector": "github"}),
+            Some("Requested Integration"),
+            "github",
+        ),
+        (
+            "request_connector",
             json!({"connector": {"type": "http", "name": "Local issues", "url": "http://localhost/mcp"}}),
             Some("Requested Integration"),
             "Local issues",

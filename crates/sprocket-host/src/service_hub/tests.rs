@@ -64,7 +64,7 @@ fn remote_server(catalog_id: Option<&str>, status: &str) -> RemoteServer {
     .unwrap()
 }
 
-fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> {
+fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<String> {
     let keywords = query
         .split_whitespace()
         .map(str::to_lowercase)
@@ -72,10 +72,7 @@ fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> 
     connector_hits(&keywords, remote, &[])
         .into_iter()
         .map(|(_, hit)| match hit {
-            SearchHit::NotConnected {
-                connector,
-                integration_id,
-            } => (integration_id, connector),
+            SearchHit::NotConnected { integration } => integration,
             SearchHit::Connected { .. } | SearchHit::Cli { .. } => {
                 panic!("expected a connector setup request")
             }
@@ -90,7 +87,7 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
     for query in ["atlassian", "Rovo", "Jira", "work-tracker-2"] {
         assert_eq!(
             not_connected(query, std::slice::from_ref(&remote)),
-            [("remote:work-tracker-2".into(), "Work tracker".into())]
+            ["remote:work-tracker-2"]
         );
     }
     assert!(remote.ready_integration_ids(&[]).is_empty());
@@ -108,10 +105,8 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
     }];
     assert!(remote.ready_integration_ids(&preferences).is_empty());
     let hits = connector_hits(&["jira".into()], &[remote], &preferences);
-    assert!(
-        matches!(&hits[0].1, SearchHit::NotConnected { integration_id, .. }
-        if integration_id == "remote:work-tracker-2")
-    );
+    assert!(matches!(&hits[0].1, SearchHit::NotConnected { integration }
+        if integration == "remote:work-tracker-2"));
     assert_eq!(hits.len(), 1);
 }
 
@@ -121,7 +116,7 @@ fn remote_slug_does_not_suppress_an_unrelated_catalog_service() {
         let remote = remote_server(catalog_id, "connected");
         assert_eq!(
             not_connected("Jira", std::slice::from_ref(&remote)),
-            [("atlassian".into(), "Atlassian Rovo".into())]
+            ["atlassian"]
         );
         if catalog_id.is_some() {
             assert!(not_connected("notion", &[remote]).is_empty());

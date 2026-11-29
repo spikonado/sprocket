@@ -329,14 +329,18 @@ impl<'a> ToolDisplayInput<'a> {
                 })
                 .unwrap_or_else(|| "Service tools".into()),
             "service_call" => field("path").unwrap_or("Service tool").into(),
-            "request_connector" | "request_integration" => field("connector")
-                .or_else(|| {
-                    input
-                        .get("connector")
-                        .and_then(|custom| string(custom, "name"))
-                })
-                .unwrap_or("Integration")
-                .into(),
+            name @ ("request_connector" | "request_integration") => {
+                let key = if name == "request_connector" {
+                    "connector"
+                } else {
+                    "integration"
+                };
+                input
+                    .get(key)
+                    .and_then(|value| value.as_str().or_else(|| string(value, "name")))
+                    .unwrap_or("Integration")
+                    .into()
+            }
             "web_search" => {
                 let mut summary = field("query").unwrap_or("Web search").to_owned();
                 if let Some(results) = self

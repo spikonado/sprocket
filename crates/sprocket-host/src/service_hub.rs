@@ -22,6 +22,7 @@ use crate::mcp_store::{McpConnector, McpServer, McpTransport};
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 const CLI_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_SEARCH_DESCRIPTION_CHARS: usize = 300;
+const MAX_SEARCH_RESULTS: usize = 10;
 const REMOTE_TIMEOUT: Duration = Duration::from_secs(5);
 const REMOTE_PREFIX: &str = "remote:";
 const LIST_REMOTE_SERVERS: &str = "mcpServers:listMine";
@@ -374,7 +375,8 @@ impl RunServiceHub {
                     (score > 0).then_some((score, command, guidance))
                 })
                 .collect();
-            (!commands.is_empty()).then_some(async move {
+            let best_score = commands.iter().map(|(score, ..)| *score).max()?;
+            Some(async move {
                 if self.integration_ready(bundle, preferences).await {
                     commands
                         .into_iter()
@@ -382,8 +384,7 @@ impl RunServiceHub {
                             (
                                 score,
                                 SearchHit::Cli {
-                                    connector: bundle.name.clone(),
-                                    integration_id: bundle.id.clone(),
+                                    integration: bundle.id.clone(),
                                     command: command.clone(),
                                     description: guidance.clone(),
                                 },
@@ -392,10 +393,9 @@ impl RunServiceHub {
                         .collect::<Vec<_>>()
                 } else {
                     vec![(
-                        commands.iter().map(|(score, ..)| *score).max().unwrap(),
+                        best_score,
                         SearchHit::NotConnected {
-                            connector: bundle.name.clone(),
-                            integration_id: bundle.id.clone(),
+                            integration: bundle.id.clone(),
                         },
                     )]
                 }
@@ -409,7 +409,7 @@ impl RunServiceHub {
 }
 
 impl ServiceHub for RunServiceHub {
-    fn search<'a>(&'a self, query: &'a str, limit: usize) -> BoxFuture<'a, SearchResults> {
+    fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults> {
         Box::pin(async move {
             let mut result = SearchResults::default();
             let keywords: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -417,8 +417,8 @@ impl ServiceHub for RunServiceHub {
                 Ok(preferences) => preferences,
                 Err(error) => {
                     result.unavailable.push(Unavailable {
-                        connector: "Integration preferences".into(),
-                        error: format!("{error:#}"),
+                        integration: None,
+                        error: format!("Integration preferences: {error:#}"),
                     });
                     return result;
                 }
@@ -431,8 +431,8 @@ impl ServiceHub for RunServiceHub {
             match local {
                 Ok(local) => servers.extend(local),
                 Err(error) => result.unavailable.push(Unavailable {
-                    connector: "Local MCP connectors".into(),
-                    error: format!("{error:#}"),
+                    integration: None,
+                    error: format!("Local MCP connectors: {error:#}"),
                 }),
             }
             let remote = match remote {
@@ -447,8 +447,8 @@ impl ServiceHub for RunServiceHub {
                 }
                 Err(error) => {
                     result.unavailable.push(Unavailable {
-                        connector: "Remote MCP connectors".into(),
-                        error: format!("{error:#}"),
+                        integration: None,
+                        error: format!("Remote MCP connectors: {error:#}"),
                     });
                     self.remote
                         .lock()
@@ -467,8 +467,7 @@ impl ServiceHub for RunServiceHub {
                         (
                             score,
                             SearchHit::NotConnected {
-                                connector: server.connector.name.clone(),
-                                integration_id: server.connector.id.clone(),
+                                integration: server.connector.id.clone(),
                             },
                         )
                     })
@@ -512,7 +511,7 @@ impl ServiceHub for RunServiceHub {
                                 score,
                                 SearchHit::Connected {
                                     path: format!("{}/{}", server.connector.id, tool.name),
-                                    connector: server.connector.name.clone(),
+                                    integration: server.connector.id.clone(),
                                     description: description
                                         .chars()
                                         .take(MAX_SEARCH_DESCRIPTION_CHARS)
@@ -523,13 +522,17 @@ impl ServiceHub for RunServiceHub {
                         })
                     })),
                     Err(error) => result.unavailable.push(Unavailable {
-                        connector: server.connector.name,
+                        integration: Some(server.connector.id),
                         error: format!("{error:#}"),
                     }),
                 }
             }
             hits.sort_by_key(|hit| std::cmp::Reverse(hit.0));
-            result.results = hits.into_iter().take(limit).map(|(_, hit)| hit).collect();
+            result.results = hits
+                .into_iter()
+                .take(MAX_SEARCH_RESULTS)
+                .map(|(_, hit)| hit)
+                .collect();
             result
         })
     }
@@ -619,7 +622,7 @@ impl ServiceHub for RunServiceHub {
         })
     }
 
-    fn connector_name(&self, id: &str) -> Option<String> {
+    fn integration_name(&self, id: &str) -> Option<String> {
         if let Some(bundle) = integration::bundle(id) {
             return Some(bundle.name.clone());
         }
@@ -680,15 +683,7 @@ fn connector_hits(
                     catalog.map_or("", |c| &c.description),
                 ],
             );
-            (score > 0).then(|| {
-                (
-                    score,
-                    SearchHit::NotConnected {
-                        connector: name.clone(),
-                        integration_id: id,
-                    },
-                )
-            })
+            (score > 0).then_some((score, SearchHit::NotConnected { integration: id }))
         })
         .collect()
 }

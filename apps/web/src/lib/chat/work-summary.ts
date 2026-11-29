@@ -5,7 +5,12 @@ type Activity = { verb: string; noun: string; plural?: string };
 
 type SummarizedToolName = Exclude<
 	Infer<typeof vCurrentExecutorJobKind>,
-	`poll_${string}` | `mandate_${string}` | 'add_artifact'
+	| `poll_${string}`
+	| `mandate_${string}`
+	| 'add_artifact'
+	| 'request_connector'
+	| 'search_connectors'
+	| 'service_search'
 >;
 
 const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {

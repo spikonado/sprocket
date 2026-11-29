@@ -114,6 +114,100 @@ const commandResult = {
 };
 
 describe('executor', () => {
+	it.each([
+		{
+			kind: 'search_integrations',
+			payload: { query: 'issues' },
+			result: {
+				results: [
+					{
+						path: 'remote:work-tracker/search',
+						integration: 'remote:work-tracker',
+						description: 'Search issues',
+						policy: 'enabled'
+					},
+					{
+						status: 'cli',
+						integration: 'github',
+						command: 'gh',
+						description: 'Use gh issue list'
+					},
+					{ status: 'not_connected', integration: 'remote:other-tracker' }
+				],
+				unavailable: [
+					{ integration: 'remote:offline', error: 'Connection closed' },
+					{ error: 'Local MCP connectors: unavailable' }
+				]
+			}
+		},
+		{
+			kind: 'search_connectors',
+			payload: { query: 'issues', limit: 5 },
+			result: {
+				results: [
+					{
+						path: 'remote:work-tracker/search',
+						connector: 'Work tracker',
+						description: 'Search issues',
+						policy: 'enabled'
+					},
+					{
+						status: 'cli',
+						connector: 'GitHub',
+						connectorId: 'github',
+						command: 'gh',
+						description: 'Use gh issue list'
+					},
+					{
+						status: 'not_connected',
+						connector: 'Other tracker',
+						connectorId: 'remote:other-tracker'
+					}
+				],
+				unavailable: [{ connector: 'Offline', error: 'Connection closed' }]
+			}
+		}
+	] as const)('preserves $kind results in transcripts', async ({ kind, payload, result }) => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+		const executionSecret = `integration-search-${kind}`;
+		const claimId = `claim-${kind}`;
+
+		const { runId } = await createQueuedRun(
+			t,
+			asUser,
+			threadId,
+			`search-${kind}`,
+			executionSecret,
+			'Find integrations'
+		);
+
+		await asUser.mutation(api.agentRuntime.start, { runId, claimId, executionSecret });
+
+		const { jobId } = await asUser.mutation(api.agentRuntime.beginToolJob, {
+			runId,
+			claimId,
+			executionSecret,
+			...toolTranscriptAssignment(runId, claimId),
+			kind,
+			payload
+		});
+
+		await expect(
+			asUser.mutation(api.executor.complete, {
+				runId,
+				claimId,
+				executionSecret,
+				jobId,
+				result
+			})
+		).resolves.toBe(true);
+		const parts = await readTranscriptRange(asUser, threadId, 0, 3);
+		expect(parts.parts.find((part) => part.tool?.status === 'completed')?.tool?.output).toEqual(
+			result
+		);
+	});
+
 	it.each(['complete', 'fail'] as const)(
 		'returns the persisted part from %s and settled retries',
 		async (kind) => {
