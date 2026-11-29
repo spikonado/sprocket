@@ -339,7 +339,7 @@ impl IntegrationTool {
         let _guard = self.lifecycle.lock().await;
         *self.activity() = Activity::Installing;
         let result = async {
-            if !self.pinned.tool_dir.exists() {
+            if !tokio::fs::try_exists(&self.pinned.tool_dir).await? {
                 return Ok(());
             }
             let _lock = acquire_lock(self.pinned.tool_dir.join(INSTALL_LOCK)).await?;

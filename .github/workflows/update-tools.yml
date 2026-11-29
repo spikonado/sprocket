@@ -42,7 +42,14 @@ jobs:
           note=''
           # One upstream outage shouldn't hold back the other tools.
           for tool in bun agent-browser agent-desktop gh git node uv; do
-            bun "tools/$tool/update-release.mjs" || { failed+=("$tool"); continue; }
+            bun "tools/$tool/update-release.mjs" || failed+=("$tool")
+          done
+          # The versioned skills come from these tools' releases, so a sync failure holds back both.
+          if ! bun tools/sync-skills.mjs; then
+            git checkout -- tools/agent-browser tools/agent-desktop crates/sprocket-workspace/skills
+            failed+=(skills)
+          fi
+          for tool in bun agent-browser agent-desktop gh git node uv; do
             if [[ -n "$(git status --porcelain -- "tools/$tool/releases.json")" ]]; then
               changes+=("${labels[$tool]} to $(jq -r .version "tools/$tool/releases.json")")
               paths+=("tools/$tool/releases.json")
@@ -51,7 +58,6 @@ jobs:
               fi
             fi
           done
-          bun tools/sync-skills.mjs
           while read -r _ path; do paths+=("$path"); done < <(
             git status --porcelain -- 'crates/sprocket-workspace/skills/*/SKILL.md'
           )
