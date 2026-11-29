@@ -665,7 +665,6 @@ describe('integration bundles', () => {
 		name: 'GitHub',
 		description: 'Manage repositories and pull requests',
 		components: [{ type: 'cli', command: 'gh', guidance: 'Use gh for GitHub operations' }],
-		enabled: true,
 		state: 'needsAuth',
 		error: null,
 		updateAvailable: false,
@@ -734,24 +733,6 @@ describe('integration bundles', () => {
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
-	it('gets bundle state without requiring a setup action', async () => {
-		const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
-			expect(init?.method ?? 'GET').toBe('GET');
-
-			return Response.json([bundle]);
-		});
-
-		vi.stubGlobal('fetch', fetch);
-
-		await expect(
-			createLocalClient('http://127.0.0.1:7731').fetchIntegrationBundles('user & machine')
-		).resolves.toEqual([bundle]);
-		expect(fetch).toHaveBeenCalledExactlyOnceWith(
-			'http://127.0.0.1:7731/api/integrations/bundles?userId=user+%26+machine',
-			expect.objectContaining({ credentials: 'include' })
-		);
-	});
-
 	it('uninstalls an encoded bundle ID without changing its preference', async () => {
 		const result = { ...bundle, id: 'custom/bundle', state: 'notInstalled', version: null };
 		const fetch = vi.fn(async () => Response.json(result));
@@ -769,9 +750,7 @@ describe('integration bundles', () => {
 	it.each(['github', 'vercel', 'kicad'] as const)(
 		'updates $id without changing its preference',
 		async (id) => {
-			const fetch = vi.fn(async () =>
-				Response.json({ ...bundle, id, enabled: false, state: 'installing' })
-			);
+			const fetch = vi.fn(async () => Response.json({ ...bundle, id, state: 'installing' }));
 
 			vi.stubGlobal('fetch', fetch);
 
@@ -780,7 +759,6 @@ describe('integration bundles', () => {
 			).resolves.toEqual({
 				...bundle,
 				id,
-				enabled: false,
 				state: 'installing'
 			});
 			expect(fetch).toHaveBeenCalledExactlyOnceWith(
@@ -789,27 +767,6 @@ describe('integration bundles', () => {
 			);
 		}
 	);
-
-	it.each([
-		{ id: 'github', enabled: false },
-		{ id: 'vercel', enabled: true },
-		{ id: 'kicad', enabled: false },
-		{ id: 'remote:linear', enabled: true },
-		{ id: 'remote:custom-server', enabled: false },
-		{ id: 'local-server', enabled: true }
-	])('posts the enabled preference for $id unchanged', async ({ id, enabled }) => {
-		const fetch = vi.fn(async () => new Response(null, { status: 204 }));
-		vi.stubGlobal('fetch', fetch);
-
-		await createLocalClient('http://127.0.0.1:7731').setIntegrationEnabled('user-1', id, enabled);
-		expect(fetch).toHaveBeenCalledExactlyOnceWith(
-			'http://127.0.0.1:7731/api/integrations/enabled',
-			expect.objectContaining({
-				method: 'POST',
-				body: JSON.stringify({ userId: 'user-1', id, enabled })
-			})
-		);
-	});
 });
 
 describe('connector CLI status', () => {

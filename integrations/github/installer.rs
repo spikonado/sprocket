@@ -4,11 +4,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, ensure};
+use futures::future::BoxFuture;
 use serde::Serialize;
 use sprocket_workspace::github::status::GitHubStatus;
 use sprocket_workspace::github::{self, GitHubSettings, PUBLIC_HOST, gh_command};
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
+use crate::integration::Installer;
 use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall};
 
 const FILE_NAME: &str = "github-settings.json";
@@ -218,5 +220,36 @@ fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(GitHubSettings::default()),
         Err(error) => Err(error.into()),
+    }
+}
+
+impl Installer for GitHubConnector {
+    fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
+        Box::pin(GitHubConnector::software_state(self))
+    }
+
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(GitHubConnector::install_or_update(self))
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(GitHubConnector::uninstall(self))
+    }
+
+    fn ready(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async move {
+            self.software_state().await.is_available()
+                && self
+                    .status()
+                    .await
+                    .github
+                    .hosts
+                    .iter()
+                    .any(|host| host.enabled && host.login.is_some())
+        })
+    }
+
+    fn version(&self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move { self.installed_version() })
     }
 }

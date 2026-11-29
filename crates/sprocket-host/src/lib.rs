@@ -13,14 +13,10 @@ mod desktop_install;
 pub mod device_sign_in;
 mod gh_install;
 mod git_install;
-#[path = "../../../integrations/github/bundle.rs"]
-mod github_bundle;
 #[path = "../../../integrations/github/installer.rs"]
 pub mod github_connector;
 pub mod integration;
 pub mod integration_preferences;
-#[path = "../../../integrations/kicad/bundle.rs"]
-mod kicad_bundle;
 mod kicad_cache;
 #[path = "../../../integrations/kicad/installer.rs"]
 pub mod kicad_connector;
@@ -44,8 +40,6 @@ mod subagent_launcher;
 mod tool_install;
 pub mod transcript_client;
 pub mod transcript_watch;
-#[path = "../../../integrations/vercel/bundle.rs"]
-mod vercel_bundle;
 #[path = "../../../integrations/vercel/installer.rs"]
 pub mod vercel_connector;
 mod wakatime;

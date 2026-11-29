@@ -4,7 +4,6 @@ use futures::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
 
 use crate::Host;
-use crate::integration_preferences::{IntegrationPreference, enabled};
 use crate::tool_install::SoftwareState;
 
 pub trait Installer: Send + Sync {
@@ -65,7 +64,6 @@ pub struct BundleStatus {
     pub name: &'static str,
     pub description: &'static str,
     pub components: &'static [Component],
-    pub enabled: bool,
     pub state: SetupState,
     pub error: Option<String>,
     pub update_available: bool,
@@ -90,37 +88,24 @@ impl Host {
         }
     }
 
-    pub async fn integration_bundle_statuses(
-        &self,
-        user_id: &str,
-    ) -> anyhow::Result<Vec<BundleStatus>> {
-        let preferences = self.integration_preferences(user_id).await?;
-        Ok(join_all(
+    pub async fn integration_bundle_statuses(&self) -> Vec<BundleStatus> {
+        join_all(
             bundles()
                 .iter()
                 .filter(|bundle| bundle.installer.is_some())
-                .map(|bundle| self.bundle_status(bundle, &preferences)),
+                .map(|bundle| self.bundle_status(bundle)),
         )
-        .await)
+        .await
     }
 
-    pub async fn integration_bundle_status(
-        &self,
-        user_id: &str,
-        id: &str,
-    ) -> anyhow::Result<BundleStatus> {
+    pub async fn integration_bundle_status(&self, id: &str) -> anyhow::Result<BundleStatus> {
         let bundle = bundle(id)
             .filter(|bundle| self.integration_installer(bundle).is_some())
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local installer."))?;
-        let preferences = self.integration_preferences(user_id).await?;
-        Ok(self.bundle_status(bundle, &preferences).await)
+        Ok(self.bundle_status(bundle).await)
     }
 
-    async fn bundle_status(
-        &self,
-        bundle: &'static Bundle,
-        preferences: &[IntegrationPreference],
-    ) -> BundleStatus {
+    async fn bundle_status(&self, bundle: &'static Bundle) -> BundleStatus {
         let installer = self
             .integration_installer(bundle)
             .expect("local integration installer");
@@ -143,7 +128,6 @@ impl Host {
             name: &bundle.name,
             description: &bundle.description,
             components: &bundle.components,
-            enabled: enabled(preferences, &bundle.id),
             state,
             error,
             update_available,

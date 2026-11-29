@@ -230,7 +230,6 @@ export type IntegrationBundleStatus = Pick<
 	IntegrationPackage,
 	'id' | 'name' | 'description' | 'components'
 > & {
-	enabled: boolean;
 	state: 'notInstalled' | 'installing' | 'needsAuth' | 'ready' | 'failed';
 	error: string | null;
 	updateAvailable: boolean;

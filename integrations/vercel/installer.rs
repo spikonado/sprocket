@@ -5,11 +5,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, bail, ensure};
+use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use sprocket_workspace::github::hide_console_window;
 use tokio::process::Command;
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
+use crate::integration::Installer;
 use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall, set_executable};
 
 const VERCEL: &str = if cfg!(windows) {
@@ -242,6 +244,31 @@ fn unpack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
         }
     }
     bail!("Vercel CLI archive has no {}", entry_path.display())
+}
+
+impl Installer for VercelConnector {
+    fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
+        Box::pin(VercelConnector::software_state(self))
+    }
+
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(VercelConnector::install_or_update(self))
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(VercelConnector::uninstall(self))
+    }
+
+    fn ready(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async move {
+            self.software_state().await.is_available()
+                && matches!(self.status().await.account, Account::SignedIn { .. })
+        })
+    }
+
+    fn version(&self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move { self.installed_version() })
+    }
 }
 
 #[cfg(test)]

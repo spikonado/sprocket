@@ -298,7 +298,6 @@ const integrationBundleSchema = z.object({
 			z.object({ type: z.literal('software'), name: z.string() })
 		])
 	),
-	enabled: z.boolean(),
 	state: z.enum(['notInstalled', 'installing', 'needsAuth', 'ready', 'failed']),
 	error: z.string().nullable(),
 	updateAvailable: z.boolean(),

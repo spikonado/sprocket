@@ -15,9 +15,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
 use futures::FutureExt;
+use futures::future::BoxFuture;
 use serde::Deserialize;
 use tokio::process::Command;
 
+use crate::integration::Installer;
 use crate::kicad_cache::KiCadCache;
 use crate::python_install::PythonTools;
 use crate::tool_install::{
@@ -891,6 +893,28 @@ fn copy_lib_tables(template: &Path, config: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+impl Installer for KiCadConnector {
+    fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
+        Box::pin(KiCadConnector::software_state(self))
+    }
+
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(KiCadConnector::install_or_update(self))
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(KiCadConnector::uninstall(self))
+    }
+
+    fn ready(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async move { self.installed_version().is_some() })
+    }
+
+    fn version(&self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move { self.kicad_version() })
+    }
 }
 
 #[cfg(test)]

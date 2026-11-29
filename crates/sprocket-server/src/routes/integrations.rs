@@ -2,8 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use serde::Deserialize;
-use sprocket_host::integration::{BundleStatus, SetupState, bundle};
-use sprocket_host::integration_preferences::IntegrationPreference;
+use sprocket_host::integration::{BundleStatus, SetupState};
 
 use crate::AppState;
 use crate::routes::api_error::ApiError;
@@ -23,7 +22,6 @@ impl UserScoped for UserRequest {
 
 pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
-        .route("/integrations", get(preferences))
         .route("/integrations/enabled", post(set_enabled))
         .route("/integrations/bundles", get(list))
         .route("/integrations/{id}/install", post(install))
@@ -44,57 +42,34 @@ impl UserScoped for EnableRequest {
     }
 }
 
-async fn preferences(
-    State(state): State<AppState>,
-    AuthorizedQuery(request): AuthorizedQuery<UserRequest>,
-) -> Result<Json<Vec<IntegrationPreference>>, ApiError> {
-    state
-        .host
-        .integration_preferences(&request.user_id)
-        .await
-        .map(Json)
-        .map_err(ApiError::internal)
-}
-
 async fn set_enabled(
     State(state): State<AppState>,
     AuthorizedJson(request): AuthorizedJson<EnableRequest>,
-) -> Result<Json<Vec<IntegrationPreference>>, ApiError> {
+) -> Result<(), ApiError> {
     state
         .host
         .set_integration_enabled(&request.user_id, &request.id, request.enabled)
         .await
-        .map(Json)
         .map_err(ApiError::internal)
 }
 
 async fn list(
     State(state): State<AppState>,
-    AuthorizedQuery(request): AuthorizedQuery<UserRequest>,
-) -> Result<Json<Vec<BundleStatus>>, ApiError> {
-    state
-        .host
-        .integration_bundle_statuses(&request.user_id)
-        .await
-        .map(Json)
-        .map_err(ApiError::internal)
+    AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
+) -> Json<Vec<BundleStatus>> {
+    Json(state.host.integration_bundle_statuses().await)
 }
 
 async fn install(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    AuthorizedJson(request): AuthorizedJson<UserRequest>,
+    AuthorizedJson(_): AuthorizedJson<UserRequest>,
 ) -> Result<Json<BundleStatus>, ApiError> {
-    if !bundle(&id).is_some_and(|bundle| bundle.installer.is_some()) {
-        return Err(ApiError::bad_request(anyhow::anyhow!(
-            "Integration '{id}' has no local installer."
-        )));
-    }
     let mut status = state
         .host
-        .integration_bundle_status(&request.user_id, &id)
+        .integration_bundle_status(&id)
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ApiError::bad_request)?;
     tokio::spawn(async move {
         if let Err(error) = state.host.install_integration(&id).await {
             tracing::warn!("Integration {id} setup failed: {error:#}");
@@ -108,7 +83,7 @@ async fn install(
 async fn uninstall(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    AuthorizedJson(request): AuthorizedJson<UserRequest>,
+    AuthorizedJson(_): AuthorizedJson<UserRequest>,
 ) -> Result<Json<BundleStatus>, ApiError> {
     state
         .host
@@ -117,7 +92,7 @@ async fn uninstall(
         .map_err(ApiError::bad_request)?;
     state
         .host
-        .integration_bundle_status(&request.user_id, &id)
+        .integration_bundle_status(&id)
         .await
         .map(Json)
         .map_err(ApiError::internal)
