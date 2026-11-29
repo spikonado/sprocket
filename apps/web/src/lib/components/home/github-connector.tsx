@@ -27,18 +27,6 @@ const sourceLabels: Record<NonNullable<GitHubHostStatus['source']>, string> = {
 	gitHubCli: 'gh login'
 };
 
-function useGitHubStatus(userId: string, localApi: GitHubApi) {
-	const fetchStatus = useCallback(() => localApi.fetchGitHubStatus(userId), [localApi, userId]);
-
-	const polled = usePolledStatus(
-		fetchStatus,
-		pollWhileInstalling,
-		"Couldn't check GitHub on this computer."
-	);
-
-	return polled;
-}
-
 export default function GitHubConnector({
 	userId,
 	localApi,
@@ -50,7 +38,13 @@ export default function GitHubConnector({
 	onConnected?: () => void;
 	actions?: ReactNode;
 }) {
-	const { status, setStatus, loadError, checking, reload } = useGitHubStatus(userId, localApi);
+	const fetchStatus = useCallback(() => localApi.fetchGitHubStatus(userId), [localApi, userId]);
+
+	const { status, setStatus, loadError, checking, reload } = usePolledStatus(
+		fetchStatus,
+		pollWhileInstalling,
+		"Couldn't check GitHub on this computer."
+	);
 
 	const { pending, error, act } = useConnectorAction<string>('GitHub');
 
