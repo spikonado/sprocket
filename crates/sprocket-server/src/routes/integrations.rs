@@ -67,7 +67,7 @@ async fn install(
 ) -> Result<Json<BundleStatus>, ApiError> {
     let mut status = state
         .host
-        .integration_bundle_status(&id)
+        .integration_software_status(&id)
         .await
         .map_err(ApiError::bad_request)?;
     tokio::spawn(async move {

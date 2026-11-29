@@ -227,6 +227,7 @@ impl Host {
         self.browsers.prepare_tools();
         self.bun.prepare();
         self.desktop.prepare();
+        self.gh.prepare();
         if let Some(git) = &self.git {
             git.prepare();
         }
@@ -267,11 +268,12 @@ impl Host {
             (python, vec!["python", "python3"]),
             (self.browsers.bin_dir(), vec!["agent-browser"]),
             (self.desktop.bin_dir(), vec!["agent-desktop"]),
+            (self.gh.bin_dir(), vec!["gh"]),
         ];
         if let Some(git) = &self.git {
             groups.push((git_install::path_dir(git), vec!["git"]));
         }
-        groups
+        let mut clis: Vec<String> = groups
             .into_iter()
             .flat_map(|(directory, names)| {
                 names.into_iter().filter_map(move |name| {
@@ -286,17 +288,21 @@ impl Host {
                         .then(|| name.to_string())
                 })
             })
-            .chain(
-                integration::bundles()
-                    .iter()
-                    .filter(|bundle| ready_integrations.contains(&bundle.id))
-                    .flat_map(|bundle| &bundle.components)
-                    .filter_map(|component| match component {
-                        integration::Component::Cli { command, .. } => Some(command.clone()),
-                        _ => None,
-                    }),
-            )
-            .collect()
+            .collect();
+        for command in integration::bundles()
+            .iter()
+            .filter(|bundle| ready_integrations.contains(&bundle.id))
+            .flat_map(|bundle| &bundle.components)
+            .filter_map(|component| match component {
+                integration::Component::Cli { command, .. } => Some(command),
+                _ => None,
+            })
+        {
+            if !clis.contains(command) {
+                clis.push(command.clone());
+            }
+        }
+        clis
     }
 
     #[cfg(any(test, feature = "test-support"))]

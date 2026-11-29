@@ -512,26 +512,6 @@ impl NativeAuthManager {
                 .is_some_and(|token| token.expires_at > unix_time_secs())
     }
 
-    pub(crate) async fn account_generation(&self) -> u64 {
-        let _operation = self.credential_operation.lock().await;
-        self.session.lock().await.login_generation
-    }
-
-    pub(crate) async fn apply_if_current_account(
-        &self,
-        user_id: &str,
-        generation: u64,
-        apply: impl FnOnce(),
-    ) {
-        let _operation = self.credential_operation.lock().await;
-        let session = self.session.lock().await;
-        if session.login_generation == generation
-            && session.user.as_ref().is_some_and(|user| user.id == user_id)
-        {
-            apply();
-        }
-    }
-
     async fn browser_session_inner(
         &self,
         force_refresh: bool,

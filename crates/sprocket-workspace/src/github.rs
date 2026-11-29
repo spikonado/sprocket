@@ -7,7 +7,6 @@ pub mod status;
 pub use agent_environment::agent_environment;
 
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -29,7 +28,6 @@ pub fn hide_console_window(_command: &mut tokio::process::Command) {
 }
 
 static SETTINGS: LazyLock<RwLock<GitHubSettings>> = LazyLock::new(Default::default);
-static ENABLED: AtomicBool = AtomicBool::new(true);
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -49,16 +47,6 @@ pub fn apply_settings(settings: GitHubSettings) {
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
     forget_cached_credentials();
-}
-
-pub fn enabled() -> bool {
-    ENABLED.load(Ordering::Relaxed)
-}
-
-pub fn set_enabled(enabled: bool) {
-    if ENABLED.swap(enabled, Ordering::Relaxed) != enabled {
-        forget_cached_credentials();
-    }
 }
 
 pub fn forget_cached_credentials() {
@@ -130,19 +118,6 @@ impl GitHubApi {
     pub async fn connect(host: &str) -> Result<Self, GitHubError> {
         let host = host.trim().to_ascii_lowercase();
         let credential = credentials::resolve(&host).await?;
-        Self::from_credential(host, credential)
-    }
-
-    pub(super) async fn connect_for_status(host: &str) -> Result<Self, GitHubError> {
-        let host = host.trim().to_ascii_lowercase();
-        let credential = credentials::resolve_login(&host).await?;
-        Self::from_credential(host, credential)
-    }
-
-    fn from_credential(
-        host: String,
-        credential: credentials::ResolvedCredential,
-    ) -> Result<Self, GitHubError> {
         let graphql_url = graphql_url(&host)?;
         let http = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)

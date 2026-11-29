@@ -59,7 +59,7 @@ The agent can buy parts, tools, and subscriptions at online checkouts with your 
 
 An integration bundles the CLIs, MCP servers, skills, and supporting software for a service or tool. Open **Settings → Integrations** to set up GitHub for pull requests, Vercel for deployments and build logs, or KiCad for [schematics and PCB work](/use/hardware#kicad-integration). The agent can also ask you to set up an integration during a task.
 
-Integrations are enabled by default, and the enable switch applies across your account. On each computer that will run the agent, install the integration's software, then sign in if required.
+Integrations are enabled by default, and the enable switch applies across your account. On each computer that will run the agent, install the integration's software, then sign in if required. GitHub needs only a sign-in, since Sprocket installs the GitHub CLI itself.
 
 Disabling hides the integration's tool listings, services, and skills from the agent. It doesn't restrict shell commands or what they can change. Integrations aren't a permission system.
 
@@ -77,6 +77,7 @@ Sprocket downloads these tools into its [data directory](/reference/configuratio
 | -------------------------------------------------------------------------- | -------------------------------------------------- |
 | [agent-browser](https://github.com/vercel-labs/agent-browser) and Chromium | Browsing and testing websites                      |
 | [agent-desktop](https://github.com/vercel-labs/agent-desktop)              | Operating desktop apps through accessibility trees |
+| [GitHub CLI](https://cli.github.com)                                       | Pull requests and other GitHub work                |
 | [Bun](https://bun.sh)                                                      | Running JavaScript and TypeScript                  |
 | [Node.js](https://nodejs.org) and npm                                      | Running JavaScript tools that need Node or npm     |
 | [uv](https://docs.astral.sh/uv/) and Python                                | Running Python                                     |

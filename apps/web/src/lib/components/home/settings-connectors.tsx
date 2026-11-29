@@ -5,6 +5,7 @@ import { api } from '@convex/_generated/api';
 import {
 	integrationCatalog,
 	integrationEnabled,
+	installsSoftware,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import { catalogConnector, connectorCatalog, type CatalogConnector } from '$lib/connectors/catalog';
@@ -289,14 +290,16 @@ function ConnectorList({
 										enabled={enabled}
 										loading={preferences === undefined && bundle === undefined}
 									/>
-									<IntegrationSoftwareAction
-										userId={userId}
-										localApi={localApi}
-										id={entry.id}
-										name={entry.name}
-										bundle={bundle}
-										onChange={onChange}
-									/>
+									{installsSoftware(entry) && (
+										<IntegrationSoftwareAction
+											userId={userId}
+											localApi={localApi}
+											id={entry.id}
+											name={entry.name}
+											bundle={bundle}
+											onChange={onChange}
+										/>
+									)}
 								</>
 							}
 							onOpen={() => onSelect({ type: 'builtin', entry })}
@@ -410,7 +413,7 @@ function ConnectorList({
 							name={selection.entry.name}
 							detail={selection.entry.description}
 							actions={
-								selection.type === 'builtin' ? (
+								selection.type === 'builtin' && installsSoftware(selection.entry) ? (
 									<IntegrationSoftwareAction
 										userId={userId}
 										localApi={localApi}

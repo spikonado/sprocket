@@ -16,7 +16,7 @@ fn connector(data: &Path, login: &str) -> VercelConnector {
     set_executable(&executable).unwrap();
     VercelConnector {
         tool: Arc::new(
-            PinnedTool::new_integration(
+            IntegrationTool::new(
                 data,
                 "vercel",
                 r#"{"version":"2.0.0","platforms":{}}"#,
@@ -47,23 +47,17 @@ async fn old_cli_stays_available_but_failed_setup_login_removes_it() {
     assert_eq!(status.install, ToolInstall::Installed);
     assert_eq!(status.version, "1.0.0");
     assert!(matches!(status.account, Account::SignedIn { .. }));
-    assert_eq!(
-        connector.software_state().await,
-        SoftwareState::UpdateAvailable
-    );
+    assert_eq!(connector.software_state(), SoftwareState::UpdateAvailable);
 
     connector.start_sign_in().await;
     wait_for_login(&connector).await;
-    assert_eq!(
-        connector.software_state().await,
-        SoftwareState::UpdateAvailable
-    );
+    assert_eq!(connector.software_state(), SoftwareState::UpdateAvailable);
     assert!(connector.executable().is_file());
 
     connector.start_setup_sign_in().await;
     wait_for_login(&connector).await;
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::Retry { .. }
     ));
     assert_eq!(connector.installed_version(), None);
@@ -78,15 +72,12 @@ async fn canceling_setup_login_finishes_cleanup_before_becoming_idle() {
         connector.start_setup_sign_in().await;
         if uninstall {
             connector.uninstall().await.unwrap();
-            assert_eq!(
-                connector.software_state().await,
-                SoftwareState::NotInstalled
-            );
+            assert_eq!(connector.software_state(), SoftwareState::NotInstalled);
         } else {
             connector.cancel_sign_in();
             wait_for_login(&connector).await;
             assert!(matches!(
-                connector.software_state().await,
+                connector.software_state(),
                 SoftwareState::Retry { .. }
             ));
         }

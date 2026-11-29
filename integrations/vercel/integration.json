@@ -3,6 +3,7 @@
 	"name": "Vercel",
 	"description": "Deploy projects and manage hosting, deployments, logs, environment variables, and domains.",
 	"components": [
+		{ "type": "software", "name": "Vercel CLI" },
 		{
 			"type": "cli",
 			"command": "vercel",

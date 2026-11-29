@@ -40,7 +40,7 @@ async fn installs_the_pinned_version_into_bin_and_prunes_others() {
         },
     )
     .unwrap();
-    tool.client = reqwest::Client::builder().no_proxy().build().unwrap();
+    tool.pinned.client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     tool.ensure_installed().await.unwrap();
 
@@ -56,7 +56,7 @@ async fn installs_the_pinned_version_into_bin_and_prunes_others() {
 }
 
 #[tokio::test]
-async fn integration_requires_explicit_setup_and_removes_old_versions_on_failed_update() {
+async fn integration_tool_keeps_old_versions_until_a_failed_update_removes_them() {
     let data = tempfile::tempdir().unwrap();
     let payload = b"new executable";
     let (url, server) = fixture_server(payload).await;
@@ -70,7 +70,7 @@ async fn integration_requires_explicit_setup_and_removes_old_versions_on_failed_
             },
         },
     });
-    let mut tool = PinnedTool::new_integration(
+    let mut tool = IntegrationTool::new(
         data.path(),
         "tool",
         &release.to_string(),
@@ -80,27 +80,16 @@ async fn integration_requires_explicit_setup_and_removes_old_versions_on_failed_
         },
     )
     .unwrap();
-    tool.client = reqwest::Client::builder().no_proxy().build().unwrap();
-    let mut tool = Arc::new(tool);
-    tool.prepare();
-    assert_eq!(tool.software_state().await, SoftwareState::NotInstalled);
-    assert_eq!(tool.install_state().await, ToolInstall::NotInstalled);
-    assert!(tool.ensure_installed().await.is_err());
+    tool.pinned.client = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert_eq!(tool.software_state(), SoftwareState::NotInstalled);
 
     for version in ["0.9.0", "1.0.0"] {
-        let bin = tool.tool_dir.join(version).join("bin");
+        let bin = tool.pinned.tool_dir.join(version).join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join(TOOL_EXECUTABLE), b"old executable").unwrap();
     }
-    assert_eq!(tool.software_state().await, SoftwareState::UpdateAvailable);
+    assert_eq!(tool.software_state(), SoftwareState::UpdateAvailable);
     assert_eq!(tool.installed_version().as_deref(), Some("1.0.0"));
-    assert_eq!(
-        std::fs::read(tool.bin_dir().join(TOOL_EXECUTABLE)).unwrap(),
-        b"old executable"
-    );
-    tool.ensure_installed().await.unwrap();
-    assert!(!tool.version_dir().exists());
-    prune_versions(&tool.tool_dir, "2.0.0");
     assert_eq!(
         std::fs::read(tool.bin_dir().join(TOOL_EXECUTABLE)).unwrap(),
         b"old executable"
@@ -109,27 +98,23 @@ async fn integration_requires_explicit_setup_and_removes_old_versions_on_failed_
     let shared = data.path().join("tools/python/keep");
     std::fs::create_dir_all(shared.parent().unwrap()).unwrap();
     std::fs::write(&shared, b"shared Python").unwrap();
-    std::fs::create_dir_all(tool.tool_dir.join(".staging-partial")).unwrap();
-    let target = Arc::get_mut(&mut tool).unwrap();
-    target.release.platforms.clear();
+    std::fs::create_dir_all(tool.pinned.tool_dir.join(".staging-partial")).unwrap();
+    tool.pinned.release.platforms.clear();
     assert!(tool.install_or_update().await.is_err());
-    assert!(matches!(
-        tool.software_state().await,
-        SoftwareState::Retry { .. }
-    ));
+    assert!(matches!(tool.software_state(), SoftwareState::Retry { .. }));
     assert_eq!(tool.installed_version(), None);
-    assert_eq!(std::fs::read_dir(&tool.tool_dir).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(&tool.pinned.tool_dir).unwrap().count(), 1);
     assert_eq!(std::fs::read(&shared).unwrap(), b"shared Python");
 
-    Arc::get_mut(&mut tool).unwrap().release = serde_json::from_value(release).unwrap();
+    tool.pinned.release = serde_json::from_value(release).unwrap();
     tool.install_or_update().await.unwrap();
-    assert_eq!(tool.software_state().await, SoftwareState::Installed);
+    assert_eq!(tool.software_state(), SoftwareState::Installed);
     assert_eq!(
         std::fs::read(tool.bin_dir().join(TOOL_EXECUTABLE)).unwrap(),
         payload
     );
     tool.uninstall().await.unwrap();
-    assert_eq!(tool.software_state().await, SoftwareState::NotInstalled);
+    assert_eq!(tool.software_state(), SoftwareState::NotInstalled);
     assert!(shared.is_file());
     server.abort();
 }

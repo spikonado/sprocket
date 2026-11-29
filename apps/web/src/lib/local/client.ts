@@ -255,7 +255,6 @@ const signInStatusSchema = z.discriminatedUnion('state', [
 
 const gitHubStatusSchema = z.object({
 	install: toolInstallSchema,
-	enabled: z.boolean(),
 	cliVersion: z.string().nullable(),
 	hosts: z.array(
 		z.object({
@@ -813,6 +812,11 @@ export function createLocalClient(baseUrl: string): LocalApi {
 			await request('/api/connectors/github/settings', gitHubStatusSchema, {
 				method: 'POST',
 				body: JSON.stringify({ userId, ...update })
+			}),
+		retryGitHubInstall: async (userId) =>
+			await request('/api/connectors/github/install', toolInstallSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
 			}),
 		cloneRepository: (input) =>
 			request('/api/github/clone', workspacePathResolutionSchema, {

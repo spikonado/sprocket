@@ -88,6 +88,7 @@ export function IntegrationSoftware({
 	logo,
 	loadError,
 	enablement,
+	software,
 	children,
 	...props
 }: SoftwareActionProps & {
@@ -95,16 +96,17 @@ export function IntegrationSoftware({
 	logo: ReactNode;
 	loadError: string | null;
 	enablement?: ReactNode;
+	software: boolean;
 	children?: (actions: ReactNode) => ReactNode;
 }) {
 	const actions = (
 		<>
 			{enablement}
-			<IntegrationSoftwareAction {...props} />
+			{software && <IntegrationSoftwareAction {...props} />}
 		</>
 	);
 
-	if (isInstalled(props.bundle) && children) return children(actions);
+	if ((!software || isInstalled(props.bundle)) && children) return children(actions);
 
 	return (
 		<ConnectorPanel

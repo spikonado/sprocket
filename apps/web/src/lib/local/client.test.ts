@@ -774,7 +774,7 @@ describe('connector CLI status', () => {
 		{
 			method: 'fetchGitHubStatus',
 			connector: 'github',
-			status: { install: { state: 'notInstalled' }, enabled: true, cliVersion: null, hosts: [] }
+			status: { install: { state: 'installing' }, cliVersion: null, hosts: [] }
 		},
 		{
 			method: 'fetchVercelStatus',

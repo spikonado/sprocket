@@ -1,5 +1,6 @@
 use std::sync::LazyLock;
 
+use anyhow::bail;
 use futures::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
 
@@ -8,10 +9,17 @@ use crate::tool_install::SoftwareState;
 
 pub trait Installer: Send + Sync {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState>;
-    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>>;
-    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>>;
     fn ready(&self) -> BoxFuture<'_, bool>;
     fn version(&self) -> BoxFuture<'_, Option<String>>;
+
+    /// Only called for bundles with a `software` component.
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(async { bail!("This integration has no software to install.") })
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(async { bail!("This integration has no software to uninstall.") })
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -45,6 +53,14 @@ pub fn bundles() -> &'static [Bundle] {
 
 pub fn bundle(id: &str) -> Option<&'static Bundle> {
     bundles().iter().find(|bundle| bundle.id == id)
+}
+
+impl Bundle {
+    fn has_software(&self) -> bool {
+        self.components
+            .iter()
+            .any(|component| matches!(component, Component::Software { .. }))
+    }
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -105,6 +121,12 @@ impl Host {
         Ok(self.bundle_status(bundle).await)
     }
 
+    /// Checks that `id` has software to install before the caller reports it as installing.
+    pub async fn integration_software_status(&self, id: &str) -> anyhow::Result<BundleStatus> {
+        self.software_installer(id)?;
+        self.integration_bundle_status(id).await
+    }
+
     async fn bundle_status(&self, bundle: &'static Bundle) -> BundleStatus {
         let installer = self
             .integration_installer(bundle)
@@ -136,16 +158,17 @@ impl Host {
     }
 
     pub async fn install_integration(&self, id: &str) -> anyhow::Result<()> {
-        let installer = bundle(id)
-            .and_then(|bundle| self.integration_installer(bundle))
-            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local installer."))?;
-        installer.install_or_update().await
+        self.software_installer(id)?.install_or_update().await
     }
 
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
-        let installer = bundle(id)
+        self.software_installer(id)?.uninstall().await
+    }
+
+    fn software_installer(&self, id: &str) -> anyhow::Result<&dyn Installer> {
+        bundle(id)
+            .filter(|bundle| bundle.has_software())
             .and_then(|bundle| self.integration_installer(bundle))
-            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local installer."))?;
-        installer.uninstall().await
+            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no software to install."))
     }
 }

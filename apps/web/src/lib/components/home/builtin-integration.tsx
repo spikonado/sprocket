@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { IntegrationPackage } from '../../../../../../integrations/catalog';
+import { installsSoftware, type IntegrationPackage } from '../../../../../../integrations/catalog';
 import type { IntegrationBundleStatus } from '$lib/types/sprocket';
 import { useOnConnected } from './connector-parts';
 import GitHubConnector, { GitHubMark, type GitHubApi } from './github-connector';
@@ -53,6 +53,7 @@ export function BuiltinIntegration({
 			loadError={loadError}
 			onChange={onChange}
 			enablement={enablement}
+			software={installsSoftware(entry)}
 		>
 			{entry.id === 'github'
 				? (actions) => (

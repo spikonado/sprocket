@@ -42,6 +42,7 @@ function localApi(overrides: Partial<ConnectorsApi> = {}): ConnectorsApi {
 		uninstallIntegration: unused,
 		setIntegrationEnabled: unused,
 		fetchGitHubStatus: unused,
+		retryGitHubInstall: unused,
 		updateGitHubSettings: unused,
 		signOutGitHub: unused,
 		fetchVercelStatus: unused,
@@ -468,8 +469,6 @@ it.each([true, false])('enables before reconnecting (local API: %s)', async (use
 });
 
 it.each([
-	{ id: 'github', state: 'notInstalled' },
-	{ id: 'github', state: 'failed' },
 	{ id: 'vercel', state: 'notInstalled' },
 	{ id: 'vercel', state: 'failed' }
 ] as const)('installs requested $id software from $state before sign-in', async ({ id, state }) => {
@@ -515,12 +514,6 @@ it.each([
 						fetchIntegrationBundles: async () => [bundle],
 						setIntegrationEnabled,
 						installIntegration,
-						fetchGitHubStatus: async () => ({
-							install: { state: 'installed' },
-							enabled: true,
-							cliVersion: '2.81',
-							hosts: []
-						}),
 						fetchVercelStatus: async () => ({
 							install: { state: 'installed' },
 							version: '50.1',
@@ -549,11 +542,7 @@ it.each([
 	);
 	bundle = { ...bundle, state: 'needsAuth', error: null };
 	await act(() => vi.advanceTimersByTimeAsync(2000));
-	expect(
-		await screen.findByRole('button', {
-			name: id === 'github' ? 'Add a GitHub Enterprise host' : 'Sign in'
-		})
-	).toHaveProperty('disabled', false);
+	expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false);
 });
 
 it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
@@ -606,7 +595,6 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 							fetchIntegrationBundles: async () => [bundle],
 							fetchGitHubStatus: async () => ({
 								install: { state: 'installed' },
-								enabled: true,
 								cliVersion: '2.81',
 								hosts: [
 									{

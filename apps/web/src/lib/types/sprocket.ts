@@ -204,7 +204,6 @@ export type GitHubHostStatus = {
 
 export type GitHubStatus = {
 	install: ToolInstall;
-	enabled: boolean;
 	cliVersion: string | null;
 	hosts: GitHubHostStatus[];
 };
@@ -461,6 +460,7 @@ export type LocalApi = {
 		request: LocalUserRequest & { connectionId: string }
 	) => Promise<string | null>;
 	fetchGitHubStatus: (userId: string) => Promise<GitHubStatus>;
+	retryGitHubInstall: (userId: string) => Promise<ToolInstall>;
 	updateGitHubSettings: (userId: string, update: GitHubSettingsUpdate) => Promise<GitHubStatus>;
 	cloneRepository: (input: {
 		userId: string;

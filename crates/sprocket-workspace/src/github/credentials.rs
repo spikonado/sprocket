@@ -1,7 +1,8 @@
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tokio::process::Command;
@@ -22,13 +23,11 @@ type TokenCache = HashMap<String, (Option<String>, Instant)>;
 
 static TOKENS: LazyLock<Mutex<TokenCache>> = LazyLock::new(Default::default);
 
-static PINNED_GH: Mutex<Option<PathBuf>> = Mutex::new(None);
+static PINNED_GH: OnceLock<PathBuf> = OnceLock::new();
 
 /// Runs `gh` from `executable` once it's installed, instead of the one on the `PATH`.
 pub fn use_pinned_gh(executable: PathBuf) {
-    *PINNED_GH
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(executable);
+    let _ = PINNED_GH.set(executable);
 }
 
 pub(super) struct ResolvedCredential {
@@ -39,14 +38,10 @@ pub(super) struct ResolvedCredential {
 pub(super) async fn resolve(host: &str) -> Result<ResolvedCredential, GitHubError> {
     {
         let settings = read_settings();
-        if !super::enabled() || settings.disabled_hosts.contains(host) {
+        if settings.disabled_hosts.contains(host) {
             return Err(GitHubError::Disabled(host.to_string()));
         }
     }
-    resolve_login(host).await
-}
-
-pub(super) async fn resolve_login(host: &str) -> Result<ResolvedCredential, GitHubError> {
     if let Some(token) = env_token(host, |name| std::env::var(name).ok()) {
         return Ok(ResolvedCredential {
             token,
@@ -128,13 +123,10 @@ async fn gh_auth_token(host: &str) -> Option<String> {
 /// Runs the pinned `gh` without prompts or the environment's tokens; callers that read
 /// stderr pipe it themselves.
 pub fn gh_command(args: &[&str]) -> Command {
-    let pinned = PINNED_GH
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let program = pinned
+    let program = PINNED_GH
+        .get()
         .filter(|executable| executable.is_file())
-        .unwrap_or_else(|| PathBuf::from("gh"));
+        .map_or(OsStr::new("gh"), |executable| executable.as_os_str());
     let mut command = Command::new(program);
     command
         .args(args)

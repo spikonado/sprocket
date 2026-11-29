@@ -14,7 +14,6 @@ const HOST_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitHubStatus {
-    pub enabled: bool,
     pub cli_version: Option<String>,
     pub hosts: Vec<HostStatus>,
 }
@@ -71,7 +70,6 @@ pub async fn status() -> GitHubStatus {
     statuses
         .sort_by(|a, b| (a.host != PUBLIC_HOST, &a.host).cmp(&(b.host != PUBLIC_HOST, &b.host)));
     GitHubStatus {
-        enabled: super::enabled(),
         cli_version: cli_version.as_deref().and_then(parse_cli_version),
         hosts: statuses,
     }
@@ -92,7 +90,7 @@ async fn checked(mut status: HostStatus) -> HostStatus {
 }
 
 async fn check_credential(status: &mut HostStatus) {
-    let api = match GitHubApi::connect_for_status(&status.host).await {
+    let api = match GitHubApi::connect(&status.host).await {
         Ok(api) => api,
         Err(GitHubError::NoCredential(_)) => return,
         Err(error) => {

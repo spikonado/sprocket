@@ -118,6 +118,10 @@ export function integrationEnabled(
 	return preferences?.find((preference) => preference.id === id)?.enabled ?? true;
 }
 
+export function installsSoftware(integration: Pick<IntegrationPackage, 'components'>) {
+	return integration.components.some((component) => component.type === 'software');
+}
+
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
 	integration.components.flatMap((component) =>
 		component.type === 'mcp' ? [{ ...integration, url: component.url }] : []

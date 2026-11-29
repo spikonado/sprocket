@@ -121,6 +121,7 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		selectChatGptAccount: unused,
 		disconnectChatGptAccount: unused,
 		fetchGitHubStatus: unused,
+		retryGitHubInstall: unused,
 		updateGitHubSettings: unused,
 		cloneRepository: unused,
 		createGitHubRepository: unused,

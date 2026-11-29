@@ -12,7 +12,7 @@ use tokio::process::Command;
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
 use crate::integration::Installer;
-use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall, set_executable};
+use crate::tool_install::{IntegrationTool, SoftwareState, ToolInstall, set_executable};
 
 const VERCEL: &str = if cfg!(windows) {
     "vercel.exe"
@@ -52,7 +52,7 @@ pub enum AccountSource {
 }
 
 pub struct VercelConnector {
-    tool: Arc<PinnedTool>,
+    tool: Arc<IntegrationTool>,
     sign_ins: Arc<DeviceSignIns>,
     lifecycle: tokio::sync::Mutex<()>,
 }
@@ -60,7 +60,7 @@ pub struct VercelConnector {
 impl VercelConnector {
     pub(crate) fn new(data_dir: &Path) -> anyhow::Result<Self> {
         Ok(Self {
-            tool: Arc::new(PinnedTool::new_integration(
+            tool: Arc::new(IntegrationTool::new(
                 data_dir,
                 "vercel",
                 include_str!("../../tools/vercel/releases.json"),
@@ -71,8 +71,8 @@ impl VercelConnector {
         })
     }
 
-    pub async fn software_state(&self) -> SoftwareState {
-        self.tool.software_state().await
+    pub fn software_state(&self) -> SoftwareState {
+        self.tool.software_state()
     }
 
     pub async fn install_or_update(&self) -> anyhow::Result<()> {
@@ -96,7 +96,7 @@ impl VercelConnector {
     }
 
     pub async fn status(&self) -> VercelStatus {
-        let software = self.software_state().await;
+        let software = self.software_state();
         let account = if software.is_available() {
             self.account().await
         } else {
@@ -125,7 +125,7 @@ impl VercelConnector {
 
     async fn start_login(&self, setup: bool) -> SignInStatus {
         let _guard = self.lifecycle.lock().await;
-        if !self.software_state().await.is_available() {
+        if !self.software_state().is_available() {
             return SignInStatus::Failed {
                 error: "The Vercel CLI isn't installed yet.".to_string(),
             };
@@ -248,7 +248,7 @@ fn unpack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
 
 impl Installer for VercelConnector {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
-        Box::pin(VercelConnector::software_state(self))
+        Box::pin(async move { VercelConnector::software_state(self) })
     }
 
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
@@ -261,7 +261,7 @@ impl Installer for VercelConnector {
 
     fn ready(&self) -> BoxFuture<'_, bool> {
         Box::pin(async move {
-            self.software_state().await.is_available()
+            VercelConnector::software_state(self).is_available()
                 && matches!(self.status().await.account, Account::SignedIn { .. })
         })
     }

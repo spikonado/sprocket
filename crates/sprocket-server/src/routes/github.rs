@@ -4,6 +4,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::routing::{get, post};
 use serde::Deserialize;
+use sprocket_host::ToolInstall;
 use sprocket_host::device_sign_in::SignInStatus;
 use sprocket_host::github_connector::GitHubConnectorStatus;
 use sprocket_host::project_attachments::{WorkspacePathResolution, resolve_workspace_path};
@@ -101,6 +102,7 @@ pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/connectors/github", get(status_handler))
         .route("/connectors/github/settings", post(update_handler))
+        .route("/connectors/github/install", post(install_handler))
         .route(
             "/connectors/github/sign-in",
             get(sign_in_status_handler).post(sign_in_handler),
@@ -127,14 +129,9 @@ fn valid_host(host: &str) -> Result<String, ApiError> {
 
 async fn status_handler(
     State(state): State<AppState>,
-    AuthorizedQuery(request): AuthorizedQuery<UserRequest>,
-) -> Result<Json<GitHubConnectorStatus>, ApiError> {
-    state
-        .host
-        .integration_preferences(&request.user_id)
-        .await
-        .map_err(ApiError::internal)?;
-    Ok(Json(state.host.github.status().await))
+    AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
+) -> Json<GitHubConnectorStatus> {
+    Json(state.host.github.status().await)
 }
 
 async fn update_handler(
@@ -162,6 +159,13 @@ async fn update_handler(
     Ok(Json(state.host.github.status().await))
 }
 
+async fn install_handler(
+    State(state): State<AppState>,
+    AuthorizedJson(_): AuthorizedJson<UserRequest>,
+) -> Json<ToolInstall> {
+    Json(state.host.github.retry_install().await)
+}
+
 async fn sign_in_status_handler(
     State(state): State<AppState>,
     AuthorizedQuery(query): AuthorizedQuery<HostRequest>,
@@ -173,13 +177,9 @@ async fn sign_in_handler(
     State(state): State<AppState>,
     AuthorizedJson(request): AuthorizedJson<HostRequest>,
 ) -> Result<Json<SignInStatus>, ApiError> {
-    let host = request.host()?;
-    let status = if state.host.integration_ready("github").await {
-        state.host.github.start_sign_in(&host).await
-    } else {
-        state.host.github.start_setup_sign_in(&host).await
-    };
-    Ok(Json(status))
+    Ok(Json(
+        state.host.github.start_sign_in(&request.host()?).await,
+    ))
 }
 
 async fn cancel_sign_in_handler(

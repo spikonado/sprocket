@@ -9,7 +9,6 @@ afterEach(() => {
 
 const signedIn: GitHubStatus = {
 	install: { state: 'installed' },
-	enabled: true,
 	cliVersion: '2.81.0',
 	hosts: [
 		{ host: 'github.com', enabled: true, source: 'gitHubCli', login: 'octocat', problem: null },
@@ -32,6 +31,9 @@ function mount(status: GitHubStatus = signedIn) {
 			return status;
 		}),
 		signOutGitHub: vi.fn<GitHubApi['signOutGitHub']>(async () => status),
+		retryGitHubInstall: vi.fn<GitHubApi['retryGitHubInstall']>(async () => ({
+			state: 'installing'
+		})),
 		fetchConnectorSignIn: vi.fn<GitHubApi['fetchConnectorSignIn']>(async () => ({
 			state: 'idle'
 		})),
@@ -51,7 +53,7 @@ function mount(status: GitHubStatus = signedIn) {
 }
 
 it('shows how each host signs in', async () => {
-	mount({ ...signedIn, enabled: false });
+	mount();
 
 	expect(await screen.findByText('Signed in as octocat · gh login')).toBeTruthy();
 	expect(screen.getByText('2.81.0')).toBeTruthy();
@@ -99,6 +101,16 @@ it('signs in to a new Enterprise host', async () => {
 		host: 'github.acme.com'
 	});
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
+});
+
+it('retries a failed GitHub CLI install', async () => {
+	const api = mount({ ...signedIn, install: { state: 'failed', error: 'Download failed.' } });
+
+	expect(await screen.findByText('Download failed.')).toBeTruthy();
+	fireEvent.click(screen.getByRole('button', { name: 'Retry install' }));
+
+	expect(api.retryGitHubInstall).toHaveBeenCalledWith('user-a');
+	await waitFor(() => expect(screen.queryByText('Download failed.')).toBeNull());
 });
 
 it('turns one host off and back on', async () => {
