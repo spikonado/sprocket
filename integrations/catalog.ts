@@ -111,6 +111,18 @@ export const integrationCatalog = [
 
 export type RemoteMcpIntegration = IntegrationPackage & { url: string };
 
+export function integrationEnabled(
+	preferences: { id: string; enabled: boolean }[] | undefined,
+	id: string,
+	fallback?: boolean
+) {
+	return (
+		preferences?.find((preference) => preference.id === id)?.enabled ??
+		fallback ??
+		!integrationCatalog.find((entry) => entry.id === id)?.installer
+	);
+}
+
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
 	integration.components.flatMap((component) =>
 		component.type === 'mcp' ? [{ ...integration, url: component.url }] : []

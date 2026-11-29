@@ -10,7 +10,10 @@ import {
 
 export type IntegrationSoftwareApi = Pick<
 	LocalApi,
-	'fetchIntegrationBundles' | 'installIntegration' | 'uninstallIntegration'
+	| 'fetchIntegrationBundles'
+	| 'installIntegration'
+	| 'uninstallIntegration'
+	| 'setIntegrationEnabled'
 >;
 
 type SoftwareActionProps = {
@@ -47,13 +50,14 @@ export function IntegrationSoftwareAction({
 				disabled={!localApi || !bundle || busy}
 				onClick={() => {
 					if (!localApi) return;
-					void act(installed ? 'uninstall' : 'install', async () =>
+					void act(installed ? 'uninstall' : 'install', async () => {
+						if (!installed) await localApi.setIntegrationEnabled(userId, id, true);
 						onChange(
 							await (installed
 								? localApi.uninstallIntegration(userId, id)
 								: localApi.installIntegration(userId, id))
-						)
-					);
+						);
+					});
 				}}
 			>
 				{busy && (

@@ -674,20 +674,6 @@ describe('integration bundles', () => {
 
 	const setupCases = [
 		{
-			id: 'kicad',
-			path: '/api/integrations/kicad/install',
-			params: { userId: 'user-1' },
-			result: { ...bundle, id: 'kicad', state: 'installing' },
-			run: (client: LocalApi) => client.installIntegration('user-1', 'kicad')
-		},
-		...(['github', 'vercel'] as const).map((id) => ({
-			id,
-			path: `/api/connectors/${id}/install`,
-			params: { userId: 'user-1' },
-			result: { state: 'installing' },
-			run: (client: LocalApi) => client.installConnectorCli('user-1', id)
-		})),
-		{
 			id: 'github',
 			path: '/api/connectors/github/sign-in',
 			params: { userId: 'user-1', host: 'github.example.com' },
@@ -790,14 +776,12 @@ describe('integration bundles', () => {
 			vi.stubGlobal('fetch', fetch);
 
 			await expect(
-				createLocalClient('http://127.0.0.1:7731').installOrUpdateConnector('user-1', id)
+				createLocalClient('http://127.0.0.1:7731').installIntegration('user-1', id)
 			).resolves.toEqual({
+				...bundle,
 				id,
-				name: bundle.name,
-				state: 'installing',
-				error: null,
-				updateAvailable: false,
-				kicadVersion: bundle.version
+				enabled: false,
+				state: 'installing'
 			});
 			expect(fetch).toHaveBeenCalledExactlyOnceWith(
 				`http://127.0.0.1:7731/api/integrations/${id}/install`,

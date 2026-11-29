@@ -15,9 +15,6 @@ function mount(status: VercelStatus) {
 	const api = {
 		fetchVercelStatus: vi.fn<VercelApi['fetchVercelStatus']>(async () => status),
 		signOutVercel: vi.fn<VercelApi['signOutVercel']>(async () => vercel({ state: 'signedOut' })),
-		installConnectorCli: vi.fn<VercelApi['installConnectorCli']>(async () => ({
-			state: 'installing'
-		})),
 		fetchConnectorSignIn: vi.fn<VercelApi['fetchConnectorSignIn']>(async () => ({ state: 'idle' })),
 		startConnectorSignIn: vi.fn<VercelApi['startConnectorSignIn']>(),
 		cancelConnectorSignIn: vi.fn<VercelApi['cancelConnectorSignIn']>()
@@ -64,27 +61,4 @@ it('shows an environment account without a CLI sign-out action', async () => {
 
 	expect(await screen.findByText('Signed in as robot with VERCEL_TOKEN')).toBeTruthy();
 	expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
-});
-
-it.each<VercelStatus['install']>([
-	{ state: 'notInstalled' },
-	{ state: 'failed', error: 'Download failed.' }
-])('installs Vercel software from $state before allowing sign-in', async (install) => {
-	vi.useFakeTimers({ shouldAdvanceTime: true });
-	const signedOut = vercel({ state: 'signedOut' });
-	const api = mount({ ...signedOut, install });
-
-	const installButton = await screen.findByRole('button', { name: 'Install' });
-	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
-
-	if (install.state === 'failed') expect(screen.getByText(install.error)).toBeTruthy();
-
-	api.fetchVercelStatus.mockResolvedValue(signedOut);
-	fireEvent.click(installButton);
-
-	expect(api.installConnectorCli).toHaveBeenCalledWith('user-a', 'vercel');
-	expect(api.installConnectorCli).toHaveBeenCalledTimes(1);
-	expect(await screen.findByText('Installing…')).toBeTruthy();
-	await act(() => vi.advanceTimersByTimeAsync(2000));
-	expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false);
 });

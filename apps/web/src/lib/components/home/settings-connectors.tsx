@@ -4,16 +4,17 @@ import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
 	integrationCatalog,
+	integrationEnabled,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import { catalogConnector, connectorCatalog, type CatalogConnector } from '$lib/connectors/catalog';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
-	LocalApi,
 	McpConnector
 } from '$lib/types/sprocket';
 import { cn } from '$lib/utils';
+import { BuiltinIntegration, integrationLogo } from './builtin-integration';
 import {
 	ConnectorPanel,
 	ConnectorRow,
@@ -22,13 +23,8 @@ import {
 	secondaryButtonClass,
 	useConnectorAction
 } from './connector-parts';
-import GitHubConnector, { GitHubMark, type GitHubApi } from './github-connector';
-import {
-	IntegrationSoftware,
-	IntegrationSoftwareAction,
-	type IntegrationSoftwareApi
-} from './integration-bundle';
-import { KiCadLogo } from './kicad-connector';
+import type { GitHubApi } from './github-connector';
+import { IntegrationSoftwareAction, type IntegrationSoftwareApi } from './integration-bundle';
 import {
 	CatalogConnectorSetup,
 	CustomConnectorForm,
@@ -45,13 +41,9 @@ import {
 	type RemoteMcpServer
 } from './mcp-connectors-client';
 import { useIntegrationBundles } from './use-connectors';
-import VercelConnector, { VercelMark, type VercelApi } from './vercel-connector';
+import type { VercelApi } from './vercel-connector';
 
-export type ConnectorsApi = GitHubApi &
-	VercelApi &
-	IntegrationSoftwareApi &
-	McpApi &
-	Pick<LocalApi, 'setIntegrationEnabled'>;
+export type ConnectorsApi = GitHubApi & VercelApi & IntegrationSoftwareApi & McpApi;
 
 type Selection =
 	| { type: 'builtin'; entry: IntegrationPackage }
@@ -61,27 +53,6 @@ type Selection =
 	| { type: 'catalog'; entry: CatalogConnector };
 
 const localPackages = integrationCatalog.filter((entry) => entry.installer);
-
-function integrationLogo(entry: IntegrationPackage) {
-	switch (entry.id) {
-		case 'github':
-			return <GitHubMark />;
-		case 'vercel':
-			return <VercelMark />;
-		case 'kicad':
-			return <KiCadLogo />;
-		default:
-			return <McpLogo iconUrl={entry.iconUrl} />;
-	}
-}
-
-function integrationEnabled(
-	preferences: IntegrationPreference[] | undefined,
-	id: string,
-	fallback: boolean
-) {
-	return preferences?.find((preference) => preference.id === id)?.enabled ?? fallback;
-}
 
 function selectionId(selection: Selection | null, servers: RemoteMcpServer[] | undefined) {
 	switch (selection?.type) {
@@ -128,11 +99,7 @@ export default function SettingsConnectors({
 	const preferenceId = selectionId(selection, mcp.remote);
 
 	const enabled = preferenceId
-		? integrationEnabled(
-				preferences,
-				preferenceId,
-				selection?.type === 'builtin' ? (bundle?.enabled ?? false) : true
-			)
+		? integrationEnabled(preferences, preferenceId, bundle?.enabled)
 		: false;
 
 	return (
@@ -275,7 +242,7 @@ function ConnectorList({
 
 	const local = localPackages.map((entry) => {
 		const bundle = bundles?.find((bundle) => bundle.id === entry.id);
-		const enabled = integrationEnabled(preferences, entry.id, bundle?.enabled ?? false);
+		const enabled = integrationEnabled(preferences, entry.id, bundle?.enabled);
 
 		return { entry, bundle, enabled };
 	});
@@ -354,7 +321,7 @@ function ConnectorList({
 										localApi={localApi}
 										id={connector.id}
 										name={connector.name}
-										enabled={integrationEnabled(preferences, connector.id, true)}
+										enabled={integrationEnabled(preferences, connector.id)}
 										loading={preferences === undefined}
 									/>
 									<McpRemoveButton
@@ -385,7 +352,7 @@ function ConnectorList({
 											localApi={localApi}
 											id={id}
 											name={server.name}
-											enabled={integrationEnabled(preferences, id, true)}
+											enabled={integrationEnabled(preferences, id)}
 											loading={preferences === undefined}
 										/>
 										{server.status === 'needs_auth' ? (
@@ -570,26 +537,15 @@ function ConnectorDetail({
 				);
 
 			return (
-				<IntegrationSoftware
+				<BuiltinIntegration
+					entry={entry}
 					userId={userId}
 					localApi={localApi}
-					id={entry.id}
-					name={entry.name}
-					description={entry.description}
-					logo={integrationLogo(entry)}
 					bundle={bundle}
 					loadError={loadError}
 					onChange={onChange}
 					enablement={enablement}
-				>
-					{entry.id === 'github'
-						? (actions) => <GitHubConnector userId={userId} localApi={localApi} actions={actions} />
-						: entry.id === 'vercel'
-							? (actions) => (
-									<VercelConnector userId={userId} localApi={localApi} actions={actions} />
-								)
-							: undefined}
-				</IntegrationSoftware>
+				/>
 			);
 		}
 	}

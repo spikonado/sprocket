@@ -12,6 +12,7 @@ import SettingsConnectors, { type ConnectorsApi } from './settings-connectors';
 import AgentQuestion from './agent-question';
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -45,7 +46,6 @@ function localApi(overrides: Partial<ConnectorsApi> = {}): ConnectorsApi {
 		signOutGitHub: unused,
 		fetchVercelStatus: unused,
 		signOutVercel: unused,
-		installConnectorCli: unused,
 		fetchConnectorSignIn: unused,
 		startConnectorSignIn: unused,
 		cancelConnectorSignIn: unused,
@@ -467,6 +467,96 @@ it.each([true, false])('enables before reconnecting (local API: %s)', async (use
 	expect(onAnswer).toHaveBeenCalledWith('connected');
 });
 
+it.each([
+	{ id: 'github', state: 'notInstalled' },
+	{ id: 'github', state: 'failed' },
+	{ id: 'vercel', state: 'notInstalled' },
+	{ id: 'vercel', state: 'failed' }
+] as const)('installs requested $id software from $state before sign-in', async ({ id, state }) => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	const convex = client();
+	const enabled = Promise.withResolvers<void>();
+
+	const setIntegrationEnabled = vi
+		.fn<ConnectorsApi['setIntegrationEnabled']>()
+		.mockRejectedValueOnce(new Error('Account unavailable.'))
+		.mockReturnValueOnce(enabled.promise);
+
+	let bundle: IntegrationBundleStatus = {
+		id,
+		name: id,
+		description: '',
+		components: [],
+		enabled: false,
+		state,
+		error: state === 'failed' ? 'Download failed.' : null,
+		updateAvailable: false,
+		version: null
+	};
+
+	const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
+		...bundle,
+		state: 'installing',
+		error: null
+	}));
+
+	render(
+		<ConvexTestProvider client={convex}>
+			<AgentQuestion
+				question="Set up integration"
+				options={[]}
+				detail={{ type: 'connector', connector: { type: 'known', id } }}
+				runEnded={false}
+				selectedOptionId={null}
+				onToggleOption={vi.fn()}
+				onAnswer={vi.fn()}
+				connectorSetup={{
+					userId: 'user-a',
+					localApi: localApi({
+						fetchIntegrationBundles: async () => [bundle],
+						setIntegrationEnabled,
+						installIntegration,
+						fetchGitHubStatus: async () => ({
+							install: { state: 'installed' },
+							enabled: true,
+							cliVersion: '2.81',
+							hosts: []
+						}),
+						fetchVercelStatus: async () => ({
+							install: { state: 'installed' },
+							version: '50.1',
+							account: { state: 'signedOut' }
+						})
+					})
+				}}
+			/>
+		</ConvexTestProvider>
+	);
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+
+	if (state === 'failed') expect(await screen.findByText('Download failed.')).toBeTruthy();
+	fireEvent.click(install);
+	await screen.findByText('Account unavailable.');
+	expect(installIntegration).not.toHaveBeenCalled();
+	fireEvent.click(install);
+	expect(setIntegrationEnabled).toHaveBeenLastCalledWith('user-a', id, true);
+	expect(installIntegration).not.toHaveBeenCalled();
+	await act(async () => enabled.resolve());
+	expect(installIntegration).toHaveBeenCalledExactlyOnceWith('user-a', id);
+	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
+		'disabled',
+		true
+	);
+	bundle = { ...bundle, state: 'needsAuth', error: null };
+	await act(() => vi.advanceTimersByTimeAsync(2000));
+	expect(
+		await screen.findByRole('button', {
+			name: id === 'github' ? 'Add a GitHub Enterprise host' : 'Sign in'
+		})
+	).toHaveProperty('disabled', false);
+});
+
 it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 	'waits for explicit account enablement before completing a ready %s request',
 	async (id) => {
@@ -488,8 +578,8 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 			.mockImplementation(async () => saved.promise);
 
 		const bundle: IntegrationBundleStatus = {
-			id: 'kicad',
-			name: 'KiCad',
+			id,
+			name: id,
 			description: 'Design PCBs',
 			components: [],
 			enabled: false,

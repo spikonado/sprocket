@@ -9,9 +9,13 @@ import {
 	type AgentQuestionOption
 } from '@convex/lib/agentQuestions';
 import { catalogConnector } from '$lib/connectors/catalog';
+import {
+	integrationCatalog,
+	integrationEnabled,
+	type IntegrationPackage
+} from '../../../../../../integrations/catalog';
+import { BuiltinIntegration } from './builtin-integration';
 import { primaryButtonClass, useConnectorAction } from './connector-parts';
-import GitHubConnector from './github-connector';
-import KiCadConnector from './kicad-connector';
 import {
 	CatalogConnectorSetup,
 	RequestedConnectorSetup,
@@ -20,7 +24,7 @@ import {
 } from './mcp-connectors';
 import { REMOTE_MCP_PREFIX } from './mcp-connectors-client';
 import type { ConnectorsApi } from './settings-connectors';
-import VercelConnector from './vercel-connector';
+import { useIntegrationBundles } from './use-connectors';
 
 export type QuestionConnectorSetup = { userId: string; localApi: ConnectorsApi | null };
 
@@ -160,6 +164,12 @@ function ConnectorRequest({
 }) {
 	const { connector } = detail;
 	const catalog = connector.type === 'known' ? catalogConnector(connector.id) : undefined;
+
+	const builtin =
+		connector.type === 'known'
+			? integrationCatalog.find((entry) => entry.id === connector.id && entry.installer)
+			: undefined;
+
 	const preferences = useQuery(api.integrations.listMine, {});
 	const servers = useQuery(api.mcpServers.listMine, {});
 	const setEnabled = useMutation(api.integrations.setEnabled);
@@ -180,15 +190,10 @@ function ConnectorRequest({
 				? connector.id
 				: null;
 
-	const builtin =
-		preferenceId === 'github' || preferenceId === 'vercel' || preferenceId === 'kicad';
-
 	const enabled =
 		preferences !== undefined &&
 		(!(catalog || connector.type === 'http') || servers !== undefined) &&
-		(preferenceId
-			? (preferences.find(({ id }) => id === preferenceId)?.enabled ?? !builtin)
-			: true);
+		(preferenceId ? integrationEnabled(preferences, preferenceId) : true);
 
 	const connected = enabled && pending === null ? onConnected : undefined;
 
@@ -246,17 +251,44 @@ function ConnectorRequest({
 				/>
 			) : !setup.localApi ? (
 				openSprocket
-			) : connector.id === 'github' ? (
-				<GitHubConnector userId={setup.userId} localApi={setup.localApi} onConnected={connected} />
-			) : connector.id === 'vercel' ? (
-				<VercelConnector userId={setup.userId} localApi={setup.localApi} onConnected={connected} />
-			) : connector.id === 'kicad' ? (
-				<KiCadConnector userId={setup.userId} localApi={setup.localApi} onConnected={connected} />
+			) : builtin ? (
+				<BuiltinConnectorRequest
+					entry={builtin}
+					userId={setup.userId}
+					localApi={setup.localApi}
+					onConnected={connected}
+				/>
 			) : (
 				<p className="text-muted-foreground text-[13px]">
 					This version of Sprocket can’t set up “{connector.id}”.
 				</p>
 			)}
 		</div>
+	);
+}
+
+function BuiltinConnectorRequest({
+	entry,
+	userId,
+	localApi,
+	onConnected
+}: {
+	entry: IntegrationPackage;
+	userId: string;
+	localApi: ConnectorsApi;
+	onConnected?: () => void;
+}) {
+	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
+
+	return (
+		<BuiltinIntegration
+			entry={entry}
+			userId={userId}
+			localApi={localApi}
+			bundle={bundles?.find((bundle) => bundle.id === entry.id)}
+			loadError={loadError}
+			onChange={replace}
+			onConnected={onConnected}
+		/>
 	);
 }

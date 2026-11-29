@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
 use futures::FutureExt;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::kicad_cache::KiCadCache;
@@ -55,26 +55,6 @@ const REQUIRED_FREE_BYTES: u64 = 10 << 30;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 const LIB_TABLES: [&str; 2] = ["fp-lib-table", "sym-lib-table"];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ConnectorState {
-    NotInstalled,
-    Installing,
-    Failed,
-    Installed,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConnectorStatus {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub state: ConnectorState,
-    pub error: Option<String>,
-    pub update_available: bool,
-    pub kicad_version: Option<String>,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -152,28 +132,6 @@ impl KiCadConnector {
                 tracing::warn!("KiCad cleanup failed: {error}");
             }
         });
-    }
-
-    pub async fn status(&self) -> ConnectorStatus {
-        let software = self.software_state().await;
-        let kicad_version = self.kicad_version();
-        let update_available = matches!(software, SoftwareState::UpdateAvailable);
-        let (state, error) = match software {
-            SoftwareState::NotInstalled => (ConnectorState::NotInstalled, None),
-            SoftwareState::Installing => (ConnectorState::Installing, None),
-            SoftwareState::Retry { error } => (ConnectorState::Failed, Some(error)),
-            SoftwareState::Installed | SoftwareState::UpdateAvailable => {
-                (ConnectorState::Installed, None)
-            }
-        };
-        ConnectorStatus {
-            id: "kicad",
-            name: NAME,
-            update_available,
-            state,
-            error,
-            kicad_version,
-        }
     }
 
     pub async fn software_state(&self) -> SoftwareState {
@@ -263,20 +221,6 @@ impl KiCadConnector {
             .error_for_status()?
             .text()
             .await?)
-    }
-
-    pub fn start_install_or_update(self: &Arc<Self>) {
-        let Ok(operation) = Arc::clone(&self.lifecycle).try_lock_owned() else {
-            return;
-        };
-        *self.activity() = Activity::Installing;
-        let connector = Arc::clone(self);
-        tokio::spawn(async move {
-            let _operation = operation;
-            if let Err(error) = connector.install().await {
-                tracing::warn!("KiCad install failed: {error}");
-            }
-        });
     }
 
     pub async fn install_or_update(&self) -> anyhow::Result<()> {

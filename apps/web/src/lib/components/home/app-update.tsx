@@ -11,9 +11,9 @@ import {
 	type UpdateState
 } from '$lib/updates';
 import ConfirmDialog from './confirm-dialog';
-import { caughtMessage, useConnectors } from './use-connectors';
+import { caughtMessage, useIntegrationBundles } from './use-connectors';
 
-export type ConnectorUpdatesApi = Pick<LocalApi, 'fetchConnectors' | 'installOrUpdateConnector'>;
+export type ConnectorUpdatesApi = Pick<LocalApi, 'fetchIntegrationBundles' | 'installIntegration'>;
 
 type FailedRequest = { error: string; status: UpdateState['status'] | null };
 
@@ -50,7 +50,7 @@ export default function AppUpdate({
 	const [failedRequest, setFailedRequest] = useState<FailedRequest | null>(null);
 	const [busy, setBusy] = useState(false);
 	const revisionRef = useRef(0);
-	const { connectors, loadError, replace } = useConnectors(userId, localApi);
+	const { bundles: connectors, loadError, replace } = useIntegrationBundles(userId, localApi);
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
@@ -188,7 +188,7 @@ export default function AppUpdate({
 				restartAwaitsConnectors ? undefined : updateSprocket(startedRevision),
 				...(!restartNow && userId && localApi
 					? pending.map(async (connector) =>
-							replace(await localApi.installOrUpdateConnector(userId, connector.id))
+							replace(await localApi.installIntegration(userId, connector.id))
 						)
 					: [])
 			]);

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
@@ -77,7 +77,6 @@ function mount(
 					updateGitHubSettings: unused,
 					signOutGitHub: unused,
 					signOutVercel: unused,
-					installConnectorCli: unused,
 					fetchConnectorSignIn: unused,
 					startConnectorSignIn: unused,
 					cancelConnectorSignIn: unused,
@@ -115,7 +114,7 @@ it('keeps account enablement separate from installing and uninstalling software'
 	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 	expect(calls.installIntegration).not.toHaveBeenCalled();
 
-	fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+	await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Install' })));
 	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(
 		(await screen.findByRole<HTMLButtonElement>('button', { name: 'Installing…' })).disabled
@@ -127,21 +126,23 @@ it('keeps account enablement separate from installing and uninstalling software'
 	expect(calls.uninstallIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setIntegrationEnabled).toHaveBeenCalledTimes(1);
+	expect(calls.setIntegrationEnabled).toHaveBeenCalledTimes(2);
 
 	fireEvent.click(screen.getByRole('button', { name: 'Back to integrations' }));
 	const list = screen.getByRole('region', { name: 'Installed integrations' });
 	expect(await within(list).findByRole('button', { name: 'Install' })).toBeTruthy();
 });
 
-it('installs from the list on another computer without changing the account preference', async () => {
+it('enables the account when installing from the list on another computer', async () => {
 	const calls = mount(async () => [kicad()], {}, [{ id: 'kicad', enabled: true }]);
 	const list = within(screen.getByRole('region', { name: 'Installed integrations' }));
-	fireEvent.click(await list.findByRole('button', { name: 'Install' }));
+	const install = await list.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	await act(async () => fireEvent.click(install));
 	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(await list.findByRole('button', { name: 'Installing…' })).toHaveProperty('disabled', true);
 	expect(list.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setIntegrationEnabled).not.toHaveBeenCalled();
+	expect(calls.setIntegrationEnabled).toHaveBeenCalledWith('user-a', 'kicad', true);
 });
 
 it('shows failed setup and preserves the preference when saving it fails', async () => {

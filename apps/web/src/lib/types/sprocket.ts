@@ -224,15 +224,6 @@ export type GitHubSettingsUpdate = {
 	host?: { host: string; enabled: boolean };
 };
 
-export type ConnectorStatus = {
-	id: 'github' | 'vercel' | 'kicad';
-	name: string;
-	state: 'notInstalled' | 'installing' | 'failed' | 'installed';
-	error: string | null;
-	updateAvailable: boolean;
-	kicadVersion: string | null;
-};
-
 export type IntegrationPreference = { id: string; enabled: boolean };
 
 export type IntegrationBundleStatus = Pick<
@@ -486,7 +477,6 @@ export type LocalApi = {
 	signOutGitHub: (userId: string, host: string) => Promise<GitHubStatus>;
 	fetchVercelStatus: (userId: string) => Promise<VercelStatus>;
 	signOutVercel: (userId: string) => Promise<VercelStatus>;
-	installConnectorCli: (userId: string, connector: CliConnector) => Promise<ToolInstall>;
 	fetchConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	startConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	cancelConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
@@ -494,9 +484,6 @@ export type LocalApi = {
 	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	uninstallIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	setIntegrationEnabled: (userId: string, id: string, enabled: boolean) => Promise<void>;
-	fetchConnectors: (userId: string) => Promise<ConnectorStatus[]>;
-	installOrUpdateConnector: (userId: string, id: ConnectorStatus['id']) => Promise<ConnectorStatus>;
-	uninstallConnector: (userId: string, id: ConnectorStatus['id']) => Promise<ConnectorStatus>;
 	fetchMcpConnectors: (userId: string) => Promise<McpConnector[]>;
 	addMcpConnector: (userId: string, connector: NewMcpConnector) => Promise<McpConnector>;
 	removeMcpConnector: (userId: string, id: string) => Promise<void>;

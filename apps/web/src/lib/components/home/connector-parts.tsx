@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { cn } from '$lib/utils';
 import type { ToolInstall } from '$lib/types/sprocket';
 import { SwitchTrack } from './preference-toggle';
@@ -165,8 +165,6 @@ export function cliFooter({
 	version,
 	checking,
 	busy,
-	installing,
-	onInstall,
 	onRefresh
 }: {
 	name: string;
@@ -174,8 +172,6 @@ export function cliFooter({
 	version: string | null;
 	checking: boolean;
 	busy: boolean;
-	installing: boolean;
-	onInstall: () => void;
 	onRefresh: () => void;
 }): PanelFooter {
 	return {
@@ -190,33 +186,15 @@ export function cliFooter({
 				</>
 			),
 		actions: (
-			<>
-				{install && install.state !== 'installed' && (
-					<button
-						type="button"
-						className={rowPrimaryButtonClass}
-						disabled={busy || install.state === 'installing'}
-						onClick={onInstall}
-					>
-						{(installing || install.state === 'installing') && (
-							<LoaderCircle
-								className="size-3 animate-spin motion-reduce:animate-none"
-								aria-hidden="true"
-							/>
-						)}
-						{installing || install.state === 'installing' ? 'Installing…' : 'Install'}
-					</button>
-				)}
-				<button
-					type="button"
-					className={rowSecondaryButtonClass}
-					disabled={checking || busy || install?.state === 'installing'}
-					onClick={onRefresh}
-				>
-					<RefreshCw className={cn('size-3', checking && 'animate-spin')} aria-hidden="true" />
-					Check again
-				</button>
-			</>
+			<button
+				type="button"
+				className={rowSecondaryButtonClass}
+				disabled={checking || busy || install?.state === 'installing'}
+				onClick={onRefresh}
+			>
+				<RefreshCw className={cn('size-3', checking && 'animate-spin')} aria-hidden="true" />
+				Check again
+			</button>
 		)
 	};
 }

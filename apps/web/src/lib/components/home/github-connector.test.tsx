@@ -32,9 +32,6 @@ function mount(status: GitHubStatus = signedIn) {
 			return status;
 		}),
 		signOutGitHub: vi.fn<GitHubApi['signOutGitHub']>(async () => status),
-		installConnectorCli: vi.fn<GitHubApi['installConnectorCli']>(async () => ({
-			state: 'installing'
-		})),
 		fetchConnectorSignIn: vi.fn<GitHubApi['fetchConnectorSignIn']>(async () => ({
 			state: 'idle'
 		})),
@@ -122,32 +119,4 @@ it('turns one host off and back on', async () => {
 		});
 		expect(hostSwitch.getAttribute('aria-checked')).toBe('true');
 	});
-});
-
-it.each<GitHubStatus['install']>([
-	{ state: 'notInstalled' },
-	{ state: 'failed', error: 'Download failed.' }
-])('installs GitHub software from $state before allowing sign-in', async (install) => {
-	vi.useFakeTimers({ shouldAdvanceTime: true });
-	const api = mount({ ...signedIn, install });
-
-	const installButton = await screen.findByRole('button', { name: 'Install' });
-	expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', true);
-	expect(screen.getByRole('button', { name: 'Add a GitHub Enterprise host' })).toHaveProperty(
-		'disabled',
-		true
-	);
-
-	if (install.state === 'failed') expect(screen.getByText(install.error)).toBeTruthy();
-
-	api.fetchGitHubStatus.mockResolvedValue(signedIn);
-	fireEvent.click(installButton);
-
-	expect(api.installConnectorCli).toHaveBeenCalledWith('user-a', 'github');
-	expect(api.installConnectorCli).toHaveBeenCalledTimes(1);
-	expect(await screen.findByText('Installing…')).toBeTruthy();
-	await act(() => vi.advanceTimersByTimeAsync(2000));
-	await waitFor(() =>
-		expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false)
-	);
 });

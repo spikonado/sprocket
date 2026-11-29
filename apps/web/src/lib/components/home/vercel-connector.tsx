@@ -11,8 +11,7 @@ import {
 import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
-export type VercelApi = SignInApi &
-	Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel' | 'installConnectorCli'>;
+export type VercelApi = SignInApi & Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel'>;
 
 const description = 'Lets the agent deploy your projects';
 
@@ -42,7 +41,7 @@ export default function VercelConnector({
 	const { status, setStatus, loadError, checking, reload } = useVercelStatus(userId, localApi);
 
 	const signIn = useDeviceSignIn(localApi, userId, { connector: 'vercel' }, () => void reload());
-	const { pending, error, act } = useConnectorAction<'install' | 'signOut'>('Vercel');
+	const { pending, error, act } = useConnectorAction<'signOut'>('Vercel');
 	const account = status?.install.state === 'installed' ? status.account : null;
 	const busy = pending !== null;
 
@@ -94,12 +93,6 @@ export default function VercelConnector({
 				version: status?.version ?? null,
 				checking,
 				busy,
-				installing: pending === 'install',
-				onInstall: () =>
-					void act('install', async () => {
-						const install = await localApi.installConnectorCli(userId, 'vercel');
-						setStatus((current) => current && { ...current, install });
-					}),
 				onRefresh: () => void reload()
 			})}
 		>

@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { convexClientErrorMessage } from '$lib/convex-error';
-import type {
-	ConnectorStatus,
-	IntegrationBundleStatus,
-	LocalApi,
-	ToolInstall
-} from '$lib/types/sprocket';
+import type { IntegrationBundleStatus, LocalApi, ToolInstall } from '$lib/types/sprocket';
 
 const INSTALL_POLL_MS = 2000;
 const UPDATE_POLL_MS = 10 * 60_000;
@@ -87,40 +82,12 @@ function pollInstallations(statuses: { state: string }[] | null) {
 		: UPDATE_POLL_MS;
 }
 
-export function useConnectors(
-	userId: string | null,
-	localApi: Pick<LocalApi, 'fetchConnectors'> | null
-) {
-	const fetchConnectors = useMemo(
-		() => (localApi && userId ? () => localApi.fetchConnectors(userId) : null),
-		[localApi, userId]
-	);
-
-	const {
-		status: connectors,
-		setStatus: setConnectors,
-		loadError
-	} = usePolledStatus(fetchConnectors, pollInstallations, INTEGRATIONS_LOAD_ERROR);
-
-	const replace = useCallback(
-		(status: ConnectorStatus) => {
-			setConnectors(
-				(current) =>
-					current && current.map((connector) => (connector.id === status.id ? status : connector))
-			);
-		},
-		[setConnectors]
-	);
-
-	return { connectors, loadError, replace };
-}
-
 export function useIntegrationBundles(
-	userId: string,
+	userId: string | null,
 	localApi: Pick<LocalApi, 'fetchIntegrationBundles'> | null
 ) {
 	const fetchBundles = useMemo(
-		() => (localApi ? () => localApi.fetchIntegrationBundles(userId) : null),
+		() => (localApi && userId ? () => localApi.fetchIntegrationBundles(userId) : null),
 		[localApi, userId]
 	);
 

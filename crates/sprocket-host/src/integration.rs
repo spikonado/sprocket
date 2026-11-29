@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::Host;
 use crate::integration_preferences::{IntegrationPreference, enabled};
-use crate::kicad_connector::{ConnectorState, ConnectorStatus};
 use crate::tool_install::SoftwareState;
 
 pub trait Installer: Send + Sync {
@@ -164,41 +163,5 @@ impl Host {
             .and_then(|bundle| self.integration_installer(bundle))
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local installer."))?;
         installer.uninstall().await
-    }
-
-    pub async fn integration_update_statuses(&self) -> Vec<ConnectorStatus> {
-        join_all(
-            bundles()
-                .iter()
-                .filter(|bundle| bundle.installer.is_some())
-                .map(|bundle| async move {
-                    let installer = self
-                        .integration_installer(bundle)
-                        .expect("local integration installer");
-                    let software = installer.software_state().await;
-                    let update_available = matches!(software, SoftwareState::UpdateAvailable);
-                    let (state, error) = match software {
-                        SoftwareState::NotInstalled => (ConnectorState::NotInstalled, None),
-                        SoftwareState::Installing => (ConnectorState::Installing, None),
-                        SoftwareState::Retry { error } => (ConnectorState::Failed, Some(error)),
-                        SoftwareState::Installed | SoftwareState::UpdateAvailable => {
-                            (ConnectorState::Installed, None)
-                        }
-                    };
-                    ConnectorStatus {
-                        id: &bundle.id,
-                        name: &bundle.name,
-                        state,
-                        error,
-                        update_available,
-                        kicad_version: if bundle.id == "kicad" {
-                            self.kicad.kicad_version()
-                        } else {
-                            None
-                        },
-                    }
-                }),
-        )
-        .await
     }
 }

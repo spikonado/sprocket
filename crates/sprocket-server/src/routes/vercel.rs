@@ -2,7 +2,6 @@ use axum::Json;
 use axum::extract::State;
 use axum::routing::{get, post};
 use serde::Deserialize;
-use sprocket_host::ToolInstall;
 use sprocket_host::device_sign_in::SignInStatus;
 use sprocket_host::vercel_connector::VercelStatus;
 
@@ -25,7 +24,6 @@ impl UserScoped for UserRequest {
 pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/connectors/vercel", get(status_handler))
-        .route("/connectors/vercel/install", post(install_handler))
         .route(
             "/connectors/vercel/sign-in",
             get(sign_in_status_handler).post(sign_in_handler),
@@ -42,13 +40,6 @@ async fn status_handler(
     AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
 ) -> Json<VercelStatus> {
     Json(state.host.vercel.status().await)
-}
-
-async fn install_handler(
-    State(state): State<AppState>,
-    AuthorizedJson(_): AuthorizedJson<UserRequest>,
-) -> Json<ToolInstall> {
-    Json(state.host.vercel.retry_install().await)
 }
 
 async fn sign_in_status_handler(

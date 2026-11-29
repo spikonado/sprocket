@@ -57,11 +57,6 @@ impl GitHubConnector {
         }
     }
 
-    pub async fn retry_install(&self) -> ToolInstall {
-        let _ = self.install_or_update().await;
-        self.software_state().await.into()
-    }
-
     pub async fn software_state(&self) -> SoftwareState {
         self.gh.software_state().await
     }

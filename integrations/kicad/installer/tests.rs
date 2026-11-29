@@ -41,10 +41,7 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
     fs::create_dir_all(old.join(ROUTING_TOOLS_DIR)).unwrap();
     fs::create_dir_all(connector.root.join(".staging-interrupted")).unwrap();
 
-    let status = connector.status().await;
-    assert_eq!(status.state, ConnectorState::Installed);
-    assert!(status.update_available);
-    assert_eq!(status.kicad_version.as_deref(), Some("11.0.1"));
+    assert_eq!(connector.kicad_version().as_deref(), Some("11.0.1"));
     assert!(matches!(
         connector.software_state().await,
         SoftwareState::UpdateAvailable
@@ -79,9 +76,6 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
         at: Instant::now(),
         latest: Err("Offline".into()),
     });
-    let status = connector.status().await;
-    assert_eq!(status.state, ConnectorState::Installed);
-    assert!(status.error.is_none());
     assert!(matches!(
         connector.software_state().await,
         SoftwareState::Installed
@@ -91,7 +85,10 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
     let current = ready_install(&connector, "v0.10.0");
     fs::create_dir_all(current.join(CONFIG_DIR)).unwrap();
     check_finds(&connector, "v0.10.0").await;
-    assert!(!connector.status().await.update_available);
+    assert!(matches!(
+        connector.software_state().await,
+        SoftwareState::Installed
+    ));
     assert_eq!(connector.installed_version().as_deref(), Some("v0.10.0"));
     assert!(connector.environment().contains(&(
         CONFIG_VARIABLE.into(),
@@ -99,12 +96,15 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
     )));
 
     connector.uninstall().await.unwrap();
-    assert_eq!(connector.status().await.state, ConnectorState::NotInstalled);
+    assert!(matches!(
+        connector.software_state().await,
+        SoftwareState::NotInstalled
+    ));
     assert!(!connector.bin_dir().exists());
 }
 
 #[tokio::test]
-async fn uninstall_blocks_background_install_while_waiting_for_the_machine_lock() {
+async fn uninstall_blocks_install_while_waiting_for_the_machine_lock() {
     let data_dir = tempfile::tempdir().unwrap();
     let connector = Arc::new(connector(data_dir.path()));
     ready_install(&connector, "v0.0.1");
@@ -120,7 +120,7 @@ async fn uninstall_blocks_background_install_while_waiting_for_the_machine_lock(
     ));
     assert!(connector.installed_version().is_none());
     assert!(connector.environment().is_empty());
-    connector.start_install_or_update();
+    assert!(connector.install_or_update().now_or_never().is_none());
     drop(held);
     uninstall.await.unwrap();
     assert!(matches!(

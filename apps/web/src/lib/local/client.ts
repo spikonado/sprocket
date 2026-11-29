@@ -286,15 +286,6 @@ function signInRequest(userId: string, { connector, ...target }: SignInTarget) {
 	return { path: `/api/connectors/${connector}/sign-in`, params: { userId, ...target } };
 }
 
-const connectorStatusSchema = z.object({
-	id: z.enum(['github', 'vercel', 'kicad']),
-	name: z.string(),
-	state: z.enum(['notInstalled', 'installing', 'failed', 'installed']),
-	error: z.string().nullable(),
-	updateAvailable: z.boolean(),
-	kicadVersion: z.string().nullable()
-});
-
 const integrationBundleSchema = z.object({
 	id: z.string(),
 	name: z.string(),
@@ -849,14 +840,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
-		installConnectorCli: async (userId, connector) => {
-			await setIntegrationEnabled(userId, connector, true);
-
-			return await request(`/api/connectors/${connector}/install`, toolInstallSchema, {
-				method: 'POST',
-				body: JSON.stringify({ userId })
-			});
-		},
 		fetchConnectorSignIn: async (userId, target) => {
 			const { path, params } = signInRequest(userId, target);
 
@@ -880,55 +863,22 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				body: JSON.stringify(params)
 			});
 		},
-		fetchConnectors: async (userId) =>
-			await request(
-				`/api/connectors?${new URLSearchParams({ userId }).toString()}`,
-				z.array(connectorStatusSchema)
-			),
 		fetchIntegrationBundles: (userId) =>
 			request(
 				`/api/integrations/bundles?${new URLSearchParams({ userId })}`,
 				z.array(integrationBundleSchema)
 			),
-		installIntegration: async (userId, id) => {
-			await setIntegrationEnabled(userId, id, true);
-
-			return await request(
-				`/api/integrations/${encodeURIComponent(id)}/install`,
-				integrationBundleSchema,
-				{
-					method: 'POST',
-					body: JSON.stringify({ userId })
-				}
-			);
-		},
+		installIntegration: (userId, id) =>
+			request(`/api/integrations/${encodeURIComponent(id)}/install`, integrationBundleSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
+			}),
 		uninstallIntegration: (userId, id) =>
 			request(`/api/integrations/${encodeURIComponent(id)}/uninstall`, integrationBundleSchema, {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
 		setIntegrationEnabled,
-		installOrUpdateConnector: async (userId, id) => {
-			const bundle = await request(
-				`/api/integrations/${encodeURIComponent(id)}/install`,
-				integrationBundleSchema,
-				{ method: 'POST', body: JSON.stringify({ userId }) }
-			);
-
-			return {
-				id,
-				name: bundle.name,
-				state: 'installing' as const,
-				error: bundle.error,
-				updateAvailable: bundle.updateAvailable,
-				kicadVersion: bundle.version
-			};
-		},
-		uninstallConnector: async (userId, id) =>
-			await request(`/api/connectors/${id}/uninstall`, connectorStatusSchema, {
-				method: 'POST',
-				body: JSON.stringify({ userId })
-			}),
 		fetchMcpConnectors: async (userId) =>
 			await request(
 				`/api/connectors/mcp?${new URLSearchParams({ userId }).toString()}`,
