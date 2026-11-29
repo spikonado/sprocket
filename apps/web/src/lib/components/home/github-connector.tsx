@@ -18,10 +18,7 @@ import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sig
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
 export type GitHubApi = SignInApi &
-	Pick<
-		LocalApi,
-		'fetchGitHubStatus' | 'updateGitHubSettings' | 'signOutGitHub' | 'retryGitHubInstall'
-	>;
+	Pick<LocalApi, 'fetchGitHubStatus' | 'updateGitHubSettings' | 'signOutGitHub'>;
 
 const description = 'Lets the agent link pull requests and follow their checks';
 
@@ -81,14 +78,6 @@ export default function GitHubConnector({
 				version: status?.cliVersion ?? null,
 				checking,
 				busy,
-				retry: {
-					running: pending === 'install',
-					onRetry: () =>
-						void act('install', async () => {
-							const install = await localApi.retryGitHubInstall(userId);
-							setStatus((current) => current && { ...current, install });
-						})
-				},
 				onRefresh: () => void reload()
 			})}
 		>

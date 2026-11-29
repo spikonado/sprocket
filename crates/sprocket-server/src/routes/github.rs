@@ -4,7 +4,6 @@ use axum::Json;
 use axum::extract::State;
 use axum::routing::{get, post};
 use serde::Deserialize;
-use sprocket_host::ToolInstall;
 use sprocket_host::device_sign_in::SignInStatus;
 use sprocket_host::github_connector::GitHubConnectorStatus;
 use sprocket_host::project_attachments::{WorkspacePathResolution, resolve_workspace_path};
@@ -102,7 +101,6 @@ pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/connectors/github", get(status_handler))
         .route("/connectors/github/settings", post(update_handler))
-        .route("/connectors/github/install", post(install_handler))
         .route(
             "/connectors/github/sign-in",
             get(sign_in_status_handler).post(sign_in_handler),
@@ -157,13 +155,6 @@ async fn update_handler(
         .await
         .map_err(|error| ApiError::internal_with("failed to save GitHub settings", error))?;
     Ok(Json(state.host.github.status().await))
-}
-
-async fn install_handler(
-    State(state): State<AppState>,
-    AuthorizedJson(_): AuthorizedJson<UserRequest>,
-) -> Json<ToolInstall> {
-    Json(state.host.github.retry_install().await)
 }
 
 async fn sign_in_status_handler(

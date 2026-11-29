@@ -223,6 +223,12 @@ Older releases restricted private files to OWNER RIGHTS, so files an elevated ru
 
 Transcripts from released clients lack `providerMetadata.rigNative` and `origin`. In `crates/sprocket-agent/src/history.rs`, `legacy_text_native_item` and `legacy_tool_call_fields` rebuild native items from their older `providerMetadata` fields, and a missing `reasoningIssuer` means `LEGACY_REASONING_ISSUER`. Released clients stored Anthropic thinking signatures as `openai.reasoningEncryptedContent`, so `legacy_anthropic_thinking` rebuilds the `thinking` block for an `anthropic.messages` origin. `assign_unidentified_legacy_history_origin` in `crates/sprocket-agent/src/types.rs` assigns the selected model's origin. Keep these fallbacks until a versioned migration rewrites all stored local JSONL and Convex transcripts.
 
+## Repository file shims
+
+### KiCad connector pins at the old path
+
+Released hosts install and update the KiCad connector from `tools/kicad/{releases.json,requirements.txt,kipy-api.py,kicad-view.py}` at the last `main` commit that changed `tools/kicad/releases.json`. `integrations/kicad/update-release.mjs` copies those files from `integrations/kicad` to `tools/kicad` with every new pin, and the integrations workflow commits both. Once hosts released before the move to `integrations/kicad` age out, delete `tools/kicad` and the copy step.
+
 ## Launcher process shims
 
 ### Renamed npm package

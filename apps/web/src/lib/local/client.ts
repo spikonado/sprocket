@@ -813,11 +813,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId, ...update })
 			}),
-		retryGitHubInstall: async (userId) =>
-			await request('/api/connectors/github/install', toolInstallSchema, {
-				method: 'POST',
-				body: JSON.stringify({ userId })
-			}),
 		cloneRepository: (input) =>
 			request('/api/github/clone', workspacePathResolutionSchema, {
 				method: 'POST',

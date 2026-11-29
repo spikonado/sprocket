@@ -165,11 +165,6 @@ impl PinnedTool {
         });
     }
 
-    pub(crate) async fn retry_install(self: &Arc<Self>) -> ToolInstall {
-        self.prepare();
-        self.install_state().await
-    }
-
     /// Kept for `install_state` until the next attempt.
     fn set_failure(&self, failure: Option<String>) {
         *self.lock_failure() = failure;

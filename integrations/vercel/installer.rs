@@ -63,7 +63,7 @@ impl VercelConnector {
             tool: Arc::new(IntegrationTool::new(
                 data_dir,
                 "vercel",
-                include_str!("../../tools/vercel/releases.json"),
+                include_str!("releases.json"),
                 unpack,
             )?),
             sign_ins: Arc::default(),

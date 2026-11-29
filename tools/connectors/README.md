@@ -12,8 +12,9 @@ manifests for the host.
 Package skills live in `integrations/<id>/skills/<name>/SKILL.md` and have a skill component in the
 manifest. Their integration requirement comes from package ownership, so their frontmatter needs
 no `requires-integration`. Standalone skills remain in `crates/sprocket-workspace/skills` and can
-still use `requires-integration` frontmatter. KiCad's separately released support files remain in
-`tools/kicad`.
+still use `requires-integration` frontmatter. Integrations with a `software` component keep its
+pinned release and `update-release.mjs` next to the manifest. The weekly integrations workflow
+runs them.
 
 MCP registries only suggest additions. `suggest-connectors.ts` reads the
 [official MCP Registry](https://registry.modelcontextprotocol.io) and writes up to ten servers to

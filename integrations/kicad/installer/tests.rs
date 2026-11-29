@@ -25,8 +25,7 @@ async fn check_finds(connector: &KiCadConnector, version: &str) {
         latest: Ok(Arc::new(Latest {
             version: version.to_owned(),
             commit: String::new(),
-            release: serde_json::from_str(include_str!("../../../tools/kicad/releases.json"))
-                .unwrap(),
+            release: serde_json::from_str(include_str!("../releases.json")).unwrap(),
         })),
     });
 }

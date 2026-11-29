@@ -31,9 +31,6 @@ function mount(status: GitHubStatus = signedIn) {
 			return status;
 		}),
 		signOutGitHub: vi.fn<GitHubApi['signOutGitHub']>(async () => status),
-		retryGitHubInstall: vi.fn<GitHubApi['retryGitHubInstall']>(async () => ({
-			state: 'installing'
-		})),
 		fetchConnectorSignIn: vi.fn<GitHubApi['fetchConnectorSignIn']>(async () => ({
 			state: 'idle'
 		})),
@@ -101,16 +98,6 @@ it('signs in to a new Enterprise host', async () => {
 		host: 'github.acme.com'
 	});
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
-});
-
-it('retries a failed GitHub CLI install', async () => {
-	const api = mount({ ...signedIn, install: { state: 'failed', error: 'Download failed.' } });
-
-	expect(await screen.findByText('Download failed.')).toBeTruthy();
-	fireEvent.click(screen.getByRole('button', { name: 'Retry install' }));
-
-	expect(api.retryGitHubInstall).toHaveBeenCalledWith('user-a');
-	await waitFor(() => expect(screen.queryByText('Download failed.')).toBeNull());
 });
 
 it('turns one host off and back on', async () => {

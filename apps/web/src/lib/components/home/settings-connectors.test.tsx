@@ -71,7 +71,6 @@ function mount(
 					uninstallIntegration,
 					setIntegrationEnabled,
 					fetchGitHubStatus: unused,
-					retryGitHubInstall: unused,
 					fetchVercelStatus: unused,
 					updateGitHubSettings: unused,
 					signOutGitHub: unused,

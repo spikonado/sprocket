@@ -32,7 +32,7 @@ use crate::tool_install::{
 const REF_VARIABLE: &str = "SPROCKET_KICAD_CONNECTOR_REF";
 const COMMITS_URL: &str = "https://api.github.com/repos/spikonado/sprocket/commits";
 const FILES_URL: &str = "https://raw.githubusercontent.com/spikonado/sprocket";
-const TOOL_DIR: &str = "tools/kicad";
+const TOOL_DIR: &str = "integrations/kicad";
 const RELEASES_FILE: &str = "releases.json";
 const REQUIREMENTS_FILE: &str = "requirements.txt";
 const KIPY_API_FILE: &str = "kipy-api.py";

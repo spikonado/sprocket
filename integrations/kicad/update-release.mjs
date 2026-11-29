@@ -495,7 +495,7 @@ function releaseNotes(build, kipyCommit, routingToolsRelease, buildCommit) {
 		'',
 		'`requirements.txt` pins the Python dependencies of both.',
 		'',
-		`Built by https://github.com/${REPOSITORY}/tree/${buildCommit}/tools/kicad.`
+		`Built by https://github.com/${REPOSITORY}/tree/${buildCommit}/integrations/kicad.`
 	].join('\n');
 }
 
@@ -507,7 +507,7 @@ function replaceUnmergedRelease(tag) {
 			'api',
 			'-H',
 			'Accept: application/vnd.github.raw',
-			`repos/${REPOSITORY}/contents/tools/kicad/releases.json`
+			`repos/${REPOSITORY}/contents/integrations/kicad/releases.json`
 		])
 	);
 
@@ -669,5 +669,10 @@ await writeFile(
 	releasesPath,
 	`${JSON.stringify({ version, kicad: { version: build.version, commit: build.commit }, platforms, kipy: { commit: kipyCommit, ...asset('-py3-none-any.whl') }, routingTools }, null, '\t')}\n`
 );
+
+// Released clients read pins from the old directory. See BACKWARDS_COMPATIBILITY.md.
+for (const file of ['releases.json', 'requirements.txt', 'kipy-api.py', 'kicad-view.py']) {
+	copyFileSync(join(toolDir, file), join(toolDir, '..', '..', 'tools', 'kicad', file));
+}
 
 console.log(`Pinned KiCad connector v${version}.`);

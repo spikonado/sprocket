@@ -56,10 +56,6 @@ impl GitHubConnector {
         }
     }
 
-    pub async fn retry_install(&self) -> ToolInstall {
-        self.gh.retry_install().await
-    }
-
     pub async fn update(&self, change: impl FnOnce(&mut GitHubSettings)) -> anyhow::Result<()> {
         let _guard = self.write_lock.lock().await;
         let mut settings = github::settings();

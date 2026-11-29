@@ -42,7 +42,6 @@ function localApi(overrides: Partial<ConnectorsApi> = {}): ConnectorsApi {
 		uninstallIntegration: unused,
 		setIntegrationEnabled: unused,
 		fetchGitHubStatus: unused,
-		retryGitHubInstall: unused,
 		updateGitHubSettings: unused,
 		signOutGitHub: unused,
 		fetchVercelStatus: unused,

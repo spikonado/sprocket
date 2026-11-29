@@ -1,0 +1,57 @@
+name: Open update pull request
+description: >-
+  Commits the given paths to a bot branch and opens or updates its pull request
+  against the default branch.
+
+inputs:
+  branch:
+    description: Bot branch to force-push.
+    required: true
+  title:
+    description: Commit and pull request title.
+    required: true
+  body:
+    description: Pull request body.
+    required: true
+  paths:
+    description: Space-separated paths to commit.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BRANCH_NAME: ${{ inputs.branch }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body }}
+        PATHS: ${{ inputs.paths }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        read -ra paths <<<"$PATHS"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git switch -c "$BRANCH_NAME"
+        git add -- "${paths[@]}"
+        git commit -m "$TITLE"
+
+        git fetch origin "$BRANCH_NAME:refs/remotes/origin/$BRANCH_NAME" || true
+        git push --force-with-lease --set-upstream origin "$BRANCH_NAME"
+
+        pr_number="$(
+          gh pr list \
+            --base "$DEFAULT_BRANCH" \
+            --head "$BRANCH_NAME" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty'
+        )"
+        if [[ -z "$pr_number" ]]; then
+          gh pr create \
+            --base "$DEFAULT_BRANCH" \
+            --head "$BRANCH_NAME" \
+            --title "$TITLE" \
+            --body "$BODY"
+        else
+          gh pr edit "$pr_number" --title "$TITLE" --body "$BODY"
+        fi
