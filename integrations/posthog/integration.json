@@ -3,5 +3,5 @@
 	"name": "PostHog",
 	"description": "Query analytics, manage feature flags and experiments, and investigate errors in PostHog.",
 	"iconUrl": "https://brand.posthog.com/logo/posthog-logomark-square.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.posthog.com/mcp" }]
+	"components": [{ "type": "mcp", "id": "posthog", "url": "https://mcp.posthog.com/mcp" }]
 }

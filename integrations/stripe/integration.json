@@ -3,5 +3,5 @@
 	"name": "Stripe",
 	"description": "MCP server integrating with Stripe - tools for customers, products, payments, and more.",
 	"iconUrl": "https://images.stripeassets.com/fzn2n1nzq965/1hgcBNd12BfT9VLgbId7By/01d91920114b124fb4cf6d448f9f06eb/favicon.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.stripe.com/" }]
+	"components": [{ "type": "mcp", "id": "stripe", "url": "https://mcp.stripe.com/" }]
 }

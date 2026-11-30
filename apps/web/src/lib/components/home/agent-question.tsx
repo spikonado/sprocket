@@ -9,7 +9,8 @@ import {
 	type AgentQuestionOption
 } from '@convex/lib/agentQuestions';
 import {
-	integrationCatalog,
+	builtInIntegration,
+	CUSTOM_PREFIX,
 	integrationEnabled,
 	remoteMcpIntegration,
 	type IntegrationPackage
@@ -22,7 +23,6 @@ import {
 	RemoteConnectorSetup,
 	normalizedMcpUrl
 } from './mcp-connectors';
-import { REMOTE_MCP_PREFIX, remoteMcpConnector } from './mcp-connectors-client';
 import type { ConnectorsApi } from './settings-connectors';
 import { useIntegrationBundles } from './use-connectors';
 
@@ -164,11 +164,7 @@ function ConnectorRequest({
 }) {
 	const { connector } = detail;
 	const catalog = connector.type === 'known' ? remoteMcpIntegration(connector.id) : undefined;
-
-	const builtin =
-		connector.type === 'known'
-			? integrationCatalog.find((entry) => entry.id === connector.id && entry.installer)
-			: undefined;
+	const builtin = connector.type === 'known' ? builtInIntegration(connector.id) : undefined;
 
 	const preferences = useQuery(api.integrations.listMine, {});
 	const servers = useQuery(api.mcpServers.listMine, {});
@@ -176,13 +172,13 @@ function ConnectorRequest({
 	const { pending, error, act } = useConnectorAction<'enable'>('the integration');
 
 	const remote = catalog
-		? servers?.find((server) => server.catalogId === catalog.id)
+		? servers?.find((server) => server.integrationId === catalog.integrationId)
 		: connector.type === 'http'
 			? servers?.find((server) => server.url === normalizedMcpUrl(connector.url))
 			: undefined;
 
 	const preferenceId = remote
-		? remoteMcpConnector(remote).id
+		? remote.integrationId
 		: connector.type === 'known' && !catalog
 			? connector.id
 			: null;
@@ -237,7 +233,7 @@ function ConnectorRequest({
 					entry={catalog}
 					onConnected={connected}
 				/>
-			) : connector.id.startsWith(REMOTE_MCP_PREFIX) ? (
+			) : connector.id.startsWith(CUSTOM_PREFIX) ? (
 				<RemoteConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}
@@ -246,7 +242,7 @@ function ConnectorRequest({
 				/>
 			) : !setup.localApi ? (
 				openSprocket
-			) : builtin ? (
+			) : builtin?.installer ? (
 				<BuiltinConnectorRequest
 					entry={builtin}
 					userId={setup.userId}

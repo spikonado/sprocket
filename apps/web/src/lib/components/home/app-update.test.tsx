@@ -102,7 +102,6 @@ const outdatedKiCad: IntegrationBundleStatus = {
 	id: 'kicad',
 	name: 'KiCad',
 	description: 'Design PCBs',
-	components: [],
 	state: 'ready',
 	error: null,
 	updateAvailable: true,

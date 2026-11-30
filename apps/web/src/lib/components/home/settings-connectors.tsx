@@ -3,6 +3,7 @@ import { ChevronLeft, Plus } from 'lucide-react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
+	builtInId,
 	integrationCatalog,
 	integrationEnabled,
 	installsSoftware,
@@ -42,11 +43,7 @@ import {
 	useMcpConnectorList,
 	type McpApi
 } from './mcp-connectors';
-import {
-	REMOTE_MCP_PREFIX,
-	remoteMcpConnector,
-	type RemoteMcpServer
-} from './mcp-connectors-client';
+import { remoteMcpConnector, type RemoteMcpServer } from './mcp-connectors-client';
 import { useIntegrationBundles } from './use-connectors';
 import type { VercelApi } from './vercel-connector';
 
@@ -64,16 +61,15 @@ const localPackages = integrationCatalog.filter((entry) => entry.installer);
 function selectionId(selection: Selection | null, servers: RemoteMcpServer[] | undefined) {
 	switch (selection?.type) {
 		case 'builtin':
-			return selection.entry.id;
+			return builtInId(selection.entry);
 		case 'local':
 			return selection.connector.id;
 		case 'remote':
 			return selection.integrationId;
-		case 'catalog': {
-			const server = servers?.find((server) => server.catalogId === selection.entry.id);
-
-			return server ? remoteMcpConnector(server).id : null;
-		}
+		case 'catalog':
+			return servers?.some((server) => server.integrationId === selection.entry.integrationId)
+				? selection.entry.integrationId
+				: null;
 
 		default:
 			return null;
@@ -234,11 +230,11 @@ function ConnectorList({
 		return keywords.every((keyword) => text.includes(keyword));
 	};
 
-	const addedCatalogIds = new Set(mcp.remote?.map((server) => server.catalogId));
+	const addedIntegrationIds = new Set(mcp.remote?.map((server) => server.integrationId));
 
 	const local = localPackages.map((entry) => {
 		const bundle = bundles?.find((bundle) => bundle.id === entry.id);
-		const enabled = integrationEnabled(preferences, entry.id);
+		const enabled = integrationEnabled(preferences, builtInId(entry));
 
 		return { entry, bundle, enabled };
 	});
@@ -252,7 +248,9 @@ function ConnectorList({
 	const availableRemote =
 		mcp.remote === undefined
 			? []
-			: remoteMcpCatalog.filter((entry) => !addedCatalogIds.has(entry.id) && matches(entry));
+			: remoteMcpCatalog.filter(
+					(entry) => !addedIntegrationIds.has(entry.integrationId) && matches(entry)
+				);
 
 	const available = [
 		...availableLocal.map(({ entry }) => ({ type: 'builtin', entry }) satisfies Selection),
@@ -280,7 +278,7 @@ function ConnectorList({
 							actions={
 								<>
 									<AccountEnablement
-										id={entry.id}
+										id={builtInId(entry)}
 										name={entry.name}
 										enabled={enabled}
 										loading={preferences === undefined}
@@ -327,20 +325,21 @@ function ConnectorList({
 						/>
 					))}
 					{mcp.remote?.map((server) => {
-						const catalog = remoteMcpIntegration(server.catalogId);
-						const { id } = remoteMcpConnector(server);
+						const catalog = remoteMcpIntegration(server.integrationId);
+						const connector = remoteMcpConnector(server);
+						const id = server.integrationId;
 
 						return (
 							<ConnectorRow
 								key={id}
 								logo={<McpLogo iconUrl={catalog?.iconUrl} />}
-								name={server.name}
+								name={connector.name}
 								detail={catalog?.description ?? 'Remote MCP server'}
 								actions={
 									<>
 										<AccountEnablement
 											id={id}
-											name={server.name}
+											name={connector.name}
 											enabled={integrationEnabled(preferences, id)}
 											loading={preferences === undefined}
 										/>
@@ -356,7 +355,7 @@ function ConnectorList({
 											<McpRemoveButton
 												userId={userId}
 												localApi={localApi}
-												connector={remoteMcpConnector(server)}
+												connector={connector}
 												remote={server}
 											/>
 										)}
@@ -497,19 +496,7 @@ function ConnectorDetail({
 				/>
 			);
 		case 'custom':
-			return (
-				<CustomConnectorForm
-					userId={userId}
-					localApi={localApi}
-					onAdded={(added) =>
-						onSelect(
-							added.type === 'local'
-								? { type: 'local', connector: added.connector }
-								: { type: 'remote', integrationId: `${REMOTE_MCP_PREFIX}${added.integrationId}` }
-						)
-					}
-				/>
-			);
+			return <CustomConnectorForm userId={userId} localApi={localApi} onAdded={onSelect} />;
 		case 'builtin': {
 			const { entry } = selection;
 

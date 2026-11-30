@@ -45,8 +45,11 @@ import webflow from './webflow/integration.json' with { type: 'json' };
 import zapier from './zapier/integration.json' with { type: 'json' };
 
 export type IntegrationComponent =
-	{ type: 'cli'; command: string } | { type: 'skill'; name: string } | { type: 'mcp'; url: string };
+	| { type: 'cli'; command: string }
+	| { type: 'skill'; name: string }
+	| { type: 'mcp'; id: string; url: string };
 
+/** `id` is bare in the manifest; everywhere else built-in IDs carry `BUILT_IN_PREFIX`. */
 export type IntegrationPackage = {
 	id: string;
 	name: string;
@@ -105,7 +108,39 @@ export const integrationCatalog = [
 	zapier
 ] as readonly IntegrationPackage[];
 
-export type RemoteMcpIntegration = IntegrationPackage & { url: string };
+export const BUILT_IN_PREFIX = 'built-in:';
+export const CUSTOM_PREFIX = 'custom:';
+export const LOCAL_PREFIX = 'local:';
+
+const MAX_INTEGRATION_ID_LENGTH = 40;
+
+/** Checks the part of a custom or local integration ID after its prefix. */
+export function validIntegrationId(id: string) {
+	return id.length <= MAX_INTEGRATION_ID_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
+}
+
+export function integrationSlug(name: string) {
+	return name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.slice(0, MAX_INTEGRATION_ID_LENGTH)
+		.replace(/^-+|-+$/g, '');
+}
+
+export function builtInId({ id }: Pick<IntegrationPackage, 'id'>) {
+	return `${BUILT_IN_PREFIX}${id}`;
+}
+
+export function builtInIntegration(id: string | undefined) {
+	return integrationCatalog.find((integration) => builtInId(integration) === id);
+}
+
+/** `integrationId` and `serverId` are prefixed. */
+export type RemoteMcpIntegration = IntegrationPackage & {
+	integrationId: string;
+	serverId: string;
+	url: string;
+};
 
 export function integrationEnabled(
 	preferences: { id: string; enabled: boolean }[] | undefined,
@@ -120,10 +155,20 @@ export function installsSoftware({ installer }: Pick<IntegrationPackage, 'instal
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
 	integration.components.flatMap((component) =>
-		component.type === 'mcp' ? [{ ...integration, url: component.url }] : []
+		component.type === 'mcp'
+			? [
+					{
+						...integration,
+						integrationId: builtInId(integration),
+						serverId: `${BUILT_IN_PREFIX}${component.id}`,
+						url: component.url
+					}
+				]
+			: []
 	)
 );
 
+/** Looks up a built-in remote MCP integration by its prefixed integration ID. */
 export function remoteMcpIntegration(id: string | undefined) {
-	return remoteMcpCatalog.find((integration) => integration.id === id);
+	return remoteMcpCatalog.find((integration) => integration.integrationId === id);
 }

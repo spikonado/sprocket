@@ -5,7 +5,9 @@ import { api } from '@convex/_generated/api';
 import type { AgentQuestionDetail } from '@convex/lib/agentQuestions';
 import { cn } from '$lib/utils';
 import {
+	integrationSlug,
 	remoteMcpIntegration,
+	validIntegrationId,
 	type RemoteMcpIntegration
 } from '../../../../../../integrations/catalog';
 import type { LocalApi, McpConnector, McpTool, ToolPolicy } from '$lib/types/sprocket';
@@ -260,7 +262,7 @@ export function CatalogConnectorSetup({
 	enablement?: ReactNode;
 }) {
 	const servers = useQuery(api.mcpServers.listMine, {});
-	const remote = servers?.find((server) => server.catalogId === entry.id);
+	const remote = servers?.find((server) => server.integrationId === entry.integrationId);
 
 	return (
 		<McpConnectorPanel
@@ -270,7 +272,7 @@ export function CatalogConnectorSetup({
 				remote
 					? remoteMcpConnector(remote)
 					: {
-							id: entry.id,
+							id: entry.serverId,
 							name: entry.name,
 							transport: { type: 'http', url: entry.url, headers: [] }
 						}
@@ -468,6 +470,8 @@ export function CustomConnectorForm({
 	const addConnector = useAddMcpConnector(userId, localApi);
 	const [type, setType] = useState<'stdio' | 'http'>(localApi ? 'stdio' : 'http');
 	const [name, setName] = useState('');
+	const [editedId, setEditedId] = useState<string | null>(null);
+	const id = editedId ?? integrationSlug(name);
 	const [command, setCommand] = useState('');
 	const [args, setArgs] = useState('');
 	const [url, setUrl] = useState('');
@@ -481,6 +485,7 @@ export function CustomConnectorForm({
 
 		void act('add', async () => {
 			const added = await addConnector({
+				id,
 				name: name.trim(),
 				transport:
 					type === 'stdio'
@@ -495,6 +500,7 @@ export function CustomConnectorForm({
 
 			onAdded(added);
 			setName('');
+			setEditedId(null);
 			setCommand('');
 			setArgs('');
 			setUrl('');
@@ -554,6 +560,7 @@ export function CustomConnectorForm({
 						disabled={busy}
 					/>
 				</Field>
+				<IntegrationIdField value={id} onChange={setEditedId} disabled={busy} />
 				{type === 'stdio' ? (
 					<>
 						<Field label="Command">
@@ -639,7 +646,7 @@ export function CustomConnectorForm({
 					<button
 						type="submit"
 						className={primaryButtonClass}
-						disabled={busy || !name.trim() || !target}
+						disabled={busy || !name.trim() || !validIntegrationId(id) || !target}
 					>
 						Add integration
 					</button>
@@ -672,6 +679,7 @@ export function RequestedConnectorSetup({
 
 	const names = secretNames(connector);
 	const [values, setValues] = useState<Record<string, string>>({});
+	const [id, setId] = useState(() => integrationSlug(connector.name));
 	const { pending, error, act } = useConnectorAction<'add'>(connector.name);
 	const busy = pending !== null;
 
@@ -683,6 +691,7 @@ export function RequestedConnectorSetup({
 
 		void act('add', async () => {
 			const added = await addConnector({
+				id,
 				name: connector.name,
 				transport:
 					connector.type === 'stdio'
@@ -730,6 +739,7 @@ export function RequestedConnectorSetup({
 						<input className={cn(inputClass, 'font-mono')} value={connector.url} readOnly />
 					</Field>
 				)}
+				<IntegrationIdField value={id} onChange={setId} disabled={busy} />
 				{names.map((name) => (
 					<Field key={name} label={name} mono>
 						<input
@@ -753,7 +763,7 @@ export function RequestedConnectorSetup({
 					<button
 						type="submit"
 						className={primaryButtonClass}
-						disabled={busy || addedRemoteId !== null}
+						disabled={busy || addedRemoteId !== null || !validIntegrationId(id)}
 					>
 						Add integration
 					</button>
@@ -779,8 +789,7 @@ export function RemoteConnectorSetup({
 	enablement?: ReactNode;
 }) {
 	const servers = useQuery(api.mcpServers.listMine, {});
-
-	const remote = servers?.find((server) => remoteMcpConnector(server).id === integrationId);
+	const remote = servers?.find((server) => server.integrationId === integrationId);
 
 	if (!remote) {
 		return (
@@ -798,11 +807,36 @@ export function RemoteConnectorSetup({
 			localApi={localApi}
 			connector={remoteMcpConnector(remote)}
 			remote={remote}
-			catalog={remoteMcpIntegration(remote.catalogId)}
+			catalog={remoteMcpIntegration(remote.integrationId)}
 			onConnected={onConnected}
 			onRemoved={onRemoved}
 			enablement={enablement}
 		/>
+	);
+}
+
+function IntegrationIdField({
+	value,
+	onChange,
+	disabled
+}: {
+	value: string;
+	onChange: (id: string) => void;
+	disabled: boolean;
+}) {
+	return (
+		<Field label="ID" hint="Lowercase letters, numbers, and dashes.">
+			<input
+				className={cn(inputClass, 'font-mono')}
+				value={value}
+				onChange={(event) => onChange(event.currentTarget.value)}
+				placeholder="linear"
+				aria-invalid={value !== '' && !validIntegrationId(value)}
+				autoComplete="off"
+				spellCheck={false}
+				disabled={disabled}
+			/>
+		</Field>
 	);
 }
 

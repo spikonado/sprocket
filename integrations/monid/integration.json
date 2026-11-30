@@ -3,5 +3,5 @@
 	"name": "Monid",
 	"description": "Discover, inspect, and run thousands of data tools from one balance, paid per call.",
 	"iconUrl": "https://monid.ai/favicon.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.monid.ai/v1" }]
+	"components": [{ "type": "mcp", "id": "monid", "url": "https://mcp.monid.ai/v1" }]
 }

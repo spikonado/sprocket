@@ -53,7 +53,7 @@ fn main() {
                     &manifest_dir,
                     name,
                     format!("../../integrations/{id}/skills/{name}/SKILL.md"),
-                    Some(id.to_string()),
+                    Some(format!("built-in:{id}")),
                 );
             }
         }

@@ -3,5 +3,5 @@
 	"name": "GitLab",
 	"description": "Official GitLab MCP Server",
 	"iconUrl": "https://about.gitlab.com/images/ico/favicon-192x192.png",
-	"components": [{ "type": "mcp", "url": "https://gitlab.com/api/v4/mcp" }]
+	"components": [{ "type": "mcp", "id": "gitlab", "url": "https://gitlab.com/api/v4/mcp" }]
 }

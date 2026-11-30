@@ -67,9 +67,12 @@ export default defineSchema({
 	}).index('by_userId_and_machineId', ['userId', 'machineId']),
 	mcpServers: defineTable({
 		userId: v.string(),
+		// `built-in:<catalog id>` or `custom:<id>`.
 		integrationId: v.string(),
-		name: v.string(),
+		// Custom servers only; built-in names come from the catalog.
+		name: v.optional(v.string()),
 		url: v.string(),
+		// Rows from before `migrations:prefixMcpServerIds`.
 		catalogId: v.optional(v.string()),
 		auth: vMcpServerAuth,
 		headerNames: v.array(v.string()),

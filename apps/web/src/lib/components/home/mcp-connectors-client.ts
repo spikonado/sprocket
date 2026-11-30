@@ -1,11 +1,10 @@
 import { useAction, type ConvexReactClient } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
+import { CUSTOM_PREFIX, remoteMcpIntegration } from '../../../../../../integrations/catalog';
 import type { LocalApi, McpConnector, NewMcpConnector } from '$lib/types/sprocket';
 
 export type RemoteMcpServer = FunctionReturnType<typeof api.mcpServers.listMine>[number];
-
-export const REMOTE_MCP_PREFIX = 'remote:';
 
 export function waitForMcpConnector(convex: ConvexReactClient, integrationId: string) {
 	return new Promise<RemoteMcpServer>((resolve, reject) => {
@@ -33,9 +32,11 @@ export function waitForMcpConnector(convex: ConvexReactClient, integrationId: st
 }
 
 export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
+	const catalog = remoteMcpIntegration(server.integrationId);
+
 	return {
-		id: `${REMOTE_MCP_PREFIX}${server.integrationId}`,
-		name: server.name,
+		id: catalog?.serverId ?? server.integrationId,
+		name: catalog?.name ?? server.name ?? server.integrationId,
 		transport: { type: 'http', url: server.url, headers: server.headerNames }
 	};
 }
@@ -65,7 +66,10 @@ export function useAddMcpConnector(
 
 	return async (connector: NewMcpConnector): Promise<AddedConnector> => {
 		if (connector.transport.type === 'http' && isRemoteMcpUrl(connector.transport.url)) {
-			const integrationId = await addRemote({
+			const integrationId = `${CUSTOM_PREFIX}${connector.id}`;
+
+			await addRemote({
+				integrationId,
 				name: connector.name,
 				url: connector.transport.url,
 				headers: connector.transport.headers

@@ -3,5 +3,5 @@
 	"name": "Mintlify Admin",
 	"description": "Edit, publish, and manage your Mintlify docs: pages, navigation, settings, and analytics.",
 	"iconUrl": "https://www.mintlify.com/favicon.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.mintlify.com/" }]
+	"components": [{ "type": "mcp", "id": "mintlify", "url": "https://mcp.mintlify.com/" }]
 }

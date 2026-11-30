@@ -122,23 +122,23 @@ describe('executor', () => {
 			result: {
 				results: [
 					{
-						integration: 'remote:work-tracker',
+						integration: 'custom:work-tracker',
 						status: 'connected',
 						description: 'Track and search issues'
 					},
 					{
-						integration: 'github',
+						integration: 'built-in:github',
 						status: 'connected',
 						description: 'Use gh issue list'
 					},
 					{
-						integration: 'remote:other-tracker',
+						integration: 'built-in:linear',
 						status: 'not_connected',
 						description: 'Manage issues'
 					}
 				],
 				unavailable: [
-					{ integration: 'remote:offline', error: 'Connection closed' },
+					{ integration: 'custom:offline', error: 'Connection closed' },
 					{ error: 'Local MCP connectors: unavailable' }
 				]
 			}
@@ -146,22 +146,22 @@ describe('executor', () => {
 		{
 			scenario: 'integration tool discovery',
 			kind: 'service_describe',
-			payload: { server: 'remote:work-tracker' },
+			payload: { server: 'custom:work-tracker' },
 			result: {
 				tools: [
-					{ path: 'remote:work-tracker/search', policy: 'enabled' },
-					{ path: 'remote:work-tracker/delete', policy: 'disabled' }
+					{ path: 'custom:work-tracker/search', policy: 'enabled' },
+					{ path: 'custom:work-tracker/delete', policy: 'disabled' }
 				]
 			}
 		},
 		{
 			scenario: 'tool schema discovery',
 			kind: 'service_tool_describe',
-			payload: { paths: ['remote:work-tracker/search'] },
+			payload: { paths: ['custom:work-tracker/search'] },
 			result: {
 				tools: [
 					{
-						path: 'remote:work-tracker/search',
+						path: 'custom:work-tracker/search',
 						description: 'Search issues',
 						inputSchema:
 							'{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}',
@@ -633,7 +633,7 @@ describe('executor', () => {
 						answer: { optionId: 'connected' },
 						access: {
 							clis: [{ command: 'gh' }],
-							mcpServers: ['remote:work-tracker']
+							mcpServers: ['custom:work-tracker']
 						},
 						skills: [{ name: 'github', description: 'Work with GitHub repositories.' }]
 					}

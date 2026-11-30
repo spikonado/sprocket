@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::Host;
 use crate::tool_install::SoftwareState;
 
+pub const BUILT_IN_PREFIX: &str = "built-in:";
+
 pub trait Installer: Send + Sync {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState>;
     fn ready(&self) -> BoxFuture<'_, bool>;
@@ -21,7 +23,10 @@ pub trait Software: Installer {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
+    /// The bare catalog ID from the manifest.
     pub id: String,
+    #[serde(skip)]
+    pub integration_id: String,
     pub name: String,
     pub description: String,
     pub components: Vec<Component>,
@@ -38,10 +43,13 @@ impl Bundle {
             })
     }
 
-    pub fn has_mcp(&self) -> bool {
+    pub fn mcp_server_id(&self) -> Option<String> {
         self.components
             .iter()
-            .any(|component| matches!(component, Component::Mcp { .. }))
+            .find_map(|component| match component {
+                Component::Mcp { id, .. } => Some(format!("{BUILT_IN_PREFIX}{id}")),
+                _ => None,
+            })
     }
 }
 
@@ -49,7 +57,7 @@ impl Bundle {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Component {
     Cli { command: String },
-    Mcp { url: String },
+    Mcp { id: String, url: String },
     Skill { name: String },
 }
 
@@ -57,14 +65,32 @@ pub fn bundles() -> &'static [Bundle] {
     static BUNDLES: LazyLock<Vec<Bundle>> = LazyLock::new(|| {
         sprocket_workspace::INTEGRATION_MANIFESTS
             .iter()
-            .map(|json| serde_json::from_str(json).expect("reviewed integration manifest"))
+            .map(|json| {
+                let mut bundle: Bundle =
+                    serde_json::from_str(json).expect("reviewed integration manifest");
+                bundle.integration_id = format!("{BUILT_IN_PREFIX}{}", bundle.id);
+                bundle
+            })
             .collect()
     });
     &BUNDLES
 }
 
+/// Looks up a manifest by its bare catalog ID.
 pub fn bundle(id: &str) -> Option<&'static Bundle> {
     bundles().iter().find(|bundle| bundle.id == id)
+}
+
+pub fn built_in(integration_id: &str) -> Option<&'static Bundle> {
+    bundles()
+        .iter()
+        .find(|bundle| bundle.integration_id == integration_id)
+}
+
+pub fn built_in_with_server(server_id: &str) -> Option<&'static Bundle> {
+    bundles()
+        .iter()
+        .find(|bundle| bundle.mcp_server_id().as_deref() == Some(server_id))
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -83,7 +109,6 @@ pub struct BundleStatus {
     pub id: &'static str,
     pub name: &'static str,
     pub description: &'static str,
-    pub components: &'static [Component],
     pub state: SetupState,
     pub error: Option<String>,
     pub update_available: bool,
@@ -161,7 +186,6 @@ impl Host {
             id: &bundle.id,
             name: &bundle.name,
             description: &bundle.description,
-            components: &bundle.components,
             state,
             error,
             update_available,

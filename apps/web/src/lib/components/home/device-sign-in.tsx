@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LoaderCircle } from 'lucide-react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import { builtInId } from '../../../../../../integrations/catalog';
 import type { LocalApi, SignInStatus, SignInTarget } from '$lib/types/sprocket';
 import { caughtMessage } from './use-connectors';
 
@@ -75,8 +76,8 @@ export function useDeviceSignIn(
 	async function start() {
 		setStatus({ state: 'starting' });
 
-		const request = setEnabled({ id: target.connector, enabled: true }).then(() =>
-			signInApi.startConnectorSignIn(userId, target)
+		const request = setEnabled({ id: builtInId({ id: target.connector }), enabled: true }).then(
+			() => signInApi.startConnectorSignIn(userId, target)
 		);
 
 		pendingStart.current = request;

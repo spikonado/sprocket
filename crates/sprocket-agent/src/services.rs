@@ -91,9 +91,8 @@ pub struct IntegrationAccess {
     pub clis: Vec<IntegrationCli>,
     /// MCP server IDs for service_describe.
     pub mcp_servers: Vec<String>,
-    // Match skills against the verified components, which can have their own IDs.
     #[serde(skip)]
-    pub skill_integrations: Vec<String>,
+    pub integration_id: String,
 }
 
 #[derive(Debug, Serialize)]

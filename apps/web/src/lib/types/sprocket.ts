@@ -225,10 +225,7 @@ export type GitHubSettingsUpdate = {
 
 export type IntegrationPreference = { id: string; enabled: boolean };
 
-export type IntegrationBundleStatus = Pick<
-	IntegrationPackage,
-	'id' | 'name' | 'description' | 'components'
-> & {
+export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | 'description'> & {
 	state: 'notInstalled' | 'installing' | 'needsAuth' | 'ready' | 'failed';
 	error: string | null;
 	updateAvailable: boolean;
@@ -246,7 +243,9 @@ export type McpConnector = {
 		| { type: 'http'; url: string; headers: string[] };
 };
 
+/** `id` is bare; the store it lands in adds the prefix. */
 export type NewMcpConnector = {
+	id: string;
 	name: string;
 	transport:
 		| { type: 'stdio'; command: string; args: string[]; env: Record<string, string> }

@@ -3,5 +3,5 @@
 	"name": "monday.com",
 	"description": "MCP server for monday.com integration.",
 	"iconUrl": "https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png",
-	"components": [{ "type": "mcp", "url": "https://mcp.monday.com/mcp" }]
+	"components": [{ "type": "mcp", "id": "monday", "url": "https://mcp.monday.com/mcp" }]
 }

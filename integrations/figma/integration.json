@@ -3,5 +3,5 @@
 	"name": "Figma",
 	"description": "The Figma MCP server brings Figma design context directly into your AI workflow.",
 	"iconUrl": "https://static.figma.com/app/icon/2/favicon.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.figma.com/mcp" }]
+	"components": [{ "type": "mcp", "id": "figma", "url": "https://mcp.figma.com/mcp" }]
 }

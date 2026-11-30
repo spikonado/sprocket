@@ -2,7 +2,11 @@ import type { ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
-import { installsSoftware, type IntegrationPackage } from '../../../../../../integrations/catalog';
+import {
+	builtInId,
+	installsSoftware,
+	type IntegrationPackage
+} from '../../../../../../integrations/catalog';
 import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
@@ -65,7 +69,7 @@ export function IntegrationSoftwareAction({
 				onClick={() => {
 					if (!localApi) return;
 					void act(installed ? 'uninstall' : 'install', async () => {
-						if (!installed) await setEnabled({ id: entry.id, enabled: true });
+						if (!installed) await setEnabled({ id: builtInId(entry), enabled: true });
 						onChange(
 							await (installed
 								? localApi.uninstallIntegration(userId, entry.id)

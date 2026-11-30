@@ -3,5 +3,5 @@
 	"name": "Composio",
 	"description": "Connect AI agents to 1000+ apps with managed authentication and tool-calling.",
 	"iconUrl": "https://brand.composio.dev/logos/Logomark-Black.svg",
-	"components": [{ "type": "mcp", "url": "https://connect.composio.dev/mcp" }]
+	"components": [{ "type": "mcp", "id": "composio", "url": "https://connect.composio.dev/mcp" }]
 }

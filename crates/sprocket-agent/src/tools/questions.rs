@@ -453,9 +453,7 @@ async fn question_result_from_snapshot(
                             && skill
                                 .requires_integration
                                 .as_ref()
-                                .is_some_and(|integration| {
-                                    access.skill_integrations.contains(integration)
-                                })
+                                .is_some_and(|integration| *integration == access.integration_id)
                     })
                     .map(|skill| json!({ "name": skill.name, "description": skill.description }))
                     .collect();

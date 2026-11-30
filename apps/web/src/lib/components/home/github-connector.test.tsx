@@ -76,7 +76,7 @@ it('turns GitHub on, signs in to a host with a device code, and refreshes once i
 
 	fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
 
-	expect(api.setEnabled).toHaveBeenCalledWith({ id: 'github', enabled: true });
+	expect(api.setEnabled).toHaveBeenCalledWith({ id: 'built-in:github', enabled: true });
 	await waitFor(() =>
 		expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
 			connector: 'github',

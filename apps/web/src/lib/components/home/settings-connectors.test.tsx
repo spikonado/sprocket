@@ -20,7 +20,6 @@ function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBun
 		id: 'kicad',
 		name: 'KiCad',
 		description: 'Design PCBs',
-		components: [],
 		state: 'notInstalled',
 		error: null,
 		updateAvailable: false,
@@ -30,7 +29,7 @@ function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBun
 }
 
 const linear: McpConnector = {
-	id: 'linear',
+	id: 'local:linear',
 	name: 'Linear',
 	transport: { type: 'stdio', command: 'npx', args: ['-y', 'linear-mcp'], env: ['LINEAR_API_KEY'] }
 };
@@ -132,7 +131,7 @@ it('keeps account enablement separate from installing and uninstalling software'
 });
 
 it('enables a disabled integration when installing it', async () => {
-	const calls = mount(async () => [kicad()], {}, [{ id: 'kicad', enabled: false }]);
+	const calls = mount(async () => [kicad()], {}, [{ id: 'built-in:kicad', enabled: false }]);
 	await openAvailable('KiCad');
 	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
 	const install = await screen.findByRole('button', { name: 'Install' });
@@ -144,7 +143,7 @@ it('enables a disabled integration when installing it', async () => {
 		true
 	);
 	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'kicad', enabled: true });
+	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'built-in:kicad', enabled: true });
 });
 
 it('waits for account preferences and preserves them when saving fails', async () => {
@@ -169,7 +168,7 @@ it('waits for account preferences and preserves them when saving fails', async (
 	const enable = screen.getByRole('switch', { name: 'Enable KiCad' });
 	expect(enable).toHaveProperty('disabled', true);
 	await act(async () =>
-		client.registerQuery(api.integrations.listMine, [{ id: 'kicad', enabled: false }])
+		client.registerQuery(api.integrations.listMine, [{ id: 'built-in:kicad', enabled: false }])
 	);
 	expect(enable).toHaveProperty('disabled', false);
 	fireEvent.click(enable);
@@ -195,7 +194,12 @@ it('saves an MCP tool permission and reverts it when the save fails', async () =
 	await act(async () => {
 		fireEvent.click(within(control).getByRole('button', { name: 'Enabled' }));
 	});
-	expect(setMcpToolPolicy).toHaveBeenCalledWith('user-a', 'linear', 'create_issue', 'enabled');
+	expect(setMcpToolPolicy).toHaveBeenCalledWith(
+		'user-a',
+		'local:linear',
+		'create_issue',
+		'enabled'
+	);
 	expect(within(control).getByRole('button', { name: 'Enabled', pressed: true })).toBeTruthy();
 	await act(async () => {
 		fireEvent.click(within(control).getByRole('button', { name: 'Disabled' }));

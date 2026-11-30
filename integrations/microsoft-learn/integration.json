@@ -3,5 +3,7 @@
 	"name": "Microsoft Learn",
 	"description": "Official Microsoft Learn MCP Server – real-time, trusted docs & code samples for AI and LLMs.",
 	"iconUrl": "https://learn.microsoft.com/favicon.ico",
-	"components": [{ "type": "mcp", "url": "https://learn.microsoft.com/api/mcp" }]
+	"components": [
+		{ "type": "mcp", "id": "microsoft-learn", "url": "https://learn.microsoft.com/api/mcp" }
+	]
 }

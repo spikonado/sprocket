@@ -10,6 +10,7 @@ import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
 import { getOrCreateTranscriptState, withToolInvocationIds } from '@convex/lib/transcriptParts';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import schema from '@convex/schema';
+import { BUILT_IN_PREFIX, CUSTOM_PREFIX } from '../../../integrations/catalog';
 
 export const migrations = new Migrations(components.migrations, { schema, internalMutation });
 
@@ -273,6 +274,31 @@ export const backfillTreeActivity = migrations.define({
 	}
 });
 
+export const prefixMcpServerIds = migrations.define({
+	table: 'mcpServers',
+	migrateOne: async (ctx, server) => {
+		const { userId, integrationId: from, catalogId } = server;
+
+		if (from.includes(':')) return;
+		const to = catalogId ? `${BUILT_IN_PREFIX}${catalogId}` : `${CUSTOM_PREFIX}${from}`;
+
+		const policies = await ctx.db
+			.query('mcpToolPolicies')
+			.withIndex('by_userId_and_integrationId_and_tool', (q) =>
+				q.eq('userId', userId).eq('integrationId', from)
+			)
+			.collect();
+
+		for (const policy of policies) {
+			await ctx.db.patch('mcpToolPolicies', policy._id, { integrationId: to });
+		}
+
+		await ctx.scheduler.runAfter(0, internal.mcpServers.moveCredentials, { userId, from, to });
+
+		return { integrationId: to, catalogId: undefined, name: catalogId ? undefined : server.name };
+	}
+});
+
 export const run = migrations.runner([
 	internal.migrations.backfillToolInvocationIds,
 	internal.migrations.backfillCompletionToolInvocationIds,
@@ -297,5 +323,6 @@ export const run = migrations.runner([
 	internal.migrations.deleteToolImages,
 	internal.migrations.stripTerminalJobPayloads,
 	internal.migrations.deleteAttachmentUploads,
-	internal.migrations.backfillTreeActivity
+	internal.migrations.backfillTreeActivity,
+	internal.migrations.prefixMcpServerIds
 ]);

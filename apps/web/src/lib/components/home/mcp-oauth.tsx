@@ -6,7 +6,7 @@ import { api } from '@convex/_generated/api';
 import type { RemoteMcpIntegration } from '../../../../../../integrations/catalog';
 import { inputClass, primaryButtonClass } from './connector-parts';
 import { caughtMessage } from './use-connectors';
-import { REMOTE_MCP_PREFIX, waitForMcpConnector } from './mcp-connectors-client';
+import { waitForMcpConnector } from './mcp-connectors-client';
 
 const clientRequiredError = z.object({ code: z.literal('client_required') });
 
@@ -46,15 +46,10 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 			if (loginWindow) loginWindow.opener = null;
 
 			const integrationId =
-				'integrationId' in target
-					? target.integrationId
-					: await addRemote({
-							name: target.catalog.name,
-							url: target.catalog.url,
-							catalogId: target.catalog.id
-						});
+				'integrationId' in target ? target.integrationId : target.catalog.integrationId;
 
-			await setEnabled({ id: `${REMOTE_MCP_PREFIX}${integrationId}`, enabled: true });
+			if ('catalog' in target) await addRemote({ integrationId });
+			await setEnabled({ id: integrationId, enabled: true });
 
 			if ('catalog' in target) {
 				const server = await waitForMcpConnector(convex, integrationId);

@@ -3,5 +3,5 @@
 	"name": "Supabase",
 	"description": "MCP server for interacting with the Supabase platform",
 	"iconUrl": "https://raw.githubusercontent.com/supabase/supabase/master/apps/www/public/favicon/favicon.ico",
-	"components": [{ "type": "mcp", "url": "https://mcp.supabase.com/mcp" }]
+	"components": [{ "type": "mcp", "id": "supabase", "url": "https://mcp.supabase.com/mcp" }]
 }

@@ -2,8 +2,10 @@
 
 Each reviewed integration lives in `integrations/<id>/integration.json`. The manifest owns its
 name, description, optional icon, and components. Remote MCP components use HTTPS Streamable HTTP
-URLs. Keep the kebab-case `id` equal to its directory name. IDs are stored with users' servers,
-so keep shipped IDs stable.
+URLs and have their own kebab-case `id`. Keep the kebab-case integration `id` equal to its
+directory name. Manifest IDs are bare; Sprocket refers to them as `built-in:<id>`, next to users'
+`custom:<id>` and machine `local:<id>` integrations. IDs are stored with users' servers, so keep
+shipped IDs stable.
 
 Import the manifest in `integrations/catalog.ts` and add it to `integrationCatalog` in ID order.
 The web app and MCP suggestion tooling use that catalog. The workspace build embeds the same

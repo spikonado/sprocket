@@ -291,7 +291,7 @@ impl Host {
             .collect();
         for command in integration::bundles()
             .iter()
-            .filter(|bundle| ready_integrations.contains(&bundle.id))
+            .filter(|bundle| ready_integrations.contains(&bundle.integration_id))
             .flat_map(|bundle| bundle.cli_commands())
         {
             if !clis.iter().any(|cli| cli == command) {

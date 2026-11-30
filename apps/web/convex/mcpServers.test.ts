@@ -119,26 +119,32 @@ describe('remote MCP servers', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('adds only public IPv6 servers and forgets their owner preference on removal', async () => {
+	it('adds only public IPv6 servers once and forgets their owner preference on removal', async () => {
 		stubVault(() => new Response(null));
 		const t = initConvexTest();
 		const asUser = t.withIdentity({ subject: USER });
+		const integrationId = 'custom:ipv6';
 
 		const add = (host: string) =>
-			asUser.action(api.mcpServers.add, { name: 'IPv6 server', url: `https://[${host}]/mcp` });
+			asUser.action(api.mcpServers.add, {
+				integrationId,
+				name: 'IPv6 server',
+				url: `https://[${host}]/mcp`
+			});
 
 		for (const host of ['::1', 'fc00::1', '2::1', '30::1', '200::1']) {
 			await expect(add(host)).rejects.toThrow('public HTTPS server');
 		}
 
-		const integrationId = await add('2606:4700:4700::1111');
-		const id = `remote:${integrationId}`;
+		await add('2606:4700:4700::1111');
+		await expect(add('2606:4700:4700::1111')).rejects.toThrow('IPv6 server is already added.');
+		const id = integrationId;
 		await asUser.mutation(api.integrations.setEnabled, { id, enabled: false });
 		await asUser.action(api.mcpServers.remove, { integrationId });
 		const otherUser = t.withIdentity({ subject: 'user_bob' });
 		await otherUser.mutation(api.integrations.setEnabled, { id, enabled: false });
 
-		expect(await add('2606:4700:4700::1111')).toBe(integrationId);
+		await add('2606:4700:4700::1111');
 		expect(await asUser.query(api.integrations.listMine, {})).toEqual([]);
 		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: false }]);
 	});

@@ -161,8 +161,8 @@ impl ServiceHub for IntegrationAccessStub {
                 clis: vec![IntegrationCli {
                     command: "vercel".to_string(),
                 }],
-                mcp_servers: vec!["vercel-mcp".to_string()],
-                skill_integrations: vec!["vercel".to_string(), "vercel-mcp".to_string()],
+                mcp_servers: vec!["built-in:vercel".to_string()],
+                integration_id: "built-in:vercel".to_string(),
             })
         })
     }
@@ -181,10 +181,9 @@ fn connected_snapshot(connector: serde_json::Value) -> QuestionSnapshot {
 #[tokio::test]
 async fn connected_questions_report_verified_access_and_component_skills() {
     let skills: Vec<_> = [
-        ("deploying", Some("vercel"), false),
-        ("vercel-debugging", Some("vercel-mcp"), false),
-        ("private-deployment", Some("vercel"), true),
-        ("bundle-only", Some("vercel-bundle"), false),
+        ("deploying", Some("built-in:vercel"), false),
+        ("private-deployment", Some("built-in:vercel"), true),
+        ("kicad-only", Some("built-in:kicad"), false),
         ("agent-browser", None, false),
     ]
     .into_iter()
@@ -196,21 +195,18 @@ async fn connected_questions_report_verified_access_and_component_skills() {
         source: sprocket_workspace::SkillSource::BuiltIn { contents: "" },
     })
     .collect();
-    let snapshot = connected_snapshot(json!({ "type": "known", "id": "vercel-bundle" }));
+    let snapshot = connected_snapshot(json!({ "type": "known", "id": "built-in:vercel" }));
     let hub = IntegrationAccessStub {
-        expected_request: json!("vercel-bundle"),
+        expected_request: json!("built-in:vercel"),
         fail_next: AtomicBool::new(false),
     };
-    let expected_skills = json!([
-        { "name": "deploying", "description": "Use deploying" },
-        { "name": "vercel-debugging", "description": "Use vercel-debugging" }
-    ]);
+    let expected_skills = json!([{ "name": "deploying", "description": "Use deploying" }]);
     let result = question_result_from_snapshot(&snapshot, Some(&hub), &skills)
         .await
         .unwrap();
     assert_eq!(result["answer"]["optionId"], "connected");
     assert_eq!(result["access"]["clis"][0]["command"], "vercel");
-    assert_eq!(result["access"]["mcpServers"][0], "vercel-mcp");
+    assert_eq!(result["access"]["mcpServers"][0], "built-in:vercel");
     assert_eq!(result["skills"], expected_skills);
 }
 
