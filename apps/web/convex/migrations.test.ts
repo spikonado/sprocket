@@ -553,12 +553,18 @@ test('run removes the retired conversation sharing preference', async () => {
 	vi.useRealTimers();
 });
 
-test('run deletes attachments and tool images of idle threads with their files', async () => {
+test('post-deploy migrations remove old attachments and revisit tool images after runs end', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();
 	const { threadId } = await seedOwnedThread(t);
 	const { threadId: runningThreadId } = await seedOwnedThread(t);
 	await t.run((ctx) => ctx.db.patch('threadRecords', runningThreadId, { status: 'running' }));
+
+	const runPostDeployMigrations = async () => {
+		await t.mutation(internal.migrations.run, {});
+		await t.mutation(internal.migrations.deleteToolImages, { reset: true });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	};
 
 	const upload = (name: string, sha256?: string, uploadThreadId = threadId) =>
 		t.run(async (ctx) => {
@@ -582,25 +588,38 @@ test('run deletes attachments and tool images of idle threads with their files',
 	const toolImage = await upload('tool-image', 'a'.repeat(64));
 	const runningToolImage = await upload('tool-image', 'b'.repeat(64), runningThreadId);
 
-	await t.mutation(internal.migrations.run, {});
-	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	await runPostDeployMigrations();
 
-	const [attachmentRow, attachmentFile, toolImageRow, toolImageFile, runningFile] = await t.run(
-		(ctx) =>
+	const [attachmentRow, attachmentFile, toolImageRow, toolImageFile, runningRow, runningFile] =
+		await t.run((ctx) =>
 			Promise.all([
 				ctx.db.get('imageUploads', attachment.id),
 				ctx.storage.getUrl(attachment.storageId),
 				ctx.db.get('imageUploads', toolImage.id),
 				ctx.storage.getUrl(toolImage.storageId),
+				ctx.db.get('imageUploads', runningToolImage.id),
 				ctx.storage.getUrl(runningToolImage.storageId)
 			])
-	);
+		);
 
 	expect(attachmentRow).toBeNull();
 	expect(attachmentFile).toBeNull();
 	expect(toolImageRow).toBeNull();
 	expect(toolImageFile).toBeNull();
+	expect(runningRow).not.toBeNull();
 	expect(runningFile).not.toBeNull();
+
+	const newToolImage = await upload('tool-image', 'c'.repeat(64));
+	await t.run((ctx) => ctx.db.patch('threadRecords', runningThreadId, { status: 'completed' }));
+
+	await runPostDeployMigrations();
+
+	await t.run(async (ctx) => {
+		for (const { id, storageId } of [runningToolImage, newToolImage]) {
+			expect(await ctx.db.get('imageUploads', id)).toBeNull();
+			expect(await ctx.storage.getUrl(storageId)).toBeNull();
+		}
+	});
 	vi.useRealTimers();
 });
 
