@@ -1,6 +1,7 @@
 // @vitest-environment-options {"url":"https://sprocket.test/"}
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
 import { defaultProviderOrder } from '@convex/lib/providerOrder';
 import type { Doc, Id } from '@convex/_generated/dataModel';
