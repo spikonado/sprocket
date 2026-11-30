@@ -1,0 +1,7 @@
+{
+	"id": "github",
+	"name": "GitHub",
+	"description": "Manage repositories, issues, pull requests, and GitHub Actions.",
+	"components": [{ "type": "cli", "command": "gh" }],
+	"installer": "github"
+}

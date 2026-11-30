@@ -1,0 +1,7 @@
+{
+	"id": "elevenlabs",
+	"name": "ElevenLabs",
+	"description": "Manage ElevenLabs voice agents and generate speech, music, sound effects, images, and video.",
+	"iconUrl": "https://elevenlabs.io/icon.svg?c23f5371fdd26632",
+	"components": [{ "type": "mcp", "url": "https://api.us.elevenlabs.io/v1/mcp" }]
+}

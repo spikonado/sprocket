@@ -155,13 +155,12 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		signOutGitHub: unused,
 		fetchVercelStatus: unused,
 		signOutVercel: unused,
-		installConnectorCli: unused,
 		fetchConnectorSignIn: unused,
 		startConnectorSignIn: unused,
 		cancelConnectorSignIn: unused,
-		fetchConnectors: unused,
-		installOrUpdateConnector: unused,
-		uninstallConnector: unused,
+		fetchIntegrationBundles: unused,
+		installIntegration: unused,
+		uninstallIntegration: unused,
 		fetchMcpConnectors: unused,
 		addMcpConnector: unused,
 		removeMcpConnector: unused,
@@ -204,6 +203,8 @@ function museStatus(state: MuseStatus['state']): MuseStatus {
 function createConvexFixtures(): ConvexTestClient {
 	const client = new ConvexTestClient();
 	client.registerQuery(api.uiPreferences.getMine, {});
+	client.registerQuery(api.integrations.listMine, []);
+	client.registerQuery(api.mcpServers.listMine, []);
 	client.registerQuery(api.uiPreferences.getMyProviderOrder, [...defaultProviderOrder]);
 	client.registerQuery(api.usage.getMyUsage, {
 		tier: 'free',
@@ -1301,7 +1302,7 @@ async function renderDetailedQuestion(
 
 it('answers a connector request once the requested server is added', async () => {
 	const addMcpConnector = vi.fn<LocalApi['addMcpConnector']>(async () => ({
-		id: 'linear',
+		id: 'local:team-linear',
 		name: 'Linear',
 		transport: { type: 'stdio', command: 'npx', args: ['linear-mcp'], env: ['LINEAR_API_KEY'] }
 	}));
@@ -1322,8 +1323,10 @@ it('answers a connector request once the requested server is added', async () =>
 	);
 
 	expect(screen.getByText('npx linear-mcp')).toBeTruthy();
+	expect(screen.getByLabelText<HTMLInputElement>('ID').value).toBe('linear');
+	fireEvent.change(screen.getByLabelText('ID'), { target: { value: 'team-linear' } });
 	fireEvent.change(screen.getByLabelText('LINEAR_API_KEY'), { target: { value: 'lin_secret' } });
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Add integration' }));
 
 	await waitFor(() =>
 		expect(mutation).toHaveBeenCalledWith(
@@ -1333,6 +1336,7 @@ it('answers a connector request once the requested server is added', async () =>
 		)
 	);
 	expect(addMcpConnector).toHaveBeenCalledWith(expect.any(String), {
+		id: 'team-linear',
 		name: 'Linear',
 		transport: {
 			type: 'stdio',

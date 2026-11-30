@@ -65,7 +65,7 @@ export class ConvexTestClient extends ConvexReactClient {
 	#queryHandlers = new Map<string, FixtureReader>();
 	#paginatedFixtures = new Map<string, FixtureReader>();
 	#actionHandlers = new Map<string, FixtureReader>();
-	#mutationFixtures = new Map<string, FixtureReader>();
+	#mutationHandlers = new Map<string, FixtureReader>();
 	#queryListeners = new Map<string, Set<() => void>>();
 
 	constructor() {
@@ -108,7 +108,16 @@ export class ConvexTestClient extends ConvexReactClient {
 		mutation: Mutation,
 		result: FunctionReturnType<Mutation> | Promise<FunctionReturnType<Mutation>>
 	): void {
-		this.#mutationFixtures.set(getFunctionName(mutation), fixtureReader(result));
+		this.handleMutation(mutation, () => result);
+	}
+
+	handleMutation<Mutation extends MutationReference>(
+		mutation: Mutation,
+		handler: (
+			args: FunctionArgs<Mutation>
+		) => FunctionReturnType<Mutation> | Promise<FunctionReturnType<Mutation>>
+	): void {
+		this.#mutationHandlers.set(getFunctionName(mutation), fixtureReader(handler));
 	}
 
 	handleAction<Action extends ActionReference>(
@@ -188,13 +197,20 @@ export class ConvexTestClient extends ConvexReactClient {
 	): Promise<FunctionReturnType<Mutation>> {
 		const [args, options] = argsAndOptions;
 		const name = getFunctionName(mutation);
-		const reader = this.#mutationFixtures.get(name);
 
-		if (!reader) throw new Error(`No mutation fixture registered for ${name}`);
+		const handler = this.#mutationHandlers
+			.get(name)
+			?.read<
+				(
+					args: FunctionArgs<Mutation>
+				) => FunctionReturnType<Mutation> | Promise<FunctionReturnType<Mutation>>
+			>();
+
+		if (!handler) throw new Error(`No mutation fixture registered for ${name}`);
 
 		options?.optimisticUpdate?.(this.#localStore, args ?? {});
 
-		return Promise.resolve(reader.read<FunctionReturnType<Mutation>>());
+		return Promise.resolve(handler(args ?? {}));
 	}
 
 	#localStore: OptimisticLocalStore = {

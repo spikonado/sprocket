@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { convexClientErrorMessage } from '$lib/convex-error';
-import type { ConnectorStatus, LocalApi, ToolInstall } from '$lib/types/sprocket';
+import type { IntegrationBundleStatus, LocalApi, ToolInstall } from '$lib/types/sprocket';
 
 const INSTALL_POLL_MS = 2000;
 const UPDATE_POLL_MS = 10 * 60_000;
@@ -25,6 +25,7 @@ export function usePolledStatus<T>(
 	const setStatus = useCallback((next: T | null | ((current: T | null) => T | null)) => {
 		generation.current += 1;
 		setCurrentStatus(next);
+		setChecking(false);
 	}, []);
 
 	const reload = useCallback(async () => {
@@ -35,17 +36,27 @@ export function usePolledStatus<T>(
 		try {
 			const fetched = await fetchStatus();
 
-			if (generation.current === started) setCurrentStatus(fetched);
+			if (generation.current !== started) return;
+			setCurrentStatus(fetched);
 			setLoadError(null);
 		} catch (caught) {
-			setLoadError(caughtMessage.parse(caught) || failureMessage);
+			if (generation.current === started) {
+				setLoadError(caughtMessage.parse(caught) || failureMessage);
+			}
 		} finally {
-			setChecking(false);
+			if (generation.current === started) setChecking(false);
 		}
 	}, [fetchStatus, failureMessage]);
 
 	useEffect(() => {
+		setCurrentStatus(null);
+		setLoadError(null);
+		setChecking(false);
 		void reload();
+
+		return () => {
+			generation.current += 1;
+		};
 	}, [reload]);
 
 	const interval = pollMs(status);
@@ -64,37 +75,36 @@ export function pollWhileInstalling(status: { install: ToolInstall } | null) {
 	return status?.install.state === 'installing' ? INSTALL_POLL_MS : null;
 }
 
-export function useConnectors(
+function pollInstallations(statuses: { state: string }[] | null) {
+	return statuses?.some((status) => status.state === 'installing')
+		? INSTALL_POLL_MS
+		: UPDATE_POLL_MS;
+}
+
+export function useIntegrationBundles(
 	userId: string | null,
-	localApi: Pick<LocalApi, 'fetchConnectors'> | null
+	localApi: Pick<LocalApi, 'fetchIntegrationBundles'> | null
 ) {
-	const fetchConnectors = useMemo(
-		() => (localApi && userId ? () => localApi.fetchConnectors(userId) : null),
+	const fetchBundles = useMemo(
+		() => (localApi && userId ? () => localApi.fetchIntegrationBundles(userId) : null),
 		[localApi, userId]
 	);
 
 	const {
-		status: connectors,
-		setStatus: setConnectors,
-		loadError
+		status: bundles,
+		setStatus,
+		loadError,
+		reload
 	} = usePolledStatus(
-		fetchConnectors,
-		(current) =>
-			current?.some((connector) => connector.state === 'installing')
-				? INSTALL_POLL_MS
-				: UPDATE_POLL_MS,
-		'Couldn’t check connectors on this computer.'
+		fetchBundles,
+		pollInstallations,
+		"Couldn't check integrations on this computer."
 	);
 
-	const replace = useCallback(
-		(status: ConnectorStatus) => {
-			setConnectors(
-				(current) =>
-					current && current.map((connector) => (connector.id === status.id ? status : connector))
-			);
-		},
-		[setConnectors]
-	);
+	const replace = (next: IntegrationBundleStatus) =>
+		setStatus(
+			(current) => current && current.map((bundle) => (bundle.id === next.id ? next : bundle))
+		);
 
-	return { connectors, loadError, replace };
+	return { bundles, loadError, replace, reload };
 }

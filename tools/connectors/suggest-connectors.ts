@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout } from 'node:timers/promises';
+import { remoteMcpCatalog } from '../../integrations/catalog.ts';
 import { namespaceDomain, registrableDomain, remoteUrl, type RegistryEntry } from './registry.ts';
 
 const registry = 'https://registry.modelcontextprotocol.io/v0.1/servers';
@@ -8,12 +9,11 @@ const directory = new URL('./', import.meta.url);
 const readJson = async (file: string) =>
 	JSON.parse(await readFile(new URL(file, directory), 'utf8'));
 
-const catalog: { url: string }[] = await readJson(
-	'../../crates/sprocket-host/connector-catalog.json'
-);
-
 const excluded = new Set<string>(await readJson('excluded.json'));
-const knownDomains = new Set(catalog.map(({ url }) => registrableDomain(new URL(url).hostname)));
+
+const knownDomains = new Set(
+	remoteMcpCatalog.map(({ url }) => registrableDomain(new URL(url).hostname))
+);
 
 type Page = { servers: RegistryEntry[]; metadata?: { nextCursor?: string } };
 

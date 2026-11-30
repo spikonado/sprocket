@@ -1,87 +1,42 @@
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import type { LocalApi, VercelStatus } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
-	ConnectorRow,
 	cliFooter,
-	cliState,
 	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction,
-	useOnConnected,
-	type ConnectorState
+	useOnConnected
 } from './connector-parts';
 import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
-export type VercelApi = SignInApi &
-	Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel' | 'installConnectorCli'>;
+export type VercelApi = SignInApi & Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel'>;
 
 const description = 'Lets the agent deploy your projects';
-
-function vercelState(status: VercelStatus | null, loadError: string | null): ConnectorState {
-	return cliState(status, loadError, ({ account }) => {
-		if (account.state === 'signedIn') return { tone: 'ready', label: 'Ready' };
-
-		if (account.state === 'problem') return { tone: 'attention', label: 'Needs attention' };
-
-		return { tone: 'attention', label: 'Needs sign-in' };
-	});
-}
-
-function useVercelStatus(userId: string, localApi: VercelApi) {
-	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
-
-	const polled = usePolledStatus(
-		fetchStatus,
-		pollWhileInstalling,
-		'Couldn’t check Vercel on this computer.'
-	);
-
-	return { ...polled, state: vercelState(polled.status, polled.loadError) };
-}
-
-export function VercelRow({
-	userId,
-	localApi,
-	onOpen
-}: {
-	userId: string;
-	localApi: VercelApi;
-	onOpen: () => void;
-}) {
-	const { status, state } = useVercelStatus(userId, localApi);
-	const account = status?.install.state === 'installed' ? status.account : null;
-
-	return (
-		<ConnectorRow
-			logo={<VercelMark />}
-			name="Vercel"
-			detail={account?.state === 'signedIn' ? accountDetail(account) : description}
-			state={state}
-			onOpen={onOpen}
-		/>
-	);
-}
 
 export default function VercelConnector({
 	userId,
 	localApi,
-	onConnected
+	onConnected,
+	actions
 }: {
 	userId: string;
 	localApi: VercelApi;
 	onConnected?: () => void;
+	actions?: ReactNode;
 }) {
-	const { status, setStatus, loadError, checking, reload, state } = useVercelStatus(
-		userId,
-		localApi
+	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
+
+	const { status, setStatus, loadError, checking, reload } = usePolledStatus(
+		fetchStatus,
+		pollWhileInstalling,
+		"Couldn't check Vercel on this computer."
 	);
 
 	const signIn = useDeviceSignIn(localApi, userId, { connector: 'vercel' }, () => void reload());
-	const { pending, error, act } = useConnectorAction<'install' | 'signOut'>('Vercel');
-	const installed = status?.install.state === 'installed';
-	const account = installed ? status.account : null;
+	const { pending, error, act } = useConnectorAction<'signOut'>('Vercel');
+	const account = status?.install.state === 'installed' ? status.account : null;
 	const busy = pending !== null;
 
 	useOnConnected(account?.state === 'signedIn', onConnected);
@@ -119,8 +74,12 @@ export default function VercelConnector({
 			logo={<VercelMark />}
 			name="Vercel"
 			description={account ? accountDetail(account) : description}
-			state={state}
-			actions={action}
+			actions={
+				<>
+					{actions}
+					{action}
+				</>
+			}
 			error={error ?? loadError}
 			footer={cliFooter({
 				name: 'Vercel CLI',
@@ -128,12 +87,6 @@ export default function VercelConnector({
 				version: status?.version ?? null,
 				checking,
 				busy,
-				retrying: pending === 'install',
-				onRetry: () =>
-					void act('install', async () => {
-						const install = await localApi.installConnectorCli(userId, 'vercel');
-						setStatus((current) => current && { ...current, install });
-					}),
 				onRefresh: () => void reload()
 			})}
 		>
@@ -156,7 +109,7 @@ function accountDetail(account: VercelStatus['account']) {
 		: `Signed in as ${account.login} with VERCEL_TOKEN`;
 }
 
-function VercelMark() {
+export function VercelMark() {
 	return (
 		<svg viewBox="0 0 76 65" fill="currentColor" aria-hidden="true" className="p-[14%]">
 			<path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />

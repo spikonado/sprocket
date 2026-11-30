@@ -1,6 +1,7 @@
 import {
 	action,
 	httpAction,
+	internalAction,
 	internalMutation,
 	internalQuery,
 	mutation,
@@ -13,6 +14,13 @@ import { internal } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
 import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
+import {
+	CUSTOM_PREFIX,
+	MAX_INTEGRATION_ID_LENGTH,
+	mcpServerName as serverName,
+	remoteMcpIntegration,
+	validIntegrationId
+} from '../../../integrations/catalog';
 import { getUserId } from '@convex/lib/auth';
 import { requireMachineProcess } from '@convex/lib/machineRuns';
 import {
@@ -90,54 +98,54 @@ const storedClientSchema = z.object({
 
 type StoredClient = z.infer<typeof storedClientSchema>;
 
-function credentialVaultName(userId: string, connectorId: string): Promise<string> {
-	return credentialName('sprocket-mcp-', `${userId}/${connectorId}`);
+function credentialVaultName(userId: string, integrationId: string): Promise<string> {
+	return credentialName('sprocket-mcp-', `${userId}/${integrationId}`);
 }
 
-function pastedClientVaultName(userId: string, connectorId: string): Promise<string> {
-	return credentialName('sprocket-mcp-client-', `${userId}/${connectorId}`);
+function pastedClientVaultName(userId: string, integrationId: string): Promise<string> {
+	return credentialName('sprocket-mcp-client-', `${userId}/${integrationId}`);
 }
 
 function parseVaultJson<T>(object: VaultObject, schema: z.ZodType<T>): T {
 	try {
 		return schema.parse(JSON.parse(object.value));
 	} catch {
-		throw new ConvexError('WorkOS Vault returned an invalid connector credential.');
+		throw new ConvexError('WorkOS Vault returned an invalid integration credential.');
 	}
 }
 
 function needsAuthError(server: Doc<'mcpServers'>): ConvexError<{ code: string; message: string }> {
 	return new ConvexError({
 		code: 'needs_auth',
-		message: `${server.name} needs you to connect it again in Settings → Connectors.`
+		message: `${serverName(server)} needs you to connect it again in Settings → Integrations.`
 	});
 }
 
 async function findServer(
 	ctx: QueryCtx | MutationCtx,
 	userId: string,
-	connectorId: string
+	integrationId: string
 ): Promise<Doc<'mcpServers'> | null> {
 	return await ctx.db
 		.query('mcpServers')
-		.withIndex('by_userId_and_connectorId', (q) =>
-			q.eq('userId', userId).eq('connectorId', connectorId)
+		.withIndex('by_userId_and_integrationId', (q) =>
+			q.eq('userId', userId).eq('integrationId', integrationId)
 		)
 		.unique();
 }
 
-function serverPolicies(ctx: QueryCtx | MutationCtx, userId: string, connectorId: string) {
+function serverPolicies(ctx: QueryCtx | MutationCtx, userId: string, integrationId: string) {
 	return ctx.db
 		.query('mcpToolPolicies')
-		.withIndex('by_userId_and_connectorId_and_tool', (q) =>
-			q.eq('userId', userId).eq('connectorId', connectorId)
+		.withIndex('by_userId_and_integrationId_and_tool', (q) =>
+			q.eq('userId', userId).eq('integrationId', integrationId)
 		);
 }
 
 export const listMine = query({
 	args: {},
 	returns: v.array(
-		schema.tables.mcpServers.validator.omit('userId').extend({
+		schema.tables.mcpServers.validator.omit('userId', 'catalogId').extend({
 			policies: v.array(schema.tables.mcpToolPolicies.validator.pick('tool', 'policy'))
 		})
 	),
@@ -146,57 +154,45 @@ export const listMine = query({
 
 		const servers = await ctx.db
 			.query('mcpServers')
-			.withIndex('by_userId_and_connectorId', (q) => q.eq('userId', userId))
+			.withIndex('by_userId_and_integrationId', (q) => q.eq('userId', userId))
 			.take(MAX_SERVERS);
 
 		return await Promise.all(
 			servers.map(async (server) => ({
-				connectorId: server.connectorId,
+				integrationId: server.integrationId,
 				name: server.name,
 				url: server.url,
-				catalogId: server.catalogId,
 				auth: server.auth,
 				headerNames: server.headerNames,
 				status: server.status,
 				policies: (
-					await serverPolicies(ctx, userId, server.connectorId).take(MAX_TOOL_POLICIES_PER_SERVER)
+					await serverPolicies(ctx, userId, server.integrationId).take(MAX_TOOL_POLICIES_PER_SERVER)
 				).map(({ tool, policy }) => ({ tool, policy }))
 			}))
 		);
 	}
 });
 
-function connectorSlug(name: string): string {
-	const slug = name
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.slice(0, 40)
-		.replace(/^-+|-+$/g, '');
-
-	return slug || 'mcp';
-}
-
 export const insertServer = internalMutation({
-	args: schema.tables.mcpServers.validator.omit('connectorId').fields,
-	returns: v.string(),
+	args: schema.tables.mcpServers.validator.omit('catalogId').fields,
+	returns: v.null(),
 	handler: async (ctx, args) => {
 		const existing = await ctx.db
 			.query('mcpServers')
-			.withIndex('by_userId_and_connectorId', (q) => q.eq('userId', args.userId))
+			.withIndex('by_userId_and_integrationId', (q) => q.eq('userId', args.userId))
 			.take(MAX_SERVERS);
 
 		if (existing.length >= MAX_SERVERS) {
 			throw new ConvexError(`Add at most ${MAX_SERVERS} remote MCP servers.`);
 		}
 
-		const taken = new Set(existing.map((s) => s.connectorId));
-		const base = connectorSlug(args.name);
-		let connectorId = base;
+		if (existing.some((server) => server.integrationId === args.integrationId)) {
+			throw new ConvexError(`${serverName(args)} is already added.`);
+		}
 
-		for (let suffix = 2; taken.has(connectorId); suffix++) connectorId = `${base}-${suffix}`;
-		await ctx.db.insert('mcpServers', { ...args, connectorId });
+		await ctx.db.insert('mcpServers', args);
 
-		return connectorId;
+		return null;
 	}
 });
 
@@ -217,27 +213,50 @@ function validHeaders(headers: Record<string, string>): Record<string, string> {
 	return headers;
 }
 
+function newServer(args: { integrationId: string; name?: string; url?: string }) {
+	const builtIn = remoteMcpIntegration(args.integrationId);
+
+	if (builtIn) {
+		if (args.name !== undefined || args.url !== undefined) {
+			throw new ConvexError('Built-in integrations take their name and URL from the catalog.');
+		}
+
+		return { url: builtIn.url };
+	}
+
+	if (
+		!args.integrationId.startsWith(CUSTOM_PREFIX) ||
+		!validIntegrationId(args.integrationId.slice(CUSTOM_PREFIX.length))
+	) {
+		throw new ConvexError(
+			`Enter an ID of at most ${MAX_INTEGRATION_ID_LENGTH} lowercase letters, digits, and single dashes.`
+		);
+	}
+
+	const name = args.name?.trim();
+
+	if (!name || name.length > MAX_NAME_LENGTH) {
+		throw new ConvexError(`Enter a name of at most ${MAX_NAME_LENGTH} characters.`);
+	}
+
+	if (!args.url) throw new ConvexError('Enter the URL of the MCP server.');
+
+	return { name, url: args.url };
+}
+
 export const add = action({
 	args: {
-		name: v.string(),
-		url: v.string(),
-		catalogId: v.optional(v.string()),
+		integrationId: v.string(),
+		name: v.optional(v.string()),
+		url: v.optional(v.string()),
 		headers: v.optional(v.record(v.string(), v.string()))
 	},
-	returns: v.string(),
+	returns: v.null(),
 	handler: async (ctx, args) => {
 		const userId = await getUserId(ctx);
-		const name = args.name.trim();
-
-		if (!name || name.length > MAX_NAME_LENGTH) {
-			throw new ConvexError(`Enter a name of at most ${MAX_NAME_LENGTH} characters.`);
-		}
-
-		if (args.catalogId !== undefined && !/^[\w.-]{1,128}$/.test(args.catalogId)) {
-			throw new ConvexError('Invalid catalog ID.');
-		}
-
-		const url = publicHttpsUrl(args.url);
+		const { integrationId } = args;
+		const { name, url: rawUrl } = newServer(args);
+		const url = publicHttpsUrl(rawUrl);
 		url.hash = '';
 		const headers = validHeaders(args.headers ?? {});
 		const headerNames = Object.keys(headers);
@@ -245,74 +264,99 @@ export const add = action({
 
 		if (headerNames.length === 0) auth = (await discoverProtectedResource(url)) ? 'oauth' : 'none';
 
-		const connectorId: string = await ctx.runMutation(internal.mcpServers.insertServer, {
+		await ctx.runMutation(internal.mcpServers.insertServer, {
 			userId,
+			integrationId,
 			name,
 			url: url.href,
-			catalogId: args.catalogId,
 			headerNames,
 			auth,
 			status: auth === 'oauth' ? 'needs_auth' : 'connected'
 		});
 
-		if (auth !== 'headers') return connectorId;
+		if (auth !== 'headers') return null;
 
 		try {
 			await storeVaultObject(
-				await credentialVaultName(userId, connectorId),
+				await credentialVaultName(userId, integrationId),
 				JSON.stringify({ type: 'headers', headers }),
 				null
 			);
 		} catch (error) {
-			await ctx.runMutation(internal.mcpServers.deleteServer, { userId, connectorId });
+			await ctx.runMutation(internal.mcpServers.deleteServer, { userId, integrationId });
 			throw error;
 		}
 
-		return connectorId;
+		return null;
 	}
 });
 
 export const deleteServer = internalMutation({
-	args: { userId: v.string(), connectorId: v.string() },
+	args: { userId: v.string(), integrationId: v.string() },
 	returns: v.null(),
-	handler: async (ctx, { userId, connectorId }) => {
-		const server = await findServer(ctx, userId, connectorId);
+	handler: async (ctx, { userId, integrationId }) => {
+		const server = await findServer(ctx, userId, integrationId);
 
 		if (server) await ctx.db.delete('mcpServers', server._id);
 
-		for await (const policy of serverPolicies(ctx, userId, connectorId)) {
+		for await (const policy of serverPolicies(ctx, userId, integrationId)) {
 			await ctx.db.delete('mcpToolPolicies', policy._id);
 		}
+
+		const preference = await ctx.db
+			.query('integrationPreferences')
+			.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', integrationId))
+			.unique();
+
+		if (preference) await ctx.db.delete('integrationPreferences', preference._id);
 
 		return null;
 	}
 });
 
 export const remove = action({
-	args: { connectorId: v.string() },
+	args: { integrationId: v.string() },
 	returns: v.null(),
-	handler: async (ctx, { connectorId }) => {
+	handler: async (ctx, { integrationId }) => {
 		const userId = await getUserId(ctx);
-		await deleteVaultObject(await credentialVaultName(userId, connectorId));
-		await deleteVaultObject(await pastedClientVaultName(userId, connectorId));
-		await ctx.runMutation(internal.mcpServers.deleteServer, { userId, connectorId });
+		await deleteVaultObject(await credentialVaultName(userId, integrationId));
+		await deleteVaultObject(await pastedClientVaultName(userId, integrationId));
+		await ctx.runMutation(internal.mcpServers.deleteServer, { userId, integrationId });
+
+		return null;
+	}
+});
+
+/** Moves the vault objects of a server whose ID `migrations:prefixMcpServerIds` rewrote. */
+export const moveCredentials = internalAction({
+	args: { userId: v.string(), from: v.string(), to: v.string() },
+	returns: v.null(),
+	handler: async (_ctx, { userId, from, to }) => {
+		for (const vaultName of [credentialVaultName, pastedClientVaultName]) {
+			const object = await readVaultObject(await vaultName(userId, from));
+
+			if (!object) continue;
+			// A conflict means a sign-in already wrote the new ID, so the newer credential wins.
+			await writeVaultObjectIfUnchanged(await vaultName(userId, to), object.value, null);
+			await deleteVaultObject(await vaultName(userId, from), object);
+		}
 
 		return null;
 	}
 });
 
 export const setPolicy = mutation({
-	args: { connectorId: v.string(), tool: v.string(), policy: vMcpToolPolicy },
+	args: { integrationId: v.string(), tool: v.string(), policy: vMcpToolPolicy },
 	returns: v.null(),
-	handler: async (ctx, { connectorId, tool, policy }) => {
+	handler: async (ctx, { integrationId, tool, policy }) => {
 		const userId = await getUserId(ctx);
 
-		if (!(await findServer(ctx, userId, connectorId))) {
-			throw new ConvexError('Connector not found.');
+		if (!(await findServer(ctx, userId, integrationId))) {
+			throw new ConvexError('Integration not found.');
 		}
 
 		if (!tool || tool.length > MAX_TOOL_NAME_LENGTH) throw new ConvexError('Invalid tool name.');
-		const saved = serverPolicies(ctx, userId, connectorId);
+		const saved = serverPolicies(ctx, userId, integrationId);
 		const policies = await saved.take(MAX_TOOL_POLICIES_PER_SERVER);
 		const existing = policies.find((entry) => entry.tool === tool);
 
@@ -321,7 +365,7 @@ export const setPolicy = mutation({
 		} else if (policies.length >= MAX_TOOL_POLICIES_PER_SERVER) {
 			throw new ConvexError(`Save policies for at most ${MAX_TOOL_POLICIES_PER_SERVER} tools.`);
 		} else {
-			await ctx.db.insert('mcpToolPolicies', { userId, connectorId, tool, policy });
+			await ctx.db.insert('mcpToolPolicies', { userId, integrationId, tool, policy });
 		}
 
 		return null;
@@ -329,8 +373,8 @@ export const setPolicy = mutation({
 });
 
 export const getServer = internalQuery({
-	args: { userId: v.string(), connectorId: v.string() },
-	handler: (ctx, { userId, connectorId }) => findServer(ctx, userId, connectorId)
+	args: { userId: v.string(), integrationId: v.string() },
+	handler: (ctx, { userId, integrationId }) => findServer(ctx, userId, integrationId)
 });
 
 export const getSharedClient = internalQuery({
@@ -414,7 +458,7 @@ async function selectClient(
 	pasted: { clientId: string; clientSecret?: string } | undefined
 ): Promise<SelectedClient> {
 	const { issuer } = authorizationServer;
-	const pastedName = await pastedClientVaultName(server.userId, server.connectorId);
+	const pastedName = await pastedClientVaultName(server.userId, server.integrationId);
 	let stored: StoredClient | undefined;
 
 	if (pasted) {
@@ -459,7 +503,7 @@ async function selectClient(
 
 	throw new ConvexError({
 		code: 'client_required',
-		message: `${server.name} needs an OAuth client ID that you register with it.`
+		message: `${serverName(server)} needs an OAuth client ID that you register with it.`
 	});
 }
 
@@ -486,7 +530,7 @@ export const expireOAuthState = internalMutation({
 
 export const startOAuth = action({
 	args: {
-		connectorId: v.string(),
+		integrationId: v.string(),
 		client: v.optional(v.object({ clientId: v.string(), clientSecret: v.optional(v.string()) }))
 	},
 	returns: v.object({ authorizationUrl: v.string() }),
@@ -495,16 +539,16 @@ export const startOAuth = action({
 
 		const server: Doc<'mcpServers'> | null = await ctx.runQuery(internal.mcpServers.getServer, {
 			userId,
-			connectorId: args.connectorId
+			integrationId: args.integrationId
 		});
 
-		if (!server) throw new ConvexError('Connector not found.');
+		if (!server) throw new ConvexError('Integration not found.');
 
 		if (server.auth === 'headers')
-			throw new ConvexError(`${server.name} uses headers, not sign-in.`);
+			throw new ConvexError(`${serverName(server)} uses headers, not sign-in.`);
 		const resource = await discoverProtectedResource(new URL(server.url));
 
-		if (!resource) throw new ConvexError(`${server.name} doesn't ask for sign-in.`);
+		if (!resource) throw new ConvexError(`${serverName(server)} doesn't ask for sign-in.`);
 		const authorizationServer = await discoverAuthorizationServer(resource.authorizationServer);
 		const client = await selectClient(ctx, server, authorizationServer, args.client);
 		const state = randomToken();
@@ -513,7 +557,7 @@ export const startOAuth = action({
 		await ctx.runMutation(internal.mcpServers.insertOAuthState, {
 			state,
 			userId,
-			connectorId: server.connectorId,
+			integrationId: server.integrationId,
 			codeVerifier,
 			clientId: client.clientId,
 			clientVaultName: client.clientVaultName,
@@ -560,17 +604,19 @@ export const consumeOAuthState = internalMutation({
 
 		if (!pending) return null;
 		await ctx.db.delete('mcpOAuthStates', pending._id);
-		const server = await findServer(ctx, pending.userId, pending.connectorId);
+		const server = await findServer(ctx, pending.userId, pending.integrationId);
 
-		return pending.expiresAt > Date.now() && server ? { pending, serverName: server.name } : null;
+		return pending.expiresAt > Date.now() && server
+			? { pending, serverName: serverName(server) }
+			: null;
 	}
 });
 
 export const markAuthorized = internalMutation({
-	args: { userId: v.string(), connectorId: v.string() },
+	args: { userId: v.string(), integrationId: v.string() },
 	returns: v.boolean(),
-	handler: async (ctx, { userId, connectorId }) => {
-		const server = await findServer(ctx, userId, connectorId);
+	handler: async (ctx, { userId, integrationId }) => {
+		const server = await findServer(ctx, userId, integrationId);
 
 		if (!server) return false;
 		await ctx.db.patch('mcpServers', server._id, { auth: 'oauth', status: 'connected' });
@@ -580,10 +626,10 @@ export const markAuthorized = internalMutation({
 });
 
 export const markNeedsAuth = internalMutation({
-	args: { userId: v.string(), connectorId: v.string() },
+	args: { userId: v.string(), integrationId: v.string() },
 	returns: v.null(),
-	handler: async (ctx, { userId, connectorId }) => {
-		const server = await findServer(ctx, userId, connectorId);
+	handler: async (ctx, { userId, integrationId }) => {
+		const server = await findServer(ctx, userId, integrationId);
 
 		if (server) await ctx.db.patch('mcpServers', server._id, { status: 'needs_auth' });
 
@@ -645,17 +691,17 @@ async function completeAuthorization(
 		...client
 	};
 
-	const name = await credentialVaultName(pending.userId, pending.connectorId);
+	const name = await credentialVaultName(pending.userId, pending.integrationId);
 	await storeVaultObject(name, JSON.stringify(credential));
 
 	const authorized: boolean = await ctx.runMutation(internal.mcpServers.markAuthorized, {
 		userId: pending.userId,
-		connectorId: pending.connectorId
+		integrationId: pending.integrationId
 	});
 
 	if (!authorized) {
 		await deleteVaultObject(name);
-		throw new ConvexError('The connector was removed during sign-in.');
+		throw new ConvexError('The integration was removed during sign-in.');
 	}
 }
 
@@ -724,15 +770,15 @@ export const clientMetadata = httpAction(
 export const authorizeMachine = internalQuery({
 	args: {
 		userId: v.string(),
-		connectorId: v.string(),
+		integrationId: v.string(),
 		machineId: v.string(),
 		processId: v.string()
 	},
 	handler: async (ctx, args) => {
 		await requireMachineProcess(ctx, args.userId, args.machineId, args.processId);
-		const server = await findServer(ctx, args.userId, args.connectorId);
+		const server = await findServer(ctx, args.userId, args.integrationId);
 
-		if (!server) throw new ConvexError('Connector not found.');
+		if (!server) throw new ConvexError('Integration not found.');
 
 		return server;
 	}
@@ -753,10 +799,10 @@ async function freshOAuthCredential(
 	server: Doc<'mcpServers'>,
 	forceRefresh: boolean
 ): Promise<OAuthCredential> {
-	const name = await credentialVaultName(server.userId, server.connectorId);
+	const name = await credentialVaultName(server.userId, server.integrationId);
 	let object = await readVaultObject(name);
 	let refresh = forceRefresh;
-	const owner = { userId: server.userId, connectorId: server.connectorId };
+	const owner = { userId: server.userId, integrationId: server.integrationId };
 
 	for (let attempt = 0; attempt < 3 && object; attempt++) {
 		const credential = parseVaultJson(object, oauthCredentialSchema);
@@ -798,7 +844,9 @@ async function freshOAuthCredential(
 				throw needsAuthError(server);
 			}
 
-			throw new ConvexError(`${server.name} refused to refresh its token (${result.error}).`);
+			throw new ConvexError(
+				`${serverName(server)} refused to refresh its token (${result.error}).`
+			);
 		}
 
 		object = latest;
@@ -810,12 +858,14 @@ async function freshOAuthCredential(
 		throw needsAuthError(server);
 	}
 
-	throw new ConvexError(`Couldn't refresh the token of ${server.name}. Try again in a moment.`);
+	throw new ConvexError(
+		`Couldn't refresh the token of ${serverName(server)}. Try again in a moment.`
+	);
 }
 
 export const issueCredential = action({
 	args: {
-		connectorId: v.string(),
+		integrationId: v.string(),
 		machineId: v.string(),
 		processId: v.string(),
 		forceRefresh: v.optional(v.boolean())
@@ -827,7 +877,7 @@ export const issueCredential = action({
 	handler: async (ctx, args) => {
 		const server: Doc<'mcpServers'> = await ctx.runQuery(internal.mcpServers.authorizeMachine, {
 			userId: await getUserId(ctx),
-			connectorId: args.connectorId,
+			integrationId: args.integrationId,
 			machineId: args.machineId,
 			processId: args.processId
 		});
@@ -844,11 +894,11 @@ export const issueCredential = action({
 			};
 		}
 
-		const name = await credentialVaultName(server.userId, server.connectorId);
+		const name = await credentialVaultName(server.userId, server.integrationId);
 		const object = await readVaultObject(name);
 
 		if (!object) {
-			throw new ConvexError(`${server.name} has no saved headers. Add it again.`);
+			throw new ConvexError(`${serverName(server)} has no saved headers. Add it again.`);
 		}
 
 		return { headers: parseVaultJson(object, headersCredentialSchema).headers };

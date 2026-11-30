@@ -10,7 +10,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 use crate::Host;
-use crate::kicad_connector::KiCadConnector;
+use crate::kicad_integration::KiCadIntegration;
 use crate::run_recovery::RunOwner;
 
 const AGENT_START_CLEANUP_TIMEOUT: Duration = Duration::from_secs(12);
@@ -205,8 +205,9 @@ async fn launch_agent_inner(
         .begin(recovery, owner)
         .await
         .map_err(LaunchError::Internal)?;
-    let (service_hub, installed_connectors, ready_connectors) =
+    let (service_hub, integrations, ready_integrations) =
         crate::service_hub::for_run(&host, &payload.user_id).await;
+    let available_clis = host.available_clis(&ready_integrations);
     let request = RunAgentRequest {
         chatgpt_credentials: Some(host.chatgpt_credentials.for_user(payload.user_id.clone())),
         claude_code: host.claude_code.clone(),
@@ -236,9 +237,9 @@ async fn launch_agent_inner(
         automatic_recovery,
         subagent_launcher: Some(crate::subagent_launcher::launcher(&host)),
         transcript_store: Some(Arc::clone(&host.transcript)),
-        installed_connectors,
-        ready_connectors,
-        available_clis: host.available_clis(),
+        integrations,
+        ready_integrations,
+        available_clis,
         service_hub: Some(service_hub),
     };
 
@@ -380,9 +381,9 @@ fn thread_tool_sessions(thread_id: &str) -> [(std::ffi::OsString, std::ffi::OsSt
     ["AGENT_BROWSER_SESSION", "AGENT_DESKTOP_AGENT_ID"].map(|name| (name.into(), thread_id.into()))
 }
 
-/// Read for every command, since connector installs and GitHub sign-ins change during a run.
+/// Read for every command, since integration installs and GitHub sign-ins change during a run.
 async fn command_environment(
-    kicad: &KiCadConnector,
+    kicad: &KiCadIntegration,
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     let mut environment = kicad.environment();
     environment.extend(

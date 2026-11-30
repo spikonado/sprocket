@@ -1,61 +1,21 @@
 use super::*;
 use crate::mcp_store::{McpConnector, McpTransport};
 
-#[test]
-fn unannotated_tools_need_approval_and_saved_policy_wins() {
-    let mut server = McpServer {
-        connector: McpConnector {
-            id: "files".into(),
-            name: "Files".into(),
-            transport: McpTransport::Stdio {
-                command: "files".into(),
-                args: vec![],
-                env: vec![],
-            },
-        },
-        policies: Default::default(),
-    };
-    let mut tool = Tool::new("read", "Read files", serde_json::Map::new());
-    assert_eq!(effective_policy(&server, &tool), ToolPolicy::Ask);
-    tool.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
-    assert_eq!(effective_policy(&server, &tool), ToolPolicy::Enabled);
-    server.policies.insert("read".into(), ToolPolicy::Disabled);
-    assert_eq!(effective_policy(&server, &tool), ToolPolicy::Disabled);
-
-    let remote = RemoteServer {
-        connector_id: server.connector.id.clone(),
-        catalog_id: None,
-        name: "Files".into(),
-        url: "https://files.example/mcp".into(),
-        header_names: vec![],
-        status: ConnectorStatus::Connected,
-        policies: vec![RemotePolicy {
-            tool: "read".into(),
-            policy: ToolPolicy::Ask,
-        }],
-    }
-    .config();
-    let tools = [server, remote].map(|s| {
-        (
-            format!("{}/dir/read", s.connector.id),
-            effective_policy(&s, &tool),
-        )
-    });
-    let paths: HashMap<_, _> = tools.into_iter().collect();
-    assert_eq!(paths.len(), 2);
-    assert_eq!(paths["files/dir/read"], ToolPolicy::Disabled);
-    assert_eq!(paths["remote:files/dir/read"], ToolPolicy::Ask);
-    assert_eq!(
-        split_tool_path("remote:files/dir/read"),
-        Some(("remote:files", "dir/read"))
-    );
+fn test_host(directory: &tempfile::TempDir) -> Host {
+    Host::load(crate::HostConfig {
+        data_dir: directory.path().into(),
+        convex_deployment_url: "https://example.convex.cloud".into(),
+        native_login_callback_url: "http://localhost/auth/callback".into(),
+        browser_sessions: None,
+        temporary: true,
+    })
+    .unwrap()
 }
 
-fn remote_server(catalog_id: Option<&str>, status: &str) -> RemoteServer {
+fn remote_server(integration_id: &str, name: Option<&str>, status: &str) -> RemoteServer {
     serde_json::from_value(serde_json::json!({
-        "connectorId": "atlassian",
-        "catalogId": catalog_id,
-        "name": "Work tracker",
+        "integrationId": integration_id,
+        "name": name,
         "url": "https://work.example/mcp",
         "headerNames": [],
         "status": status,
@@ -64,78 +24,437 @@ fn remote_server(catalog_id: Option<&str>, status: &str) -> RemoteServer {
     .unwrap()
 }
 
-fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<(String, String)> {
-    let keywords = query
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>();
-    connector_hits(&keywords, remote)
-        .into_iter()
-        .map(|(_, hit)| match hit {
-            SearchHit::NotConnected {
-                connector,
-                connector_id,
-            } => (connector_id, connector),
-            SearchHit::Connected { .. } | SearchHit::Cli { .. } => {
-                panic!("expected a connector setup request")
-            }
-        })
-        .collect()
+fn local_server(id: &str, name: &str) -> McpServer {
+    McpServer {
+        connector: McpConnector {
+            id: id.into(),
+            name: name.into(),
+            transport: McpTransport::Stdio {
+                command: "tracker-mcp".into(),
+                args: vec!["--work".into()],
+                env: vec!["TOKEN".into()],
+            },
+        },
+        policies: Default::default(),
+    }
 }
 
 #[test]
-fn catalog_search_reuses_remote_request_until_auth_completes() {
-    let mut remote = remote_server(Some("atlassian"), "needs_auth");
-    remote.connector_id = "work-tracker-2".into();
-    for query in ["atlassian", "Rovo", "Jira", "work-tracker-2"] {
-        assert_eq!(
-            not_connected(query, std::slice::from_ref(&remote)),
-            [("remote:work-tracker-2".into(), "Work tracker".into())]
-        );
+fn connection_results_resolve_actual_ids_without_guessing_slugs() {
+    let custom = |value| serde_json::from_value::<IntegrationRequest>(value).unwrap();
+    let local = local_server("local:work-tracker", "Work tracker");
+    let built_in = remote_server("built-in:atlassian", None, "connected");
+    let mut custom_remote = remote_server("custom:work-tracker", Some("Work tracker"), "connected");
+    custom_remote.url = "https://custom.example/mcp".into();
+    let locals = [local.clone()];
+    let remotes = [built_in, custom_remote];
+    let stdio = custom(serde_json::json!({
+        "name": "Work tracker", "type": "stdio", "command": " tracker-mcp ", "args": ["--work"], "env": ["TOKEN"]
+    }));
+    let http = custom(serde_json::json!({
+        "name": "Work tracker", "type": "http", "url": "https://CUSTOM.example:443/mcp#setup"
+    }));
+    let cases = [
+        (stdio.clone(), "local:work-tracker", "local:work-tracker"),
+        (
+            IntegrationRequest::Known("local:work-tracker".into()),
+            "local:work-tracker",
+            "local:work-tracker",
+        ),
+        (http, "custom:work-tracker", "custom:work-tracker"),
+        (
+            IntegrationRequest::Known("custom:work-tracker".into()),
+            "custom:work-tracker",
+            "custom:work-tracker",
+        ),
+        (
+            IntegrationRequest::Known("built-in:atlassian".into()),
+            "built-in:atlassian",
+            "built-in:atlassian",
+        ),
+    ];
+    for (request, server_id, integration_id) in cases {
+        let (server, integration) = find_mcp_server(&request, &locals, &remotes).unwrap();
+        assert_eq!(server.connector.id, server_id);
+        assert_eq!(integration, integration_id);
     }
-
-    remote.status = ConnectorStatus::Connected;
-    assert!(not_connected("Jira", &[remote]).is_empty());
+    assert!(
+        find_mcp_server(
+            &IntegrationRequest::Known("built-in:notion".into()),
+            &locals,
+            &remotes
+        )
+        .is_err()
+    );
+    let other = local_server("local:other-tracker", "Other tracker");
+    let error = find_mcp_server(&stdio, &[local, other], &remotes).unwrap_err();
+    assert!(error.to_string().contains("exact integration ID"));
 }
 
 #[test]
-fn remote_slug_does_not_suppress_an_unrelated_catalog_service() {
-    for catalog_id in [None, Some("notion")] {
-        let remote = remote_server(catalog_id, "connected");
-        assert_eq!(
-            not_connected("Jira", std::slice::from_ref(&remote)),
-            [("atlassian".into(), "Atlassian Rovo".into())]
-        );
-        if catalog_id.is_some() {
-            assert!(not_connected("notion", &[remote]).is_empty());
-        }
-    }
+fn built_in_server_ids_map_back_to_their_integration_rows() {
+    assert_eq!(
+        remote_integration_id("built-in:atlassian").as_deref(),
+        Some("built-in:atlassian")
+    );
+    assert_eq!(
+        remote_integration_id("custom:files").as_deref(),
+        Some("custom:files")
+    );
+    assert_eq!(remote_integration_id("local:files"), None);
+    assert_eq!(remote_integration_id("built-in:github"), None);
 }
 
 #[tokio::test]
-async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
+async fn connection_access_requires_live_discovery_and_reports_allowed_tool_paths() {
+    use axum::{Json, routing::post};
+    use serde_json::json;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let fail = Arc::new(AtomicBool::new(true));
+    let lists = Arc::new(AtomicUsize::new(0));
+    let app = axum::Router::new().route("/", post({
+        let fail = fail.clone();
+        let lists = lists.clone();
+        move |Json(request): Json<Value>| {
+            let fail = fail.clone();
+            let lists = lists.clone();
+            async move {
+                let result = match request["method"].as_str().unwrap() {
+                    "server/discover" => json!({
+                        "resultType": "complete", "supportedVersions": ["2026-07-28"],
+                        "capabilities": { "tools": {} }, "ttlMs": 0, "cacheScope": "private"
+                    }),
+                    "tools/list" => {
+                        lists.fetch_add(1, Ordering::SeqCst);
+                        if fail.load(Ordering::SeqCst) {
+                            return Json(json!({ "jsonrpc": "2.0", "id": request["id"],
+                                "error": { "code": -32603, "message": "Discovery unavailable" }
+                            }));
+                        }
+                        json!({ "tools": [
+                            { "name": "dir/read", "description": "Read files", "inputSchema": { "type": "object" }, "annotations": { "readOnlyHint": true } },
+                            { "name": "write", "inputSchema": { "type": "object" } },
+                            { "name": "hidden", "inputSchema": { "type": "object" } }
+                        ] })
+                    }
+                    _ => return Json(json!({ "jsonrpc": "2.0", "id": request["id"],
+                        "error": { "code": -32601, "message": "Method not found" }
+                    })),
+                };
+                Json(json!({ "jsonrpc": "2.0", "id": request["id"], "result": result }))
+            }
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let directory = tempfile::tempdir().unwrap();
-    let host = Host::load(crate::HostConfig {
-        data_dir: directory.path().into(),
-        convex_deployment_url: "https://example.convex.cloud".into(),
-        native_login_callback_url: "http://localhost/auth/callback".into(),
-        browser_sessions: None,
-        temporary: true,
-    })
-    .unwrap();
+    let host = test_host(&directory);
     let hub = RunServiceHub::new(&host, "user");
-    hub.update_remote(vec![remote_server(Some("notion"), "needs_auth")]);
+    let server = McpServer {
+        connector: McpConnector {
+            id: "local:files".into(),
+            name: "Files".into(),
+            transport: McpTransport::Http {
+                url,
+                headers: vec![],
+            },
+        },
+        policies: BTreeMap::from([("hidden".into(), ToolPolicy::Disabled)]),
+    };
+    let id = server.connector.id.clone();
+    let disabled = [IntegrationPreference {
+        id: id.clone(),
+        enabled: false,
+    }];
+    assert!(
+        hub.mcp_access(server.clone(), &id, &disabled)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("disabled")
+    );
+    assert!(hub.connections.lock().unwrap().is_empty());
+    assert!(
+        hub.mcp_access(server.clone(), &id, &[])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("Discovery unavailable")
+    );
+    fail.store(false, Ordering::SeqCst);
+    let server_id = hub.mcp_access(server, &id, &[]).await.unwrap();
+    assert_eq!(lists.load(Ordering::SeqCst), 2);
+    assert_eq!(server_id, "local:files");
+
+    let remote = remote_server("built-in:atlassian", None, "needs_auth");
+    let config = remote.config();
+    hub.update_remote(vec![remote]);
+    assert!(
+        hub.mcp_access(config, "built-in:atlassian", &[])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("Atlassian Rovo needs you to connect")
+    );
+    task.abort();
+}
+
+#[test]
+fn unannotated_tools_need_approval_and_saved_policy_wins() {
+    let mut server = local_server("local:files", "Files");
+    let mut tool = Tool::new("read", "Read files", serde_json::Map::new());
+    assert_eq!(effective_policy(&server, &tool), ToolPolicy::Ask);
+    tool.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
+    assert_eq!(effective_policy(&server, &tool), ToolPolicy::Enabled);
+    server.policies.insert("read".into(), ToolPolicy::Disabled);
+    assert_eq!(effective_policy(&server, &tool), ToolPolicy::Disabled);
+
+    let mut remote = remote_server("custom:files", Some("Files"), "connected");
+    remote.policies = vec![RemotePolicy {
+        tool: "read".into(),
+        policy: ToolPolicy::Ask,
+    }];
+    let tools = [server, remote.config()].map(|s| {
+        (
+            format!("{}/dir/read", s.connector.id),
+            effective_policy(&s, &tool),
+        )
+    });
+    let paths: HashMap<_, _> = tools.into_iter().collect();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(paths["local:files/dir/read"], ToolPolicy::Disabled);
+    assert_eq!(paths["custom:files/dir/read"], ToolPolicy::Ask);
+    assert_eq!(
+        split_tool_path("custom:files/dir/read"),
+        Some(("custom:files", "dir/read"))
+    );
+}
+
+#[test]
+fn workspace_advertises_only_enabled_ready_integrations() {
+    let kicad = integration::built_in("built-in:kicad").unwrap();
+    let cli = bundle_prompt_line(kicad);
+    assert!(cli.starts_with("KiCad (ID `built-in:kicad`): "));
+    assert!(cli.contains(&kicad.description));
+    assert!(cli.contains("Access: CLI `kicad-cli`"));
+
+    let local = local_server("local:files", "Local files");
+    let disabled_local = local_server("local:disabled-files", "Disabled files");
+    let connected = remote_server("built-in:atlassian", None, "connected");
+    let custom = remote_server("custom:tools", Some("Custom tools"), "connected");
+    let needs_auth = remote_server("built-in:notion", None, "needs_auth");
+    let disabled_remote = remote_server("built-in:linear", None, "connected");
+    let preferences = ["local:disabled-files", "built-in:linear"].map(|id| IntegrationPreference {
+        id: id.into(),
+        enabled: false,
+    });
+
+    let (instructions, ready) = ready_integrations(
+        &preferences,
+        vec![kicad],
+        &[local, disabled_local],
+        &[connected, custom, needs_auth, disabled_remote],
+    );
+    assert_eq!(
+        ready,
+        [
+            "built-in:kicad",
+            "local:files",
+            "built-in:atlassian",
+            "custom:tools"
+        ]
+    );
+    assert_eq!(instructions.len(), 4);
+    assert_eq!(
+        instructions[1],
+        "Local files (ID `local:files`): Custom MCP server. Access: MCP server `local:files`."
+    );
+    assert!(instructions[2].starts_with("Atlassian Rovo (ID `built-in:atlassian`): "));
+    assert!(instructions[2].ends_with("Access: MCP server `built-in:atlassian`."));
+    assert_eq!(
+        instructions[3],
+        "Custom tools (ID `custom:tools`): Custom MCP server. Access: MCP server `custom:tools`."
+    );
+}
+
+#[test]
+fn search_keeps_built_in_ids_before_and_after_setup() {
+    let search = |remote: &[RemoteServer], preferences: &[IntegrationPreference]| {
+        remote_hits(&["jira".into()], remote, preferences)
+            .into_iter()
+            .map(|(_, hit)| (hit.integration, hit.status))
+            .collect::<Vec<_>>()
+    };
+    let not_connected = vec![(
+        "built-in:atlassian".to_string(),
+        IntegrationStatus::NotConnected,
+    )];
+    assert_eq!(search(&[], &[]), not_connected);
+
+    let mut remote = remote_server("built-in:atlassian", None, "needs_auth");
+    assert_eq!(search(std::slice::from_ref(&remote), &[]), not_connected);
+    remote.status = ConnectorStatus::Connected;
+    assert_eq!(
+        search(std::slice::from_ref(&remote), &[]),
+        [(
+            "built-in:atlassian".to_string(),
+            IntegrationStatus::Connected
+        )]
+    );
+    let disabled = [IntegrationPreference {
+        id: "built-in:atlassian".into(),
+        enabled: false,
+    }];
+    assert_eq!(search(&[remote], &disabled), not_connected);
+}
+
+#[tokio::test]
+async fn connector_requests_resolve_names_and_disabled_integrations() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = test_host(&directory);
+    let hub = RunServiceHub::new(&host, "user");
+    hub.update_remote(vec![remote_server(
+        "custom:tracker",
+        Some("Work tracker"),
+        "needs_auth",
+    )]);
 
     assert_eq!(
-        hub.connector_name("atlassian").as_deref(),
+        hub.integration_name("built-in:atlassian").as_deref(),
         Some("Atlassian Rovo")
     );
-    assert_eq!(hub.connector_name("notion").as_deref(), Some("Notion"));
     assert_eq!(
-        hub.connector_name("remote:atlassian").as_deref(),
+        hub.integration_name("built-in:github").as_deref(),
+        Some("GitHub")
+    );
+    assert_eq!(
+        hub.integration_name("custom:tracker").as_deref(),
         Some("Work tracker")
     );
-    assert_eq!(hub.connector_name("github").as_deref(), Some("GitHub"));
-    assert_eq!(hub.connector_name("remote:notion"), None);
-    assert_eq!(hub.connector_name("unknown"), None);
+    for unknown in ["atlassian", "custom:other", "local:files"] {
+        assert_eq!(hub.integration_name(unknown), None, "{unknown}");
+    }
+
+    let preferences = ["built-in:atlassian", "local:files"].map(|id| IntegrationPreference {
+        id: id.into(),
+        enabled: false,
+    });
+    for path in ["built-in:atlassian/read", "local:files/read"] {
+        let error = hub.resolve(path, &preferences).await.err().unwrap();
+        assert!(error.to_string().contains("integration is disabled"));
+    }
+    assert!(hub.connections.lock().unwrap().is_empty());
+
+    let error = hub
+        .resolve("local:new-files/read", &preferences)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("No MCP server has the ID 'local:new-files'")
+    );
+}
+
+#[tokio::test]
+async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_server() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = test_host(&directory);
+    let hub = RunServiceHub::new(&host, "user");
+    let preferences = [IntegrationPreference {
+        id: "built-in:kicad".into(),
+        enabled: false,
+    }];
+    let hits = hub.installed_hits(&["kicad".into()], &preferences).await;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].1.integration, "built-in:kicad");
+    assert_eq!(hits[0].1.status, IntegrationStatus::NotConnected);
+    assert!(hits[0].1.description.contains("PCB"));
+
+    let server = local_server("local:files", "Files");
+    for (preferences, status) in [
+        (vec![], IntegrationStatus::Connected),
+        (
+            vec![IntegrationPreference {
+                id: "local:files".into(),
+                enabled: false,
+            }],
+            IntegrationStatus::NotConnected,
+        ),
+    ] {
+        let hits = local_hits(
+            &["files".into()],
+            std::slice::from_ref(&server),
+            &preferences,
+        );
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].1.integration, "local:files");
+        assert_eq!(hits[0].1.status, status);
+    }
+    assert!(hub.connections.lock().unwrap().is_empty());
+}
+
+#[test]
+fn mcp_discovery_reports_disabled_tools_by_policy() {
+    let mut server = remote_server("custom:files", Some("Files"), "connected").config();
+    server
+        .policies
+        .insert("delete".into(), ToolPolicy::Disabled);
+    let mut read = Tool::new(
+        "dir/read",
+        "Read a file",
+        serde_json::from_value::<JsonObject>(serde_json::json!({
+            "type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]
+        }))
+        .unwrap(),
+    );
+    read.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
+    let delete = Tool::new("delete", "Delete a file", JsonObject::new());
+    let listed = list_tools(&server, &[read.clone(), delete.clone()]);
+    assert_eq!(listed[0].path, "custom:files/dir/read");
+    assert_eq!(listed[0].policy, ToolPolicy::Enabled);
+    assert_eq!(listed[1].path, "custom:files/delete");
+    assert_eq!(listed[1].policy, ToolPolicy::Disabled);
+    let described = describe_tool(&server, read);
+    assert_eq!(described.path, "custom:files/dir/read");
+    assert_eq!(described.description, "Read a file");
+    assert_eq!(described.policy, ToolPolicy::Enabled);
+    assert_eq!(described.input_schema["required"][0], "path");
+    assert_eq!(describe_tool(&server, delete).policy, ToolPolicy::Disabled);
+}
+
+#[tokio::test]
+async fn discovery_reports_preference_and_connection_failures() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = test_host(&directory);
+    let hub = RunServiceHub::new(&host, "user");
+    let search = hub.search("files").await;
+    assert_eq!(search.unavailable.len(), 1);
+    assert!(search.unavailable[0].contains("Integration preferences"));
+    let error = hub.mcp_server_tools("local:files").await.unwrap_err();
+    assert!(format!("{error:#}").contains("Integration preferences"));
+
+    let connector = host
+        .mcp
+        .add(
+            "files",
+            "Files",
+            crate::mcp_store::NewMcpTransport::Stdio {
+                command: directory
+                    .path()
+                    .join("missing-mcp-server")
+                    .display()
+                    .to_string(),
+                args: vec![],
+                env: Default::default(),
+            },
+        )
+        .unwrap();
+    let Err(error) = hub.server_tools(&connector.id, &[]).await else {
+        panic!("connecting to a missing MCP server succeeded");
+    };
+    assert!(format!("{error:#}").contains("Could not connect to MCP server 'Files'"));
 }

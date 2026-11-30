@@ -19,8 +19,8 @@
 			"prPriority": 100
 		},
 		{
-			"description": "tools/kicad/update-release.mjs compiles these pins from kicad-python's constraints",
-			"matchFileNames": ["tools/kicad/requirements.txt"],
+			"description": "integrations/kicad/update-release.mjs compiles these pins from kicad-python's constraints",
+			"matchFileNames": ["integrations/kicad/requirements.txt", "tools/kicad/requirements.txt"],
 			"enabled": false
 		},
 		{

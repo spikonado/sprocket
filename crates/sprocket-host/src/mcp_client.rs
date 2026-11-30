@@ -44,6 +44,7 @@ impl McpClient {
             match &server.connector.transport {
                 McpTransport::Stdio { command, args, .. } => {
                     let mut environment = host.tool_environment();
+                    environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
                     let mut command =
                         tokio::process::Command::new(resolve_command(command, &environment)?);
@@ -89,7 +90,7 @@ impl McpClient {
     pub(crate) async fn connect_remote(
         host: &Host,
         user_id: &str,
-        connector_id: &str,
+        integration_id: &str,
         url: &str,
     ) -> anyhow::Result<Self> {
         tokio::time::timeout(REQUEST_TIMEOUT, async {
@@ -97,8 +98,8 @@ impl McpClient {
             let client = host.convex_client_for(user_id).await?;
             let args = BTreeMap::from([
                 (
-                    "connectorId".into(),
-                    convex::Value::from(connector_id.to_owned()),
+                    "integrationId".into(),
+                    convex::Value::from(integration_id.to_owned()),
                 ),
                 (
                     "machineId".into(),

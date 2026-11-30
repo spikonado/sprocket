@@ -32,7 +32,7 @@
 		},
 		{
 			"source": "/docs/use/vercel",
-			"destination": "/docs/use/agent-tools#connectors",
+			"destination": "/docs/use/agent-tools#integrations",
 			"permanent": true
 		},
 		{

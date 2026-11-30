@@ -1,39 +1,80 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeft, Plus } from 'lucide-react';
-import { catalogConnector, connectorCatalog, type CatalogConnector } from '$lib/connectors/catalog';
-import type { McpConnector } from '$lib/types/sprocket';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@convex/_generated/api';
+import {
+	builtInId,
+	integrationCatalog,
+	integrationEnabled,
+	installsSoftware,
+	remoteMcpCatalog,
+	remoteMcpIntegration,
+	type IntegrationPackage,
+	type RemoteMcpIntegration
+} from '../../../../../../integrations/catalog';
+import type {
+	IntegrationBundleStatus,
+	IntegrationPreference,
+	McpConnector
+} from '$lib/types/sprocket';
 import { cn } from '$lib/utils';
-import { ConnectorRow, ConnectorTile, inputClass, secondaryButtonClass } from './connector-parts';
-import GitHubConnector, { GitHubRow, type GitHubApi } from './github-connector';
-import KiCadConnector, {
-	KiCadLogo,
-	kicadDescription,
-	kicadState,
-	type KiCadApi
-} from './kicad-connector';
+import {
+	BuiltinIntegration,
+	IntegrationSoftwareAction,
+	integrationLogo,
+	type IntegrationSoftwareApi
+} from './builtin-integration';
+import {
+	ConnectorPanel,
+	ConnectorRow,
+	Switch,
+	inputClass,
+	secondaryButtonClass,
+	useConnectorAction
+} from './connector-parts';
+import type { GitHubApi } from './github-connector';
 import {
 	CatalogConnectorSetup,
 	CustomConnectorForm,
 	McpConnectorPanel,
+	McpRemoveButton,
 	McpLogo,
 	RemoteConnectorSetup,
-	localState,
-	remoteState,
-	transportLine,
 	useMcpConnectorList,
 	type McpApi
 } from './mcp-connectors';
-import { REMOTE_MCP_PREFIX, remoteMcpConnector } from './mcp-connectors-client';
-import { useConnectors } from './use-connectors';
-import VercelConnector, { VercelRow, type VercelApi } from './vercel-connector';
+import { remoteMcpConnector, type RemoteMcpServer } from './mcp-connectors-client';
+import { useIntegrationBundles } from './use-connectors';
+import type { VercelApi } from './vercel-connector';
 
-export type ConnectorsApi = GitHubApi & VercelApi & KiCadApi & McpApi;
+export type ConnectorsApi = GitHubApi & VercelApi & IntegrationSoftwareApi & McpApi;
 
 type Selection =
-	| { type: 'github' | 'vercel' | 'kicad' | 'custom' }
+	| { type: 'builtin'; entry: IntegrationPackage }
+	| { type: 'custom' }
 	| { type: 'local'; connector: McpConnector }
-	| { type: 'remote'; connectorId: string }
-	| { type: 'catalog'; entry: CatalogConnector };
+	| { type: 'remote'; integrationId: string }
+	| { type: 'catalog'; entry: RemoteMcpIntegration };
+
+const localPackages = integrationCatalog.filter((entry) => entry.installer);
+
+function selectionId(selection: Selection | null, servers: RemoteMcpServer[] | undefined) {
+	switch (selection?.type) {
+		case 'builtin':
+			return builtInId(selection.entry);
+		case 'local':
+			return selection.connector.id;
+		case 'remote':
+			return selection.integrationId;
+		case 'catalog':
+			return servers?.some((server) => server.integrationId === selection.entry.integrationId)
+				? selection.entry.integrationId
+				: null;
+
+		default:
+			return null;
+	}
+}
 
 export default function SettingsConnectors({
 	userId,
@@ -43,7 +84,22 @@ export default function SettingsConnectors({
 	localApi: ConnectorsApi | null;
 }) {
 	const [selection, setSelection] = useState<Selection | null>(null);
-	const back = () => setSelection(null);
+	const preferences = useQuery(api.integrations.listMine, {});
+	const mcp = useMcpConnectorList(userId, localApi);
+	const { bundles, loadError, replace, reload } = useIntegrationBundles(userId, localApi);
+
+	const back = () => {
+		setSelection(null);
+		void reload();
+		void mcp.reload();
+	};
+
+	const bundle =
+		selection?.type === 'builtin'
+			? bundles?.find((entry) => entry.id === selection.entry.id)
+			: undefined;
+
+	const preferenceId = selectionId(selection, mcp.remote);
 
 	return (
 		<section className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -51,18 +107,17 @@ export default function SettingsConnectors({
 				{selection ? (
 					<button
 						type="button"
-						aria-label="Back to connectors"
+						aria-label="Back to integrations"
 						className="text-muted-foreground hover:text-foreground -ml-1.5 inline-flex items-center gap-1 text-[13px] transition"
 						onClick={back}
 					>
 						<ChevronLeft className="size-4" aria-hidden="true" />
-						Connectors
+						Integrations
 					</button>
 				) : (
-					<h1 className="text-foreground text-[1rem] tracking-[-0.03em]">Connectors</h1>
+					<h1 className="text-foreground text-[1rem] tracking-[-0.03em]">Integrations</h1>
 				)}
 			</header>
-
 			<div
 				key={selection ? 'detail' : 'list'}
 				className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-10"
@@ -73,11 +128,34 @@ export default function SettingsConnectors({
 							userId={userId}
 							localApi={localApi}
 							selection={selection}
+							bundle={bundle}
+							loadError={loadError}
+							onChange={replace}
 							onSelect={setSelection}
 							onRemoved={back}
+							enablement={
+								preferenceId && (
+									<AccountEnablement
+										key={preferenceId}
+										id={preferenceId}
+										name={selection.type === 'builtin' ? selection.entry.name : 'integration'}
+										enabled={integrationEnabled(preferences, preferenceId)}
+										loading={preferences === undefined}
+									/>
+								)
+							}
 						/>
 					) : (
-						<ConnectorList userId={userId} localApi={localApi} onSelect={setSelection} />
+						<ConnectorList
+							userId={userId}
+							localApi={localApi}
+							mcp={mcp}
+							bundles={bundles}
+							loadError={loadError}
+							preferences={preferences}
+							onSelect={setSelection}
+							onChange={replace}
+						/>
 					)}
 				</div>
 			</div>
@@ -85,93 +163,201 @@ export default function SettingsConnectors({
 	);
 }
 
+function AccountEnablement({
+	id,
+	name,
+	enabled,
+	loading
+}: {
+	id: string;
+	name: string;
+	enabled: boolean;
+	loading: boolean;
+}) {
+	const setEnabled = useMutation(api.integrations.setEnabled);
+	const { pending, error, act } = useConnectorAction<'enable'>('your integration preference');
+
+	return (
+		<div className="flex flex-col items-end gap-1.5">
+			<Switch
+				label={`Enable ${name}`}
+				checked={enabled}
+				disabled={loading || pending !== null}
+				onChange={(next) =>
+					void act('enable', async () => {
+						await setEnabled({ id, enabled: next });
+					})
+				}
+			/>
+			{error && (
+				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">
+					{error}
+				</p>
+			)}
+		</div>
+	);
+}
+
 function ConnectorList({
 	userId,
 	localApi,
-	onSelect
+	mcp,
+	bundles,
+	loadError,
+	preferences,
+	onSelect,
+	onChange
 }: {
 	userId: string;
 	localApi: ConnectorsApi | null;
+	mcp: ReturnType<typeof useMcpConnectorList>;
+	bundles: IntegrationBundleStatus[] | null;
+	loadError: string | null;
+	preferences: IntegrationPreference[] | undefined;
 	onSelect: (selection: Selection) => void;
+	onChange: (bundle: IntegrationBundleStatus) => void;
 }) {
-	const mcp = useMcpConnectorList(userId, localApi);
-	const { connectors, loadError } = useConnectors(userId, localApi);
-	const kicad = connectors?.find((entry) => entry.id === 'kicad');
-	const kicadAdded = kicad !== undefined && kicad.state !== 'notInstalled';
 	const [query, setQuery] = useState('');
 	const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
 
-	const matches = (...text: string[]) =>
-		keywords.every((keyword) => text.join(' ').toLowerCase().includes(keyword));
+	const matches = (entry: IntegrationPackage) => {
+		const text = `${entry.id} ${entry.name} ${entry.description}`.toLowerCase();
 
-	const addedCatalogIds = new Set(mcp.remote?.map((server) => server.catalogId));
+		return keywords.every((keyword) => text.includes(keyword));
+	};
 
-	const availableCatalog =
+	const addedIntegrationIds = new Set(mcp.remote?.map((server) => server.integrationId));
+
+	const local = localPackages.map((entry) => {
+		const bundle = bundles?.find((bundle) => bundle.id === entry.id);
+		const enabled = integrationEnabled(preferences, builtInId(entry));
+
+		return { entry, bundle, enabled };
+	});
+
+	const addedLocal = local.filter(({ bundle }) => bundle && bundle.state !== 'notInstalled');
+
+	const availableLocal = local.filter(
+		(integration) => !addedLocal.includes(integration) && matches(integration.entry)
+	);
+
+	const availableRemote =
 		mcp.remote === undefined
 			? []
-			: connectorCatalog.filter(
-					(entry) =>
-						!addedCatalogIds.has(entry.id) && matches(entry.id, entry.name, entry.description)
+			: remoteMcpCatalog.filter(
+					(entry) => !addedIntegrationIds.has(entry.integrationId) && matches(entry)
 				);
 
-	const showKiCadTile = kicad?.state === 'notInstalled' && matches('kicad', kicadDescription);
+	const available = [
+		...availableLocal.map(({ entry }) => ({ type: 'builtin', entry }) satisfies Selection),
+		...availableRemote.map((entry) => ({ type: 'catalog', entry }) satisfies Selection)
+	];
+
 	const errors = [mcp.loadError, loadError].filter(Boolean);
 
 	return (
 		<div className="space-y-8">
-			<ListSection title="Your connectors">
+			<ListSection title="Installed integrations">
 				{!localApi && (
 					<p className="text-muted-foreground mb-3 text-[13px] leading-5">
-						Open Sprocket on your computer to manage GitHub, Vercel, KiCad, and MCP servers that run
-						there.
+						Open Sprocket on your computer to set up software and MCP servers that run there. You
+						can still change account preferences here.
 					</p>
 				)}
-				<ul className="border-border divide-border divide-y overflow-hidden rounded-xl border empty:hidden">
-					{localApi && (
-						<>
-							<GitHubRow
-								userId={userId}
-								localApi={localApi}
-								onOpen={() => onSelect({ type: 'github' })}
-							/>
-							<VercelRow
-								userId={userId}
-								localApi={localApi}
-								onOpen={() => onSelect({ type: 'vercel' })}
-							/>
-						</>
-					)}
-					{kicadAdded && (
+				<ul className="border-border divide-border divide-y border-y empty:hidden">
+					{addedLocal.map(({ entry, bundle, enabled }) => (
 						<ConnectorRow
-							logo={<KiCadLogo />}
-							name="KiCad"
-							detail={kicad.kicadVersion ? `KiCad ${kicad.kicadVersion}` : kicadDescription}
-							state={kicadState(kicad)}
-							onOpen={() => onSelect({ type: 'kicad' })}
+							key={entry.id}
+							logo={integrationLogo(entry)}
+							name={entry.name}
+							detail={entry.description}
+							actions={
+								<>
+									<AccountEnablement
+										id={builtInId(entry)}
+										name={entry.name}
+										enabled={enabled}
+										loading={preferences === undefined}
+									/>
+									{installsSoftware(entry) && (
+										<IntegrationSoftwareAction
+											userId={userId}
+											localApi={localApi}
+											entry={entry}
+											bundle={bundle}
+											onChange={onChange}
+										/>
+									)}
+								</>
+							}
+							onOpen={() => onSelect({ type: 'builtin', entry })}
 						/>
-					)}
+					))}
 					{mcp.local?.map((connector) => (
 						<ConnectorRow
 							key={connector.id}
 							logo={<McpLogo />}
 							name={connector.name}
-							detail={<span className="font-mono">{transportLine(connector.transport)}</span>}
-							state={localState}
+							detail={
+								connector.transport.type === 'stdio' ? 'MCP server on this computer' : 'MCP server'
+							}
+							actions={
+								<>
+									<AccountEnablement
+										id={connector.id}
+										name={connector.name}
+										enabled={integrationEnabled(preferences, connector.id)}
+										loading={preferences === undefined}
+									/>
+									<McpRemoveButton
+										userId={userId}
+										localApi={localApi}
+										connector={connector}
+										onRemoved={() => void mcp.reload()}
+									/>
+								</>
+							}
 							onOpen={() => onSelect({ type: 'local', connector })}
 						/>
 					))}
 					{mcp.remote?.map((server) => {
-						const catalog = catalogConnector(server.catalogId);
-						const { id } = remoteMcpConnector(server);
+						const catalog = remoteMcpIntegration(server.integrationId);
+						const connector = remoteMcpConnector(server);
+						const id = server.integrationId;
 
 						return (
 							<ConnectorRow
 								key={id}
 								logo={<McpLogo iconUrl={catalog?.iconUrl} />}
-								name={server.name}
-								detail={catalog?.description ?? server.url}
-								state={remoteState(server)}
-								onOpen={() => onSelect({ type: 'remote', connectorId: id })}
+								name={connector.name}
+								detail={catalog?.description ?? 'Remote MCP server'}
+								actions={
+									<>
+										<AccountEnablement
+											id={id}
+											name={connector.name}
+											enabled={integrationEnabled(preferences, id)}
+											loading={preferences === undefined}
+										/>
+										{server.status === 'needs_auth' ? (
+											<button
+												type="button"
+												className={secondaryButtonClass}
+												onClick={() => onSelect({ type: 'remote', integrationId: id })}
+											>
+												Connect
+											</button>
+										) : (
+											<McpRemoveButton
+												userId={userId}
+												localApi={localApi}
+												connector={connector}
+												remote={server}
+											/>
+										)}
+									</>
+								}
+								onOpen={() => onSelect({ type: 'remote', integrationId: id })}
 							/>
 						);
 					})}
@@ -182,14 +368,13 @@ function ConnectorList({
 					</p>
 				))}
 			</ListSection>
-
-			<ListSection title="Add a connector">
+			<ListSection title="Add an integration">
 				<div className="flex flex-wrap gap-2">
 					<input
 						type="search"
-						className={cn(inputClass, 'min-w-56 flex-1')}
-						aria-label="Search connectors"
-						placeholder={`Search ${connectorCatalog.length} connectors`}
+						className={cn(inputClass, 'flex-1 basis-56')}
+						aria-label="Search integrations"
+						placeholder={`Search ${integrationCatalog.length} integrations`}
 						value={query}
 						onChange={(event) => setQuery(event.currentTarget.value)}
 					/>
@@ -202,28 +387,42 @@ function ConnectorList({
 						Custom MCP server
 					</button>
 				</div>
-				<ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Available connectors">
-					{showKiCadTile && (
-						<ConnectorTile
-							logo={<KiCadLogo />}
-							name="KiCad"
-							description={kicadDescription}
-							onOpen={() => onSelect({ type: 'kicad' })}
-						/>
-					)}
-					{availableCatalog.map((entry) => (
-						<ConnectorTile
-							key={entry.id}
-							logo={<McpLogo iconUrl={entry.iconUrl} />}
-							name={entry.name}
-							description={entry.description}
-							onOpen={() => onSelect({ type: 'catalog', entry })}
+				<ul
+					className="border-border divide-border mt-3 divide-y border-y"
+					aria-label="Available integrations"
+				>
+					{available.map((selection) => (
+						<ConnectorRow
+							key={selection.entry.id}
+							logo={integrationLogo(selection.entry)}
+							name={selection.entry.name}
+							detail={selection.entry.description}
+							actions={
+								selection.type === 'builtin' && installsSoftware(selection.entry) ? (
+									<IntegrationSoftwareAction
+										userId={userId}
+										localApi={localApi}
+										entry={selection.entry}
+										bundle={bundles?.find((bundle) => bundle.id === selection.entry.id)}
+										onChange={onChange}
+									/>
+								) : (
+									<button
+										type="button"
+										className={secondaryButtonClass}
+										onClick={() => onSelect(selection)}
+									>
+										Connect
+									</button>
+								)
+							}
+							onOpen={() => onSelect(selection)}
 						/>
 					))}
 				</ul>
-				{!showKiCadTile && availableCatalog.length === 0 && (
+				{available.length === 0 && (
 					<p className="text-muted-foreground text-[13px]">
-						No connectors match your search. Add it as a custom MCP server instead.
+						No integrations match your search. Add a custom MCP server instead.
 					</p>
 				)}
 			</ListSection>
@@ -234,9 +433,7 @@ function ConnectorList({
 function ListSection({ title, children }: { title: string; children: ReactNode }) {
 	return (
 		<section aria-label={title}>
-			<h2 className="text-muted-foreground mb-2 text-[11px] tracking-[0.06em] uppercase">
-				{title}
-			</h2>
+			<h2 className="text-foreground mb-3 text-[13px] font-medium">{title}</h2>
 			{children}
 		</section>
 	);
@@ -246,14 +443,22 @@ function ConnectorDetail({
 	userId,
 	localApi,
 	selection,
+	bundle,
+	loadError,
+	onChange,
 	onSelect,
-	onRemoved
+	onRemoved,
+	enablement
 }: {
 	userId: string;
 	localApi: ConnectorsApi | null;
 	selection: Selection;
+	bundle: IntegrationBundleStatus | undefined;
+	loadError: string | null;
+	onChange: (bundle: IntegrationBundleStatus) => void;
 	onSelect: (selection: Selection) => void;
 	onRemoved: () => void;
+	enablement: ReactNode;
 }) {
 	switch (selection.type) {
 		case 'local':
@@ -263,6 +468,7 @@ function ConnectorDetail({
 					localApi={localApi}
 					connector={selection.connector}
 					onRemoved={onRemoved}
+					enablement={enablement}
 				/>
 			);
 		case 'remote':
@@ -270,8 +476,9 @@ function ConnectorDetail({
 				<RemoteConnectorSetup
 					userId={userId}
 					localApi={localApi}
-					connectorId={selection.connectorId}
+					integrationId={selection.integrationId}
 					onRemoved={onRemoved}
+					enablement={enablement}
 				/>
 			);
 		case 'catalog':
@@ -280,39 +487,37 @@ function ConnectorDetail({
 					userId={userId}
 					localApi={localApi}
 					entry={selection.entry}
+					enablement={enablement}
 					onRemoved={onRemoved}
 				/>
 			);
 		case 'custom':
+			return <CustomConnectorForm userId={userId} localApi={localApi} onAdded={onSelect} />;
+		case 'builtin': {
+			const { entry } = selection;
+
+			if (!localApi)
+				return (
+					<ConnectorPanel
+						logo={integrationLogo(entry)}
+						name={entry.name}
+						description="Open Sprocket on your computer to set up this integration."
+						actions={enablement}
+						error={null}
+					/>
+				);
+
 			return (
-				<CustomConnectorForm
+				<BuiltinIntegration
+					entry={entry}
 					userId={userId}
 					localApi={localApi}
-					onAdded={(added) =>
-						onSelect(
-							added.type === 'local'
-								? { type: 'local', connector: added.connector }
-								: { type: 'remote', connectorId: `${REMOTE_MCP_PREFIX}${added.connectorId}` }
-						)
-					}
+					bundle={bundle}
+					loadError={loadError}
+					onChange={onChange}
+					enablement={enablement}
 				/>
 			);
-	}
-
-	if (!localApi) {
-		return (
-			<p className="text-muted-foreground text-[13px]">
-				Open Sprocket on your computer to manage this connector.
-			</p>
-		);
-	}
-
-	switch (selection.type) {
-		case 'github':
-			return <GitHubConnector userId={userId} localApi={localApi} />;
-		case 'vercel':
-			return <VercelConnector userId={userId} localApi={localApi} />;
-		case 'kicad':
-			return <KiCadConnector userId={userId} localApi={localApi} />;
+		}
 	}
 }

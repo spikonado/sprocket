@@ -32,7 +32,6 @@ static SETTINGS: LazyLock<RwLock<GitHubSettings>> = LazyLock::new(Default::defau
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GitHubSettings {
-    pub disabled: bool,
     pub disabled_hosts: BTreeSet<String>,
     /// Enterprise hosts signed in to from Settings, since listing `gh`'s own hosts takes
     /// a network check per host.
@@ -69,9 +68,11 @@ pub enum CredentialSource {
 
 #[derive(Debug, thiserror::Error)]
 pub enum GitHubError {
-    #[error("No GitHub credential for {0}: sign in under Settings → Connectors, or set GH_TOKEN.")]
+    #[error(
+        "No GitHub credential for {0}. Sign in through Settings → Integrations or set GH_TOKEN."
+    )]
     NoCredential(String),
-    #[error("GitHub access to {0} is turned off in Settings → Connectors.")]
+    #[error("GitHub access to {0} is turned off in Settings → Integrations.")]
     Disabled(String),
     #[error("GitHub rate limit reached")]
     RateLimited { retry_after: Option<Duration> },

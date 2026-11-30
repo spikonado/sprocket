@@ -1,8 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
-import type { ConnectorStatus, LocalApi, McpConnector } from '$lib/types/sprocket';
+import type {
+	IntegrationBundleStatus,
+	IntegrationPreference,
+	LocalApi,
+	McpConnector
+} from '$lib/types/sprocket';
 import SettingsConnectors, { type ConnectorsApi } from './settings-connectors';
 
 afterEach(() => {
@@ -10,58 +15,66 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function kicad(overrides: Partial<ConnectorStatus>): ConnectorStatus {
+function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBundleStatus {
 	return {
 		id: 'kicad',
 		name: 'KiCad',
+		description: 'Design PCBs',
 		state: 'notInstalled',
 		error: null,
 		updateAvailable: false,
-		kicadVersion: null,
+		version: null,
 		...overrides
 	};
 }
 
 const linear: McpConnector = {
-	id: 'linear',
+	id: 'local:linear',
 	name: 'Linear',
 	transport: { type: 'stdio', command: 'npx', args: ['-y', 'linear-mcp'], env: ['LINEAR_API_KEY'] }
 };
 
-function mount(fetchConnectors: LocalApi['fetchConnectors'], mcp: Partial<ConnectorsApi> = {}) {
-	const installOrUpdateConnector = vi.fn<LocalApi['installOrUpdateConnector']>(async () =>
+function mount(
+	fetchIntegrationBundles: LocalApi['fetchIntegrationBundles'],
+	overrides: Partial<ConnectorsApi> = {},
+	preferences: IntegrationPreference[] | null = []
+) {
+	const client = new ConvexTestClient();
+	client.registerQuery(api.mcpServers.listMine, []);
+
+	if (preferences !== null) client.registerQuery(api.integrations.listMine, preferences);
+
+	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
 		kicad({ state: 'installing' })
 	);
 
-	const uninstallConnector = vi.fn<LocalApi['uninstallConnector']>(async () => kicad({}));
-	const installed = { state: 'installed' } as const;
-	const unused = async () => Promise.reject(new Error('Not used in this test.'));
-	const client = new ConvexTestClient();
-	client.registerQuery(api.mcpServers.listMine, []);
+	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => kicad());
+
+	const setEnabled = vi.fn(async (preference: IntegrationPreference) => {
+		client.registerQuery(api.integrations.listMine, [preference]);
+
+		return null;
+	});
+
+	client.handleMutation(api.integrations.setEnabled, setEnabled);
+
+	const unused = async () => {
+		throw new Error('Not used in this test.');
+	};
 
 	render(
 		<ConvexTestProvider client={client}>
 			<SettingsConnectors
 				userId="user-a"
 				localApi={{
-					fetchConnectors,
-					installOrUpdateConnector,
-					uninstallConnector,
-					fetchGitHubStatus: async () => ({
-						install: installed,
-						enabled: true,
-						cliVersion: '2.81.0',
-						hosts: []
-					}),
-					fetchVercelStatus: async () => ({
-						install: installed,
-						version: '50.1.0',
-						account: { state: 'signedOut' }
-					}),
+					fetchIntegrationBundles,
+					installIntegration,
+					uninstallIntegration,
+					fetchGitHubStatus: unused,
+					fetchVercelStatus: unused,
 					updateGitHubSettings: unused,
 					signOutGitHub: unused,
 					signOutVercel: unused,
-					installConnectorCli: unused,
 					fetchConnectorSignIn: unused,
 					startConnectorSignIn: unused,
 					cancelConnectorSignIn: unused,
@@ -70,71 +83,97 @@ function mount(fetchConnectors: LocalApi['fetchConnectors'], mcp: Partial<Connec
 					removeMcpConnector: unused,
 					fetchMcpTools: unused,
 					setMcpToolPolicy: unused,
-					...mcp
+					...overrides
 				}}
 			/>
 		</ConvexTestProvider>
 	);
 
-	return { installOrUpdateConnector };
+	return { client, installIntegration, uninstallIntegration, setEnabled };
 }
 
-async function openConnector(name: string) {
-	const list = await screen.findByRole('region', { name: 'Your connectors' });
-	fireEvent.click(await within(list).findByRole('button', { name: new RegExp(`^${name}`) }));
+async function openIntegration(name: string) {
+	const list = screen.getByRole('region', { name: 'Installed integrations' });
+	const button = await within(list).findByRole('button', { name: new RegExp(`^${name}`) });
+	await act(async () => fireEvent.click(button));
 }
 
-it('installs KiCad from the catalog and moves it to your connectors', async () => {
+async function openAvailable(name: string) {
+	const list = screen.getByRole('list', { name: 'Available integrations' });
+	const button = await within(list).findByRole('button', { name: new RegExp(`^${name}`) });
+	await act(async () => fireEvent.click(button));
+}
+
+it('keeps account enablement separate from installing and uninstalling software', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
+	let installed = false;
+	const calls = mount(async () => [kicad(installed ? { state: 'ready', version: '10.0.1' } : {})]);
+	await openAvailable('KiCad');
+	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 
-	const fetchConnectors = vi
-		.fn<LocalApi['fetchConnectors']>()
-		.mockResolvedValueOnce([kicad({})])
-		.mockResolvedValueOnce([kicad({})])
-		.mockResolvedValue([
-			kicad({ state: 'installed', updateAvailable: true, kicadVersion: '10.0.1' })
-		]);
-
-	const { installOrUpdateConnector } = mount(fetchConnectors);
-
-	const available = await screen.findByRole('list', { name: 'Available connectors' });
-	fireEvent.click(await within(available).findByRole('button', { name: /^KiCad/ }));
-	fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
-
-	expect(installOrUpdateConnector).toHaveBeenCalledWith('user-a', 'kicad');
+	await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Install' })));
+	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(
 		(await screen.findByRole<HTMLButtonElement>('button', { name: 'Installing…' })).disabled
 	).toBe(true);
+	installed = true;
 	await act(() => vi.advanceTimersByTimeAsync(2000));
-	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
-	expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy();
-	expect(screen.getByText('10.0.1')).toBeTruthy();
+	installed = false;
+	fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+	expect(calls.uninstallIntegration).toHaveBeenCalledWith('user-a', 'kicad');
+	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
+	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
+	expect(calls.setEnabled).toHaveBeenCalledTimes(1);
 
-	fireEvent.click(screen.getByRole('button', { name: 'Back to connectors' }));
-	const list = await screen.findByRole('region', { name: 'Your connectors' });
-	expect(await within(list).findByText('Update available')).toBeTruthy();
-	expect(
-		within(screen.getByRole('list', { name: 'Available connectors' })).queryByText('KiCad')
-	).toBeNull();
+	fireEvent.click(screen.getByRole('button', { name: 'Back to integrations' }));
+	const list = screen.getByRole('list', { name: 'Available integrations' });
+	expect(await within(list).findByRole('button', { name: /^KiCad/ })).toBeTruthy();
 });
 
-it('offers a retry with the install error', async () => {
-	mount(async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })]);
+it('enables a disabled integration when installing it', async () => {
+	const calls = mount(async () => [kicad()], {}, [{ id: 'built-in:kicad', enabled: false }]);
+	await openAvailable('KiCad');
+	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	await act(async () => fireEvent.click(install));
+	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
+	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
+		'disabled',
+		true
+	);
+	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
+	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'built-in:kicad', enabled: true });
+});
 
-	await openConnector('KiCad');
-	expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
+it('waits for account preferences and preserves them when saving fails', async () => {
+	const { client } = mount(
+		async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })],
+		{},
+		null
+	);
+
+	client.handleMutation(api.integrations.setEnabled, async () => {
+		throw new Error('Account unavailable.');
+	});
+
+	const list = await screen.findByRole('region', { name: 'Installed integrations' });
+	expect(await within(list).findByRole('switch', { name: 'Enable KiCad' })).toHaveProperty(
+		'disabled',
+		true
+	);
+	await openIntegration('KiCad');
+	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.getByText('Not enough disk space.')).toBeTruthy();
-});
-
-it('keeps an older install usable after a failed update', async () => {
-	mount(async () => [
-		kicad({ state: 'installed', updateAvailable: true, error: 'Download failed.' })
-	]);
-
-	await openConnector('KiCad');
-	expect(await screen.findByRole('button', { name: 'Update' })).toBeTruthy();
-	expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
-	expect(screen.getByText('Download failed.')).toBeTruthy();
+	const enable = screen.getByRole('switch', { name: 'Enable KiCad' });
+	expect(enable).toHaveProperty('disabled', true);
+	await act(async () =>
+		client.registerQuery(api.integrations.listMine, [{ id: 'built-in:kicad', enabled: false }])
+	);
+	expect(enable).toHaveProperty('disabled', false);
+	fireEvent.click(enable);
+	expect(await screen.findByText('Account unavailable.')).toBeTruthy();
+	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
 });
 
 it('saves an MCP tool permission and reverts it when the save fails', async () => {
@@ -150,20 +189,21 @@ it('saves an MCP tool permission and reverts it when the save fails', async () =
 		],
 		setMcpToolPolicy
 	});
-
-	await openConnector('Linear');
+	await openIntegration('Linear');
 	const control = await screen.findByRole('group', { name: 'create_issue permission' });
-
-	const pressed = () =>
-		within(control)
-			.getAllByRole('button')
-			.find((button) => button.getAttribute('aria-pressed') === 'true')?.textContent;
-
-	fireEvent.click(within(control).getByRole('button', { name: 'Enabled' }));
-	expect(setMcpToolPolicy).toHaveBeenCalledWith('user-a', 'linear', 'create_issue', 'enabled');
-	expect(pressed()).toBe('Enabled');
-
-	fireEvent.click(within(control).getByRole('button', { name: 'Disabled' }));
+	await act(async () => {
+		fireEvent.click(within(control).getByRole('button', { name: 'Enabled' }));
+	});
+	expect(setMcpToolPolicy).toHaveBeenCalledWith(
+		'user-a',
+		'local:linear',
+		'create_issue',
+		'enabled'
+	);
+	expect(within(control).getByRole('button', { name: 'Enabled', pressed: true })).toBeTruthy();
+	await act(async () => {
+		fireEvent.click(within(control).getByRole('button', { name: 'Disabled' }));
+	});
 	expect(await screen.findByText('Config is read-only.')).toBeTruthy();
-	expect(pressed()).toBe('Enabled');
+	expect(within(control).getByRole('button', { name: 'Enabled', pressed: true })).toBeTruthy();
 });

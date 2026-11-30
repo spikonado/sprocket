@@ -20,6 +20,7 @@ struct UserRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AddRequest {
     user_id: String,
+    id: String,
     name: String,
     transport: NewMcpTransport,
 }
@@ -89,7 +90,7 @@ async fn add(
     let connector = state
         .host
         .mcp
-        .run(move |store| store.add(&payload.name, payload.transport))
+        .run(move |store| store.add(&payload.id, &payload.name, payload.transport))
         .await
         .map_err(ApiError::bad_request)?;
     Ok(Json(connector))

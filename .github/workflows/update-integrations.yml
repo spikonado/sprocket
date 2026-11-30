@@ -1,0 +1,88 @@
+name: Update integration software
+
+on:
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-integrations
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BRANCH_NAME: bot/update-integrations
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # update-release.mjs diffs the build files against the commit that last changed the pin.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-nix-shell
+        with:
+          dev-shell: '.#kicad'
+
+      - name: Pin the latest releases
+        id: pin
+        shell: 'nix develop ./sprocket-shell -c bash -e {0}'
+        run: |
+          failed=()
+          changes=()
+          paths=()
+          body='Automated weekly update.'
+          # One upstream outage shouldn't hold back the other integration.
+          if bun integrations/vercel/update-release.mjs; then
+            if [[ -n "$(git status --porcelain -- integrations/vercel/releases.json)" ]]; then
+              changes+=("Vercel CLI to $(jq -r .version integrations/vercel/releases.json)")
+              paths+=(integrations/vercel/releases.json)
+            fi
+          else
+            failed+=(Vercel)
+          fi
+          if bun integrations/kicad/update-release.mjs; then
+            if [[ -n "$(git status --porcelain -- integrations/kicad/releases.json integrations/kicad/requirements.txt)" ]]; then
+              version="v$(jq -r .version integrations/kicad/releases.json)"
+              changes+=("KiCad connector to $version")
+              paths+=(integrations/kicad/releases.json integrations/kicad/requirements.txt tools/kicad)
+              body+=" The KiCad pin is [kicad-connector-$version]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/kicad-connector-$version), which passed the headless kipy and routing smoke test on Linux. Before merging, install it on macOS and Windows through Settings → Integrations, running Sprocket with \`SPROCKET_KICAD_CONNECTOR_REF=$BRANCH_NAME\`. Merging releases it to every Sprocket install."
+            fi
+          else
+            failed+=(KiCad)
+          fi
+
+          summary="$(IFS=,; echo "${changes[*]}" | sed 's/,/, /g')"
+          {
+            echo "failed=${failed[*]}"
+            echo "paths=${paths[*]}"
+            echo "title=chore(integrations): Update $summary"
+            echo 'body<<EOF'
+            echo "$body"
+            echo
+            if ((${#changes[@]})); then printf -- '- %s\n' "${changes[@]}"; fi
+            echo EOF
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Create or update pull request
+        if: steps.pin.outputs.paths != ''
+        uses: ./.github/actions/update-pr
+        with:
+          branch: ${{ env.BRANCH_NAME }}
+          title: ${{ steps.pin.outputs.title }}
+          body: ${{ steps.pin.outputs.body }}
+          paths: ${{ steps.pin.outputs.paths }}
+
+      - name: Report failed updates
+        if: steps.pin.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.pin.outputs.failed }}
+        run: |
+          echo "::error::Updating $FAILED failed."
+          exit 1

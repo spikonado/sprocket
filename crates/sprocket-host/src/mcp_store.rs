@@ -2,33 +2,26 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, ensure};
+use anyhow::{Context, bail, ensure};
 use serde::{Deserialize, Serialize};
 pub use sprocket_agent::services::McpTransport;
 use sprocket_agent::services::{ToolPolicy, loopback_http_url};
 
 use crate::profile::write_private_file;
 use crate::sealed_file::{KeyStore, SealedFile};
-use crate::service_hub::CliConnector;
 
+pub const LOCAL_PREFIX: &str = "local:";
 const SERVERS_FILE: &str = "mcp-servers.json";
 const SECRETS_FILE: &str = "mcp-secrets";
 const MAX_NAME_CHARS: usize = 100;
+const MAX_ID_CHARS: usize = 40;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct McpConnector {
+    /// `local:<id>`.
     pub id: String,
     pub name: String,
     pub transport: McpTransport,
-}
-
-impl McpConnector {
-    pub(crate) fn prompt_line(&self) -> String {
-        format!(
-            "{} connector (MCP server; find its tools with search_connectors)",
-            self.name
-        )
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -103,7 +96,17 @@ impl McpStore {
         Ok(self.read_secrets()?.remove(id).unwrap_or_default())
     }
 
-    pub fn add(&self, name: &str, transport: NewMcpTransport) -> anyhow::Result<McpConnector> {
+    /// Adds `local:<id>`; `id` is the part after the prefix.
+    pub fn add(
+        &self,
+        id: &str,
+        name: &str,
+        transport: NewMcpTransport,
+    ) -> anyhow::Result<McpConnector> {
+        ensure!(
+            valid_id(id),
+            "Enter an ID of at most {MAX_ID_CHARS} lowercase letters, digits, and single dashes."
+        );
         let name = name.trim();
         ensure!(!name.is_empty(), "Name the MCP server.");
         ensure!(
@@ -113,10 +116,10 @@ impl McpStore {
         let (transport, secrets) = split_secrets(transport)?;
         let _guard = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_servers()?;
-        let id = unique_id(name, |id| {
-            CliConnector::from_id(id).is_some()
-                || file.servers.iter().any(|server| server.connector.id == id)
-        });
+        let id = format!("{LOCAL_PREFIX}{id}");
+        if file.servers.iter().any(|server| server.connector.id == id) {
+            bail!("{id} is already added.");
+        }
         let connector = McpConnector {
             id,
             name: name.to_string(),
@@ -223,23 +226,14 @@ fn split_secrets(
     Ok((transport, secrets))
 }
 
-fn unique_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
-    let mut slug = String::new();
-    for character in name.chars().flat_map(char::to_lowercase) {
-        if character.is_ascii_alphanumeric() {
-            slug.push(character);
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
-    }
-    let slug = match slug.trim_end_matches('-') {
-        "" => "mcp",
-        slug => slug,
-    };
-    std::iter::once(slug.to_string())
-        .chain((2..).map(|suffix| format!("{slug}-{suffix}")))
-        .find(|id| !taken(id))
-        .expect("an unused suffix exists")
+fn valid_id(id: &str) -> bool {
+    id.len() <= MAX_ID_CHARS
+        && id.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
 }
 
 #[cfg(test)]

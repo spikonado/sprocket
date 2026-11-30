@@ -1,10 +1,145 @@
 import { expect, test, vi } from 'vitest';
 import { api, internal } from '@convex/_generated/api';
 import type { TranscriptCompletionItem } from '@convex/lib/validators';
-import { initConvexTest, insertUser, seedOwnedThread, seedThreadRecord } from '@convex/test.setup';
+import { credentialName } from '@convex/lib/workosVault';
+import {
+	initConvexTest,
+	insertUser,
+	seedOwnedThread,
+	seedThreadRecord,
+	stubVault
+} from '@convex/test.setup';
 import { getOrCreateTranscriptState, getTranscriptState } from '@convex/lib/transcriptParts';
 
 const DAY = 86_400_000;
+
+test('run prefixes MCP server IDs and moves their preferences, policies and credentials', async () => {
+	vi.useFakeTimers();
+	vi.stubEnv('WORKOS_API_KEY', 'sk_workos_test');
+	vi.stubEnv('WORKOS_CLIENT_ID', 'client_test');
+	const vault = stubVault();
+	const t = initConvexTest();
+	const userId = 'user_alice';
+	const vaultName = (id: string) => credentialName('sprocket-mcp-', `${userId}/${id}`);
+	const server = { userId, url: 'https://mcp.example.com/mcp', headerNames: [] };
+
+	vault.set(await vaultName('linear'), {
+		id: 'secret_linear',
+		name: await vaultName('linear'),
+		value: '{"type":"oauth"}',
+		metadata: { version_id: 'version_0' }
+	});
+
+	await t.run(async (ctx) => {
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'linear',
+			name: 'Linear',
+			catalogId: 'linear',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'notion',
+			name: 'Notion',
+			catalogId: 'notion',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'built-in:notion',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'tracker',
+			name: 'Tracker',
+			auth: 'none',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'custom:tracker',
+			name: 'Tracker Cloud',
+			auth: 'none',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'linear-2',
+			name: 'Linear 2',
+			catalogId: 'linear',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'figma',
+			name: 'Figma',
+			catalogId: 'figma',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpToolPolicies', {
+			userId,
+			integrationId: 'linear',
+			tool: 'delete_issue',
+			policy: 'disabled'
+		});
+
+		for (const id of [
+			'remote:linear',
+			'remote:tracker',
+			'remote:linear-2',
+			'remote:notion',
+			'remote:gone',
+			'github',
+			'files'
+		]) {
+			await ctx.db.insert('integrationPreferences', { userId, id, enabled: false });
+		}
+	});
+
+	await t.mutation(internal.migrations.run, {});
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+	const { servers, policies, preferences } = await t.run(async (ctx) => ({
+		servers: await ctx.db.query('mcpServers').collect(),
+		policies: await ctx.db.query('mcpToolPolicies').collect(),
+		preferences: await ctx.db.query('integrationPreferences').collect()
+	}));
+
+	expect(
+		servers
+			.map(({ integrationId, name, catalogId }) => ({ integrationId, name, catalogId }))
+			.toSorted((a, b) => a.integrationId.localeCompare(b.integrationId))
+	).toEqual([
+		{ integrationId: 'built-in:linear', name: undefined, catalogId: undefined },
+		{ integrationId: 'built-in:notion', name: undefined, catalogId: undefined },
+		{ integrationId: 'custom:figma', name: 'Figma', catalogId: undefined },
+		{ integrationId: 'custom:linear-2', name: 'Linear 2', catalogId: undefined },
+		{ integrationId: 'custom:notion', name: 'Notion', catalogId: undefined },
+		{ integrationId: 'custom:tracker', name: 'Tracker Cloud', catalogId: undefined },
+		{ integrationId: 'custom:tracker-2', name: 'Tracker', catalogId: undefined }
+	]);
+	expect(policies.map(({ integrationId }) => integrationId)).toEqual(['built-in:linear']);
+	expect(preferences.map(({ id }) => id)).toEqual([
+		'built-in:linear',
+		'custom:tracker-2',
+		'custom:linear-2',
+		'custom:notion',
+		'built-in:github',
+		'local:files'
+	]);
+	expect(vault.get(await vaultName('built-in:linear'))?.value).toBe('{"type":"oauth"}');
+	expect(vault.has(await vaultName('linear'))).toBe(false);
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	vi.useRealTimers();
+});
 
 test('run backfills tool invocation IDs from source keys', async () => {
 	vi.useFakeTimers();

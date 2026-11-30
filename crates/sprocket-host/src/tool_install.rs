@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
+use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, bail, ensure};
@@ -23,24 +24,93 @@ pub(crate) type Unpack = fn(verified_download: &Path, empty_dir: &Path) -> anyho
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum ToolInstall {
+    NotInstalled,
     Installing,
     Installed,
     Failed { error: String },
 }
 
-pub(crate) struct PinnedTool {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum SoftwareState {
+    NotInstalled,
+    Installing,
+    Installed,
+    UpdateAvailable,
+    Retry { error: String },
+}
+
+impl SoftwareState {
+    pub fn is_available(&self) -> bool {
+        matches!(self, Self::Installed | Self::UpdateAvailable)
+    }
+}
+
+impl From<SoftwareState> for ToolInstall {
+    fn from(state: SoftwareState) -> Self {
+        match state {
+            SoftwareState::NotInstalled => Self::NotInstalled,
+            SoftwareState::Installing => Self::Installing,
+            SoftwareState::Installed | SoftwareState::UpdateAvailable => Self::Installed,
+            SoftwareState::Retry { error } => Self::Failed { error },
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) enum Activity {
+    #[default]
+    Idle,
+    Installing,
+    Failed(String),
+}
+
+/// Runs a user-managed install's installs and uninstalls one at a time, and remembers the
+/// last failure until the next attempt.
+#[derive(Default)]
+pub(crate) struct Lifecycle {
+    operation: Mutex<()>,
+    activity: std::sync::Mutex<Activity>,
+}
+
+impl Lifecycle {
+    pub(crate) fn activity(&self) -> Activity {
+        self.activity
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn set(&self, activity: Activity) {
+        *self.activity.lock().unwrap_or_else(PoisonError::into_inner) = activity;
+    }
+
+    pub(crate) async fn run(
+        &self,
+        operation: impl Future<Output = anyhow::Result<()>>,
+    ) -> anyhow::Result<()> {
+        let _operation = self.operation.lock().await;
+        self.set(Activity::Installing);
+        let result = operation.await;
+        self.set(match &result {
+            Ok(()) => Activity::Idle,
+            Err(error) => Activity::Failed(format!("{error:#}")),
+        });
+        result
+    }
+}
+
+struct PinnedRelease {
     name: &'static str,
     unpack: Unpack,
     tool_dir: PathBuf,
     release: Release,
     client: reqwest::Client,
-    ready: Mutex<bool>,
     lease: Mutex<Option<File>>,
-    failure: std::sync::Mutex<Option<String>>,
 }
 
-impl PinnedTool {
-    pub(crate) fn new(
+impl PinnedRelease {
+    fn new(
         data_dir: &Path,
         name: &'static str,
         releases_json: &str,
@@ -52,8 +122,70 @@ impl PinnedTool {
             tool_dir: data_dir.join("tools").join(name),
             release: serde_json::from_str(releases_json)?,
             client: download_client()?,
-            ready: Mutex::new(false),
             lease: Mutex::new(None),
+        })
+    }
+
+    fn version_dir(&self) -> PathBuf {
+        self.tool_dir.join(&self.release.version)
+    }
+
+    async fn install(&self, is_complete: impl Fn(&Path) -> bool) -> anyhow::Result<()> {
+        let name = self.name;
+        let asset = self
+            .release
+            .platforms
+            .get(release_platform()?)
+            .with_context(|| format!("missing pinned {name} release"))?;
+        let version_dir = self.version_dir();
+        let bin = version_dir.join("bin");
+        tokio::fs::create_dir_all(&version_dir).await?;
+        let _lock = acquire_lock(version_dir.join(INSTALL_LOCK)).await?;
+        if !is_complete(&version_dir) {
+            if bin.exists() {
+                tokio::fs::remove_dir_all(&bin).await?;
+            }
+            let download = version_dir.join("download");
+            download_atomic(&self.client, &asset.url, &asset.checksum, &download).await?;
+            let (staging_parent, unpack) = (version_dir.clone(), self.unpack);
+            tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+                let staging = tempfile::tempdir_in(staging_parent)?;
+                unpack(&download, staging.path())?;
+                std::fs::rename(staging.path(), &bin)?;
+                std::fs::remove_file(&download)?;
+                Ok(())
+            })
+            .await??;
+        }
+        lease_version(&self.lease, &version_dir).await?;
+        let tool_dir = self.tool_dir.clone();
+        let current = self.release.version.clone();
+        if let Err(error) =
+            tokio::task::spawn_blocking(move || prune_versions(&tool_dir, &current)).await
+        {
+            tracing::warn!("Old {name} cleanup failed: {error}");
+        }
+        Ok(())
+    }
+}
+
+/// A tool the host installs at startup and keeps at its pinned version.
+pub(crate) struct PinnedTool {
+    pinned: PinnedRelease,
+    ready: Mutex<bool>,
+    failure: std::sync::Mutex<Option<String>>,
+}
+
+impl PinnedTool {
+    pub(crate) fn new(
+        data_dir: &Path,
+        name: &'static str,
+        releases_json: &str,
+        unpack: Unpack,
+    ) -> anyhow::Result<Self> {
+        Ok(Self {
+            pinned: PinnedRelease::new(data_dir, name, releases_json, unpack)?,
+            ready: Mutex::new(false),
             failure: std::sync::Mutex::new(None),
         })
     }
@@ -63,16 +195,11 @@ impl PinnedTool {
         let tool = Arc::clone(self);
         tokio::spawn(async move {
             let failure = tool.ensure_installed().await.err().map(|error| {
-                tracing::warn!("{} setup failed: {error:#}", tool.name);
+                tracing::warn!("{} setup failed: {error:#}", tool.pinned.name);
                 format!("{error:#}")
             });
             tool.set_failure(failure);
         });
-    }
-
-    pub(crate) async fn retry_install(self: &Arc<Self>) -> ToolInstall {
-        self.prepare();
-        self.install_state().await
     }
 
     /// Kept for `install_state` until the next attempt.
@@ -99,11 +226,11 @@ impl PinnedTool {
     }
 
     pub(crate) fn version(&self) -> &str {
-        &self.release.version
+        &self.pinned.release.version
     }
 
     pub(crate) fn version_dir(&self) -> PathBuf {
-        self.tool_dir.join(&self.release.version)
+        self.pinned.version_dir()
     }
 
     pub fn bin_dir(&self) -> PathBuf {
@@ -111,46 +238,129 @@ impl PinnedTool {
     }
 
     pub(crate) fn client(&self) -> &reqwest::Client {
-        &self.client
+        &self.pinned.client
     }
 
     pub(crate) async fn ensure_installed(&self) -> anyhow::Result<()> {
         let mut ready = self.ready.lock().await;
-        let bin = self.bin_dir();
-        if *ready && is_dir(&bin).await {
+        if *ready && is_dir(&self.bin_dir()).await {
             return Ok(());
         }
-        let name = self.name;
-        let asset = self
-            .release
-            .platforms
-            .get(release_platform()?)
-            .with_context(|| format!("missing pinned {name} release"))?;
-        let version_dir = self.version_dir();
-        tokio::fs::create_dir_all(&version_dir).await?;
-        let _lock = acquire_lock(version_dir.join(INSTALL_LOCK)).await?;
-        if !is_dir(&bin).await {
-            let download = version_dir.join("download");
-            download_atomic(&self.client, &asset.url, &asset.checksum, &download).await?;
-            let (staging_parent, unpack) = (version_dir.clone(), self.unpack);
-            tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-                let staging = tempfile::tempdir_in(staging_parent)?;
-                unpack(&download, staging.path())?;
-                std::fs::rename(staging.path(), &bin)?;
-                std::fs::remove_file(&download)?;
-                Ok(())
-            })
-            .await??;
-        }
-        lease_version(&self.lease, &version_dir).await;
-        let tool_dir = self.tool_dir.clone();
-        let current = self.release.version.clone();
-        if let Err(error) =
-            tokio::task::spawn_blocking(move || prune_versions(&tool_dir, &current)).await
-        {
-            tracing::warn!("Old {name} cleanup failed: {error}");
-        }
+        self.pinned
+            .install(|version_dir| version_dir.join("bin").is_dir())
+            .await?;
         *ready = true;
+        Ok(())
+    }
+}
+
+/// An integration's tool, which the user installs, updates, and removes from Settings.
+pub(crate) struct IntegrationTool {
+    pinned: PinnedRelease,
+    lifecycle: Lifecycle,
+}
+
+impl IntegrationTool {
+    pub(crate) fn new(
+        data_dir: &Path,
+        name: &'static str,
+        releases_json: &str,
+        unpack: Unpack,
+    ) -> anyhow::Result<Self> {
+        Ok(Self {
+            pinned: PinnedRelease::new(data_dir, name, releases_json, unpack)?,
+            lifecycle: Lifecycle::default(),
+        })
+    }
+
+    pub(crate) fn version(&self) -> &str {
+        &self.pinned.release.version
+    }
+
+    pub fn bin_dir(&self) -> PathBuf {
+        self.installed_version()
+            .map_or_else(
+                || self.pinned.version_dir(),
+                |version| self.pinned.tool_dir.join(version),
+            )
+            .join("bin")
+    }
+
+    pub(crate) fn installed_version(&self) -> Option<String> {
+        if !matches!(self.lifecycle.activity(), Activity::Idle) {
+            return None;
+        }
+        if self.has_bin(&self.pinned.version_dir()) {
+            return Some(self.pinned.release.version.clone());
+        }
+        newest_version(
+            std::fs::read_dir(&self.pinned.tool_dir)
+                .ok()?
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .filter_map(|entry| {
+                    let version = entry.file_name().into_string().ok()?;
+                    (is_version(&version) && self.has_bin(&entry.path())).then_some(version)
+                }),
+        )
+    }
+
+    fn has_bin(&self, version_dir: &Path) -> bool {
+        let executable = if cfg!(windows) {
+            format!("{}.exe", self.pinned.name)
+        } else {
+            self.pinned.name.to_string()
+        };
+        std::fs::symlink_metadata(version_dir).is_ok_and(|metadata| metadata.file_type().is_dir())
+            && version_dir.join("bin").join(executable).is_file()
+    }
+
+    pub(crate) fn software_state(&self) -> SoftwareState {
+        match self.lifecycle.activity() {
+            Activity::Installing => return SoftwareState::Installing,
+            Activity::Failed(error) => return SoftwareState::Retry { error },
+            Activity::Idle => {}
+        }
+        match self.installed_version() {
+            None => SoftwareState::NotInstalled,
+            Some(version) if version == self.pinned.release.version => SoftwareState::Installed,
+            Some(_) => SoftwareState::UpdateAvailable,
+        }
+    }
+
+    pub(crate) async fn install_or_update(&self) -> anyhow::Result<()> {
+        self.lifecycle
+            .run(async {
+                tokio::fs::create_dir_all(&self.pinned.tool_dir).await?;
+                let _lock = acquire_lock(self.pinned.tool_dir.join(INSTALL_LOCK)).await?;
+                self.pinned.lease.lock().await.take();
+                let Err(error) = self.pinned.install(|dir| self.has_bin(dir)).await else {
+                    return Ok(());
+                };
+                match self.remove_owned_contents().await {
+                    Ok(()) => Err(error),
+                    Err(cleanup) => Err(error.context(format!("Cleanup failed: {cleanup:#}"))),
+                }
+            })
+            .await
+    }
+
+    pub(crate) async fn uninstall(&self) -> anyhow::Result<()> {
+        self.lifecycle
+            .run(async {
+                if !tokio::fs::try_exists(&self.pinned.tool_dir).await? {
+                    return Ok(());
+                }
+                let _lock = acquire_lock(self.pinned.tool_dir.join(INSTALL_LOCK)).await?;
+                self.pinned.lease.lock().await.take();
+                self.remove_owned_contents().await
+            })
+            .await
+    }
+
+    async fn remove_owned_contents(&self) -> anyhow::Result<()> {
+        let root = self.pinned.tool_dir.clone();
+        tokio::task::spawn_blocking(move || remove_owned_contents(&root)).await??;
         Ok(())
     }
 }
@@ -301,24 +511,17 @@ pub(crate) async fn acquire_lock(path: PathBuf) -> anyhow::Result<File> {
     }
 }
 
-async fn lease_version(lease: &Mutex<Option<File>>, version_dir: &Path) {
+async fn lease_version(lease: &Mutex<Option<File>>, version_dir: &Path) -> anyhow::Result<()> {
     let mut lease = lease.lock().await;
-    if lease.is_some() {
-        return;
-    }
     let path = version_dir.join(LEASE_LOCK);
-    let result = tokio::task::spawn_blocking(move || -> std::io::Result<File> {
+    let file = tokio::task::spawn_blocking(move || -> std::io::Result<File> {
         let file = open_lock_file(&path)?;
         file.lock_shared()?;
         Ok(file)
     })
-    .await
-    .map_err(std::io::Error::other)
-    .and_then(|result| result);
-    match result {
-        Ok(file) => *lease = Some(file),
-        Err(error) => tracing::warn!("Couldn't lease {}: {error}", version_dir.display()),
-    }
+    .await??;
+    *lease = Some(file);
+    Ok(())
 }
 
 pub(crate) fn prune_versions(tool_dir: &Path, current: &str) {
@@ -351,12 +554,27 @@ pub(crate) fn prune_versions(tool_dir: &Path, current: &str) {
 }
 
 pub(crate) fn remove_version(tool_dir: &Path, name: &str, path: &Path) -> std::io::Result<()> {
+    remove_version_with_policy(tool_dir, name, path, false)
+}
+
+fn remove_version_with_policy(
+    tool_dir: &Path,
+    name: &str,
+    path: &Path,
+    strict: bool,
+) -> std::io::Result<()> {
     let mut locks = Vec::new();
     for lock in [INSTALL_LOCK, LEASE_LOCK] {
         let file = open_lock_file(&path.join(lock))?;
         match file.try_lock() {
             Ok(()) => locks.push(file),
             Err(std::fs::TryLockError::WouldBlock) => {
+                if strict {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        format!("{} is still in use", path.display()),
+                    ));
+                }
                 tracing::info!("Keeping {} while it is in use", path.display());
                 return Ok(());
             }
@@ -374,6 +592,31 @@ pub(crate) fn remove_version(tool_dir: &Path, name: &str, path: &Path) -> std::i
     std::fs::remove_dir_all(tombstone)
 }
 
+pub(crate) fn remove_owned_contents(root: &Path) -> anyhow::Result<()> {
+    let mut failure = None;
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        if entry.file_name() == INSTALL_LOCK {
+            continue;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let result = if entry.file_type()?.is_dir() {
+            if is_version(&name) {
+                remove_version_with_policy(root, &name, &path, true)
+            } else {
+                std::fs::remove_dir_all(&path)
+            }
+        } else {
+            std::fs::remove_file(&path)
+        };
+        if let Err(error) = result {
+            failure.get_or_insert(error);
+        }
+    }
+    failure.map_or(Ok(()), |error| Err(error.into()))
+}
+
 pub(crate) fn is_tombstone(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(TOMBSTONE_SUFFIX)
 }
@@ -385,6 +628,16 @@ pub(crate) fn is_version(name: &str) -> bool {
         && name.chars().all(|character| {
             character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '+')
         })
+}
+
+pub(crate) fn newest_version(versions: impl IntoIterator<Item = String>) -> Option<String> {
+    versions.into_iter().max_by_key(|version| {
+        version
+            .trim_start_matches('v')
+            .split(['.', '-', '+'])
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    })
 }
 
 pub(crate) async fn download_atomic(

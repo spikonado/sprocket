@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::builtin_skills::BuiltinSkill;
 use crate::project_root::find_project_root;
 use crate::skill_name::validate_skill_name;
 
@@ -14,7 +15,7 @@ pub struct WorkspaceSkill {
     pub name: String,
     pub description: String,
     pub disable_model_invocation: bool,
-    pub requires_connector: Option<String>,
+    pub requires_integration: Option<String>,
     pub source: SkillSource,
 }
 
@@ -35,7 +36,6 @@ pub(crate) struct ParsedSkill {
     pub name: String,
     pub description: String,
     pub disable_model_invocation: bool,
-    pub requires_connector: Option<String>,
     pub body: String,
 }
 
@@ -45,8 +45,6 @@ struct Frontmatter {
     description: Option<String>,
     #[serde(rename = "disable-model-invocation")]
     disable_model_invocation: Option<bool>,
-    #[serde(rename = "requires-connector")]
-    requires_connector: Option<String>,
 }
 
 pub fn default_user_skills_dirs() -> Vec<PathBuf> {
@@ -60,7 +58,7 @@ pub fn default_user_skills_dirs() -> Vec<PathBuf> {
 pub fn load_workspace_skills(
     cwd: &Path,
     user_skills_dirs: &[PathBuf],
-    builtin: &[(&str, &'static str)],
+    builtin: &[BuiltinSkill],
 ) -> WorkspaceSkills {
     let mut warnings = Vec::new();
     let canonical_cwd = match cwd.canonicalize() {
@@ -94,7 +92,8 @@ pub fn load_workspace_skills(
         scan_skills_dir(user_dir, &label, &mut by_name, &mut warnings);
     }
 
-    for &(table_name, contents) in builtin {
+    for builtin in builtin {
+        let table_name = builtin.name;
         if by_name.len() >= MAX_SKILLS && !by_name.contains_key(table_name) {
             warnings.push(format!(
                 "skipped built-in skill '{table_name}': skill registry is full ({MAX_SKILLS})"
@@ -105,7 +104,7 @@ pub fn load_workspace_skills(
             continue;
         }
 
-        match parse_and_validate_builtin(table_name, contents) {
+        match parse_and_validate_builtin(builtin) {
             Ok(skill) => {
                 by_name.insert(skill.name.clone(), skill);
             }
@@ -140,7 +139,6 @@ pub(crate) fn parse_skill_markdown(contents: &str) -> Result<ParsedSkill, String
         name,
         description,
         disable_model_invocation: frontmatter.disable_model_invocation.unwrap_or(false),
-        requires_connector: frontmatter.requires_connector,
         body: body.to_string(),
     })
 }
@@ -178,10 +176,12 @@ pub struct ReadSkillContent {
     pub dir: Option<String>,
 }
 
-fn parse_and_validate_builtin(
-    table_name: &str,
-    contents: &'static str,
-) -> Result<WorkspaceSkill, String> {
+fn parse_and_validate_builtin(builtin: &BuiltinSkill) -> Result<WorkspaceSkill, String> {
+    let BuiltinSkill {
+        name: table_name,
+        contents,
+        integration,
+    } = *builtin;
     let parsed = parse_skill_markdown(contents)
         .map_err(|error| format!("skipped built-in skill '{table_name}': {error}"))?;
     validate_skill_name(&parsed.name)
@@ -197,7 +197,7 @@ fn parse_and_validate_builtin(
         name: parsed.name,
         description: parsed.description,
         disable_model_invocation: parsed.disable_model_invocation,
-        requires_connector: parsed.requires_connector,
+        requires_integration: integration.map(str::to_string),
         source: SkillSource::BuiltIn { contents },
     })
 }
@@ -303,7 +303,7 @@ fn load_file_skill(skill_dir: &Path, dir_name: &str) -> Result<WorkspaceSkill, S
         name: parsed.name,
         description: parsed.description,
         disable_model_invocation: parsed.disable_model_invocation,
-        requires_connector: parsed.requires_connector,
+        requires_integration: None,
         source: SkillSource::File { skill_md_path },
     })
 }

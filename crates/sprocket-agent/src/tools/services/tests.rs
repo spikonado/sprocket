@@ -66,7 +66,7 @@ fn stored_service_jobs_have_no_keys_convex_rejects() {
         "isError": false,
     });
     encode_stored_payload(ServiceCallTool::NAME, &mut payload);
-    encode_stored_result(ServiceDescribeTool::NAME, &mut described);
+    encode_stored_result(ServiceToolDescribeTool::NAME, &mut described);
     encode_stored_result(ServiceCallTool::NAME, &mut called);
     for value in [payload, described, called] {
         assert!(!has_reserved_convex_key(&value), "{value}");
@@ -74,13 +74,9 @@ fn stored_service_jobs_have_no_keys_convex_rejects() {
 }
 
 #[test]
-fn connector_requests_name_the_wrong_custom_field() {
-    let args: RequestConnectorArgs =
-        serde_json::from_value(json!({ "connector": "linear" })).unwrap();
-    assert!(matches!(args.connector, ConnectorRequest::Known(id) if id == "linear"));
-
-    let error = serde_json::from_value::<RequestConnectorArgs>(
-        json!({ "connector": { "name": "Local", "type": "stdio" } }),
+fn integration_request_reports_the_missing_mcp_command() {
+    let error = serde_json::from_value::<RequestIntegrationArgs>(
+        json!({ "integration": { "name": "Local", "type": "stdio" } }),
     )
     .unwrap_err();
     assert!(error.to_string().contains("command"), "{error}");

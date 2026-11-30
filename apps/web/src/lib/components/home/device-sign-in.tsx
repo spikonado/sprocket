@@ -1,5 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LoaderCircle } from 'lucide-react';
+import { useMutation } from 'convex/react';
+import { api } from '@convex/_generated/api';
+import { builtInId } from '../../../../../../integrations/catalog';
 import type { LocalApi, SignInStatus, SignInTarget } from '$lib/types/sprocket';
 import { caughtMessage } from './use-connectors';
 
@@ -11,13 +14,14 @@ export type SignInApi = Pick<
 >;
 
 export function useDeviceSignIn(
-	api: SignInApi,
+	signInApi: SignInApi,
 	userId: string,
 	target: SignInTarget,
 	onSignedIn: () => void
 ) {
 	const [status, setStatus] = useState<SignInStatus>({ state: 'idle' });
-	const fetchStatus = useEffectEvent(() => api.fetchConnectorSignIn(userId, target));
+	const setEnabled = useMutation(api.integrations.setEnabled);
+	const fetchStatus = useEffectEvent(() => signInApi.fetchConnectorSignIn(userId, target));
 	const signedIn = useEffectEvent(onSignedIn);
 	const pendingStart = useRef<Promise<unknown> | null>(null);
 
@@ -71,7 +75,11 @@ export function useDeviceSignIn(
 
 	async function start() {
 		setStatus({ state: 'starting' });
-		const request = api.startConnectorSignIn(userId, target);
+
+		const request = setEnabled({ id: builtInId({ id: target.connector }), enabled: true }).then(
+			() => signInApi.startConnectorSignIn(userId, target)
+		);
+
 		pendingStart.current = request;
 
 		try {
@@ -96,7 +104,7 @@ export function useDeviceSignIn(
 		try {
 			// Cancelling before the machine has started would leave its sign-in running.
 			await starting?.catch(() => {});
-			setStatus(await api.cancelConnectorSignIn(userId, target));
+			setStatus(await signInApi.cancelConnectorSignIn(userId, target));
 		} catch (caught) {
 			setStatus({
 				state: 'failed',

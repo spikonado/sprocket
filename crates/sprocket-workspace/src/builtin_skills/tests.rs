@@ -1,18 +1,11 @@
-use crate::skill_name::validate_skill_name;
-use crate::skills::parse_skill_markdown;
+use crate::skills::load_workspace_skills;
 
 use super::BUILTIN_SKILLS;
 
 #[test]
-fn builtin_skills_parse_and_match_directory_names() {
-    for &(table_name, contents) in BUILTIN_SKILLS {
-        let parsed = parse_skill_markdown(contents)
-            .unwrap_or_else(|error| panic!("built-in '{table_name}' failed to parse: {error}"));
-        validate_skill_name(&parsed.name)
-            .unwrap_or_else(|error| panic!("built-in '{table_name}' has invalid name: {error}"));
-        assert_eq!(
-            parsed.name, table_name,
-            "built-in frontmatter name must match skills/ directory name"
-        );
-    }
+fn builtin_skills_load_without_warnings() {
+    let workspace = tempfile::tempdir().expect("workspace");
+    let loaded = load_workspace_skills(workspace.path(), &[], BUILTIN_SKILLS);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    assert_eq!(loaded.skills.len(), BUILTIN_SKILLS.len());
 }
