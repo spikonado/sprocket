@@ -763,7 +763,6 @@ async fn run_with_completion_model(
         target_params(&target)
     };
     let tool_call_tracker = ToolCallTracker::new(&request.run_id, &request.claim_id);
-    let offer_github_tools = !sprocket_workspace::github::settings().disabled;
     let tools = agent_tools(
         runtime.clone(),
         &request,
@@ -795,19 +794,17 @@ async fn run_with_completion_model(
         .tool(tools.list_threads)
         .tool(tools.download_threads)
         .tool(tools.set_cwd)
-        .tool(tools.search_connectors)
+        .tool(tools.search_integrations)
         .tool(tools.service_describe)
-        .tool(tools.service_call);
-    let agent = if offer_github_tools {
-        agent.tool(tools.link_prs).tool(tools.poll_pr)
-    } else {
-        agent
-    };
+        .tool(tools.service_tool_describe)
+        .tool(tools.service_call)
+        .tool(tools.link_prs)
+        .tool(tools.poll_pr);
     let agent = if request.offers_questions() {
         agent
             .tool(tools.ask_question)
             .tool(tools.poll_question)
-            .tool(tools.request_connector)
+            .tool(tools.request_integration)
     } else {
         agent
     };

@@ -67,20 +67,28 @@ export default defineSchema({
 	}).index('by_userId_and_machineId', ['userId', 'machineId']),
 	mcpServers: defineTable({
 		userId: v.string(),
-		connectorId: v.string(),
-		name: v.string(),
+		// `built-in:<catalog id>` or `custom:<id>`.
+		integrationId: v.string(),
+		// Custom servers only; built-in names come from the catalog.
+		name: v.optional(v.string()),
 		url: v.string(),
+		// Rows from before `migrations:prefixMcpServerIds`.
 		catalogId: v.optional(v.string()),
 		auth: vMcpServerAuth,
 		headerNames: v.array(v.string()),
 		status: vMcpServerStatus
-	}).index('by_userId_and_connectorId', ['userId', 'connectorId']),
+	}).index('by_userId_and_integrationId', ['userId', 'integrationId']),
+	integrationPreferences: defineTable({
+		userId: v.string(),
+		id: v.string(),
+		enabled: v.boolean()
+	}).index('by_userId_and_id', ['userId', 'id']),
 	mcpToolPolicies: defineTable({
 		userId: v.string(),
-		connectorId: v.string(),
+		integrationId: v.string(),
 		tool: v.string(),
 		policy: vMcpToolPolicy
-	}).index('by_userId_and_connectorId_and_tool', ['userId', 'connectorId', 'tool']),
+	}).index('by_userId_and_integrationId_and_tool', ['userId', 'integrationId', 'tool']),
 	// Dynamically registered clients, shared by every user of an authorization server.
 	mcpOAuthClients: defineTable({
 		issuer: v.string(),
@@ -91,7 +99,7 @@ export default defineSchema({
 	mcpOAuthStates: defineTable({
 		state: v.string(),
 		userId: v.string(),
-		connectorId: v.string(),
+		integrationId: v.string(),
 		codeVerifier: v.string(),
 		clientId: v.string(),
 		clientVaultName: v.optional(v.string()),

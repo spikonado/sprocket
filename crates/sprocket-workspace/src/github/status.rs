@@ -14,7 +14,6 @@ const HOST_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitHubStatus {
-    pub enabled: bool,
     pub cli_version: Option<String>,
     pub hosts: Vec<HostStatus>,
 }
@@ -59,7 +58,7 @@ pub async fn status() -> GitHubStatus {
             login: None,
             problem: None,
         };
-        if settings.disabled || !status.enabled {
+        if !status.enabled {
             statuses.push(status);
         } else {
             checks.spawn(checked(status));
@@ -71,7 +70,6 @@ pub async fn status() -> GitHubStatus {
     statuses
         .sort_by(|a, b| (a.host != PUBLIC_HOST, &a.host).cmp(&(b.host != PUBLIC_HOST, &b.host)));
     GitHubStatus {
-        enabled: !settings.disabled,
         cli_version: cli_version.as_deref().and_then(parse_cli_version),
         hosts: statuses,
     }

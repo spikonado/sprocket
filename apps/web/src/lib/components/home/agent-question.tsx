@@ -1,22 +1,31 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@convex/_generated/api';
 import {
 	AGENT_DECIDE_OPTION_ID,
 	CONNECTED_OPTION_ID,
 	type AgentQuestionDetail,
 	type AgentQuestionOption
 } from '@convex/lib/agentQuestions';
-import { catalogConnector } from '$lib/connectors/catalog';
-import GitHubConnector from './github-connector';
-import KiCadConnector from './kicad-connector';
+import {
+	builtInIntegration,
+	CUSTOM_PREFIX,
+	integrationEnabled,
+	LOCAL_PREFIX,
+	remoteMcpIntegration,
+	type IntegrationPackage
+} from '../../../../../../integrations/catalog';
+import { BuiltinIntegration } from './builtin-integration';
+import { primaryButtonClass, useConnectorAction, useOnConnected } from './connector-parts';
 import {
 	CatalogConnectorSetup,
 	RequestedConnectorSetup,
-	RemoteConnectorSetup
+	RemoteConnectorSetup,
+	normalizedMcpUrl
 } from './mcp-connectors';
-import { REMOTE_MCP_PREFIX } from './mcp-connectors-client';
 import type { ConnectorsApi } from './settings-connectors';
-import VercelConnector from './vercel-connector';
+import { useIntegrationBundles } from './use-connectors';
 
 export type QuestionConnectorSetup = { userId: string; localApi: ConnectorsApi | null };
 
@@ -155,16 +164,60 @@ function ConnectorRequest({
 	onConnected: () => void;
 }) {
 	const { connector } = detail;
-	const catalog = connector.type === 'known' ? catalogConnector(connector.id) : undefined;
+	const catalog = connector.type === 'known' ? remoteMcpIntegration(connector.id) : undefined;
+	const builtin = connector.type === 'known' ? builtInIntegration(connector.id) : undefined;
+
+	const preferences = useQuery(api.integrations.listMine, {});
+	const servers = useQuery(api.mcpServers.listMine, {});
+	const setEnabled = useMutation(api.integrations.setEnabled);
+	const { pending, error, act } = useConnectorAction<'enable'>('the integration');
+
+	const remote = catalog
+		? servers?.find((server) => server.integrationId === catalog.integrationId)
+		: connector.type === 'http'
+			? servers?.find((server) => server.url === normalizedMcpUrl(connector.url))
+			: undefined;
+
+	const preferenceId = remote
+		? remote.integrationId
+		: connector.type === 'known' && !catalog
+			? connector.id
+			: null;
+
+	const loaded = preferences !== undefined && servers !== undefined;
+	const enabled = loaded && (!preferenceId || integrationEnabled(preferences, preferenceId));
+
+	const connected = enabled && pending === null ? onConnected : undefined;
+	const local = connector.type === 'known' && connector.id.startsWith(LOCAL_PREFIX);
+	useOnConnected(Boolean(setup) && local, connected);
 
 	const openSprocket = (
 		<p className="text-muted-foreground text-[13px]">
-			Open Sprocket on the computer running this agent to set up the connector.
+			Open Sprocket on the computer running this agent to set up the integration.
 		</p>
 	);
 
 	return (
 		<div className="mt-2 space-y-3">
+			{setup && preferenceId && loaded && !enabled && (
+				<button
+					type="button"
+					className={primaryButtonClass}
+					disabled={pending !== null}
+					onClick={() =>
+						void act('enable', async () => {
+							await setEnabled({ id: preferenceId, enabled: true });
+						})
+					}
+				>
+					Enable for your account
+				</button>
+			)}
+			{error && (
+				<p role="alert" className="text-destructive text-[12px]">
+					{error}
+				</p>
+			)}
 			{!setup ? (
 				openSprocket
 			) : connector.type !== 'known' ? (
@@ -172,43 +225,62 @@ function ConnectorRequest({
 					userId={setup.userId}
 					localApi={setup.localApi}
 					connector={connector}
-					onConnected={onConnected}
+					onConnected={connected}
 				/>
 			) : catalog ? (
 				<CatalogConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}
 					entry={catalog}
-					onConnected={onConnected}
+					onConnected={connected}
 				/>
-			) : connector.id.startsWith(REMOTE_MCP_PREFIX) ? (
+			) : connector.id.startsWith(CUSTOM_PREFIX) ? (
 				<RemoteConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}
-					connectorId={connector.id}
-					onConnected={onConnected}
+					integrationId={connector.id}
+					onConnected={connected}
 				/>
-			) : !setup.localApi ? (
+			) : local ? null : !setup.localApi ? (
 				openSprocket
-			) : connector.id === 'github' ? (
-				<GitHubConnector
+			) : builtin?.installer ? (
+				<BuiltinConnectorRequest
+					entry={builtin}
 					userId={setup.userId}
 					localApi={setup.localApi}
-					onConnected={onConnected}
+					onConnected={connected}
 				/>
-			) : connector.id === 'vercel' ? (
-				<VercelConnector
-					userId={setup.userId}
-					localApi={setup.localApi}
-					onConnected={onConnected}
-				/>
-			) : connector.id === 'kicad' ? (
-				<KiCadConnector userId={setup.userId} localApi={setup.localApi} onConnected={onConnected} />
 			) : (
 				<p className="text-muted-foreground text-[13px]">
 					This version of Sprocket can’t set up “{connector.id}”.
 				</p>
 			)}
 		</div>
+	);
+}
+
+function BuiltinConnectorRequest({
+	entry,
+	userId,
+	localApi,
+	onConnected
+}: {
+	entry: IntegrationPackage;
+	userId: string;
+	localApi: ConnectorsApi;
+	onConnected?: () => void;
+}) {
+	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
+
+	return (
+		<BuiltinIntegration
+			entry={entry}
+			userId={userId}
+			localApi={localApi}
+			bundle={bundles?.find((bundle) => bundle.id === entry.id)}
+			loadError={loadError}
+			onChange={replace}
+			onConnected={onConnected}
+		/>
 	);
 }

@@ -6,17 +6,17 @@ use sprocket_workspace::{
 
 use super::{WorkspaceContext, unseen};
 
-fn context_with_connectors(
+fn context_with_integrations(
     instructions: &[WorkspaceInstruction],
     skills: &[WorkspaceSkill],
-    connectors: &[String],
-    ready_connectors: &[String],
+    integrations: &[String],
+    ready_integrations: &[String],
 ) -> WorkspaceContext {
     WorkspaceContext::new(
         instructions,
         skills,
-        connectors,
-        ready_connectors,
+        integrations,
+        ready_integrations,
         "thread-id",
         Path::new("/data/transcripts/user/thread-id"),
         Path::new("/tmp/project"),
@@ -24,7 +24,7 @@ fn context_with_connectors(
 }
 
 fn context(instructions: &[WorkspaceInstruction], skills: &[WorkspaceSkill]) -> WorkspaceContext {
-    context_with_connectors(instructions, skills, &[], &[])
+    context_with_integrations(instructions, skills, &[], &[])
 }
 
 fn instructions_text(instructions: &[WorkspaceInstruction], skills: &[WorkspaceSkill]) -> String {
@@ -37,7 +37,7 @@ fn skill(name: &str, description: &str, disable_model_invocation: bool) -> Works
         name: name.to_string(),
         description: description.to_string(),
         disable_model_invocation,
-        requires_connector: None,
+        requires_integration: None,
         source: SkillSource::BuiltIn { contents: "" },
     }
 }
@@ -61,19 +61,21 @@ fn renders_skills_for_model_invocation() {
 }
 
 #[test]
-fn advertises_connector_skills_only_when_ready() {
+fn advertises_integration_skills_only_when_ready() {
     let mut pcb_skill = skill("designing-pcbs", "Design boards", false);
-    pcb_skill.requires_connector = Some("kicad".to_string());
+    pcb_skill.requires_integration = Some("built-in:kicad".to_string());
     let mut manual_skill = skill("manual-pcb", "Manual board workflow", true);
-    manual_skill.requires_connector = Some("kicad".to_string());
+    manual_skill.requires_integration = Some("built-in:kicad".to_string());
     let skills = [
         skill("general", "General workflow", false),
         pcb_skill,
         manual_skill,
     ];
-    let installed = ["KiCad connector v0.1.0 (KiCad 10.0.1)".to_string()];
-    let without_ready = context_with_connectors(&[], &skills, &installed, &[]);
-    let with_ready = context_with_connectors(&[], &skills, &installed, &["kicad".to_string()]);
+    let installed =
+        ["KiCad (ID `built-in:kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string()];
+    let without_ready = context_with_integrations(&[], &skills, &installed, &[]);
+    let with_ready =
+        context_with_integrations(&[], &skills, &installed, &["built-in:kicad".to_string()]);
     let shown = without_ready.prompts(Path::new("/tmp/project"));
     assert!(shown[0].text.contains("- name: general\n"));
     assert!(!shown[0].text.contains("- name: designing-pcbs\n"));
@@ -85,17 +87,25 @@ fn advertises_connector_skills_only_when_ready() {
 }
 
 #[test]
-fn renders_installed_connectors() {
-    let kicad = "KiCad connector v0.1.0 (KiCad 10.0.1)".to_string();
-    let [instructions, _] =
-        context_with_connectors(&[], &[], &[kicad], &[]).prompts(Path::new("/tmp/project"));
-    assert!(instructions.text.contains(
-        "## Installed connectors\n\n- KiCad connector v0.1.0 (KiCad 10.0.1)\n\nThe user installs connectors and signs in to their accounts in Settings → Connectors.\n\n"
-    ));
-
-    assert!(instructions_text(&[], &[]).contains(
-        "## Installed connectors\n\nNo connectors are installed. The user installs connectors in Settings → Connectors.\n\n"
-    ));
+fn renders_ready_integrations_with_tool_usage() {
+    let entries = [
+        "KiCad (ID `built-in:kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string(),
+        "Files (ID `local:files`): Custom MCP server. Access: MCP server `local:files`."
+            .to_string(),
+    ];
+    let [instructions, _] = context_with_integrations(
+        &[],
+        &[],
+        &entries,
+        &["built-in:kicad".into(), "local:files".into()],
+    )
+    .prompts(Path::new("/tmp/project"));
+    let integrations = instructions
+        .text
+        .split("\n\n## ")
+        .find_map(|section| section.strip_prefix("Ready integrations\n\n"))
+        .unwrap();
+    assert_eq!(integrations, format!("- {}\n- {}", entries[0], entries[1]));
 }
 
 #[test]

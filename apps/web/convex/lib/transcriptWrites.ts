@@ -209,38 +209,6 @@ export async function recordToolTranscript(
 	return result.part;
 }
 
-export async function recordSettledToolTranscripts(
-	ctx: MutationCtx,
-	args: {
-		threadId: Id<'threadRecords'>;
-		runId: Id<'runs'>;
-		toolInvocations: { toolInvocationId: string }[];
-	}
-): Promise<Doc<'threadTranscriptParts'>[]> {
-	const parts: Doc<'threadTranscriptParts'>[] = [];
-
-	for (const { toolInvocationId } of args.toolInvocations) {
-		const job = await ctx.db
-			.query('executorJobs')
-			.withIndex('by_runId_and_toolInvocationId', (query) =>
-				query.eq('runId', args.runId).eq('toolInvocationId', toolInvocationId)
-			)
-			.unique();
-
-		if (job) {
-			const part = await recordToolTranscript(ctx, {
-				threadId: args.threadId,
-				runId: args.runId,
-				job
-			});
-
-			if (part) parts.push(part);
-		}
-	}
-
-	return parts;
-}
-
 function progressToolBody(
 	job: TranscriptToolJob,
 	args: { status: TranscriptToolBody['status']; output?: TranscriptToolBody['output'] }

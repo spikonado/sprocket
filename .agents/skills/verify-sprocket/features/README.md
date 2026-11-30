@@ -23,4 +23,4 @@ Proof follows Evidence in `SKILL.md`. Report an unreachable path as a failure wi
 - [Artifacts](./artifacts.md): reference cards, the Artifacts view, source and preview, fullscreen, deleting.
 - [Workspace panels](./side-panel.md): the persistent Thread tab, view picker, splits, per-thread layouts, and Browser view.
 - [Files](./files.md): the project tree, editing and saving a file, the KiCad viewers, save conflicts, the discard prompt, creating, renaming and deleting, search.
-- [Settings](./settings.md): the settings pages including Connectors, a preference switch, the GitHub switch.
+- [Settings](./settings.md): settings pages, preferences, account-wide integration enablement, local software, custom MCP servers, and catalog setup.

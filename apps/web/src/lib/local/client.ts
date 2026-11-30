@@ -240,6 +240,7 @@ const chatGptStatusSchema = z.object({
 const chatGptBrowserLoginStartSchema = z.object({ state: z.string(), authorizeUrl: z.string() });
 
 const toolInstallSchema = z.discriminatedUnion('state', [
+	z.object({ state: z.literal('notInstalled') }),
 	z.object({ state: z.literal('installing') }),
 	z.object({ state: z.literal('installed') }),
 	z.object({ state: z.literal('failed'), error: z.string() })
@@ -254,7 +255,6 @@ const signInStatusSchema = z.discriminatedUnion('state', [
 
 const gitHubStatusSchema = z.object({
 	install: toolInstallSchema,
-	enabled: z.boolean(),
 	cliVersion: z.string().nullable(),
 	hosts: z.array(
 		z.object({
@@ -285,13 +285,14 @@ function signInRequest(userId: string, { connector, ...target }: SignInTarget) {
 	return { path: `/api/connectors/${connector}/sign-in`, params: { userId, ...target } };
 }
 
-const connectorStatusSchema = z.object({
-	id: z.literal('kicad'),
+const integrationBundleSchema = z.object({
+	id: z.string(),
 	name: z.string(),
-	state: z.enum(['notInstalled', 'installing', 'failed', 'installed']),
+	description: z.string(),
+	state: z.enum(['notInstalled', 'installing', 'needsAuth', 'ready', 'failed']),
 	error: z.string().nullable(),
 	updateAvailable: z.boolean(),
-	kicadVersion: z.string().nullable()
+	version: z.string().nullable()
 });
 
 const mcpConnectorSchema = z.object({
@@ -822,11 +823,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
-		installConnectorCli: async (userId, connector) =>
-			await request(`/api/connectors/${connector}/install`, toolInstallSchema, {
-				method: 'POST',
-				body: JSON.stringify({ userId })
-			}),
 		fetchConnectorSignIn: async (userId, target) => {
 			const { path, params } = signInRequest(userId, target);
 
@@ -848,18 +844,18 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				body: JSON.stringify(params)
 			});
 		},
-		fetchConnectors: async (userId) =>
-			await request(
-				`/api/connectors?${new URLSearchParams({ userId }).toString()}`,
-				z.array(connectorStatusSchema)
+		fetchIntegrationBundles: (userId) =>
+			request(
+				`/api/integrations/bundles?${new URLSearchParams({ userId })}`,
+				z.array(integrationBundleSchema)
 			),
-		installOrUpdateConnector: async (userId, id) =>
-			await request(`/api/connectors/${id}/install`, connectorStatusSchema, {
+		installIntegration: (userId, id) =>
+			request(`/api/integrations/${encodeURIComponent(id)}/install`, integrationBundleSchema, {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
-		uninstallConnector: async (userId, id) =>
-			await request(`/api/connectors/${id}/uninstall`, connectorStatusSchema, {
+		uninstallIntegration: (userId, id) =>
+			request(`/api/integrations/${encodeURIComponent(id)}/uninstall`, integrationBundleSchema, {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),

@@ -25,6 +25,10 @@ function hasText(items: TranscriptCompletionItem[]): boolean {
 	return items.some((item) => item.type === 'text' && item.text.trim().length > 0);
 }
 
+function needsLegacyWorkRange(item: TranscriptCompletionItem): boolean {
+	return item.type === 'tool-call' || (item.type === 'reasoning' && item.text.trim() !== '');
+}
+
 export async function deriveLegacyCompletionWork(
 	ctx: MutationCtx,
 	args: {
@@ -45,11 +49,11 @@ export async function deriveLegacyCompletionWork(
 		)
 		.unique();
 
-	let work: PersistedWork;
+	let work: PersistedWork = { ranges: [] };
 
 	if (existing) {
 		work = existing.work;
-	} else {
+	} else if (args.items.some(needsLegacyWorkRange)) {
 		let openSection: string | undefined;
 		let nextOrdinal = 1;
 		let closed = false;
@@ -94,8 +98,6 @@ export async function deriveLegacyCompletionWork(
 			}
 		}
 
-		work = { ranges: [] };
-
 		for (const [index, item] of args.items.entries()) {
 			if (item.type === 'text') {
 				if (item.text.trim() && openSection) {
@@ -105,7 +107,7 @@ export async function deriveLegacyCompletionWork(
 				continue;
 			}
 
-			if (item.type === 'reasoning' && !item.text.trim()) continue;
+			if (!needsLegacyWorkRange(item)) continue;
 
 			if (!openSection) {
 				const sectionOrdinal = nextOrdinal++;

@@ -5,7 +5,7 @@ type Activity = { verb: string; noun: string; plural?: string };
 
 type SummarizedToolName = Exclude<
 	Infer<typeof vCurrentExecutorJobKind>,
-	`poll_${string}` | `mandate_${string}` | 'add_artifact' | 'service_search'
+	`poll_${string}` | `mandate_${string}` | 'add_artifact'
 >;
 
 const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {
@@ -27,10 +27,11 @@ const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {
 	download_threads: { verb: 'downloaded', noun: 'thread' },
 	list_subagent_models: { verb: 'listed', noun: 'model group' },
 	ask_question: { verb: 'asked', noun: 'question' },
-	request_connector: { verb: 'requested', noun: 'connector' },
-	search_connectors: { verb: 'searched connectors', noun: 'time' },
-	service_describe: { verb: 'read', noun: 'tool schema group' },
-	service_call: { verb: 'called', noun: 'connector tool' },
+	request_integration: { verb: 'requested', noun: 'integration' },
+	search_integrations: { verb: 'searched integrations', noun: 'time' },
+	service_describe: { verb: 'listed tools for', noun: 'integration' },
+	service_tool_describe: { verb: 'read', noun: 'tool schema' },
+	service_call: { verb: 'called', noun: 'integration tool' },
 	bind_artifact: { verb: 'bound', noun: 'artifact' },
 	edit_artifact: { verb: 'updated', noun: 'artifact' },
 	save_artifact: { verb: 'saved', noun: 'artifact' },
@@ -43,7 +44,9 @@ const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {
 };
 
 const LEGACY_TOOL_NAMES = new Map<string, keyof typeof ACTIVITIES>([
-	['service_search', 'search_connectors'],
+	['service_search', 'search_integrations'],
+	['search_connectors', 'search_integrations'],
+	['request_connector', 'request_integration'],
 	['exec_command', 'exec_cmd'],
 	['control_command', 'control_cmd'],
 	['write_stdin', 'control_cmd'],

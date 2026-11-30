@@ -1,6 +1,6 @@
 ---
-title: Agent tools and connectors
-description: Sprocket tools for code, shell commands, browser testing, desktop apps, web research, purchases, connectors, and subagents.
+title: Agent tools and integrations
+description: Sprocket tools for code, shell commands, browser testing, desktop apps, web research, purchases, integrations, and subagents.
 ---
 
 Sprocket's agent writes and tests code, designs electronics, and works with the tools and accounts you connect. It runs as your user in your real project folder. Commands aren't sandboxed.
@@ -55,11 +55,19 @@ The agent links the pull requests it works on to the thread and waits for their 
 
 The agent can buy parts, tools, and subscriptions at online checkouts with your saved card. See [Purchases](/use/purchases) for approval and checkout limits.
 
-## Connectors
+## Integrations
 
-Connectors give the agent access to the tools and accounts you already use. Open **Settings → Connectors** to browse services, sign in, or add a custom MCP server. The agent can also ask you to connect a service during a task.
+An integration bundles the CLIs, MCP servers, skills, and supporting software for a service or tool. Open **Settings → Integrations** to set up GitHub for pull requests, Vercel for deployments and build logs, or KiCad for [schematics and PCB work](/use/hardware#kicad-integration). The agent can also ask you to set up an integration during a task.
 
-For example, connect GitHub for pull requests, Vercel for deployments and build logs, or KiCad for [schematics and PCB work](/use/hardware#kicad-connector).
+Integrations are enabled by default, and the enable switch applies across your account. On each computer that will run the agent, install the integration's software, then sign in if required. GitHub needs only a sign-in, since Sprocket installs the GitHub CLI itself.
+
+Disabling hides the integration's tool listings, services, and skills from the agent. It doesn't restrict shell commands or what they can change. Integrations aren't a permission system.
+
+**Uninstall** removes the integration's software and configuration from this computer but keeps your sign-in and the enable switch. Use **Sign out** to remove a login. Disconnect remote services separately.
+
+Click the main app's **Update available** button to install all detected Sprocket and integration updates on this computer. Integration settings have no update button. If installation or an update fails, Sprocket removes the software it installed for that integration, including older versions. Retry with **Install**. Sprocket doesn't restore the previous version.
+
+You can add a custom MCP server in **Settings → Integrations**. Install standalone skills and CLIs separately. See [Skills](/use/instructions-and-skills#add-a-skill).
 
 ## Tools Sprocket installs
 
@@ -70,7 +78,6 @@ Sprocket downloads these tools into its [data directory](/reference/configuratio
 | [agent-browser](https://github.com/vercel-labs/agent-browser) and Chromium | Browsing and testing websites                      |
 | [agent-desktop](https://github.com/vercel-labs/agent-desktop)              | Operating desktop apps through accessibility trees |
 | [GitHub CLI](https://cli.github.com)                                       | Pull requests and other GitHub work                |
-| [Vercel CLI](https://vercel.com/docs/cli)                                  | Deploying and managing Vercel projects             |
 | [Bun](https://bun.sh)                                                      | Running JavaScript and TypeScript                  |
 | [Node.js](https://nodejs.org) and npm                                      | Running JavaScript tools that need Node or npm     |
 | [uv](https://docs.astral.sh/uv/) and Python                                | Running Python                                     |

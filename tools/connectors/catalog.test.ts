@@ -1,21 +1,32 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
+import { integrationCatalog } from '../../integrations/catalog.ts';
 
-const catalog: { id: string; url: string; iconUrl?: string }[] = JSON.parse(
-	await readFile(
-		new URL('../../crates/sprocket-host/connector-catalog.json', import.meta.url),
-		'utf8'
-	)
-);
+const packages = new URL('../../integrations/', import.meta.url);
 
-test('reviewed connectors have sorted unique ids and HTTPS endpoints', () => {
-	catalog.forEach(({ id, url, iconUrl }, index) => {
+test('reviewed packages are all cataloged with sorted unique ids and HTTPS endpoints', async () => {
+	const directories = (await readdir(packages, { withFileTypes: true }))
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => entry.name)
+		.sort();
+
+	assert.deepEqual(
+		integrationCatalog.map(({ id }) => id),
+		directories
+	);
+
+	for (const entry of integrationCatalog) {
+		const { id, iconUrl, components } = entry;
+
 		assert.match(id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-		assert.ok(index === 0 || catalog[index - 1].id < id, `${id} is duplicated or out of order`);
 
-		for (const link of [url, iconUrl].filter((link) => link !== undefined)) {
-			assert.equal(new URL(link).protocol, 'https:', `${id}: ${link}`);
+		if (iconUrl) assert.equal(new URL(iconUrl).protocol, 'https:', `${id}: ${iconUrl}`);
+
+		for (const component of components) {
+			if (component.type === 'mcp') {
+				assert.equal(new URL(component.url).protocol, 'https:', `${id}: ${component.url}`);
+			}
 		}
-	});
+	}
 });

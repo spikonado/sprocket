@@ -115,14 +115,44 @@ fn tool_labels_and_summaries() {
         ),
         (
             "service_describe",
+            json!({"server": "linear"}),
+            Some("Described Service Tools"),
+            "linear",
+        ),
+        (
+            "service_tool_describe",
             json!({"paths": ["linear/search", "linear/create_issue"]}),
             Some("Described Service Tools"),
             "linear/search, linear/create_issue",
         ),
         (
+            "service_describe",
+            json!({"paths": ["linear/search", "linear/create_issue"]}),
+            Some("Described Service Tools"),
+            "linear/search, linear/create_issue",
+        ),
+        (
+            "request_integration",
+            json!({"integration": "github"}),
+            Some("Requested Integration"),
+            "github",
+        ),
+        (
+            "request_integration",
+            json!({"integration": {"type": "http", "name": "Local issues", "url": "http://localhost/mcp"}}),
+            Some("Requested Integration"),
+            "Local issues",
+        ),
+        (
+            "request_connector",
+            json!({"connector": "github"}),
+            Some("Requested Integration"),
+            "github",
+        ),
+        (
             "request_connector",
             json!({"connector": {"type": "http", "name": "Local issues", "url": "http://localhost/mcp"}}),
-            Some("Requested Connector"),
+            Some("Requested Integration"),
             "Local issues",
         ),
     ] {

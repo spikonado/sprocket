@@ -657,6 +657,35 @@ describe('transcript attachment fetch', () => {
 	});
 });
 
+describe('connector CLI status', () => {
+	it.each([
+		{
+			method: 'fetchGitHubStatus',
+			connector: 'github',
+			status: { install: { state: 'installing' }, cliVersion: null, hosts: [] }
+		},
+		{
+			method: 'fetchVercelStatus',
+			connector: 'vercel',
+			status: { install: { state: 'notInstalled' }, version: '', account: { state: 'signedOut' } }
+		}
+	] as const)(
+		'reads $connector status before its CLI is installed',
+		async ({ method, connector, status }) => {
+			const fetch = vi.fn(async () => Response.json(status));
+			vi.stubGlobal('fetch', fetch);
+
+			await expect(createLocalClient('http://127.0.0.1:7731')[method]('user-1')).resolves.toEqual(
+				status
+			);
+			expect(fetch).toHaveBeenCalledExactlyOnceWith(
+				`http://127.0.0.1:7731/api/connectors/${connector}?userId=user-1`,
+				expect.objectContaining({ credentials: 'include' })
+			);
+		}
+	);
+});
+
 describe('chatgpt local sign-in', () => {
 	it.each([undefined, 'ChatGPT refresh is temporarily unavailable. Retry later.'])(
 		'fetches account status with optional guidance %s',

@@ -1,0 +1,7 @@
+{
+	"id": "firecrawl",
+	"name": "Firecrawl",
+	"description": "Search, scrape, and crawl the web, plus Firecrawl Alexandria, its library of everything else.",
+	"iconUrl": "https://www.firecrawl.dev/favicon.png",
+	"components": [{ "type": "mcp", "url": "https://mcp.firecrawl.dev/v2/mcp-oauth" }]
+}

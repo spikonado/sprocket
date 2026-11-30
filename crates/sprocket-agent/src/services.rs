@@ -58,6 +58,48 @@ impl McpTransport {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+pub struct CustomMcpServer {
+    pub name: String,
+    #[serde(flatten)]
+    pub transport: McpTransport,
+}
+
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(inline)]
+pub enum IntegrationRequest {
+    Known(String),
+    Custom(CustomMcpServer),
+}
+
+// Preserve field errors that derived untagged deserialization would hide.
+impl<'de> Deserialize<'de> for IntegrationRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
+            Value::String(id) => Ok(Self::Known(id)),
+            value => serde_json::from_value(value)
+                .map(Self::Custom)
+                .map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrationAccess {
+    pub clis: Vec<IntegrationCli>,
+    /// MCP server IDs for service_describe.
+    pub mcp_servers: Vec<String>,
+    #[serde(skip)]
+    pub integration_id: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrationCli {
+    pub command: String,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ToolPolicy {
@@ -73,42 +115,24 @@ impl ToolPolicy {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(
-    tag = "status",
-    rename_all = "snake_case",
-    rename_all_fields = "camelCase"
-)]
-pub enum SearchHit {
-    NotConnected {
-        connector: String,
-        connector_id: String,
-    },
-    Cli {
-        connector: String,
-        connector_id: String,
-        command: String,
-        description: String,
-    },
-    #[serde(untagged)]
-    Connected {
-        path: String,
-        connector: String,
-        description: String,
-        policy: ToolPolicy,
-    },
+pub struct SearchHit {
+    pub integration: String,
+    pub status: IntegrationStatus,
+    pub description: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct Unavailable {
-    pub connector: String,
-    pub error: String,
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IntegrationStatus {
+    Connected,
+    NotConnected,
 }
 
 #[derive(Debug, Default, Serialize)]
 pub struct SearchResults {
     pub results: Vec<SearchHit>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub unavailable: Vec<Unavailable>,
+    pub unavailable: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -124,26 +148,43 @@ pub struct ToolDescription {
     pub policy: ToolPolicy,
 }
 
-#[derive(Debug, Default, Serialize)]
-pub struct Descriptions {
+#[derive(Debug, Serialize)]
+pub struct McpServerTools {
+    pub tools: Vec<McpServerTool>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct McpServerTool {
+    pub path: String,
+    pub policy: ToolPolicy,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ToolDescriptions {
     pub tools: Vec<ToolDescription>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub missing: Vec<String>,
 }
 
 /// A tool ready to call, named for the approval prompt.
 #[derive(Clone, Debug)]
 pub struct ServiceTool {
-    pub connector: String,
+    pub integration: String,
     pub tool: String,
     pub policy: ToolPolicy,
 }
 
 /// The machine's connected services for one run. Dropping it disconnects them.
 pub trait ServiceHub: Send + Sync {
-    fn search<'a>(&'a self, query: &'a str, limit: usize) -> BoxFuture<'a, SearchResults>;
+    fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults>;
 
-    fn describe<'a>(&'a self, paths: &'a [String]) -> BoxFuture<'a, Descriptions>;
+    fn mcp_server_tools<'a>(
+        &'a self,
+        server: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<McpServerTools>>;
+
+    fn describe_tools<'a>(
+        &'a self,
+        paths: &'a [String],
+    ) -> BoxFuture<'a, anyhow::Result<ToolDescriptions>>;
 
     fn tool<'a>(&'a self, path: &'a str) -> BoxFuture<'a, anyhow::Result<ServiceTool>>;
 
@@ -159,14 +200,19 @@ pub trait ServiceHub: Send + Sync {
         policy: ToolPolicy,
     ) -> BoxFuture<'a, anyhow::Result<()>>;
 
-    /// The name of a connector `request_connector` can set up by ID.
-    fn connector_name(&self, id: &str) -> Option<String>;
+    /// The name of an integration `request_integration` can set up by ID.
+    fn integration_name(&self, id: &str) -> Option<String>;
+
+    fn integration_access<'a>(
+        &'a self,
+        request: &'a IntegrationRequest,
+    ) -> BoxFuture<'a, anyhow::Result<IntegrationAccess>>;
 }
 
-/// Splits `<connectorId>/<toolName>`. Connector IDs never contain `/`, tool names may.
+/// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.
 pub fn split_tool_path(path: &str) -> Option<(&str, &str)> {
-    let (connector, tool) = path.split_once('/')?;
-    (!connector.is_empty() && !tool.is_empty()).then_some((connector, tool))
+    let (integration, tool) = path.split_once('/')?;
+    (!integration.is_empty() && !tool.is_empty()).then_some((integration, tool))
 }
 
 pub fn mcp_http_url(raw: &str) -> anyhow::Result<url::Url> {

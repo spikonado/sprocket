@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::future::Future;
+use std::future::{Future, ready};
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use convex::Value;
 use futures::{Stream, StreamExt};
 use rig::tool::ToolExecutionError;
@@ -15,9 +16,10 @@ use tokio::sync::Mutex;
 use tokio::time::{Instant, sleep_until};
 
 use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
-use super::context::{AgentToolContext, cancelled_error, cancelled_read, tool_error, tool_failure};
+use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
 use super::job::{execute_serialized_tool_job, execute_tool_job_with_id};
 use crate::convex::RuntimeClient;
+use crate::services::{CustomMcpServer, IntegrationAccess, IntegrationRequest, ServiceHub};
 
 pub(super) const MAX_QUESTION_CHARS: usize = 2000;
 pub(super) const MAX_OPTION_ID_CHARS: usize = 20;
@@ -59,7 +61,7 @@ fn poll_question_parameters(max_yield_ms: u64) -> serde_json::Value {
     schema["properties"]["yieldTimeMs"] = yield_time_schema(
         YieldMode::Poll,
         max_yield_ms,
-        "Maximum time to wait for an answer before returning the tool call. Zero returns an immediate status/answer snapshot.",
+        "Maximum time to wait for an answer. Zero reads the current status without waiting for an answer.",
     );
     schema
 }
@@ -95,7 +97,7 @@ pub(crate) struct AskQuestionArgs {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PollQuestionArgs {
-    /// From ask_question.
+    /// From ask_question or request_integration.
     #[serde(rename = "questionId")]
     #[schemars(length(min = 1))]
     pub(crate) question_id: String,
@@ -126,6 +128,16 @@ pub(super) struct QuestionSnapshot {
     pub(super) detail: Option<serde_json::Value>,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub(super) enum QuestionConnector {
+    Known {
+        id: String,
+    },
+    #[serde(untagged)]
+    Custom(CustomMcpServer),
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateQuestionResponse {
@@ -138,12 +150,11 @@ pub(super) struct QuestionPolls {
 }
 
 impl QuestionPolls {
-    async fn observe_pending<F, Fut>(
+    async fn fetch_with_cooldown<F, Fut>(
         &self,
         question_id: &str,
-        skills: &[WorkspaceSkill],
         fetch: F,
-    ) -> Result<serde_json::Value, ToolExecutionError>
+    ) -> Result<QuestionSnapshot, ToolExecutionError>
     where
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<QuestionSnapshot, ToolExecutionError>>,
@@ -161,7 +172,7 @@ impl QuestionPolls {
             .observe(
                 snapshot.status == "pending",
                 |error| tool_failure(error.message("Question is still awaiting an answer.")),
-                async { question_result_from_snapshot(&snapshot, skills) },
+                ready(Ok(snapshot)),
             )
             .await
     }
@@ -211,7 +222,7 @@ impl rig::tool::Tool for PollQuestionTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Read the current result of a question.".to_string()
+        "Read the current status of a question or an integration request.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -227,31 +238,33 @@ impl rig::tool::Tool for PollQuestionTool {
             return Err(tool_failure("questionId cannot be empty"));
         }
         let yield_time_ms = YieldMode::Poll.normalize(args.yield_time_ms, self.0.max_yield_ms);
-        execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| {
-            let runtime = self.0.runtime.clone();
-            let run_id = self.0.run_id.clone();
-            let question_id = args.question_id.clone();
-            async move {
-                tokio::select! {
-                    biased;
-                    _ = cancellation.cancelled() => Err(cancelled_error()),
-                    result = async {
-                        if yield_time_ms == 0 {
-                            return self.0.question_polls.observe_pending(&question_id, &self.0.skills, || {
-                                fetch_question_snapshot(&runtime, &run_id, &question_id)
-                            }).await;
-                        }
-                        let snapshot = fetch_question_snapshot(&runtime, &run_id, &question_id).await?;
-                        observe_question(
-                            &runtime, &run_id, &snapshot,
-                            yield_time_ms, &self.0.skills,
-                        ).await
-                    } => result,
-                }
-            }
+        let question_id = &args.question_id;
+        execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
+            cancelled_read(
+                &cancellation,
+                poll_question(&self.0, question_id, yield_time_ms),
+            )
+            .await
         })
         .await
     }
+}
+
+async fn poll_question(
+    context: &AgentToolContext,
+    question_id: &str,
+    yield_time_ms: u64,
+) -> Result<serde_json::Value, ToolExecutionError> {
+    let fetch = || fetch_question_snapshot(&context.runtime, &context.run_id, question_id);
+    let snapshot = if yield_time_ms == 0 {
+        context
+            .question_polls
+            .fetch_with_cooldown(question_id, fetch)
+            .await?
+    } else {
+        fetch().await?
+    };
+    observe_question(context, &snapshot, yield_time_ms).await
 }
 
 #[derive(Clone, Debug)]
@@ -323,7 +336,6 @@ pub(super) fn prepare_ask_question(
     })
 }
 
-/// Creates the question and waits up to `yield_time_ms` for an answer, returning `ask_question`'s result.
 pub(super) async fn ask_and_observe(
     context: &AgentToolContext,
     job_id: &str,
@@ -331,14 +343,7 @@ pub(super) async fn ask_and_observe(
     yield_time_ms: u64,
 ) -> Result<serde_json::Value, ToolExecutionError> {
     let snapshot = create_agent_question(context, job_id, question).await?;
-    let result = observe_question(
-        &context.runtime,
-        &context.run_id,
-        &snapshot,
-        yield_time_ms,
-        &context.skills,
-    )
-    .await?;
+    let result = observe_question(context, &snapshot, yield_time_ms).await?;
     Ok(question_creation_result(
         result,
         &snapshot.question_id,
@@ -415,8 +420,9 @@ fn question_creation_result(
     result
 }
 
-fn question_result_from_snapshot(
+async fn question_result_from_snapshot(
     snapshot: &QuestionSnapshot,
+    hub: Option<&dyn ServiceHub>,
     skills: &[WorkspaceSkill],
 ) -> Result<serde_json::Value, ToolExecutionError> {
     match snapshot.status.as_str() {
@@ -430,18 +436,29 @@ fn question_result_from_snapshot(
                 == Some("connected")
                 && let Some(detail) = &snapshot.detail
                 && detail["type"] == "connector"
-                && detail["connector"]["type"] == "known"
-                && let Some(connector_id) = detail["connector"]["id"].as_str()
             {
-                let connector_skills: Vec<_> = skills
+                let access = verify_integration_access(hub, &detail["connector"])
+                    .await
+                    .with_context(|| {
+                        format!(
+                            "Could not verify integration access. Retry with poll_question and questionId '{}'",
+                            snapshot.question_id,
+                        )
+                    })
+                    .map_err(tool_error)?;
+                let integration_skills: Vec<_> = skills
                     .iter()
                     .filter(|skill| {
                         !skill.disable_model_invocation
-                            && skill.requires_connector.as_deref() == Some(connector_id)
+                            && skill
+                                .requires_integration
+                                .as_ref()
+                                .is_some_and(|integration| *integration == access.integration_id)
                     })
                     .map(|skill| json!({ "name": skill.name, "description": skill.description }))
                     .collect();
-                result["skills"] = json!(connector_skills);
+                result["access"] = json!(access);
+                result["skills"] = json!(integration_skills);
             }
             Ok(result)
         }
@@ -454,21 +471,33 @@ fn question_result_from_snapshot(
     }
 }
 
+async fn verify_integration_access(
+    hub: Option<&dyn ServiceHub>,
+    connector: &serde_json::Value,
+) -> anyhow::Result<IntegrationAccess> {
+    let hub = hub.context("Integrations aren't available in this run")?;
+    let request = match QuestionConnector::deserialize(connector)? {
+        QuestionConnector::Known { id } => IntegrationRequest::Known(id),
+        QuestionConnector::Custom(custom) => IntegrationRequest::Custom(custom),
+    };
+    hub.integration_access(&request).await
+}
+
 async fn observe_question(
-    runtime: &RuntimeClient,
-    run_id: &str,
+    context: &AgentToolContext,
     snapshot: &QuestionSnapshot,
     yield_time_ms: u64,
-    skills: &[WorkspaceSkill],
 ) -> Result<serde_json::Value, ToolExecutionError> {
-    if yield_time_ms == 0 || snapshot.status != "pending" {
-        return question_result_from_snapshot(snapshot, skills);
-    }
-    let deadline = Instant::now() + Duration::from_millis(yield_time_ms);
-    question_result_from_snapshot(
-        &settle_question(runtime, run_id, snapshot, Some(deadline)).await?,
-        skills,
-    )
+    let settled;
+    let snapshot = if yield_time_ms != 0 && snapshot.status == "pending" {
+        let deadline = Instant::now() + Duration::from_millis(yield_time_ms);
+        settled =
+            settle_question(&context.runtime, &context.run_id, snapshot, Some(deadline)).await?;
+        &settled
+    } else {
+        snapshot
+    };
+    question_result_from_snapshot(snapshot, context.service_hub.as_deref(), &context.skills).await
 }
 
 /// Waits until the question leaves `pending`, or for the deadline's authoritative read.

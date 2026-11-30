@@ -1,4 +1,5 @@
 import type { Id } from '@convex/_generated/dataModel';
+import type { IntegrationPackage } from '../../../../../integrations/catalog';
 import type { Infer } from 'convex/values';
 import {
 	vRunStatus,
@@ -178,7 +179,10 @@ export type ChatGptBrowserLoginStart = {
 };
 
 export type ToolInstall =
-	{ state: 'installing' } | { state: 'installed' } | { state: 'failed'; error: string };
+	| { state: 'notInstalled' }
+	| { state: 'installing' }
+	| { state: 'installed' }
+	| { state: 'failed'; error: string };
 
 export type SignInStatus =
 	| { state: 'idle' }
@@ -200,7 +204,6 @@ export type GitHubHostStatus = {
 
 export type GitHubStatus = {
 	install: ToolInstall;
-	enabled: boolean;
 	cliVersion: string | null;
 	hosts: GitHubHostStatus[];
 };
@@ -217,17 +220,16 @@ export type VercelStatus = {
 };
 
 export type GitHubSettingsUpdate = {
-	enabled?: boolean;
-	host?: { host: string; enabled: boolean };
+	host: { host: string; enabled: boolean };
 };
 
-export type ConnectorStatus = {
-	id: 'kicad';
-	name: string;
-	state: 'notInstalled' | 'installing' | 'failed' | 'installed';
+export type IntegrationPreference = { id: string; enabled: boolean };
+
+export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | 'description'> & {
+	state: 'notInstalled' | 'installing' | 'needsAuth' | 'ready' | 'failed';
 	error: string | null;
 	updateAvailable: boolean;
-	kicadVersion: string | null;
+	version: string | null;
 };
 
 export type ToolPolicy = 'enabled' | 'ask' | 'disabled';
@@ -241,7 +243,9 @@ export type McpConnector = {
 		| { type: 'http'; url: string; headers: string[] };
 };
 
+/** `id` is bare; the store it lands in adds the prefix. */
 export type NewMcpConnector = {
+	id: string;
 	name: string;
 	transport:
 		| { type: 'stdio'; command: string; args: string[]; env: Record<string, string> }
@@ -470,13 +474,12 @@ export type LocalApi = {
 	signOutGitHub: (userId: string, host: string) => Promise<GitHubStatus>;
 	fetchVercelStatus: (userId: string) => Promise<VercelStatus>;
 	signOutVercel: (userId: string) => Promise<VercelStatus>;
-	installConnectorCli: (userId: string, connector: CliConnector) => Promise<ToolInstall>;
 	fetchConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	startConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	cancelConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
-	fetchConnectors: (userId: string) => Promise<ConnectorStatus[]>;
-	installOrUpdateConnector: (userId: string, id: ConnectorStatus['id']) => Promise<ConnectorStatus>;
-	uninstallConnector: (userId: string, id: ConnectorStatus['id']) => Promise<ConnectorStatus>;
+	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
+	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
+	uninstallIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	fetchMcpConnectors: (userId: string) => Promise<McpConnector[]>;
 	addMcpConnector: (userId: string, connector: NewMcpConnector) => Promise<McpConnector>;
 	removeMcpConnector: (userId: string, id: string) => Promise<void>;

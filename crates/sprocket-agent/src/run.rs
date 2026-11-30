@@ -874,8 +874,8 @@ pub async fn run_agent(
         let workspace_context = WorkspaceContext::new(
             &workspace_instructions,
             &skills,
-            &request.installed_connectors,
-            &request.ready_connectors,
+            &request.integrations,
+            &request.ready_integrations,
             &context.run.thread_id,
             &transcript_dir,
             &workspace_root,

@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { api as convexApi } from '@convex/_generated/api';
+import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type { VercelStatus } from '$lib/types/sprocket';
 import VercelConnector, { type VercelApi } from './vercel-connector';
 
 afterEach(() => {
-	cleanup();
 	vi.useRealTimers();
 });
 
@@ -12,18 +13,23 @@ function vercel(account: VercelStatus['account']): VercelStatus {
 	return { install: { state: 'installed' }, version: '50.1.0', account };
 }
 
-function mount(status: VercelStatus, overrides: Partial<VercelApi> = {}) {
+function mount(status: VercelStatus) {
+	const convex = new ConvexTestClient();
+	convex.registerMutation(convexApi.integrations.setEnabled, null);
+
 	const api = {
 		fetchVercelStatus: vi.fn<VercelApi['fetchVercelStatus']>(async () => status),
 		signOutVercel: vi.fn<VercelApi['signOutVercel']>(async () => vercel({ state: 'signedOut' })),
-		installConnectorCli: vi.fn<VercelApi['installConnectorCli']>(),
 		fetchConnectorSignIn: vi.fn<VercelApi['fetchConnectorSignIn']>(async () => ({ state: 'idle' })),
 		startConnectorSignIn: vi.fn<VercelApi['startConnectorSignIn']>(),
-		cancelConnectorSignIn: vi.fn<VercelApi['cancelConnectorSignIn']>(),
-		...overrides
+		cancelConnectorSignIn: vi.fn<VercelApi['cancelConnectorSignIn']>()
 	};
 
-	render(<VercelConnector userId="user-a" localApi={api} />);
+	render(
+		<ConvexTestProvider client={convex}>
+			<VercelConnector userId="user-a" localApi={api} />
+		</ConvexTestProvider>
+	);
 
 	return api;
 }
@@ -31,13 +37,15 @@ function mount(status: VercelStatus, overrides: Partial<VercelApi> = {}) {
 it('shows the sign-in failure once the device flow fails', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 
-	mount(vercel({ state: 'signedOut' }), {
-		startConnectorSignIn: async () => ({
-			state: 'waiting',
-			url: 'https://vercel.com/oauth/device?user_code=WXYZ',
-			code: null
-		}),
-		fetchConnectorSignIn: async () => ({ state: 'failed', error: 'The sign-in timed out.' })
+	const api = mount(vercel({ state: 'signedOut' }));
+	api.startConnectorSignIn.mockResolvedValue({
+		state: 'waiting',
+		url: 'https://vercel.com/oauth/device?user_code=WXYZ',
+		code: null
+	});
+	api.fetchConnectorSignIn.mockResolvedValue({
+		state: 'failed',
+		error: 'The sign-in timed out.'
 	});
 
 	fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));

@@ -1,0 +1,7 @@
+{
+	"id": "linear",
+	"name": "Linear",
+	"description": "Find and manage issues, projects, and documents in your Linear workspace.",
+	"iconUrl": "https://static.linear.app/integrations/mcp/icon.svg",
+	"components": [{ "type": "mcp", "url": "https://mcp.linear.app/mcp" }]
+}

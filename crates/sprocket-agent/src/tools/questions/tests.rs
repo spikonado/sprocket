@@ -1,4 +1,12 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use futures::future::BoxFuture;
+
 use super::*;
+use crate::services::{
+    IntegrationCli, JsonObject, McpServerTools, SearchResults, ServiceTool, ToolDescriptions,
+    ToolPolicy,
+};
 
 fn snapshot(question_id: &str, status: &str) -> QuestionSnapshot {
     QuestionSnapshot {
@@ -70,11 +78,13 @@ fn commands_and_questions_advertise_the_same_wait_policy() {
     assert_eq!(command_wait, question_wait);
 }
 
-#[test]
-fn question_results_return_status_and_answer_with_ids_only_on_creation() {
+#[tokio::test]
+async fn question_results_return_status_and_answer_with_ids_only_on_creation() {
     for status in ["pending", "answered", "timedOut", "skipped"] {
         let observed = snapshot("q1", status);
-        let result = question_result_from_snapshot(&observed, &[]).unwrap();
+        let result = question_result_from_snapshot(&observed, None, &[])
+            .await
+            .unwrap();
         let mut expected = json!({ "status": status });
         if status == "answered" {
             expected["answer"] = json!({"optionId": "safe"});
@@ -88,55 +98,139 @@ fn question_results_return_status_and_answer_with_ids_only_on_creation() {
     }
 }
 
-#[test]
-fn cancelled_questions_fail_the_poll_as_an_ordinary_tool_error() {
-    let error = question_result_from_snapshot(&snapshot("q1", "cancelled"), &[]).unwrap_err();
+#[tokio::test]
+async fn cancelled_questions_fail_the_poll_as_an_ordinary_tool_error() {
+    let error = question_result_from_snapshot(&snapshot("q1", "cancelled"), None, &[])
+        .await
+        .unwrap_err();
     assert_eq!(error.kind(), rig::tool::ToolErrorKind::Other);
 }
 
+struct IntegrationAccessStub {
+    expected_request: serde_json::Value,
+    fail_next: AtomicBool,
+}
+
+impl ServiceHub for IntegrationAccessStub {
+    fn search<'a>(&'a self, _: &'a str) -> BoxFuture<'a, SearchResults> {
+        unreachable!()
+    }
+
+    fn mcp_server_tools<'a>(&'a self, _: &'a str) -> BoxFuture<'a, anyhow::Result<McpServerTools>> {
+        unreachable!()
+    }
+
+    fn describe_tools<'a>(
+        &'a self,
+        _: &'a [String],
+    ) -> BoxFuture<'a, anyhow::Result<ToolDescriptions>> {
+        unreachable!()
+    }
+
+    fn tool<'a>(&'a self, _: &'a str) -> BoxFuture<'a, anyhow::Result<ServiceTool>> {
+        unreachable!()
+    }
+
+    fn call<'a>(
+        &'a self,
+        _: &'a str,
+        _: JsonObject,
+    ) -> BoxFuture<'a, anyhow::Result<serde_json::Value>> {
+        unreachable!()
+    }
+
+    fn save_policy<'a>(&'a self, _: &'a str, _: ToolPolicy) -> BoxFuture<'a, anyhow::Result<()>> {
+        unreachable!()
+    }
+
+    fn integration_name(&self, _: &str) -> Option<String> {
+        unreachable!()
+    }
+
+    fn integration_access<'a>(
+        &'a self,
+        request: &'a IntegrationRequest,
+    ) -> BoxFuture<'a, anyhow::Result<IntegrationAccess>> {
+        Box::pin(async move {
+            assert_eq!(json!(request), self.expected_request);
+            anyhow::ensure!(!self.fail_next.swap(false, Ordering::Relaxed), "not ready");
+            Ok(IntegrationAccess {
+                clis: vec![IntegrationCli {
+                    command: "vercel".to_string(),
+                }],
+                mcp_servers: vec!["built-in:vercel".to_string()],
+                integration_id: "built-in:vercel".to_string(),
+            })
+        })
+    }
+}
+
+fn connected_snapshot(connector: serde_json::Value) -> QuestionSnapshot {
+    serde_json::from_value(json!({
+        "questionId": "q1",
+        "status": "answered",
+        "answer": { "optionId": "connected" },
+        "detail": { "type": "connector", "connector": connector }
+    }))
+    .unwrap()
+}
+
 #[tokio::test]
-async fn connected_questions_report_skills_on_creation_and_fresh_polls() {
+async fn connected_questions_report_verified_access_and_component_skills() {
     let skills: Vec<_> = [
-        ("deploying", Some("vercel"), false),
-        ("vercel-debugging", Some("vercel"), false),
-        ("private-deployment", Some("vercel"), true),
-        ("designing-pcbs", Some("kicad"), false),
+        ("deploying", Some("built-in:vercel"), false),
+        ("private-deployment", Some("built-in:vercel"), true),
+        ("kicad-only", Some("built-in:kicad"), false),
         ("agent-browser", None, false),
     ]
     .into_iter()
     .map(|(name, connector, disabled)| WorkspaceSkill {
         name: name.to_string(),
         description: format!("Use {name}"),
-        requires_connector: connector.map(str::to_string),
+        requires_integration: connector.map(str::to_string),
         disable_model_invocation: disabled,
         source: sprocket_workspace::SkillSource::BuiltIn { contents: "" },
     })
     .collect();
-    let snapshot: QuestionSnapshot = serde_json::from_value(json!({
-        "questionId": "q1",
-        "status": "answered",
-        "answer": { "optionId": "connected" },
-        "detail": { "type": "connector", "connector": { "type": "known", "id": "vercel" } }
-    }))
-    .unwrap();
-    let expected = json!([
-        { "name": "deploying", "description": "Use deploying" },
-        { "name": "vercel-debugging", "description": "Use vercel-debugging" }
-    ]);
-    let immediate = question_creation_result(
-        question_result_from_snapshot(&snapshot, &skills).unwrap(),
-        "q1",
-        10_000,
-    );
-    assert_eq!(immediate["answer"]["optionId"], "connected");
-    assert_eq!(immediate["skills"], expected);
-
-    let polled = QuestionPolls::default()
-        .observe_pending("q1", &skills, || async { Ok(snapshot) })
+    let snapshot = connected_snapshot(json!({ "type": "known", "id": "built-in:vercel" }));
+    let hub = IntegrationAccessStub {
+        expected_request: json!("built-in:vercel"),
+        fail_next: AtomicBool::new(false),
+    };
+    let expected_skills = json!([{ "name": "deploying", "description": "Use deploying" }]);
+    let result = question_result_from_snapshot(&snapshot, Some(&hub), &skills)
         .await
         .unwrap();
-    assert_eq!(polled["answer"]["optionId"], "connected");
-    assert_eq!(polled["skills"], expected);
+    assert_eq!(result["answer"]["optionId"], "connected");
+    assert_eq!(result["access"]["clis"][0]["command"], "vercel");
+    assert_eq!(result["access"]["mcpServers"][0], "built-in:vercel");
+    assert_eq!(result["skills"], expected_skills);
+}
+
+#[tokio::test]
+async fn custom_connector_verification_failure_explains_how_to_retry() {
+    let connector =
+        json!({ "name": "Local", "type": "stdio", "command": "mcp", "args": [], "env": [] });
+    let hub = IntegrationAccessStub {
+        expected_request: connector.clone(),
+        fail_next: AtomicBool::new(true),
+    };
+    let answered = connected_snapshot(connector);
+    let error = question_result_from_snapshot(&answered, Some(&hub), &[])
+        .await
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(message.contains("not ready"), "{message}");
+    assert!(
+        message.contains("poll_question and questionId 'q1'"),
+        "{message}"
+    );
+
+    let retried = question_result_from_snapshot(&answered, Some(&hub), &[])
+        .await
+        .unwrap();
+    assert_eq!(retried["answer"]["optionId"], "connected");
+    assert_eq!(retried["access"]["clis"][0]["command"], "vercel");
 }
 
 #[tokio::test(start_paused = true)]
@@ -145,8 +239,8 @@ async fn pending_zero_polls_are_atomic_per_question_and_rejections_do_not_reset_
     let concurrent_polls = polls.clone();
     let fetch = || async { Ok(snapshot("q1", "pending")) };
     let (first, second) = tokio::join!(
-        polls.observe_pending("q1", &[], fetch),
-        concurrent_polls.observe_pending("q1", &[], fetch),
+        polls.fetch_with_cooldown("q1", fetch),
+        concurrent_polls.fetch_with_cooldown("q1", fetch),
     );
     assert!(first.is_ok());
     assert_eq!(
@@ -155,50 +249,50 @@ async fn pending_zero_polls_are_atomic_per_question_and_rejections_do_not_reset_
     );
     assert!(
         polls
-            .observe_pending("q2", &[], || async { Ok(snapshot("q2", "pending")) })
+            .fetch_with_cooldown("q2", || async { Ok(snapshot("q2", "pending")) })
             .await
             .is_ok()
     );
     tokio::time::advance(Duration::from_millis(9_001)).await;
     assert_eq!(
         polls
-            .observe_pending("q1", &[], fetch)
+            .fetch_with_cooldown("q1", fetch)
             .await
             .unwrap_err()
             .to_string(),
         "Question is still awaiting an answer. Check again after 1s or use a higher `yieldTimeMs`."
     );
     tokio::time::advance(Duration::from_millis(999)).await;
-    assert!(polls.observe_pending("q1", &[], fetch).await.is_ok());
+    assert!(polls.fetch_with_cooldown("q1", fetch).await.is_ok());
 }
 
 #[tokio::test(start_paused = true)]
 async fn terminal_and_failed_reads_do_not_change_pending_poll_timestamp() {
     let polls = QuestionPolls::default();
     polls
-        .observe_pending("q1", &[], || async { Ok(snapshot("q1", "pending")) })
+        .fetch_with_cooldown("q1", || async { Ok(snapshot("q1", "pending")) })
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(9)).await;
     for status in ["answered", "timedOut"] {
         for _ in 0..2 {
             let result = polls
-                .observe_pending("q1", &[], || async { Ok(snapshot("q1", status)) })
+                .fetch_with_cooldown("q1", || async { Ok(snapshot("q1", status)) })
                 .await
                 .unwrap();
-            assert_eq!(result["status"], status);
+            assert_eq!(result.status, status);
         }
     }
     assert!(
         polls
-            .observe_pending("q1", &[], || async { Err(tool_failure("query failed")) })
+            .fetch_with_cooldown("q1", || async { Err(tool_failure("query failed")) })
             .await
             .is_err()
     );
     tokio::time::advance(Duration::from_secs(1)).await;
     assert!(
         polls
-            .observe_pending("q1", &[], || async { Ok(snapshot("q1", "pending")) })
+            .fetch_with_cooldown("q1", || async { Ok(snapshot("q1", "pending")) })
             .await
             .is_ok()
     );
@@ -212,7 +306,7 @@ async fn contending_zero_poll_rechecks_terminal_state() {
     let first_polls = polls.clone();
     let first = tokio::spawn(async move {
         first_polls
-            .observe_pending("q1", &[], || async {
+            .fetch_with_cooldown("q1", || async {
                 started_tx.send(()).unwrap();
                 release_rx.await.unwrap();
                 Ok(snapshot("q1", "pending"))
@@ -222,14 +316,14 @@ async fn contending_zero_poll_rechecks_terminal_state() {
     started_rx.await.unwrap();
     let second = tokio::spawn(async move {
         polls
-            .observe_pending("q1", &[], || async { Ok(snapshot("q1", "answered")) })
+            .fetch_with_cooldown("q1", || async { Ok(snapshot("q1", "answered")) })
             .await
     });
     tokio::task::yield_now().await;
     release_tx.send(()).unwrap();
     first.await.unwrap().unwrap();
     let result = second.await.unwrap().unwrap();
-    assert_eq!(result["answer"]["optionId"], "safe");
+    assert_eq!(result.answer.unwrap().option_id.as_deref(), Some("safe"));
 }
 
 #[tokio::test(start_paused = true)]

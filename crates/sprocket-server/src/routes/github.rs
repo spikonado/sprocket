@@ -4,9 +4,8 @@ use axum::Json;
 use axum::extract::State;
 use axum::routing::{get, post};
 use serde::Deserialize;
-use sprocket_host::ToolInstall;
 use sprocket_host::device_sign_in::SignInStatus;
-use sprocket_host::github_connector::GitHubConnectorStatus;
+use sprocket_host::github_integration::GitHubIntegrationStatus;
 use sprocket_host::project_attachments::{WorkspacePathResolution, resolve_workspace_path};
 use sprocket_workspace::github::is_valid_host;
 use sprocket_workspace::github::repositories::{
@@ -53,8 +52,7 @@ impl HostRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SettingsUpdate {
     user_id: String,
-    enabled: Option<bool>,
-    host: Option<HostUpdate>,
+    host: HostUpdate,
 }
 
 impl UserScoped for SettingsUpdate {
@@ -103,7 +101,6 @@ pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/connectors/github", get(status_handler))
         .route("/connectors/github/settings", post(update_handler))
-        .route("/connectors/github/install", post(install_handler))
         .route(
             "/connectors/github/sign-in",
             get(sign_in_status_handler).post(sign_in_handler),
@@ -131,43 +128,29 @@ fn valid_host(host: &str) -> Result<String, ApiError> {
 async fn status_handler(
     State(state): State<AppState>,
     AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
-) -> Json<GitHubConnectorStatus> {
+) -> Json<GitHubIntegrationStatus> {
     Json(state.host.github.status().await)
 }
 
 async fn update_handler(
     State(state): State<AppState>,
     AuthorizedJson(update): AuthorizedJson<SettingsUpdate>,
-) -> Result<Json<GitHubConnectorStatus>, ApiError> {
-    let host = update
-        .host
-        .map(|host| valid_host(&host.host).map(|name| (name, host.enabled)))
-        .transpose()?;
+) -> Result<Json<GitHubIntegrationStatus>, ApiError> {
+    let host = valid_host(&update.host.host)?;
+    let enabled = update.host.enabled;
     state
         .host
         .github
         .update(|settings| {
-            if let Some(enabled) = update.enabled {
-                settings.disabled = !enabled;
-            }
-            if let Some((host, enabled)) = host {
-                if enabled {
-                    settings.disabled_hosts.remove(&host);
-                } else {
-                    settings.disabled_hosts.insert(host);
-                }
+            if enabled {
+                settings.disabled_hosts.remove(&host);
+            } else {
+                settings.disabled_hosts.insert(host);
             }
         })
         .await
         .map_err(|error| ApiError::internal_with("failed to save GitHub settings", error))?;
     Ok(Json(state.host.github.status().await))
-}
-
-async fn install_handler(
-    State(state): State<AppState>,
-    AuthorizedJson(_): AuthorizedJson<UserRequest>,
-) -> Json<ToolInstall> {
-    Json(state.host.github.retry_install().await)
 }
 
 async fn sign_in_status_handler(
@@ -196,7 +179,7 @@ async fn cancel_sign_in_handler(
 async fn sign_out_handler(
     State(state): State<AppState>,
     AuthorizedJson(request): AuthorizedJson<HostRequest>,
-) -> Result<Json<GitHubConnectorStatus>, ApiError> {
+) -> Result<Json<GitHubIntegrationStatus>, ApiError> {
     state
         .host
         .github

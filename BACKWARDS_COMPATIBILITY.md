@@ -4,10 +4,6 @@ Clients older than v0.4.2 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
-### Connector search tool rename
-
-Released agents submit `service_search` jobs. Keep accepting that job kind alongside `search_connectors` until those agents age out, then move `service_search` to the stored-only job kinds. Historical transcripts keep the old name readable.
-
 ### Transcript part format
 
 Released v0.5.x agents send completion `work`, separate `toolInvocations`, and section metadata on `beginToolJob`. Keep accepting those arguments. Current agents put `toolInvocationId` on each completion call item and send no section data. Completion `sections` are ignored, as described in "Retired transcript section summaries".
@@ -176,6 +172,10 @@ Older `subscriptions` rows hold the retired webhook projection, including operat
 
 Older `agentQuestions` rows carry an `answeredAt` that nothing reads, so the schema keeps it optional. `migrations:dropQuestionAnsweredAt` unsets it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, drop the field and the migration.
 
+### Unprefixed MCP server IDs
+
+Older `mcpServers` rows carry an unprefixed `integrationId` slug, a `name` for built-in servers and a `catalogId`, so the schema keeps `catalogId` optional. `migrations:prefixMcpServerIds` rewrites each row, its `mcpToolPolicies` and its `remote:<slug>` preference to `built-in:<catalogId>`. It uses `custom:<slug>` instead when the row has no `catalogId`, an older row shares it, or `built-in:<catalogId>` is taken, and adds a `-<n>` suffix if that is taken too. It unsets `catalogId` and the built-in `name`, and schedules `mcpServers:moveCredentials` to move its WorkOS Vault objects to the new ID. After it, `migrations:prefixIntegrationPreferences` deletes `remote:` preferences left without a server and rewrites bare IDs to `built-in:<id>` for catalog entries and `local:<id>` otherwise. The Convex Production workflow runs both after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports them done on production and the deployment's scheduled functions show no pending or failed `mcpServers:moveCredentials` runs, drop `catalogId`, `moveCredentials` and both migrations.
+
 ### Rate limiter usage buckets
 
 Usage charged before the `usage` table lives in `modelUsageMonthly` buckets of the `rateLimiter` component. Until a window has a `usage` row, `lib/quota.ts` reads its usage from `lib/legacyUsage.ts`, and the first charge copies it into the new row. The bucket key includes `subscriptions.quotaResetAt`, which `resolvePlan` returns as `legacyQuotaResetAt`. Every window open at this deploy ends within 32 days. In any deploy at least 32 days after this one reaches production, remove `lib/legacyUsage.ts` and its fallback, `quotaResetAt` with `legacyQuotaResetAt`, the `app.use(rateLimiter)` mount in `convex.config.ts` (which deletes the component's data), the `rateLimiterTest.register` call in `test.setup.ts`, the `@convex-dev/rate-limiter` dependency, its `vite.config.ts` entry, and the legacy usage test in `subscriptionUsage.test.ts`.
@@ -223,6 +223,12 @@ Older releases restricted private files to OWNER RIGHTS, so files an elevated ru
 
 Transcripts from released clients lack `providerMetadata.rigNative` and `origin`. In `crates/sprocket-agent/src/history.rs`, `legacy_text_native_item` and `legacy_tool_call_fields` rebuild native items from their older `providerMetadata` fields, and a missing `reasoningIssuer` means `LEGACY_REASONING_ISSUER`. Released clients stored Anthropic thinking signatures as `openai.reasoningEncryptedContent`, so `legacy_anthropic_thinking` rebuilds the `thinking` block for an `anthropic.messages` origin. `assign_unidentified_legacy_history_origin` in `crates/sprocket-agent/src/types.rs` assigns the selected model's origin. Keep these fallbacks until a versioned migration rewrites all stored local JSONL and Convex transcripts.
 
+## Repository file shims
+
+### KiCad connector pins at the old path
+
+Released hosts install and update the KiCad connector from `tools/kicad/{releases.json,requirements.txt,kipy-api.py,kicad-view.py}` at the last `main` commit that changed `tools/kicad/releases.json`. `integrations/kicad/update-release.mjs` copies those files from `integrations/kicad` to `tools/kicad` with every new pin, and the integrations workflow commits both. Once hosts released before the move to `integrations/kicad` age out, delete `tools/kicad` and the copy step.
+
 ## Launcher process shims
 
 ### Renamed npm package
@@ -241,6 +247,8 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - Historical tool results without a matching completion call, including `executor-job:<id>` call IDs. Their `name`, `callId`, and optional `input` preserve details unavailable in a call item.
 - `spawn_subagent` calls with `threadId`, from before follow-ups moved to `control_subagent`.
 - Retired tool names `exec_command`, `control_command`, `poll_command`, `write_stdin` and `await_question`, their historical `yieldTimeMs` values, and question text, options and poll IDs in results.
+- Retired integration tool names `service_search`, `search_connectors` and `request_connector`, including search `limit`, request `connector`, and tool, CLI and not-connected search results using `connector` and `connectorId`. Search failures retain `unavailable` entries with `connector` and `error`.
+- `service_describe` jobs with `paths` payloads and `tools` results, from before tool schemas moved to `service_tool_describe`. Their tool descriptions may omit `description`.
 - The optional `workdir` on `vExecCommandPayload`, shown as `(cwd …)` in the UI and ignored on replay.
 - Retired tool kinds: the old artifact create and update tools, Browserbase `browser_observe`, `browser_act` and `browser_extract`, Firecrawl `browser_interact` and `browser_screenshot`, `screenshot_url`, and `list_connectors`.
 - Scope and thread metadata on artifact tool payloads and results.

@@ -1,9 +1,9 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { useAction, useConvex } from 'convex/react';
+import { useAction, useConvex, useMutation } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
-import type { CatalogConnector } from '$lib/connectors/catalog';
+import type { RemoteMcpIntegration } from '../../../../../../integrations/catalog';
 import { inputClass, primaryButtonClass } from './connector-parts';
 import { caughtMessage } from './use-connectors';
 import { waitForMcpConnector } from './mcp-connectors-client';
@@ -12,7 +12,7 @@ const clientRequiredError = z.object({ code: z.literal('client_required') });
 
 type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
 
-export type McpOAuthTarget = { connectorId: string } | { catalog: CatalogConnector };
+export type McpOAuthTarget = { integrationId: string } | { catalog: RemoteMcpIntegration };
 
 type McpOAuthParts = { button: ReactNode; details: ReactNode };
 
@@ -20,6 +20,7 @@ type McpOAuthParts = { button: ReactNode; details: ReactNode };
 export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 	const convex = useConvex();
 	const addRemote = useAction(api.mcpServers.add);
+	const setEnabled = useMutation(api.integrations.setEnabled);
 	const startOAuth = useAction(api.mcpServers.startOAuth);
 	const formId = useId();
 
@@ -44,17 +45,12 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 
 			if (loginWindow) loginWindow.opener = null;
 
-			let connectorId: string;
+			const integrationId =
+				'integrationId' in target ? target.integrationId : target.catalog.integrationId;
 
-			if ('connectorId' in target) connectorId = target.connectorId;
-			else {
-				const { catalog } = target;
-				connectorId = await addRemote({
-					name: catalog.name,
-					url: catalog.url,
-					catalogId: catalog.id
-				});
-				const server = await waitForMcpConnector(convex, connectorId);
+			if ('catalog' in target) {
+				await addRemote({ integrationId });
+				const server = await waitForMcpConnector(convex, integrationId);
 
 				if (server.status === 'connected') {
 					loginWindow?.close();
@@ -62,10 +58,12 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 
 					return;
 				}
+			} else {
+				await setEnabled({ id: integrationId, enabled: true });
 			}
 
 			const { authorizationUrl } = await startOAuth({
-				connectorId,
+				integrationId,
 				...(needsClient && {
 					client: { clientId: clientId.trim(), clientSecret: clientSecret.trim() || undefined }
 				})

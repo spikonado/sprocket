@@ -31,6 +31,7 @@ import type * as hostedParse from "../hostedParse.js";
 import type * as http from "../http.js";
 import type * as imageUploads from "../imageUploads.js";
 import type * as inbox from "../inbox.js";
+import type * as integrations from "../integrations.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_agentErrors from "../lib/agentErrors.js";
 import type * as lib_agentQuestions from "../lib/agentQuestions.js";
@@ -150,6 +151,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   imageUploads: typeof imageUploads;
   inbox: typeof inbox;
+  integrations: typeof integrations;
   "lib/access": typeof lib_access;
   "lib/agentErrors": typeof lib_agentErrors;
   "lib/agentQuestions": typeof lib_agentQuestions;

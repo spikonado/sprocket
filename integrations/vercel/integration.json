@@ -1,0 +1,10 @@
+{
+	"id": "vercel",
+	"name": "Vercel",
+	"description": "Deploy projects, check deployment logs, and manage environment variables and domains.",
+	"components": [
+		{ "type": "cli", "command": "vercel" },
+		{ "type": "skill", "name": "deploying" }
+	],
+	"installer": "vercel"
+}

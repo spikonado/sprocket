@@ -436,12 +436,21 @@ export const vAgentQuestionDetail = v.union(
 	})
 );
 
-export const vSearchConnectorsPayload = v.object({
+export const vSearchIntegrationsPayload = v.object({
+	query: v.string()
+});
+
+const vSearchConnectorsPayload = v.object({
 	query: v.string(),
 	limit: v.optional(v.number())
 });
 
 export const vServiceDescribePayload = v.object({
+	server: v.string()
+});
+
+// Also the payload of `service_describe` jobs stored before it took a server ID.
+export const vServiceToolDescribePayload = v.object({
 	paths: v.array(v.string())
 });
 
@@ -452,7 +461,13 @@ export const vServiceCallPayload = v.object({
 	arguments: v.string()
 });
 
-export const vRequestConnectorPayload = v.object({
+export const vRequestIntegrationPayload = v.object({
+	integration: v.union(v.string(), vCustomConnector),
+	yieldTimeMs: v.optional(v.number()),
+	timeoutMs: v.optional(v.union(v.number(), v.null()))
+});
+
+const vRequestConnectorPayload = v.object({
 	connector: v.union(v.string(), vCustomConnector),
 	yieldTimeMs: v.optional(v.number()),
 	timeoutMs: v.optional(v.union(v.number(), v.null()))
@@ -528,9 +543,10 @@ export const vCurrentExecutorJobPayload = v.union(
 	vApplyPatchPayload,
 	vAskQuestionPayload,
 	vAwaitQuestionPayload,
-	vRequestConnectorPayload,
-	vSearchConnectorsPayload,
+	vRequestIntegrationPayload,
+	vSearchIntegrationsPayload,
 	vServiceDescribePayload,
+	vServiceToolDescribePayload,
 	vServiceCallPayload,
 	vExecCommandPayload,
 	vReadSkillPayload,
@@ -562,7 +578,9 @@ export const vCurrentExecutorJobPayload = v.union(
 export const vExecutorJobPayload = v.union(
 	vCurrentExecutorJobPayload,
 	vHistoricalBrowserActPayload,
-	vBrowserInteractPayload
+	vBrowserInteractPayload,
+	vRequestConnectorPayload,
+	vSearchConnectorsPayload
 );
 
 const wiringCheckFields = {
@@ -834,6 +852,12 @@ export const vAskQuestionAnswer = v.object({
 });
 
 const vQuestionResultFields = {
+	access: v.optional(
+		v.object({
+			clis: v.array(v.object({ command: v.string() })),
+			mcpServers: v.array(v.string())
+		})
+	),
 	skills: v.optional(v.array(v.object({ name: v.string(), description: v.string() }))),
 	status: v.union(
 		v.literal('pending'),
@@ -1031,7 +1055,22 @@ const vListConnectorsResult = v.object({
 	connectors: v.array(v.object({ name: v.string(), version: v.string() }))
 });
 
-const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('disabled'));
+const vSearchIntegrationsResult = v.object({
+	results: v.array(
+		v.object({
+			integration: v.string(),
+			status: v.union(v.literal('connected'), v.literal('not_connected')),
+			description: v.string()
+		})
+	),
+	unavailable: v.optional(v.array(v.string()))
+});
+
+export const vMcpToolPolicy = v.union(
+	v.literal('enabled'),
+	v.literal('ask'),
+	v.literal('disabled')
+);
 
 const vSearchConnectorsResult = v.object({
 	results: v.array(
@@ -1040,7 +1079,7 @@ const vSearchConnectorsResult = v.object({
 				path: v.string(),
 				connector: v.string(),
 				description: v.optional(v.string()),
-				policy: vToolPolicy
+				policy: vMcpToolPolicy
 			}),
 			v.object({
 				status: v.literal('cli'),
@@ -1060,6 +1099,11 @@ const vSearchConnectorsResult = v.object({
 });
 
 const vServiceDescribeResult = v.object({
+	tools: v.array(v.object({ path: v.string(), policy: vMcpToolPolicy }))
+});
+
+// Also the result of `service_describe` jobs stored before it took a server ID.
+const vServiceToolDescribeResult = v.object({
 	tools: v.array(
 		v.object({
 			path: v.string(),
@@ -1067,7 +1111,7 @@ const vServiceDescribeResult = v.object({
 			inputSchema: v.string(),
 			outputSchema: v.optional(v.string()),
 			annotations: v.optional(v.any()),
-			policy: vToolPolicy
+			policy: vMcpToolPolicy
 		})
 	),
 	missing: v.optional(v.array(v.string()))
@@ -1133,8 +1177,10 @@ export const vExecutorJobResult = v.union(
 	vArtifactResult,
 	vListArtifactsResult,
 	vListConnectorsResult,
+	vSearchIntegrationsResult,
 	vSearchConnectorsResult,
 	vServiceDescribeResult,
+	vServiceToolDescribeResult,
 	vServiceCallResult,
 	vPollPrResult,
 	vPollPrsResult,
@@ -1167,10 +1213,10 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('apply_patch'),
 	v.literal('ask_question'),
 	v.literal('poll_question'),
-	v.literal('request_connector'),
-	v.literal('search_connectors'),
-	v.literal('service_search'),
+	v.literal('request_integration'),
+	v.literal('search_integrations'),
 	v.literal('service_describe'),
+	v.literal('service_tool_describe'),
 	v.literal('service_call'),
 	v.literal('exec_cmd'),
 	v.literal('get_workspace_instructions'),
@@ -1220,7 +1266,10 @@ export const vExecutorJobKind = v.union(
 	v.literal('browser_observe'),
 	v.literal('browser_act'),
 	v.literal('browser_extract'),
-	v.literal('list_connectors')
+	v.literal('list_connectors'),
+	v.literal('service_search'),
+	v.literal('search_connectors'),
+	v.literal('request_connector')
 );
 
 export const vStoredExecutorJobKind = v.union(
@@ -1407,12 +1456,6 @@ export type ArtifactScope = Infer<typeof vArtifactScope>;
 export const vMcpServerAuth = v.union(v.literal('oauth'), v.literal('headers'), v.literal('none'));
 
 export const vMcpServerStatus = v.union(v.literal('needs_auth'), v.literal('connected'));
-
-export const vMcpToolPolicy = v.union(
-	v.literal('enabled'),
-	v.literal('ask'),
-	v.literal('disabled')
-);
 
 export const tokenEndpointAuthMethods = [
 	'none',

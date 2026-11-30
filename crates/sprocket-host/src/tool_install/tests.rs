@@ -1,5 +1,7 @@
 use super::*;
 
+const TOOL_EXECUTABLE: &str = if cfg!(windows) { "tool.exe" } else { "tool" };
+
 async fn fixture_server(payload: &'static [u8]) -> (String, tokio::task::JoinHandle<()>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -38,7 +40,7 @@ async fn installs_the_pinned_version_into_bin_and_prunes_others() {
         },
     )
     .unwrap();
-    tool.client = reqwest::Client::builder().no_proxy().build().unwrap();
+    tool.pinned.client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     tool.ensure_installed().await.unwrap();
 
@@ -51,6 +53,92 @@ async fn installs_the_pinned_version_into_bin_and_prunes_others() {
     assert_eq!(entries, ["bin", LEASE_LOCK, INSTALL_LOCK]);
     assert!(!old_version.exists());
     server.abort();
+}
+
+#[tokio::test]
+async fn integration_tool_keeps_old_versions_until_a_failed_update_removes_them() {
+    let data = tempfile::tempdir().unwrap();
+    let payload = b"new executable";
+    let (url, server) = fixture_server(payload).await;
+    let release = serde_json::json!({
+        "version": "2.0.0",
+        "platforms": {
+            release_platform().unwrap(): {
+                "url": url,
+                "bytes": payload.len(),
+                "sha256": hex::encode(Sha256::digest(payload)),
+            },
+        },
+    });
+    let mut tool = IntegrationTool::new(
+        data.path(),
+        "tool",
+        &release.to_string(),
+        |download, bin| {
+            std::fs::copy(download, bin.join(TOOL_EXECUTABLE))?;
+            Ok(())
+        },
+    )
+    .unwrap();
+    tool.pinned.client = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert_eq!(tool.software_state(), SoftwareState::NotInstalled);
+
+    for version in ["0.9.0", "1.0.0"] {
+        let bin = tool.pinned.tool_dir.join(version).join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(TOOL_EXECUTABLE), b"old executable").unwrap();
+    }
+    assert_eq!(tool.software_state(), SoftwareState::UpdateAvailable);
+    assert_eq!(tool.installed_version().as_deref(), Some("1.0.0"));
+    assert_eq!(
+        std::fs::read(tool.bin_dir().join(TOOL_EXECUTABLE)).unwrap(),
+        b"old executable"
+    );
+
+    let shared = data.path().join("tools/python/keep");
+    std::fs::create_dir_all(shared.parent().unwrap()).unwrap();
+    std::fs::write(&shared, b"shared Python").unwrap();
+    std::fs::create_dir_all(tool.pinned.tool_dir.join(".staging-partial")).unwrap();
+    tool.pinned.release.platforms.clear();
+    assert!(tool.install_or_update().await.is_err());
+    assert!(matches!(tool.software_state(), SoftwareState::Retry { .. }));
+    assert_eq!(tool.installed_version(), None);
+    assert_eq!(std::fs::read_dir(&tool.pinned.tool_dir).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&shared).unwrap(), b"shared Python");
+
+    tool.pinned.release = serde_json::from_value(release).unwrap();
+    tool.install_or_update().await.unwrap();
+    assert_eq!(tool.software_state(), SoftwareState::Installed);
+    assert_eq!(
+        std::fs::read(tool.bin_dir().join(TOOL_EXECUTABLE)).unwrap(),
+        payload
+    );
+    tool.uninstall().await.unwrap();
+    assert_eq!(tool.software_state(), SoftwareState::NotInstalled);
+    assert!(shared.is_file());
+    server.abort();
+}
+
+#[test]
+fn owned_cleanup_reports_locked_versions_and_preserves_symlink_targets() {
+    let owned = tempfile::tempdir().unwrap();
+    let independent = tempfile::tempdir().unwrap();
+    std::fs::write(independent.path().join("keep"), b"independent").unwrap();
+    std::fs::create_dir_all(owned.path().join("1.0.0/bin")).unwrap();
+    std::fs::create_dir_all(owned.path().join(".staging-partial")).unwrap();
+    let held = open_lock_file(&owned.path().join("1.0.0").join(LEASE_LOCK)).unwrap();
+    held.lock_shared().unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(independent.path(), owned.path().join("2.0.0")).unwrap();
+
+    assert!(remove_owned_contents(owned.path()).is_err());
+    assert!(owned.path().join("1.0.0").is_dir());
+    assert!(!owned.path().join(".staging-partial").exists());
+    assert!(independent.path().join("keep").is_file());
+    held.unlock().unwrap();
+    drop(held);
+    remove_owned_contents(owned.path()).unwrap();
+    assert_eq!(std::fs::read_dir(owned.path()).unwrap().count(), 0);
 }
 
 #[tokio::test]

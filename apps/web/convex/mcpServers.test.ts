@@ -70,13 +70,13 @@ function oauthServer(
 
 async function seedServer(
 	t: ConvexTestInstance,
-	connectorId: string,
+	integrationId: string,
 	status: 'needs_auth' | 'connected' = 'needs_auth'
 ) {
 	await t.run((ctx) =>
 		ctx.db.insert('mcpServers', {
 			userId: USER,
-			connectorId,
+			integrationId,
 			name: 'Linear',
 			url: SERVER_URL,
 			auth: 'oauth',
@@ -88,12 +88,12 @@ async function seedServer(
 
 async function startOAuth(
 	t: ConvexTestInstance,
-	connectorId: string,
+	integrationId: string,
 	client?: { clientId: string; clientSecret?: string }
 ) {
 	const { authorizationUrl } = await t
 		.withIdentity({ subject: USER })
-		.action(api.mcpServers.startOAuth, { connectorId, client });
+		.action(api.mcpServers.startOAuth, { integrationId, client });
 
 	return new URL(authorizationUrl).searchParams;
 }
@@ -119,18 +119,35 @@ describe('remote MCP servers', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('accepts only global unicast IPv6 literals', async () => {
+	it('adds only public IPv6 servers once and forgets their owner preference on removal', async () => {
 		stubVault(() => new Response(null));
-		const asUser = initConvexTest().withIdentity({ subject: USER });
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
+		const integrationId = 'custom:ipv6';
 
 		const add = (host: string) =>
-			asUser.action(api.mcpServers.add, { name: 'IPv6 server', url: `https://[${host}]/mcp` });
+			asUser.action(api.mcpServers.add, {
+				integrationId,
+				name: 'IPv6 server',
+				url: `https://[${host}]/mcp`
+			});
 
 		for (const host of ['::1', 'fc00::1', '2::1', '30::1', '200::1']) {
 			await expect(add(host)).rejects.toThrow('public HTTPS server');
 		}
 
-		await expect(add('2606:4700:4700::1111')).resolves.toBeTypeOf('string');
+		await add('2606:4700:4700::1111');
+		await expect(add('2606:4700:4700::1111')).rejects.toThrow('IPv6 server is already added.');
+		await asUser.mutation(api.integrations.setEnabled, { id: integrationId, enabled: false });
+		await asUser.action(api.mcpServers.remove, { integrationId });
+		const otherUser = t.withIdentity({ subject: 'user_bob' });
+		await otherUser.mutation(api.integrations.setEnabled, { id: integrationId, enabled: false });
+
+		await add('2606:4700:4700::1111');
+		expect(await asUser.query(api.integrations.listMine, {})).toEqual([]);
+		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([
+			{ id: integrationId, enabled: false }
+		]);
 	});
 
 	it('picks the pasted client, then CIMD, then DCR, then asks for a client', async () => {
@@ -142,8 +159,8 @@ describe('remote MCP servers', () => {
 		stubVault(cimdAndDcr.handler);
 		const t = initConvexTest();
 
-		for (const connectorId of ['pasted', 'cimd', 'dcr', 'dcr-2', 'none']) {
-			await seedServer(t, connectorId);
+		for (const integrationId of ['pasted', 'cimd', 'dcr', 'dcr-2', 'none']) {
+			await seedServer(t, integrationId);
 		}
 
 		const pasted = await startOAuth(t, 'pasted', { clientId: 'my-client' });
@@ -190,7 +207,7 @@ describe('remote MCP servers', () => {
 		expect((await callback(state)).status).toBe(400);
 
 		const [server] = await t.withIdentity({ subject: USER }).query(api.mcpServers.listMine, {});
-		expect(server).toMatchObject({ connectorId: 'linear', status: 'connected' });
+		expect(server).toMatchObject({ integrationId: 'linear', status: 'connected' });
 		const stored = vault.get(await credentialName('sprocket-mcp-', `${USER}/linear`));
 		expect(JSON.parse(stored!.value)).toMatchObject({ accessToken: 'access-1' });
 
@@ -235,7 +252,7 @@ describe('remote MCP servers', () => {
 
 			const issue = (processId = 'process-a') =>
 				asUser.action(api.mcpServers.issueCredential, {
-					connectorId: 'linear',
+					integrationId: 'linear',
 					machineId: machine.machineId,
 					processId
 				});
@@ -275,7 +292,7 @@ describe('remote MCP servers', () => {
 			});
 			await expect(issue()).rejects.toMatchObject({ data: { code: 'needs_auth' } });
 			expect(await asUser.query(api.mcpServers.listMine, {})).toMatchObject([
-				{ connectorId: 'linear', status: 'needs_auth' }
+				{ integrationId: 'linear', status: 'needs_auth' }
 			]);
 		});
 	});

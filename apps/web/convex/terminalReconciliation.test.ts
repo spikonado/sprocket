@@ -73,6 +73,8 @@ describe('terminal job reconciliation', () => {
 
 		const part = await t.run(async (ctx) => {
 			const run = (await ctx.db.query('runs').first())!;
+			const state = (await ctx.db.query('runExecutionStates').first())!;
+			await ctx.db.patch('runExecutionStates', state._id, { terminalJobsReconciled: undefined });
 
 			const jobId = await ctx.db.insert('executorJobs', {
 				threadId,
@@ -118,8 +120,11 @@ describe('terminal job reconciliation', () => {
 				.first()
 		);
 
-		const jobId = await t.run((ctx) =>
-			ctx.db.insert('executorJobs', {
+		const jobId = await t.run(async (ctx) => {
+			const state = (await ctx.db.query('runExecutionStates').first())!;
+			await ctx.db.patch('runExecutionStates', state._id, { terminalJobsReconciled: undefined });
+
+			return ctx.db.insert('executorJobs', {
 				threadId,
 				runId: run!._id,
 				kind: 'exec_command',
@@ -128,8 +133,8 @@ describe('terminal job reconciliation', () => {
 				enqueuedAt: Date.now(),
 				sequence: 0,
 				toolInvocationId: 'command-invocation'
-			})
-		);
+			});
+		});
 
 		await reconcileTerminalJobs(t);
 		await reconcileTerminalJobs(t);

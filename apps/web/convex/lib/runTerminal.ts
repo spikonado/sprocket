@@ -51,50 +51,52 @@ export async function reconcileTerminalRun(
 		return;
 	}
 
-	const jobs = ctx.db
-		.query('executorJobs')
-		.withIndex('by_runId_sequence', (query) =>
-			query.eq('runId', run._id).gt('sequence', jobCursor)
-		);
+	if (state?.terminalJobsReconciled !== true) {
+		const jobs = ctx.db
+			.query('executorJobs')
+			.withIndex('by_runId_sequence', (query) =>
+				query.eq('runId', run._id).gt('sequence', jobCursor)
+			);
 
-	for await (const job of jobs) {
-		if (job.payload !== undefined) {
-			await cancelWebSearchWork(ctx, job);
+		for await (const job of jobs) {
+			if (job.payload !== undefined) {
+				await cancelWebSearchWork(ctx, job);
 
-			const [finalizedJob] = cancelExecutorJobsForTerminalRun({
-				jobs: [job],
-				runStatus: run.status,
-				lastError: run.lastError,
-				completedAt: args.completedAt
-			});
+				const [finalizedJob] = cancelExecutorJobsForTerminalRun({
+					jobs: [job],
+					runStatus: run.status,
+					lastError: run.lastError,
+					completedAt: args.completedAt
+				});
 
-			await recordToolTranscript(ctx, {
-				threadId: run.threadId,
-				runId: run._id,
-				job: finalizedJob,
-				preserveExistingDisplay: finalizedJob === job
-			});
-			await ctx.db.patch('executorJobs', job._id, {
-				status: finalizedJob.status,
-				error: finalizedJob.error,
-				completedAt: finalizedJob.completedAt,
-				payload: undefined,
-				result: undefined
-			});
+				await recordToolTranscript(ctx, {
+					threadId: run.threadId,
+					runId: run._id,
+					job: finalizedJob,
+					preserveExistingDisplay: finalizedJob === job
+				});
+				await ctx.db.patch('executorJobs', job._id, {
+					status: finalizedJob.status,
+					error: finalizedJob.error,
+					completedAt: finalizedJob.completedAt,
+					payload: undefined,
+					result: undefined
+				});
+			}
+
+			jobCursor = job.sequence;
+			processed++;
+
+			if (processed >= TERMINAL_CLEANUP_BATCH_SIZE || !(await hasCleanupHeadroom(ctx))) {
+				await scheduleContinuation();
+
+				return;
+			}
 		}
 
-		jobCursor = job.sequence;
-		processed++;
-
-		if (processed >= TERMINAL_CLEANUP_BATCH_SIZE || !(await hasCleanupHeadroom(ctx))) {
-			await scheduleContinuation();
-
-			return;
+		if (state) {
+			await ctx.db.patch('runExecutionStates', state._id, { terminalJobsReconciled: true });
 		}
-	}
-
-	if (state && state.terminalJobsReconciled !== true) {
-		await ctx.db.patch('runExecutionStates', state._id, { terminalJobsReconciled: true });
 	}
 
 	if (questionCursor === null) return;

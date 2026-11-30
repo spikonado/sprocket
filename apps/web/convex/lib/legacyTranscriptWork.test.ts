@@ -20,9 +20,10 @@ describe('legacy completion work', () => {
 			t.run(async (ctx) => {
 				const args = { ...base, streamId, items, claimId };
 				const assignments = await deriveLegacyCompletionWork(ctx, args);
+				const { bytesRead } = await ctx.meta.getTransactionMetrics();
 				await recordCompletionTranscript(ctx, { ...args, ...assignments });
 
-				return assignments;
+				return { ...assignments, bytesRead: bytesRead.used };
 			});
 
 		const firstItems: TranscriptCompletionItem[] = [
@@ -36,7 +37,7 @@ describe('legacy completion work', () => {
 			{ type: 'text', id: 'empty', text: ' ' },
 			{ type: 'reasoning', id: 'next', text: 'Check more' },
 			{ type: 'text', id: 'answer', text: 'Done' },
-			{ type: 'reasoning', id: 'last', text: 'One more thing' }
+			{ type: 'reasoning', id: 'last', text: 'x'.repeat(64 * 1024) }
 		]);
 
 		expect(second.work.ranges).toEqual([
@@ -45,7 +46,10 @@ describe('legacy completion work', () => {
 		]);
 		expect((await save('first', firstItems)).work.ranges).toEqual(first.work.ranges);
 
-		await save('answer-only', [{ type: 'text', id: 'answer2', text: 'Finished' }]);
+		const answer = await save('answer-only', [{ type: 'text', id: 'answer2', text: 'Finished' }]);
+
+		expect(answer.work.ranges).toEqual([]);
+		expect(answer.bytesRead).toBeLessThan(32 * 1024);
 		await save('empty', [{ type: 'reasoning', id: 'empty2', text: '\n' }]);
 		const next = await save('next', [{ type: 'reasoning', id: 'more', text: 'Next' }]);
 		expect(next.work.ranges).toEqual([

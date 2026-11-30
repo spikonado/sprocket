@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useConvexAuth, useQuery_experimental as useConvexQueryResult } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import { installsSoftware, integrationCatalog } from '../../../../../../integrations/catalog';
 import type { LocalApi } from '$lib/types/sprocket';
 import {
 	installPackageUpdate,
@@ -11,9 +12,12 @@ import {
 	type UpdateState
 } from '$lib/updates';
 import ConfirmDialog from './confirm-dialog';
-import { caughtMessage, useConnectors } from './use-connectors';
+import { caughtMessage, useIntegrationBundles } from './use-connectors';
 
-export type ConnectorUpdatesApi = Pick<LocalApi, 'fetchConnectors' | 'installOrUpdateConnector'>;
+export type IntegrationUpdatesApi = Pick<
+	LocalApi,
+	'fetchIntegrationBundles' | 'installIntegration'
+>;
 
 type FailedRequest = { error: string; status: UpdateState['status'] | null };
 
@@ -31,13 +35,12 @@ function withRestartWhenReady(restartWhenReady: boolean) {
 	return (current: TrackedUpdate | null) => current && { ...current, restartWhenReady };
 }
 
-/** One button updates Sprocket and every connector, and restarts once both finish. */
 export default function AppUpdate({
 	userId,
 	localApi
 }: {
 	userId: string | null;
-	localApi: ConnectorUpdatesApi | null;
+	localApi: IntegrationUpdatesApi | null;
 }) {
 	const auth = useConvexAuth();
 
@@ -51,22 +54,30 @@ export default function AppUpdate({
 	const [failedRequest, setFailedRequest] = useState<FailedRequest | null>(null);
 	const [busy, setBusy] = useState(false);
 	const revisionRef = useRef(0);
-	const { connectors, replace } = useConnectors(userId, localApi);
+	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
-	const outdated = connectors?.filter((connector) => connector.updateAvailable) ?? [];
-	const pending = outdated.filter((connector) => connector.state !== 'installing');
-	const updatesInstalling = outdated.length > pending.length;
-	const connectorsInstalling = connectors?.some((connector) => connector.state === 'installing');
-	const connectorError = outdated.find((connector) => connector.error)?.error ?? null;
+
+	const bundlesInstalling = bundles?.some((bundle) => bundle.state === 'installing') ?? false;
+
+	const outdated =
+		bundles?.filter(
+			(bundle) =>
+				integrationCatalog.some((entry) => entry.id === bundle.id && installsSoftware(entry)) &&
+				(bundle.updateAvailable || bundle.state === 'failed' || bundle.state === 'installing')
+		) ?? [];
+
+	const pending = outdated.filter((bundle) => bundle.state !== 'installing');
+	const bundleError = outdated.find((bundle) => bundle.error)?.error ?? null;
 
 	const sprocketWorking =
 		updateState?.status === 'downloading' || updateState?.status === 'installing';
 
-	const working = busy || sprocketWorking || connectorsInstalling;
+	const bundlesLoading = Boolean(localApi && userId && bundles === null);
+	const working = busy || sprocketWorking || bundlesInstalling || bundlesLoading;
 	const restartReady = updateState?.status === 'installed' || updateState?.status === 'downloaded';
-	const restartAwaitsConnectors = restartReady && pending.some((connector) => !connector.error);
-	const restartNow = restartReady && !restartAwaitsConnectors;
+	const restartAwaitsBundles = restartReady && pending.some((bundle) => !bundle.error);
+	const restartNow = restartReady && !restartAwaitsBundles;
 
 	const requestError =
 		failedRequest && failedRequest.status === (updateState?.status ?? null)
@@ -76,24 +87,20 @@ export default function AppUpdate({
 	const continuesAgents =
 		preferences.status === 'success' && preferences.data?.automaticAgentContinuation !== false;
 
-	const connectorLabel = outdated.length
-		? connectorError
-			? 'Retry update'
-			: 'Update available'
-		: null;
+	const bundleLabel = outdated.length ? (bundleError ? 'Retry update' : 'Update available') : null;
 
 	const label =
 		busy && restartNow
 			? 'Restarting Sprocket...'
-			: updatesInstalling && !sprocketWorking
+			: bundlesInstalling && !sprocketWorking
 				? 'Installing update…'
-				: restartAwaitsConnectors
-					? connectorLabel
-					: (sprocketLabel ?? connectorLabel);
+				: restartAwaitsBundles
+					? bundleLabel
+					: (sprocketLabel ?? bundleLabel);
 
 	const title = [
 		sprocketLabel && updateState?.version ? `Sprocket ${updateState.version}` : null,
-		...outdated.map((connector) => `${connector.name} connector`)
+		...outdated.map((bundle) => `${bundle.name} integration`)
 	]
 		.filter(Boolean)
 		.join(', ');
@@ -159,16 +166,6 @@ export default function AppUpdate({
 		}
 	}
 
-	async function updateConnectors() {
-		if (!userId || !localApi) return;
-
-		await Promise.all(
-			pending.map(async (connector) =>
-				replace(await localApi.installOrUpdateConnector(userId, connector.id))
-			)
-		);
-	}
-
 	async function update(confirmed = false) {
 		if (!label || working) return;
 
@@ -186,10 +183,18 @@ export default function AppUpdate({
 		setFailedRequest(null);
 
 		try {
-			await Promise.all([
-				restartAwaitsConnectors ? undefined : updateSprocket(startedRevision),
-				restartNow ? undefined : updateConnectors()
+			const results = await Promise.allSettled([
+				restartAwaitsBundles ? undefined : updateSprocket(startedRevision),
+				...(!restartNow && userId && localApi
+					? pending.map(async (bundle) =>
+							replace(await localApi.installIntegration(userId, bundle.id))
+						)
+					: [])
 			]);
+
+			const failure = results.find((result) => result.status === 'rejected');
+
+			if (failure) throw failure.reason;
 		} catch (error) {
 			setTracked(withRestartWhenReady(false));
 			setFailedRequest({
@@ -208,7 +213,7 @@ export default function AppUpdate({
 
 	if (!label) return null;
 
-	const error = requestError || updateState?.error || connectorError;
+	const error = requestError || updateState?.error || bundleError || loadError;
 
 	return (
 		<div className="mb-1" aria-live="polite">

@@ -26,17 +26,17 @@ impl WorkspaceContext {
     pub(crate) fn new(
         workspace_instructions: &[WorkspaceInstruction],
         skills: &[WorkspaceSkill],
-        connectors: &[String],
-        ready_connectors: &[String],
+        integrations: &[String],
+        ready_integrations: &[String],
         thread_id: &str,
         transcript_dir: &Path,
         workspace_root: &Path,
     ) -> Self {
         Self {
             instructions: format!(
-                "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Installed connectors\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
-                skills_section(skills, ready_connectors),
-                connectors_section(connectors),
+                "# Workspace instructions\n\n## Available skills\n\n{}\n\n## Ready integrations\n\n{}\n\n## Preloaded AGENTS.md instructions\n\n{}",
+                skills_section(skills, ready_integrations),
+                integrations_section(integrations),
                 instructions_section(workspace_instructions)
             ),
             location: format!(
@@ -77,15 +77,15 @@ pub(crate) fn unseen(shown: &[HiddenPrompt], live: [HiddenPrompt; 2]) -> Vec<Hid
         .collect()
 }
 
-fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> String {
+fn skills_section(skills: &[WorkspaceSkill], ready_integrations: &[String]) -> String {
     let entries = skills
         .iter()
         .filter(|skill| !skill.disable_model_invocation)
         .filter(|skill| {
             skill
-                .requires_connector
+                .requires_integration
                 .as_ref()
-                .is_none_or(|connector| ready_connectors.contains(connector))
+                .is_none_or(|integration| ready_integrations.contains(integration))
         })
         .map(|skill| {
             let description = collapse_whitespace(&skill.description);
@@ -99,19 +99,16 @@ fn skills_section(skills: &[WorkspaceSkill], ready_connectors: &[String]) -> Str
     }
 }
 
-fn connectors_section(connectors: &[String]) -> String {
-    if connectors.is_empty() {
-        return "No connectors are installed. The user installs connectors in Settings → Connectors."
-            .to_string();
+fn integrations_section(integrations: &[String]) -> String {
+    if integrations.is_empty() {
+        "No integrations are ready to use.".to_string()
+    } else {
+        integrations
+            .iter()
+            .map(|integration| format!("- {integration}"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
-    let connectors = connectors
-        .iter()
-        .map(|connector| format!("- {connector}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    format!(
-        "{connectors}\n\nThe user installs connectors and signs in to their accounts in Settings → Connectors."
-    )
 }
 
 fn instructions_section(workspace_instructions: &[WorkspaceInstruction]) -> String {

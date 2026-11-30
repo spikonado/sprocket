@@ -7,7 +7,7 @@ Sprocket installs and uses the [GitHub CLI](https://cli.github.com) for pull req
 
 ## Sign in
 
-In **Settings → Connectors**, click **Sign in** next to `github.com`. Sprocket shows a code and a link to GitHub. Open the link on any device, enter the code, and approve the sign-in. The GitHub card then shows **Signed in as** and your GitHub username. **Sign out** removes the login from the computer running Sprocket.
+In **Settings → Integrations**, open GitHub on the computer that will run the agent and click **Sign in** next to `github.com`. Sprocket shows a code and a link to GitHub. Open the link on any device, enter the code, and approve the sign-in. The GitHub card then shows **Signed in as** and your GitHub username. **Sign out** removes the login from the computer running Sprocket.
 
 For GitHub Enterprise, click **Add a GitHub Enterprise host**, enter its hostname, and sign in the same way.
 
@@ -29,4 +29,4 @@ Turn on **Pull the latest code automatically** in [Settings → Version Control]
 
 ## Turn off GitHub
 
-Turn off GitHub, or one of its hosts, in **Settings → Connectors**. The agent then can't link pull requests, and their status stops refreshing.
+Turn off one of GitHub's hosts in **Settings → Integrations**. The agent then can't link pull requests on that host through Sprocket, and their status stops refreshing. It doesn't remove your login or block shell commands such as `gh`.

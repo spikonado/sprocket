@@ -7,46 +7,60 @@ use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms};
 use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
 use super::job::{execute_serialized_tool_job, execute_tool_job_with_id};
 use super::questions::{
-    MAX_QUESTION_CHARS, NewQuestion, QuestionSnapshot, ask_and_observe, ask_and_settle,
-    with_question_waits,
+    MAX_QUESTION_CHARS, NewQuestion, QuestionConnector, QuestionSnapshot, ask_and_observe,
+    ask_and_settle, with_question_waits,
 };
 use crate::secret_redaction::redact_secrets;
 use crate::services::{
-    Descriptions, JsonObject, McpTransport, SearchResults, ServiceHub, ServiceTool,
-    SharedServiceHub, ToolPolicy,
+    IntegrationRequest, JsonObject, SearchResults, ServiceHub, ServiceTool, SharedServiceHub,
+    ToolPolicy, split_tool_path,
 };
 
-const DEFAULT_SEARCH_LIMIT: usize = 10;
-const MAX_SEARCH_LIMIT: usize = 25;
-const MAX_DESCRIBE_PATHS: usize = 20;
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
+const MAX_DESCRIBED_PATHS: usize = 20;
+
+fn validate_exact_tool_path(path: &str) -> Result<(), ToolExecutionError> {
+    if path.trim() != path || split_tool_path(path).is_none() {
+        return Err(tool_failure(
+            "Provide an exact MCP tool path as <integrationId>/<toolName>.",
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Clone)]
-pub(crate) struct SearchConnectorsTool(pub(super) AgentToolContext);
+pub(crate) struct SearchIntegrationsTool(pub(super) AgentToolContext);
 
 #[derive(Clone)]
 pub(crate) struct ServiceDescribeTool(pub(super) AgentToolContext);
 
 #[derive(Clone)]
+pub(crate) struct ServiceToolDescribeTool(pub(super) AgentToolContext);
+
+#[derive(Clone)]
 pub(crate) struct ServiceCallTool(pub(super) AgentToolContext);
 
 #[derive(Clone)]
-pub(crate) struct RequestConnectorTool(pub(super) AgentToolContext);
+pub(crate) struct RequestIntegrationTool(pub(super) AgentToolContext);
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SearchConnectorsArgs {
+pub(crate) struct SearchIntegrationsArgs {
     pub(crate) query: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(range(min = 1, max = 25))]
-    pub(crate) limit: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServiceDescribeArgs {
-    /// MCP tool paths from search_connectors, as `<connectorId>/<toolName>`.
-    #[schemars(length(min = 1, max = 20))]
+    /// MCP server ID from request_integration or the workspace instructions.
+    pub(crate) server: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ServiceToolDescribeArgs {
+    /// Exact MCP tool paths, as `<integrationId>/<toolName>`.
+    #[schemars(length(min = 1, max = MAX_DESCRIBED_PATHS))]
     pub(crate) paths: Vec<String>,
 }
 
@@ -54,44 +68,16 @@ pub(crate) struct ServiceDescribeArgs {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServiceCallArgs {
     pub(crate) path: String,
-    /// Matches the tool's input schema from service_describe.
+    /// Matches the tool's input schema from service_tool_describe.
     #[serde(default)]
     pub(crate) arguments: JsonObject,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
-pub(crate) struct CustomConnector {
-    name: String,
-    #[serde(flatten)]
-    transport: McpTransport,
-}
-
-#[derive(Clone, Debug, Serialize, JsonSchema)]
-#[serde(untagged)]
-#[schemars(inline)]
-pub(crate) enum ConnectorRequest {
-    Known(String),
-    Custom(CustomConnector),
-}
-
-// Derived untagged deserialization reports only "did not match any variant", which hides
-// which custom field is wrong.
-impl<'de> Deserialize<'de> for ConnectorRequest {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        match Value::deserialize(deserializer)? {
-            Value::String(id) => Ok(Self::Known(id)),
-            value => serde_json::from_value(value)
-                .map(Self::Custom)
-                .map_err(serde::de::Error::custom),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RequestConnectorArgs {
-    /// A connector ID that search_connectors reports as not connected, or an MCP server to add.
-    pub(crate) connector: ConnectorRequest,
+pub(crate) struct RequestIntegrationArgs {
+    /// The `integration` ID from a `not_connected` search result, or a custom MCP server.
+    pub(crate) integration: IntegrationRequest,
     #[serde(
         rename = "yieldTimeMs",
         default = "default_yield_ms",
@@ -107,7 +93,7 @@ fn service_hub(context: &AgentToolContext) -> Result<SharedServiceHub, ToolExecu
     context
         .service_hub
         .clone()
-        .ok_or_else(|| tool_failure("Connectors aren't available in this run."))
+        .ok_or_else(|| tool_failure("Integrations aren't available in this run."))
 }
 
 // Convex rejects object keys that start with `$` or `_`, such as `$schema` and `_meta`, so jobs
@@ -120,7 +106,7 @@ pub(super) fn encode_stored_payload(kind: &str, payload: &mut Value) {
 
 pub(super) fn encode_stored_result(kind: &str, result: &mut Value) {
     match kind {
-        ServiceDescribeTool::NAME => {
+        ServiceToolDescribeTool::NAME => {
             if let Some(tools) = result.get_mut("tools").and_then(Value::as_array_mut) {
                 for tool in tools {
                     stringify_field(tool, "inputSchema");
@@ -142,19 +128,18 @@ fn stringify_field(object: &mut Value, key: &str) {
     }
 }
 
-impl rig::tool::Tool for SearchConnectorsTool {
-    const NAME: &'static str = "search_connectors";
+impl rig::tool::Tool for SearchIntegrationsTool {
+    const NAME: &'static str = "search_integrations";
     type Error = ToolExecutionError;
-    type Args = SearchConnectorsArgs;
+    type Args = SearchIntegrationsArgs;
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Search connectors by keywords. Returns connected CLI commands and MCP tools, plus matching connectors that request_connector can set up."
-            .to_string()
+        "Search integrations that connect this computer to external apps and services.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
-        json!(schemars::schema_for!(SearchConnectorsArgs))
+        json!(schemars::schema_for!(SearchIntegrationsArgs))
     }
 
     async fn call(
@@ -167,12 +152,9 @@ impl rig::tool::Tool for SearchConnectorsTool {
         if query.is_empty() {
             return Err(tool_failure("query cannot be empty"));
         }
-        let limit = args.limit.map_or(DEFAULT_SEARCH_LIMIT, |limit| {
-            (limit as usize).clamp(1, MAX_SEARCH_LIMIT)
-        });
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
             cancelled_read(&cancellation, async {
-                Ok::<SearchResults, _>(hub.search(&query, limit).await)
+                Ok::<SearchResults, _>(hub.search(&query).await)
             })
             .await
         })
@@ -187,7 +169,7 @@ impl rig::tool::Tool for ServiceDescribeTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Read the input schemas of service tools before calling them.".to_string()
+        "List the MCP tool paths of an MCP server.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -200,15 +182,52 @@ impl rig::tool::Tool for ServiceDescribeTool {
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
-        if args.paths.is_empty() || args.paths.len() > MAX_DESCRIBE_PATHS {
+        if args.server.trim().is_empty() || args.server.contains('/') {
+            return Err(tool_failure("Provide one MCP server ID, not a tool path."));
+        }
+        let server = args.server.clone();
+        execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
+            cancelled_read(&cancellation, async {
+                hub.mcp_server_tools(&server).await.map_err(tool_error)
+            })
+            .await
+        })
+        .await
+    }
+}
+
+impl rig::tool::Tool for ServiceToolDescribeTool {
+    const NAME: &'static str = "service_tool_describe";
+    type Error = ToolExecutionError;
+    type Args = ServiceToolDescribeArgs;
+    type Output = serde_json::Value;
+
+    fn description(&self) -> String {
+        "Read the description and input/output schemas of MCP tool paths.".to_string()
+    }
+
+    fn parameters(&self) -> serde_json::Value {
+        json!(schemars::schema_for!(ServiceToolDescribeArgs))
+    }
+
+    async fn call(
+        &self,
+        _context: &mut rig::tool::ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
+        let hub = service_hub(&self.0)?;
+        if args.paths.is_empty() || args.paths.len() > MAX_DESCRIBED_PATHS {
             return Err(tool_failure(format!(
-                "Provide between 1 and {MAX_DESCRIBE_PATHS} paths."
+                "Provide 1 to {MAX_DESCRIBED_PATHS} MCP tool paths."
             )));
+        }
+        for path in &args.paths {
+            validate_exact_tool_path(path)?;
         }
         let paths = args.paths.clone();
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
             cancelled_read(&cancellation, async {
-                Ok::<Descriptions, _>(hub.describe(&paths).await)
+                hub.describe_tools(&paths).await.map_err(tool_error)
             })
             .await
         })
@@ -258,13 +277,13 @@ async fn call_service(
         ToolPolicy::Enabled => {}
         ToolPolicy::Disabled => {
             return Err(tool_failure(format!(
-                "{} is turned off in Settings > Connectors.",
+                "{} is turned off in Settings > Integrations.",
                 args.path
             )));
         }
         ToolPolicy::Ask if !context.can_ask_user => {
             return Err(tool_failure(format!(
-                "{} needs the user's approval, which this run can't ask for. The user can allow it in Settings > Connectors.",
+                "{} needs the user's approval, which this run can't ask for. The user can allow it in Settings > Integrations.",
                 args.path
             )));
         }
@@ -304,11 +323,11 @@ async fn ask_approval(
     let arguments = redact_secrets(&Value::Object(arguments.clone()).to_string());
     let detail = json!({
         "type": "approval",
-        "connector": tool.connector,
+        "connector": tool.integration,
         "tool": tool.tool,
         "arguments": truncate_chars(&arguments, MAX_APPROVAL_ARGUMENTS_CHARS),
     });
-    let question = format!("Allow {} to run {}?", tool.connector, tool.tool);
+    let question = format!("Allow {} to run {}?", tool.integration, tool.tool);
     let question = blocking_question(&question, detail);
     let snapshot = ask_and_settle(context, job_id, &question).await?;
     approval_from_snapshot(&snapshot)
@@ -346,20 +365,19 @@ fn blocking_question(question: &str, detail: Value) -> NewQuestion {
     }
 }
 
-impl rig::tool::Tool for RequestConnectorTool {
-    const NAME: &'static str = "request_connector";
+impl rig::tool::Tool for RequestIntegrationTool {
+    const NAME: &'static str = "request_integration";
     type Error = ToolExecutionError;
-    type Args = RequestConnectorArgs;
+    type Args = RequestIntegrationArgs;
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Ask the user to install or connect a service. Poll the result with poll_question; `connected` means its CLI or MCP tools are ready to use. Successful connections also list any skills the connector adds."
-            .to_string()
+        "Ask the user to set up an integration or add a custom MCP server.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
         with_question_waits(
-            json!(schemars::schema_for!(RequestConnectorArgs)),
+            json!(schemars::schema_for!(RequestIntegrationArgs)),
             self.0.max_yield_ms,
         )
     }
@@ -370,7 +388,7 @@ impl rig::tool::Tool for RequestConnectorTool {
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
-        let question = prepare_connector_request(&args, hub.as_ref())?;
+        let question = prepare_integration_request(&args, hub.as_ref())?;
         let yield_time_ms = YieldMode::Action.normalize(args.yield_time_ms, self.0.max_yield_ms);
         let payload = serde_json::to_value(&args).map_err(|e| tool_error(e.into()))?;
         execute_tool_job_with_id(&self.0, Self::NAME, payload, |cancellation, job_id| {
@@ -387,20 +405,21 @@ impl rig::tool::Tool for RequestConnectorTool {
     }
 }
 
-fn prepare_connector_request(
-    args: &RequestConnectorArgs,
+fn prepare_integration_request(
+    args: &RequestIntegrationArgs,
     hub: &dyn ServiceHub,
 ) -> Result<NewQuestion, ToolExecutionError> {
-    let (name, connector) = match &args.connector {
-        ConnectorRequest::Known(id) => {
-            let name = hub.connector_name(id.trim()).ok_or_else(|| {
+    let (name, connector) = match &args.integration {
+        IntegrationRequest::Known(id) => {
+            let id = id.trim();
+            let name = hub.integration_name(id).ok_or_else(|| {
                 tool_failure(format!(
-                    "Unknown connector '{id}'. Use an ID from search_connectors, or describe a custom MCP server."
+                    "Unknown integration '{id}'. Use an ID from search_integrations, or describe a custom MCP server."
                 ))
             })?;
-            (name, json!({ "type": "known", "id": id.trim() }))
+            (name, QuestionConnector::Known { id: id.to_string() })
         }
-        ConnectorRequest::Custom(custom) => {
+        IntegrationRequest::Custom(custom) => {
             let name = custom.name.trim();
             if name.is_empty() {
                 return Err(tool_failure("name cannot be empty"));
@@ -409,14 +428,11 @@ fn prepare_connector_request(
                 .transport
                 .validate()
                 .map_err(|error| tool_failure(error.to_string()))?;
-            (
-                name.to_string(),
-                serde_json::to_value(custom).map_err(|e| tool_error(e.into()))?,
-            )
+            (name.to_string(), QuestionConnector::Custom(custom.clone()))
         }
     };
     Ok(NewQuestion {
-        question: format!("Connect {name}?"),
+        question: format!("Set up {name} on this computer?"),
         options: Vec::new(),
         timeout_ms: args.timeout_ms,
         detail: Some(json!({ "type": "connector", "connector": connector })),
