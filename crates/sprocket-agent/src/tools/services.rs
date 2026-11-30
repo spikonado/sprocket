@@ -104,7 +104,7 @@ pub(super) fn encode_stored_payload(kind: &str, payload: &mut Value) {
 
 pub(super) fn encode_stored_result(kind: &str, result: &mut Value) {
     match kind {
-        ServiceDescribeTool::NAME | ServiceToolDescribeTool::NAME => {
+        ServiceToolDescribeTool::NAME => {
             if let Some(tools) = result.get_mut("tools").and_then(Value::as_array_mut) {
                 for tool in tools {
                     stringify_field(tool, "inputSchema");

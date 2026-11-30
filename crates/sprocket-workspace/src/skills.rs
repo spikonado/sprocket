@@ -35,7 +35,6 @@ pub(crate) struct ParsedSkill {
     pub name: String,
     pub description: String,
     pub disable_model_invocation: bool,
-    pub requires_integration: Option<String>,
     pub body: String,
 }
 
@@ -45,8 +44,6 @@ struct Frontmatter {
     description: Option<String>,
     #[serde(rename = "disable-model-invocation")]
     disable_model_invocation: Option<bool>,
-    #[serde(rename = "requires-integration")]
-    requires_integration: Option<String>,
 }
 
 pub fn default_user_skills_dirs() -> Vec<PathBuf> {
@@ -140,7 +137,6 @@ pub(crate) fn parse_skill_markdown(contents: &str) -> Result<ParsedSkill, String
         name,
         description,
         disable_model_invocation: frontmatter.disable_model_invocation.unwrap_or(false),
-        requires_integration: frontmatter.requires_integration,
         body: body.to_string(),
     })
 }
@@ -200,8 +196,7 @@ fn parse_and_validate_builtin(
         requires_integration: crate::BUILTIN_SKILL_INTEGRATIONS
             .iter()
             .find(|(name, _)| *name == table_name)
-            .map(|(_, id)| (*id).to_string())
-            .or(parsed.requires_integration),
+            .map(|(_, id)| (*id).to_string()),
         source: SkillSource::BuiltIn { contents },
     })
 }
@@ -307,7 +302,7 @@ fn load_file_skill(skill_dir: &Path, dir_name: &str) -> Result<WorkspaceSkill, S
         name: parsed.name,
         description: parsed.description,
         disable_model_invocation: parsed.disable_model_invocation,
-        requires_integration: parsed.requires_integration,
+        requires_integration: None,
         source: SkillSource::File { skill_md_path },
     })
 }

@@ -4,8 +4,12 @@ import { ConvexError } from 'convex/values';
 import { getFunctionName, type FunctionArgs } from 'convex/server';
 import { api } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
-import type { IntegrationBundleStatus, McpConnector } from '$lib/types/sprocket';
-import { catalogConnector } from '$lib/connectors/catalog';
+import type {
+	IntegrationBundleStatus,
+	IntegrationPreference,
+	McpConnector
+} from '$lib/types/sprocket';
+import { remoteMcpIntegration } from '../../../../../../integrations/catalog';
 import { RequestedConnectorSetup, type McpApi } from './mcp-connectors';
 import type { RemoteMcpServer } from './mcp-connectors-client';
 import SettingsConnectors, { type ConnectorsApi } from './settings-connectors';
@@ -40,7 +44,6 @@ function localApi(overrides: Partial<ConnectorsApi> = {}): ConnectorsApi {
 		fetchIntegrationBundles: async () => [],
 		installIntegration: unused,
 		uninstallIntegration: unused,
-		setIntegrationEnabled: unused,
 		fetchGitHubStatus: unused,
 		updateGitHubSettings: unused,
 		signOutGitHub: unused,
@@ -65,6 +68,13 @@ function client(servers: RemoteMcpServer[] = []) {
 	convex.registerMutation(api.integrations.setEnabled, null);
 
 	return convex;
+}
+
+function handleSetEnabled(convex: ConvexTestClient) {
+	const setEnabled = vi.fn<(preference: IntegrationPreference) => Promise<null>>(async () => null);
+	convex.handleMutation(api.integrations.setEnabled, setEnabled);
+
+	return setEnabled;
 }
 
 function renderConnectors(convex: ConvexTestClient, localApi: ConnectorsApi | null) {
@@ -100,9 +110,8 @@ it.each([
 		transport: { type: 'http', url, headers: ['Authorization'] }
 	}));
 
-	const setIntegrationEnabled = vi.fn<ConnectorsApi['setIntegrationEnabled']>(async () => {});
-
-	renderConnectors(convex, localApi({ addMcpConnector: addLocal, setIntegrationEnabled }));
+	const setEnabled = handleSetEnabled(convex);
+	renderConnectors(convex, localApi({ addMcpConnector: addLocal }));
 	fireEvent.click(screen.getByRole('button', { name: /^Custom MCP server/ }));
 	const form = within(screen.getByRole('form', { name: 'Custom integration' }));
 	const urlButton = form.getByRole('button', { name: 'URL' });
@@ -149,7 +158,7 @@ it.each([
 		expect(addRemote).not.toHaveBeenCalled();
 	}
 
-	expect(setIntegrationEnabled).not.toHaveBeenCalled();
+	expect(setEnabled).not.toHaveBeenCalled();
 });
 
 it('removes remote connections through Convex and local integrations from this computer', async () => {
@@ -171,14 +180,13 @@ it('removes remote connections through Convex and local integrations from this c
 		localConnectors = [];
 	});
 
-	const setIntegrationEnabled = vi.fn<ConnectorsApi['setIntegrationEnabled']>(async () => {});
+	const setEnabled = handleSetEnabled(convex);
 
 	renderConnectors(
 		convex,
 		localApi({
 			fetchMcpConnectors: async () => localConnectors,
-			removeMcpConnector: removeLocal,
-			setIntegrationEnabled
+			removeMcpConnector: removeLocal
 		})
 	);
 	expect(await yourConnectors().findByText('Local Linear')).toBeTruthy();
@@ -198,7 +206,7 @@ it('removes remote connections through Convex and local integrations from this c
 
 	fireEvent.click(remoteRow.getByRole('switch', { name: 'Enable Linear' }));
 	await waitFor(() =>
-		expect(setIntegrationEnabled).toHaveBeenCalledWith('user-a', 'remote:team-linear', false)
+		expect(setEnabled).toHaveBeenCalledWith({ id: 'remote:team-linear', enabled: false })
 	);
 	fireEvent.click(remoteRow.getByRole('button', { name: 'Remove' }));
 	await waitFor(() => expect(removeRemote).toHaveBeenCalledWith({ integrationId: 'team-linear' }));
@@ -209,11 +217,7 @@ it('removes remote connections through Convex and local integrations from this c
 	fireEvent.click(yourConnectors().getByRole('button', { name: 'Remove' }));
 	await waitFor(() => expect(removeLocal).toHaveBeenCalledWith('user-a', local.id));
 	await waitFor(() => expect(yourConnectors().queryByText('Local Linear')).toBeNull());
-	expect(setIntegrationEnabled).toHaveBeenCalledExactlyOnceWith(
-		'user-a',
-		'remote:team-linear',
-		false
-	);
+	expect(setEnabled).toHaveBeenCalledExactlyOnceWith({ id: 'remote:team-linear', enabled: false });
 });
 
 it('loads canonical remote tool IDs and saves account policies reactively', async () => {
@@ -388,24 +392,17 @@ it('reuses a connected server by normalized URL when its request card is reopene
 	expect(addRemote).not.toHaveBeenCalled();
 });
 
-it.each([true, false])('enables before reconnecting (local API: %s)', async (useLocalApi) => {
+it('enables before reconnecting', async () => {
 	const server = remoteServer({ integrationId: 'team-linear', catalogId: 'linear' });
 	const convex = client([server]);
 	convex.registerQuery(api.integrations.listMine, [{ id: 'remote:team-linear', enabled: false }]);
 	const enabled = Promise.withResolvers<void>();
+	const setEnabled = handleSetEnabled(convex);
 
-	const setIntegrationEnabled = vi
-		.fn<ConnectorsApi['setIntegrationEnabled']>()
+	setEnabled
 		.mockRejectedValueOnce(new Error('Could not enable integration.'))
-		.mockImplementation(async () => enabled.promise);
+		.mockReturnValueOnce(enabled.promise.then(() => null));
 
-	convex.registerMutation(
-		api.integrations.setEnabled,
-		enabled.promise.then(() => null)
-	);
-	const mutation = vi.spyOn(convex, 'mutation');
-
-	if (!useLocalApi) mutation.mockRejectedValueOnce(new Error('Could not enable integration.'));
 	const onAnswer = vi.fn();
 
 	const startOAuth = vi.fn(async () => ({
@@ -430,10 +427,7 @@ it.each([true, false])('enables before reconnecting (local API: %s)', async (use
 				selectedOptionId={null}
 				onToggleOption={vi.fn()}
 				onAnswer={onAnswer}
-				connectorSetup={{
-					userId: 'user-a',
-					localApi: useLocalApi ? localApi({ setIntegrationEnabled }) : null
-				}}
+				connectorSetup={{ userId: 'user-a', localApi: null }}
 			/>
 		</ConvexTestProvider>
 	);
@@ -442,17 +436,8 @@ it.each([true, false])('enables before reconnecting (local API: %s)', async (use
 	expect(startOAuth).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 	await waitFor(() => {
-		if (useLocalApi) {
-			expect(setIntegrationEnabled).toHaveBeenCalledTimes(2);
-			expect(setIntegrationEnabled).toHaveBeenLastCalledWith('user-a', 'remote:team-linear', true);
-		} else {
-			expect(mutation).toHaveBeenCalledTimes(2);
-			expect(mutation).toHaveBeenLastCalledWith(
-				api.integrations.setEnabled,
-				{ id: 'remote:team-linear', enabled: true },
-				expect.anything()
-			);
-		}
+		expect(setEnabled).toHaveBeenCalledTimes(2);
+		expect(setEnabled).toHaveBeenLastCalledWith({ id: 'remote:team-linear', enabled: true });
 	});
 	expect(startOAuth).not.toHaveBeenCalled();
 	await act(async () => {
@@ -474,11 +459,11 @@ it.each([
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	const convex = client();
 	const enabled = Promise.withResolvers<void>();
+	const setEnabled = handleSetEnabled(convex);
 
-	const setIntegrationEnabled = vi
-		.fn<ConnectorsApi['setIntegrationEnabled']>()
+	setEnabled
 		.mockRejectedValueOnce(new Error('Account unavailable.'))
-		.mockReturnValueOnce(enabled.promise);
+		.mockReturnValueOnce(enabled.promise.then(() => null));
 
 	let bundle: IntegrationBundleStatus = {
 		id,
@@ -511,7 +496,6 @@ it.each([
 					userId: 'user-a',
 					localApi: localApi({
 						fetchIntegrationBundles: async () => [bundle],
-						setIntegrationEnabled,
 						installIntegration,
 						fetchVercelStatus: async () => ({
 							install: { state: 'installed' },
@@ -531,7 +515,7 @@ it.each([
 	await screen.findByText('Account unavailable.');
 	expect(installIntegration).not.toHaveBeenCalled();
 	fireEvent.click(install);
-	expect(setIntegrationEnabled).toHaveBeenLastCalledWith('user-a', id, true);
+	expect(setEnabled).toHaveBeenLastCalledWith({ id, enabled: true });
 	expect(installIntegration).not.toHaveBeenCalled();
 	await act(async () => enabled.resolve());
 	expect(installIntegration).toHaveBeenCalledExactlyOnceWith('user-a', id);
@@ -558,11 +542,11 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 		const convex = client([server]);
 		convex.registerQuery(api.integrations.listMine, [{ id: preferenceId, enabled: false }]);
 		const saved = Promise.withResolvers<void>();
+		const setEnabled = handleSetEnabled(convex);
 
-		const setIntegrationEnabled = vi
-			.fn<ConnectorsApi['setIntegrationEnabled']>()
+		setEnabled
 			.mockRejectedValueOnce(new Error('Account unavailable.'))
-			.mockImplementation(async () => saved.promise);
+			.mockReturnValueOnce(saved.promise.then(() => null));
 
 		const bundle: IntegrationBundleStatus = {
 			id,
@@ -590,7 +574,6 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 					connectorSetup={{
 						userId: 'user-a',
 						localApi: localApi({
-							setIntegrationEnabled,
 							fetchIntegrationBundles: async () => [bundle],
 							fetchGitHubStatus: async () => ({
 								install: { state: 'installed' },
@@ -623,7 +606,7 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 		);
 		await screen.findByRole('button', { name: 'Enable for your account' });
 		expect(onAnswer).not.toHaveBeenCalled();
-		expect(setIntegrationEnabled).not.toHaveBeenCalled();
+		expect(setEnabled).not.toHaveBeenCalled();
 
 		if (id === 'linear' || id === 'remote:team-linear') {
 			await act(async () => convex.registerQuery(api.mcpServers.listMine, []));
@@ -640,7 +623,7 @@ it.each(['github', 'vercel', 'kicad', 'remote:team-linear', 'linear'])(
 		expect(await screen.findByText('Account unavailable.')).toBeTruthy();
 		expect(onAnswer).not.toHaveBeenCalled();
 		fireEvent.click(screen.getByRole('button', { name: 'Enable for your account' }));
-		expect(setIntegrationEnabled).toHaveBeenLastCalledWith('user-a', preferenceId, true);
+		expect(setEnabled).toHaveBeenLastCalledWith({ id: preferenceId, enabled: true });
 		await act(async () =>
 			convex.registerQuery(api.integrations.listMine, [{ id: preferenceId, enabled: true }])
 		);
@@ -720,7 +703,7 @@ it.each(['catalog', 'http'])(
 );
 
 it('connects a catalog entry in one click and keeps OAuth client input after the server syncs', async () => {
-	const entry = catalogConnector('linear');
+	const entry = remoteMcpIntegration('linear');
 
 	if (!entry) throw new Error('Missing catalog entry.');
 	const convex = client();
@@ -786,7 +769,7 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 it.each(['oauth', 'none'] as const)(
 	'settles a catalog request after its %s connection completes',
 	async (auth) => {
-		const entry = catalogConnector('linear');
+		const entry = remoteMcpIntegration('linear');
 
 		if (!entry) throw new Error('Missing catalog entry.');
 

@@ -1,4 +1,4 @@
-import { useAction, useMutation, type ConvexReactClient } from 'convex/react';
+import { useAction, type ConvexReactClient } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
 import type { LocalApi, McpConnector, NewMcpConnector } from '$lib/types/sprocket';
@@ -56,23 +56,6 @@ function isRemoteMcpUrl(value: string): boolean {
 
 export type AddedConnector =
 	{ type: 'local'; connector: McpConnector } | { type: 'remote'; integrationId: string };
-
-export function useEnableRemoteIntegration(
-	userId: string,
-	localApi: Pick<LocalApi, 'setIntegrationEnabled'> | null
-) {
-	const setEnabled = useMutation(api.integrations.setEnabled);
-
-	return async (integrationId: string) => {
-		const id = `${REMOTE_MCP_PREFIX}${integrationId}`;
-
-		if (localApi) {
-			await localApi.setIntegrationEnabled(userId, id, true);
-		} else {
-			await setEnabled({ id, enabled: true });
-		}
-	};
-}
 
 export function useAddMcpConnector(
 	userId: string,

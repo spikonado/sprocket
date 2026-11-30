@@ -52,7 +52,6 @@ export type IntegrationPackage = {
 	name: string;
 	description: string;
 	iconUrl?: string;
-	keywords?: string[];
 	components: IntegrationComponent[];
 	installer?: string;
 };
@@ -124,3 +123,7 @@ export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatM
 		component.type === 'mcp' ? [{ ...integration, url: component.url }] : []
 	)
 );
+
+export function remoteMcpIntegration(id: string | undefined) {
+	return remoteMcpCatalog.find((integration) => integration.id === id);
+}

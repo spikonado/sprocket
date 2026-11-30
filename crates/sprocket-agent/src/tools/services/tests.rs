@@ -66,7 +66,7 @@ fn stored_service_jobs_have_no_keys_convex_rejects() {
         "isError": false,
     });
     encode_stored_payload(ServiceCallTool::NAME, &mut payload);
-    encode_stored_result(ServiceDescribeTool::NAME, &mut described);
+    encode_stored_result(ServiceToolDescribeTool::NAME, &mut described);
     encode_stored_result(ServiceCallTool::NAME, &mut called);
     for value in [payload, described, called] {
         assert!(!has_reserved_convex_key(&value), "{value}");

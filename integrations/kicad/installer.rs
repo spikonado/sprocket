@@ -19,7 +19,7 @@ use futures::future::BoxFuture;
 use serde::Deserialize;
 use tokio::process::Command;
 
-use crate::integration::Installer;
+use crate::integration::{Installer, Software};
 use crate::kicad_cache::KiCadCache;
 use crate::python_install::PythonTools;
 use crate::tool_install::{
@@ -47,7 +47,6 @@ const ROUTING_TOOLS_DIR: &str = "routing-tools";
 /// KiCad doesn't read this name, so a KiCad started from an agent's shell keeps its own paths.
 const LIBRARIES_VARIABLE: &str = "SPROCKET_KICAD_LIBRARIES";
 const ROUTING_TOOLS_VARIABLE: &str = "SPROCKET_KICAD_ROUTING_TOOLS";
-const NAME: &str = "KiCad";
 const STAGING_PREFIX: &str = ".staging-";
 const LAUNCHER_DIR: &str = "bin";
 const CONFIG_DIR: &str = "config";
@@ -105,7 +104,7 @@ pub struct KiCadConnector {
     python: Arc<PythonTools>,
     client: reqwest::Client,
     activity: Mutex<Activity>,
-    lifecycle: Arc<tokio::sync::Mutex<()>>,
+    lifecycle: tokio::sync::Mutex<()>,
     check: tokio::sync::Mutex<Option<Check>>,
     /// A board's export loads every component's STEP model, which takes seconds of CPU and
     /// hundreds of MB, so boards export one at a time.
@@ -120,7 +119,7 @@ impl KiCadConnector {
             python,
             client: large_download_client()?,
             activity: Mutex::new(Activity::Idle),
-            lifecycle: Arc::new(tokio::sync::Mutex::new(())),
+            lifecycle: tokio::sync::Mutex::new(()),
             check: tokio::sync::Mutex::new(None),
             board_exports: tokio::sync::Semaphore::new(1),
             models: KiCadCache::default(),
@@ -227,10 +226,6 @@ impl KiCadConnector {
 
     pub async fn install_or_update(&self) -> anyhow::Result<()> {
         let _operation = self.lifecycle.lock().await;
-        self.install().await
-    }
-
-    async fn install(&self) -> anyhow::Result<()> {
         *self.activity() = Activity::Installing;
         let result = async {
             tokio::fs::create_dir_all(&self.root).await?;
@@ -289,12 +284,6 @@ impl KiCadConnector {
         } else {
             None
         }
-    }
-
-    pub fn installed(&self) -> Option<String> {
-        let dir = self.installed_version()?;
-        let kicad = installed_kicad_version(&self.root, &dir)?;
-        Some(format!("{NAME} connector {dir} ({NAME} {kicad})"))
     }
 
     pub fn kicad_version(&self) -> Option<String> {
@@ -900,20 +889,22 @@ impl Installer for KiCadConnector {
         Box::pin(KiCadConnector::software_state(self))
     }
 
-    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(KiCadConnector::install_or_update(self))
-    }
-
-    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(KiCadConnector::uninstall(self))
-    }
-
     fn ready(&self) -> BoxFuture<'_, bool> {
         Box::pin(async move { self.installed_version().is_some() })
     }
 
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.kicad_version() })
+    }
+}
+
+impl Software for KiCadConnector {
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(KiCadConnector::install_or_update(self))
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(KiCadConnector::uninstall(self))
     }
 }
 

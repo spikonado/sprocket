@@ -22,35 +22,9 @@ impl UserScoped for UserRequest {
 
 pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
-        .route("/integrations/enabled", post(set_enabled))
         .route("/integrations/bundles", get(list))
         .route("/integrations/{id}/install", post(install))
         .route("/integrations/{id}/uninstall", post(uninstall))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct EnableRequest {
-    user_id: String,
-    id: String,
-    enabled: bool,
-}
-
-impl UserScoped for EnableRequest {
-    fn user_id(&self) -> &str {
-        &self.user_id
-    }
-}
-
-async fn set_enabled(
-    State(state): State<AppState>,
-    AuthorizedJson(request): AuthorizedJson<EnableRequest>,
-) -> Result<(), ApiError> {
-    state
-        .host
-        .set_integration_enabled(&request.user_id, &request.id, request.enabled)
-        .await
-        .map_err(ApiError::internal)
 }
 
 async fn list(

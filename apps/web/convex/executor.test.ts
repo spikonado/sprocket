@@ -147,74 +147,6 @@ describe('executor', () => {
 			}
 		},
 		{
-			scenario: 'integration search without failures',
-			kind: 'search_integrations',
-			payload: { query: 'issues' },
-			result: {
-				results: [
-					{
-						integration: 'github',
-						name: 'GitHub',
-						status: 'connected',
-						description: 'Use gh issue list'
-					}
-				]
-			}
-		},
-		{
-			scenario: 'integration search preference failure',
-			kind: 'search_integrations',
-			payload: { query: 'issues' },
-			result: {
-				results: [],
-				unavailable: [{ error: 'Integration preferences unavailable' }]
-			}
-		},
-		{
-			scenario: 'released connector search',
-			kind: 'search_connectors',
-			payload: { query: 'issues', limit: 5 },
-			result: {
-				results: [
-					{
-						path: 'remote:work-tracker/search',
-						connector: 'Work tracker',
-						description: 'Search issues',
-						policy: 'enabled'
-					},
-					{
-						status: 'cli',
-						connector: 'GitHub',
-						connectorId: 'github',
-						command: 'gh',
-						description: 'Use gh issue list'
-					},
-					{
-						status: 'not_connected',
-						connector: 'Other tracker',
-						connectorId: 'remote:other-tracker'
-					}
-				],
-				unavailable: [{ connector: 'Offline', error: 'Connection closed' }]
-			}
-		},
-		{
-			scenario: 'released service search',
-			kind: 'service_search',
-			payload: { query: 'issues', limit: 5 },
-			result: {
-				results: [
-					{ path: 'remote:work-tracker/search', connector: 'Work tracker', policy: 'ask' },
-					{
-						connector: 'Other tracker',
-						connectorId: 'remote:other-tracker',
-						status: 'not_connected'
-					}
-				],
-				unavailable: [{ connector: 'Offline', error: 'Connection closed' }]
-			}
-		},
-		{
 			scenario: 'integration tool discovery with partial failures',
 			kind: 'service_describe',
 			payload: { integration: 'remote:work-tracker' },
@@ -224,30 +156,9 @@ describe('executor', () => {
 			}
 		},
 		{
-			scenario: 'schema discovery preference failure',
-			kind: 'service_describe',
-			payload: { integration: 'remote:work-tracker' },
-			result: {
-				paths: [],
-				unavailable: [{ error: 'Integration preferences unavailable' }]
-			}
-		},
-		{
 			scenario: 'exact-path tool schema discovery',
 			kind: 'service_tool_describe',
-			payload: { path: 'remote:other-tracker/search' },
-			result: {
-				tools: [{
-					path: 'remote:other-tracker/search',
-					inputSchema: '{"type":"object"}',
-					policy: 'ask'
-				}]
-			}
-		},
-		{
-			scenario: 'released schema discovery',
-			kind: 'service_describe',
-			payload: { paths: ['remote:work-tracker/search', 'remote:work-tracker/missing'] },
+			payload: { path: 'remote:work-tracker/search' },
 			result: {
 				tools: [
 					{
@@ -266,7 +177,7 @@ describe('executor', () => {
 	] as const)('persists $scenario results', async ({ kind, payload, result }) => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
-		const executionSecret = `integration-search-${kind}`;
+		const executionSecret = `integration-${kind}`;
 		const claimId = `claim-${kind}`;
 
 		const { runId } = await createQueuedRun(

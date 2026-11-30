@@ -6,7 +6,7 @@ import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-tes
 import { stubWebSocket } from '$lib/local/socket-test-support';
 import type { IntegrationBundleStatus } from '$lib/types/sprocket';
 import type { UpdateState } from '$lib/updates';
-import AppUpdate, { type ConnectorUpdatesApi } from './app-update';
+import AppUpdate, { type IntegrationUpdatesApi } from './app-update';
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -39,7 +39,7 @@ function preferences(automaticAgentContinuation?: boolean): Partial<Doc<'uiPrefe
 function mount(
 	automaticAgentContinuation?: boolean,
 	loading = false,
-	localApi: ConnectorUpdatesApi | null = null
+	localApi: IntegrationUpdatesApi | null = null
 ) {
 	const client = new ConvexTestClient();
 
@@ -127,7 +127,7 @@ function connectorApi() {
 	return {
 		fetchIntegrationBundles: vi.fn().mockResolvedValue(outdatedConnectors),
 		installIntegration: vi
-			.fn<ConnectorUpdatesApi['installIntegration']>()
+			.fn<IntegrationUpdatesApi['installIntegration']>()
 			.mockImplementation(async (_userId, id) => ({
 				...outdatedConnector(id),
 				state: 'installing'
@@ -292,8 +292,6 @@ it('installs outdated integrations before restarting into an installed update', 
 
 it.each([
 	['request', 'github'],
-	['installation', 'github'],
-	['installation', 'vercel'],
 	['installation', 'kicad']
 ] as const)(
 	'waits for concurrent updates before retrying %s errors for %s',

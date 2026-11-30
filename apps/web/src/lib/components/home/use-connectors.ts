@@ -5,7 +5,6 @@ import type { IntegrationBundleStatus, LocalApi, ToolInstall } from '$lib/types/
 
 const INSTALL_POLL_MS = 2000;
 const UPDATE_POLL_MS = 10 * 60_000;
-const INTEGRATIONS_LOAD_ERROR = "Couldn't check integrations on this computer.";
 
 export const caughtMessage = z
 	.instanceof(Error)
@@ -96,7 +95,11 @@ export function useIntegrationBundles(
 		setStatus,
 		loadError,
 		reload
-	} = usePolledStatus(fetchBundles, pollInstallations, INTEGRATIONS_LOAD_ERROR);
+	} = usePolledStatus(
+		fetchBundles,
+		pollInstallations,
+		"Couldn't check integrations on this computer."
+	);
 
 	const replace = (next: IntegrationBundleStatus) =>
 		setStatus(

@@ -16,7 +16,7 @@ use sprocket_agent::services::{
 };
 
 use crate::Host;
-use crate::integration::{self, Bundle, Component};
+use crate::integration::{self, Bundle};
 use crate::integration_preferences::{IntegrationPreference, enabled};
 use crate::mcp_client::McpClient;
 use crate::mcp_store::{McpConnector, McpServer, McpTransport};
@@ -63,29 +63,26 @@ impl RemoteServer {
         format!("{REMOTE_PREFIX}{}", self.integration_id)
     }
 
-    fn is_ready(&self, id: &str, preferences: &[IntegrationPreference]) -> bool {
-        self.status == ConnectorStatus::Connected && enabled(preferences, id)
+    fn is_ready(&self, preferences: &[IntegrationPreference]) -> bool {
+        self.status == ConnectorStatus::Connected && enabled(preferences, &self.id())
     }
 
     fn catalog_bundle(&self) -> Option<&'static Bundle> {
         self.catalog_id
             .as_deref()
             .and_then(integration::bundle)
-            .filter(|bundle| has_mcp(bundle))
+            .filter(|bundle| bundle.has_mcp())
     }
 
-    fn skill_integrations(&self, id: String) -> Vec<String> {
-        let mut ids = vec![id];
-        if let Some(bundle) = self.catalog_bundle().filter(|bundle| bundle.installer.is_none()) {
+    fn skill_integrations(&self) -> Vec<String> {
+        let mut ids = vec![self.id()];
+        if let Some(bundle) = self
+            .catalog_bundle()
+            .filter(|bundle| bundle.installer.is_none())
+        {
             ids.push(bundle.id.clone());
         }
         ids
-    }
-
-    fn access_target(&self) -> (McpServer, Vec<String>) {
-        let server = self.config();
-        let skills = self.skill_integrations(server.connector.id.clone());
-        (server, skills)
     }
 
     fn config(&self) -> McpServer {
@@ -137,11 +134,11 @@ pub async fn for_run(host: &Host, user_id: &str) -> (SharedServiceHub, Vec<Strin
         hub.ready_bundles(&preferences),
     );
     let local = local.unwrap_or_else(|error| {
-        tracing::warn!("couldn't list local MCP connectors: {error:#}");
+        tracing::warn!("couldn't list local MCP servers: {error:#}");
         Vec::new()
     });
     let remote = remote.unwrap_or_else(|error| {
-        tracing::warn!("couldn't list remote MCP connectors: {error:#}");
+        tracing::warn!("couldn't list remote MCP servers: {error:#}");
         Vec::new()
     });
     let (lines, ready) = ready_integrations(&preferences, bundles, &local, &remote);
@@ -153,24 +150,19 @@ fn integration_prompt_line(id: &str, name: &str, description: &str, access: &str
 }
 
 fn bundle_prompt_line(bundle: &Bundle) -> String {
-    let access = bundle
-        .components
-        .iter()
-        .filter_map(|component| match component {
-            Component::Cli { command } => Some(format!("CLI `{command}`")),
-            Component::Mcp { .. } => Some("MCP".to_string()),
-            Component::Skill { .. } => None,
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    integration_prompt_line(&bundle.id, &bundle.name, &bundle.description, &access)
-}
-
-fn cli_commands(bundle: &Bundle) -> impl Iterator<Item = &str> {
-    bundle.components.iter().filter_map(|component| match component {
-        Component::Cli { command } => Some(command.as_str()),
-        _ => None,
-    })
+    let mut access: Vec<_> = bundle
+        .cli_commands()
+        .map(|command| format!("CLI `{command}`"))
+        .collect();
+    if bundle.has_mcp() {
+        access.push("MCP".into());
+    }
+    integration_prompt_line(
+        &bundle.id,
+        &bundle.name,
+        &bundle.description,
+        &access.join(", "),
+    )
 }
 
 fn ready_integrations(
@@ -186,21 +178,38 @@ fn ready_integrations(
     for server in local {
         let McpConnector { id, name, .. } = &server.connector;
         if enabled(preferences, id) {
-            lines.push(integration_prompt_line(id, name, CUSTOM_MCP_DESCRIPTION, "MCP"));
+            lines.push(integration_prompt_line(
+                id,
+                name,
+                CUSTOM_MCP_DESCRIPTION,
+                "MCP",
+            ));
             ready.push(id.clone());
         }
     }
     for server in remote {
-        let id = server.id();
-        if server.is_ready(&id, preferences) {
+        if server.is_ready(preferences) {
             let description = server
                 .catalog_bundle()
                 .map_or(CUSTOM_MCP_DESCRIPTION, |bundle| bundle.description.as_str());
-            lines.push(integration_prompt_line(&id, &server.name, description, "MCP"));
-            ready.extend(server.skill_integrations(id));
+            lines.push(integration_prompt_line(
+                &server.id(),
+                &server.name,
+                description,
+                "MCP",
+            ));
+            ready.extend(server.skill_integrations());
         }
     }
     (lines, ready)
+}
+
+fn require_enabled(preferences: &[IntegrationPreference], id: &str) -> anyhow::Result<()> {
+    ensure!(
+        enabled(preferences, id),
+        "This integration is disabled in Settings."
+    );
+    Ok(())
 }
 
 impl RunServiceHub {
@@ -233,28 +242,22 @@ impl RunServiceHub {
         &self,
         request: &IntegrationRequest,
     ) -> anyhow::Result<(McpServer, Vec<String>)> {
-        match request {
-            IntegrationRequest::Known(id)
-                if remote_integration_id(id).is_some() || integration::bundle(id).is_some() =>
-            {
-                let remote = self.remote_servers().await?;
-                Ok(find_remote_mcp_server(id, &remote)?.access_target())
+        let needs_remote = match request {
+            IntegrationRequest::Known(id) => {
+                remote_integration_id(id).is_some() || integration::bundle(id).is_some()
             }
-            IntegrationRequest::Known(id) => Ok(local_access_target(self.server(id).await?)),
-            IntegrationRequest::Custom(custom) => match &custom.transport {
-                McpTransport::Stdio { .. } => {
-                    let local = self.host.mcp.run(|store| store.list()).await?;
-                    find_custom_mcp_server(&custom.transport, &local, &[])
-                }
-                McpTransport::Http { .. } => {
-                    let (local, remote) = tokio::join!(
-                        self.host.mcp.run(|store| store.list()),
-                        self.remote_servers(),
-                    );
-                    find_custom_mcp_server(&custom.transport, &local?, &remote?)
-                }
-            },
-        }
+            IntegrationRequest::Custom(custom) => {
+                matches!(custom.transport, McpTransport::Http { .. })
+            }
+        };
+        let (local, remote) = tokio::join!(self.host.mcp.run(|store| store.list()), async {
+            if needs_remote {
+                self.remote_servers().await
+            } else {
+                Ok(Vec::new())
+            }
+        });
+        find_mcp_server(request, &local?, &remote?)
     }
 
     async fn ready_bundles(&self, preferences: &[IntegrationPreference]) -> Vec<&'static Bundle> {
@@ -262,8 +265,10 @@ impl RunServiceHub {
             integration::bundles()
                 .iter()
                 .filter(|bundle| bundle.installer.is_some())
-                .map(|bundle| async {
-                    self.integration_ready(bundle, preferences).await.then_some(bundle)
+                .map(|bundle| async move {
+                    self.integration_ready(bundle, preferences)
+                        .await
+                        .then_some(bundle)
                 }),
         )
         .await
@@ -310,7 +315,7 @@ impl RunServiceHub {
                 .await
                 .with_context(|| {
                     format!(
-                        "Remote connectors did not sync within {} seconds.",
+                        "Remote integrations did not sync within {} seconds.",
                         REMOTE_TIMEOUT.as_secs()
                     )
                 })??,
@@ -341,7 +346,7 @@ impl RunServiceHub {
     }
 
     fn apply_remote(&self, update: Option<convex::FunctionResult>) -> anyhow::Result<()> {
-        let update = update.context("Remote connector subscription closed.")?;
+        let update = update.context("Remote integration subscription closed.")?;
         self.update_remote(sprocket_convex::decode_labeled_function_result(
             update,
             LIST_REMOTE_SERVERS,
@@ -371,10 +376,10 @@ impl RunServiceHub {
                 let remote = remote
                     .iter()
                     .find(|s| s.integration_id == id)
-                    .context("Connector was removed.")?;
+                    .context("This integration was removed.")?;
                 ensure!(
                     remote.status == ConnectorStatus::Connected,
-                    "{} needs you to connect it in Settings → Connectors.",
+                    "{} needs you to connect it in Settings → Integrations.",
                     remote.name
                 );
                 Some((id, remote.url.clone()))
@@ -417,6 +422,15 @@ impl RunServiceHub {
         }
     }
 
+    async fn connect_tools(
+        &self,
+        server: &McpServer,
+    ) -> anyhow::Result<(Arc<McpClient>, Vec<Tool>)> {
+        let client = self.connection(server).await?;
+        let tools = client.tools().await?;
+        Ok((client, tools))
+    }
+
     async fn server(&self, id: &str) -> anyhow::Result<McpServer> {
         if let Some(remote_id) = remote_integration_id(id) {
             return self
@@ -451,13 +465,9 @@ impl RunServiceHub {
         id: &str,
         preferences: &[IntegrationPreference],
     ) -> anyhow::Result<(McpServer, Arc<McpClient>, Vec<Tool>)> {
-        ensure!(
-            enabled(preferences, id),
-            "This integration is disabled in Settings."
-        );
+        require_enabled(preferences, id)?;
         let server = self.server(id).await?;
-        let client = self.connection(&server).await?;
-        let tools = client.tools().await?;
+        let (client, tools) = self.connect_tools(&server).await?;
         Ok((server, client, tools))
     }
 
@@ -469,13 +479,7 @@ impl RunServiceHub {
         join_all(integration::bundles().iter().filter_map(|bundle| {
             bundle.installer.as_ref()?;
             let mut fields = vec![bundle.id.as_str(), &bundle.name, &bundle.description];
-            fields.extend(bundle.components.iter().filter_map(|component| {
-                if let Component::Cli { command, .. } = component {
-                    Some(command.as_str())
-                } else {
-                    None
-                }
-            }));
+            fields.extend(bundle.cli_commands());
             let score = keyword_score(keywords, &fields);
             if score == 0 {
                 return None;
@@ -548,13 +552,9 @@ impl ServiceHub for RunServiceHub {
                 return Ok(IntegrationAccess {
                     integration: bundle.id.clone(),
                     clis: bundle
-                        .components
-                        .iter()
-                        .filter_map(|component| match component {
-                            Component::Cli { command } => Some(IntegrationCli {
-                                command: command.clone(),
-                            }),
-                            _ => None,
+                        .cli_commands()
+                        .map(|command| IntegrationCli {
+                            command: command.into(),
                         })
                         .collect(),
                     mcp_servers: Vec::new(),
@@ -596,7 +596,7 @@ impl ServiceHub for RunServiceHub {
                 Err(error) => {
                     result.unavailable.push(Unavailable {
                         integration: None,
-                        error: format!("Local MCP connectors: {error:#}"),
+                        error: format!("Local MCP servers: {error:#}"),
                     });
                     Vec::new()
                 }
@@ -606,7 +606,7 @@ impl ServiceHub for RunServiceHub {
                 Err(error) => {
                     result.unavailable.push(Unavailable {
                         integration: None,
-                        error: format!("Remote MCP connectors: {error:#}"),
+                        error: format!("Remote MCP servers: {error:#}"),
                     });
                     self.remote
                         .lock()
@@ -697,7 +697,7 @@ impl ServiceHub for RunServiceHub {
     }
 }
 
-fn requested_mcp_server(
+fn find_mcp_server(
     request: &IntegrationRequest,
     local: &[McpServer],
     remote: &[RemoteServer],
@@ -725,16 +725,7 @@ fn requested_mcp_server(
             }
         };
         if matches_request {
-            let mut skill_integrations = vec![server.id()];
-            if let Some(bundle) = server
-                .catalog_id
-                .as_deref()
-                .and_then(integration::bundle)
-                .filter(|bundle| bundle.installer.is_none())
-            {
-                skill_integrations.push(bundle.id.clone());
-            }
-            matches.push((server.config(), skill_integrations));
+            matches.push((server.config(), server.skill_integrations()));
         }
     }
     ensure!(
@@ -762,7 +753,7 @@ fn same_mcp_endpoint(left: &McpTransport, right: &McpTransport) -> bool {
         ) => left.trim() == right.trim() && left_args == right_args,
         (McpTransport::Http { url: left, .. }, McpTransport::Http { url: right, .. }) => {
             let normalize = |url: &str| {
-                let mut url = sprocket_agent::services::mcp_http_url(url).ok()?;
+                let mut url = mcp_http_url(url).ok()?;
                 url.set_fragment(None);
                 Some(url)
             };
@@ -772,46 +763,32 @@ fn same_mcp_endpoint(left: &McpTransport, right: &McpTransport) -> bool {
     }
 }
 
-fn has_mcp(bundle: &Bundle) -> bool {
-    bundle
-        .components
-        .iter()
-        .any(|component| matches!(component, Component::Mcp { .. }))
-}
-
 fn connector_hits(
     keywords: &[String],
     remote: &[RemoteServer],
     preferences: &[IntegrationPreference],
 ) -> Vec<(usize, SearchHit)> {
     let configured = remote.iter().map(|server| {
-        let id = server.id();
-        let catalog = server
-            .catalog_id
-            .as_deref()
-            .and_then(integration::bundle)
-            .filter(|bundle| has_mcp(bundle));
-        let status = if server.status == ConnectorStatus::Connected && enabled(preferences, &id) {
+        let status = if server.is_ready(preferences) {
             IntegrationStatus::Connected
         } else {
             IntegrationStatus::NotConnected
         };
-        (id, &server.name, catalog, status)
+        (server.id(), &server.name, server.catalog_bundle(), status)
     });
     let not_added = integration::bundles()
         .iter()
-        .filter(|bundle| has_mcp(bundle))
-        .filter(|bundle| bundle.installer.is_none())
-        .filter(|connector| {
+        .filter(|bundle| bundle.has_mcp() && bundle.installer.is_none())
+        .filter(|bundle| {
             !remote
                 .iter()
-                .any(|server| server.catalog_id.as_deref() == Some(connector.id.as_str()))
+                .any(|server| server.catalog_id.as_deref() == Some(bundle.id.as_str()))
         })
-        .map(|connector| {
+        .map(|bundle| {
             (
-                connector.id.clone(),
-                &connector.name,
-                Some(connector),
+                bundle.id.clone(),
+                &bundle.name,
+                Some(bundle),
                 IntegrationStatus::NotConnected,
             )
         });
@@ -836,7 +813,7 @@ fn connector_hits(
                         name: name.clone(),
                         status,
                         description: catalog
-                            .map_or("Remote MCP server.", |bundle| bundle.description.as_str())
+                            .map_or(CUSTOM_MCP_DESCRIPTION, |bundle| bundle.description.as_str())
                             .to_string(),
                     },
                 )
@@ -865,7 +842,7 @@ fn local_hits(
                         } else {
                             IntegrationStatus::NotConnected
                         },
-                        description: "MCP server configured on this computer.".into(),
+                        description: CUSTOM_MCP_DESCRIPTION.into(),
                     },
                 )
             })
@@ -976,10 +953,8 @@ pub async fn list_server_tools(
     }
     let hub = RunServiceHub::new(host, user_id);
     let server = hub.server(id).await?;
-    let client = hub.connection(&server).await?;
-    Ok(client
-        .tools()
-        .await?
+    let (_, tools) = hub.connect_tools(&server).await?;
+    Ok(tools
         .into_iter()
         .map(|tool| {
             let read_only = read_only(&tool);

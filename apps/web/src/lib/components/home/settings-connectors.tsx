@@ -6,16 +6,23 @@ import {
 	integrationCatalog,
 	integrationEnabled,
 	installsSoftware,
-	type IntegrationPackage
+	remoteMcpCatalog,
+	remoteMcpIntegration,
+	type IntegrationPackage,
+	type RemoteMcpIntegration
 } from '../../../../../../integrations/catalog';
-import { catalogConnector, connectorCatalog, type CatalogConnector } from '$lib/connectors/catalog';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
 	McpConnector
 } from '$lib/types/sprocket';
 import { cn } from '$lib/utils';
-import { BuiltinIntegration, integrationLogo } from './builtin-integration';
+import {
+	BuiltinIntegration,
+	IntegrationSoftwareAction,
+	integrationLogo,
+	type IntegrationSoftwareApi
+} from './builtin-integration';
 import {
 	ConnectorPanel,
 	ConnectorRow,
@@ -25,7 +32,6 @@ import {
 	useConnectorAction
 } from './connector-parts';
 import type { GitHubApi } from './github-connector';
-import { IntegrationSoftwareAction, type IntegrationSoftwareApi } from './integration-bundle';
 import {
 	CatalogConnectorSetup,
 	CustomConnectorForm,
@@ -51,7 +57,7 @@ type Selection =
 	| { type: 'custom' }
 	| { type: 'local'; connector: McpConnector }
 	| { type: 'remote'; integrationId: string }
-	| { type: 'catalog'; entry: CatalogConnector };
+	| { type: 'catalog'; entry: RemoteMcpIntegration };
 
 const localPackages = integrationCatalog.filter((entry) => entry.installer);
 
@@ -138,8 +144,6 @@ export default function SettingsConnectors({
 									preferenceId && (
 										<AccountEnablement
 											key={preferenceId}
-											userId={userId}
-											localApi={localApi}
 											id={preferenceId}
 											name={selection.type === 'builtin' ? selection.entry.name : 'integration'}
 											enabled={enabled}
@@ -168,15 +172,11 @@ export default function SettingsConnectors({
 }
 
 function AccountEnablement({
-	userId,
-	localApi,
 	id,
 	name,
 	enabled,
 	loading
 }: {
-	userId: string;
-	localApi: ConnectorsApi | null;
 	id: string;
 	name: string;
 	enabled: boolean;
@@ -193,8 +193,7 @@ function AccountEnablement({
 				disabled={loading || pending !== null}
 				onChange={(next) =>
 					void act('enable', async () => {
-						if (localApi) await localApi.setIntegrationEnabled(userId, id, next);
-						else await setEnabled({ id, enabled: next });
+						await setEnabled({ id, enabled: next });
 					})
 				}
 			/>
@@ -230,9 +229,7 @@ function ConnectorList({
 	const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
 
 	const matches = (entry: IntegrationPackage) => {
-		const text = [entry.id, entry.name, entry.description, ...(entry.keywords ?? [])]
-			.join(' ')
-			.toLowerCase();
+		const text = `${entry.id} ${entry.name} ${entry.description}`.toLowerCase();
 
 		return keywords.every((keyword) => text.includes(keyword));
 	};
@@ -255,7 +252,7 @@ function ConnectorList({
 	const availableRemote =
 		mcp.remote === undefined
 			? []
-			: connectorCatalog.filter((entry) => !addedCatalogIds.has(entry.id) && matches(entry));
+			: remoteMcpCatalog.filter((entry) => !addedCatalogIds.has(entry.id) && matches(entry));
 
 	const available = [
 		...availableLocal.map(({ entry }) => ({ type: 'builtin', entry }) satisfies Selection),
@@ -283,8 +280,6 @@ function ConnectorList({
 							actions={
 								<>
 									<AccountEnablement
-										userId={userId}
-										localApi={localApi}
 										id={entry.id}
 										name={entry.name}
 										enabled={enabled}
@@ -294,8 +289,7 @@ function ConnectorList({
 										<IntegrationSoftwareAction
 											userId={userId}
 											localApi={localApi}
-											id={entry.id}
-											name={entry.name}
+											entry={entry}
 											bundle={bundle}
 											onChange={onChange}
 										/>
@@ -316,8 +310,6 @@ function ConnectorList({
 							actions={
 								<>
 									<AccountEnablement
-										userId={userId}
-										localApi={localApi}
 										id={connector.id}
 										name={connector.name}
 										enabled={integrationEnabled(preferences, connector.id)}
@@ -335,7 +327,7 @@ function ConnectorList({
 						/>
 					))}
 					{mcp.remote?.map((server) => {
-						const catalog = catalogConnector(server.catalogId);
+						const catalog = remoteMcpIntegration(server.catalogId);
 						const { id } = remoteMcpConnector(server);
 
 						return (
@@ -347,8 +339,6 @@ function ConnectorList({
 								actions={
 									<>
 										<AccountEnablement
-											userId={userId}
-											localApi={localApi}
 											id={id}
 											name={server.name}
 											enabled={integrationEnabled(preferences, id)}
@@ -417,8 +407,7 @@ function ConnectorList({
 									<IntegrationSoftwareAction
 										userId={userId}
 										localApi={localApi}
-										id={selection.entry.id}
-										name={selection.entry.name}
+										entry={selection.entry}
 										bundle={bundles?.find((bundle) => bundle.id === selection.entry.id)}
 										onChange={onChange}
 									/>

@@ -173,7 +173,6 @@ impl DeviceSignIns {
             Ok(Some(Err(error))) => format!("Signing in failed: {error}"),
             Ok(None) => {
                 let _ = child.kill().await;
-                drop(child);
                 finished(Err("Signing in canceled.".to_string())).await;
                 self.remove(&key, id);
                 return;
@@ -181,7 +180,6 @@ impl DeviceSignIns {
             Err(_) => "Signing in timed out. Try again.".to_string(),
         };
         let _ = child.kill().await;
-        drop(child);
         finished(Err(error.clone())).await;
         self.update(&key, id, SignInStatus::Failed { error });
     }

@@ -481,7 +481,6 @@ export type LocalApi = {
 	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
 	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	uninstallIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
-	setIntegrationEnabled: (userId: string, id: string, enabled: boolean) => Promise<void>;
 	fetchMcpConnectors: (userId: string) => Promise<McpConnector[]>;
 	addMcpConnector: (userId: string, connector: NewMcpConnector) => Promise<McpConnector>;
 	removeMcpConnector: (userId: string, id: string) => Promise<void>;

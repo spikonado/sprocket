@@ -4,10 +4,6 @@ Clients older than v0.4.2 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
-### Integration tool renames
-
-`vCurrentExecutorJobKind` accepts `service_search`, `search_connectors`, and `request_connector` so released clients can still start tool jobs. Once clients released before the integration tool rename age out, move those names back to `vStoredExecutorJobKind`. Keep their historical payloads and results readable.
-
 ### Transcript part format
 
 Released v0.5.x agents send completion `work`, separate `toolInvocations`, and section metadata on `beginToolJob`. Keep accepting those arguments. Current agents put `toolInvocationId` on each completion call item and send no section data. Completion `sections` are ignored, as described in "Retired transcript section summaries".
@@ -248,7 +244,7 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - `spawn_subagent` calls with `threadId`, from before follow-ups moved to `control_subagent`.
 - Retired tool names `exec_command`, `control_command`, `poll_command`, `write_stdin` and `await_question`, their historical `yieldTimeMs` values, and question text, options and poll IDs in results.
 - Retired integration tool names `service_search`, `search_connectors` and `request_connector`, including search `limit`, request `connector`, and tool, CLI and not-connected search results using `connector` and `connectorId`. Search failures retain `unavailable` entries with `connector` and `error`.
-- Historical `service_describe` jobs with `paths` payloads and results without `unavailable`, including optional `missing`. Tool descriptors retain JSON-string schemas, required `policy`, and optional `description`, `outputSchema` and `annotations`.
+- `service_describe` jobs with `paths` payloads and `tools` results, from before tool schemas moved to `service_tool_describe`. Their tool descriptions may omit `description`.
 - The optional `workdir` on `vExecCommandPayload`, shown as `(cwd …)` in the UI and ignored on replay.
 - Retired tool kinds: the old artifact create and update tools, Browserbase `browser_observe`, `browser_act` and `browser_extract`, Firecrawl `browser_interact` and `browser_screenshot`, `screenshot_url`, and `list_connectors`.
 - Scope and thread metadata on artifact tool payloads and results.

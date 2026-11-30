@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::Host;
 
-const LIST_PREFERENCES: &str = "integrations:listMine";
-
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct IntegrationPreference {
     pub id: String,
@@ -26,28 +24,8 @@ impl Host {
     ) -> anyhow::Result<Vec<IntegrationPreference>> {
         self.convex_client_for(user_id)
             .await?
-            .query(LIST_PREFERENCES, BTreeMap::new())
+            .query("integrations:listMine", BTreeMap::new())
             .await
-    }
-
-    pub async fn set_integration_enabled(
-        &self,
-        user_id: &str,
-        id: &str,
-        enabled: bool,
-    ) -> anyhow::Result<()> {
-        let _: serde_json::Value = self
-            .convex_client_for(user_id)
-            .await?
-            .mutate(
-                "integrations:setEnabled",
-                BTreeMap::from([
-                    ("id".into(), id.to_owned().into()),
-                    ("enabled".into(), enabled.into()),
-                ]),
-            )
-            .await?;
-        Ok(())
     }
 }
 

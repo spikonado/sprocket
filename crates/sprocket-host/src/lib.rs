@@ -292,14 +292,10 @@ impl Host {
         for command in integration::bundles()
             .iter()
             .filter(|bundle| ready_integrations.contains(&bundle.id))
-            .flat_map(|bundle| &bundle.components)
-            .filter_map(|component| match component {
-                integration::Component::Cli { command, .. } => Some(command),
-                _ => None,
-            })
+            .flat_map(|bundle| bundle.cli_commands())
         {
-            if !clis.contains(command) {
-                clis.push(command.clone());
+            if !clis.iter().any(|cli| cli == command) {
+                clis.push(command.into());
             }
         }
         clis

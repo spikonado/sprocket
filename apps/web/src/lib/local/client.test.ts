@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
 	ChatGptStatus,
 	IntegrationBundleStatus,
-	LocalApi,
 	TranscriptEvent,
 	TranscriptRow,
 	TranscriptSnapshot
@@ -671,24 +670,6 @@ describe('integration bundles', () => {
 		version: '2.105.0'
 	};
 
-	const setupCases = [
-		{
-			id: 'github',
-			path: '/api/connectors/github/sign-in',
-			params: { userId: 'user-1', host: 'github.example.com' },
-			result: { state: 'starting' },
-			run: (client: LocalApi) =>
-				client.startConnectorSignIn('user-1', { connector: 'github', host: 'github.example.com' })
-		},
-		{
-			id: 'vercel',
-			path: '/api/connectors/vercel/sign-in',
-			params: { userId: 'user-1' },
-			result: { state: 'starting' },
-			run: (client: LocalApi) => client.startConnectorSignIn('user-1', { connector: 'vercel' })
-		}
-	];
-
 	it('reads integration bundles with CLI, skill, and MCP components', async () => {
 		const components: IntegrationBundleStatus['components'] = [
 			...bundle.components,
@@ -706,51 +687,7 @@ describe('integration bundles', () => {
 		).resolves.toMatchObject([{ id: bundle.id, components }]);
 	});
 
-	it.each(setupCases)(
-		'awaits enabling $id before setup at $path',
-		async ({ id, path, params, result, run }) => {
-			const enabled = Promise.withResolvers<Response>();
-
-			const fetch = vi
-				.fn()
-				.mockReturnValueOnce(enabled.promise)
-				.mockResolvedValueOnce(Response.json(result));
-
-			vi.stubGlobal('fetch', fetch);
-			const setup = run(createLocalClient('http://127.0.0.1:7731'));
-
-			expect(fetch).toHaveBeenCalledExactlyOnceWith(
-				'http://127.0.0.1:7731/api/integrations/enabled',
-				expect.objectContaining({
-					method: 'POST',
-					body: JSON.stringify({ userId: 'user-1', id, enabled: true })
-				})
-			);
-			enabled.resolve(new Response(null, { status: 204 }));
-			await expect(setup).resolves.toEqual(result);
-			expect(fetch).toHaveBeenCalledTimes(2);
-			expect(fetch).toHaveBeenNthCalledWith(
-				2,
-				`http://127.0.0.1:7731${path}`,
-				expect.objectContaining({ method: 'POST', body: JSON.stringify(params) })
-			);
-		}
-	);
-
-	it.each(setupCases)('stops setup at $path when enabling fails', async ({ run }) => {
-		const fetch = vi.fn(async () =>
-			Response.json({ error: 'Preference write failed.' }, { status: 503 })
-		);
-
-		vi.stubGlobal('fetch', fetch);
-
-		await expect(run(createLocalClient('http://127.0.0.1:7731'))).rejects.toThrow(
-			'Preference write failed.'
-		);
-		expect(fetch).toHaveBeenCalledTimes(1);
-	});
-
-	it('uninstalls an encoded bundle ID without changing its preference', async () => {
+	it('uninstalls a bundle whose ID needs URL encoding', async () => {
 		const result = { ...bundle, id: 'custom/bundle', state: 'notInstalled', version: null };
 		const fetch = vi.fn(async () => Response.json(result));
 		vi.stubGlobal('fetch', fetch);
@@ -763,27 +700,6 @@ describe('integration bundles', () => {
 			expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
 		);
 	});
-
-	it.each(['github', 'vercel', 'kicad'] as const)(
-		'updates $id without changing its preference',
-		async (id) => {
-			const fetch = vi.fn(async () => Response.json({ ...bundle, id, state: 'installing' }));
-
-			vi.stubGlobal('fetch', fetch);
-
-			await expect(
-				createLocalClient('http://127.0.0.1:7731').installIntegration('user-1', id)
-			).resolves.toEqual({
-				...bundle,
-				id,
-				state: 'installing'
-			});
-			expect(fetch).toHaveBeenCalledExactlyOnceWith(
-				`http://127.0.0.1:7731/api/integrations/${id}/install`,
-				expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
-			);
-		}
-	);
 });
 
 describe('connector CLI status', () => {

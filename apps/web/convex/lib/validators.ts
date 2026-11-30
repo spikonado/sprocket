@@ -444,10 +444,13 @@ const vSearchConnectorsPayload = vSearchIntegrationsPayload.extend({
 	limit: v.optional(v.number())
 });
 
-export const vServiceDescribePayload = v.union(
-	v.object({ integration: v.string() }),
-	v.object({ paths: v.array(v.string()) })
-);
+export const vServiceDescribePayload = v.object({
+	integration: v.string()
+});
+
+const vHistoricalServiceDescribePayload = v.object({
+	paths: v.array(v.string())
+});
 
 export const vServiceToolDescribePayload = v.object({
 	path: v.string()
@@ -544,8 +547,6 @@ export const vCurrentExecutorJobPayload = v.union(
 	vAwaitQuestionPayload,
 	vRequestIntegrationPayload,
 	vSearchIntegrationsPayload,
-	vRequestConnectorPayload,
-	vSearchConnectorsPayload,
 	vServiceDescribePayload,
 	vServiceToolDescribePayload,
 	vServiceCallPayload,
@@ -579,7 +580,10 @@ export const vCurrentExecutorJobPayload = v.union(
 export const vExecutorJobPayload = v.union(
 	vCurrentExecutorJobPayload,
 	vHistoricalBrowserActPayload,
-	vBrowserInteractPayload
+	vBrowserInteractPayload,
+	vRequestConnectorPayload,
+	vSearchConnectorsPayload,
+	vHistoricalServiceDescribePayload
 );
 
 const wiringCheckFields = {
@@ -1117,16 +1121,16 @@ const vServiceToolDescription = v.object({
 	policy: vToolPolicy
 });
 
-const vHistoricalServiceDescribeResult = v.object({
+const vServiceDescribeResult = v.object({
+	paths: v.array(v.string()),
+	unavailable: v.optional(v.array(vIntegrationUnavailable))
+});
+
+const vServiceToolDescribeResult = v.object({
 	tools: v.array(vServiceToolDescription),
 	missing: v.optional(v.array(v.string())),
 	unavailable: v.optional(v.array(vIntegrationUnavailable))
 });
-
-const vServiceDescribeResult = v.union(
-	v.object({ paths: v.array(v.string()), unavailable: v.optional(v.array(vIntegrationUnavailable)) }),
-	vHistoricalServiceDescribeResult
-);
 
 const vServiceCallResult = v.object({
 	content: v.string(),
@@ -1191,6 +1195,7 @@ export const vExecutorJobResult = v.union(
 	vSearchIntegrationsResult,
 	vSearchConnectorsResult,
 	vServiceDescribeResult,
+	vServiceToolDescribeResult,
 	vServiceCallResult,
 	vPollPrResult,
 	vPollPrsResult,
@@ -1225,9 +1230,6 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('poll_question'),
 	v.literal('request_integration'),
 	v.literal('search_integrations'),
-	v.literal('request_connector'),
-	v.literal('search_connectors'),
-	v.literal('service_search'),
 	v.literal('service_describe'),
 	v.literal('service_tool_describe'),
 	v.literal('service_call'),
@@ -1279,7 +1281,10 @@ export const vExecutorJobKind = v.union(
 	v.literal('browser_observe'),
 	v.literal('browser_act'),
 	v.literal('browser_extract'),
-	v.literal('list_connectors')
+	v.literal('list_connectors'),
+	v.literal('service_search'),
+	v.literal('search_connectors'),
+	v.literal('request_connector')
 );
 
 export const vStoredExecutorJobKind = v.union(

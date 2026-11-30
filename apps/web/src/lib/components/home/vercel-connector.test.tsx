@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { api as convexApi } from '@convex/_generated/api';
+import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type { VercelStatus } from '$lib/types/sprocket';
 import VercelConnector, { type VercelApi } from './vercel-connector';
 
@@ -12,6 +14,9 @@ function vercel(account: VercelStatus['account']): VercelStatus {
 }
 
 function mount(status: VercelStatus) {
+	const convex = new ConvexTestClient();
+	convex.registerMutation(convexApi.integrations.setEnabled, null);
+
 	const api = {
 		fetchVercelStatus: vi.fn<VercelApi['fetchVercelStatus']>(async () => status),
 		signOutVercel: vi.fn<VercelApi['signOutVercel']>(async () => vercel({ state: 'signedOut' })),
@@ -20,7 +25,11 @@ function mount(status: VercelStatus) {
 		cancelConnectorSignIn: vi.fn<VercelApi['cancelConnectorSignIn']>()
 	};
 
-	render(<VercelConnector userId="user-a" localApi={api} />);
+	render(
+		<ConvexTestProvider client={convex}>
+			<VercelConnector userId="user-a" localApi={api} />
+		</ConvexTestProvider>
+	);
 
 	return api;
 }

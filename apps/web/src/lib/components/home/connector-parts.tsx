@@ -96,7 +96,7 @@ export function ConnectorRow({
 	);
 }
 
-export type PanelFooter = { info: ReactNode; actions?: ReactNode };
+type PanelFooter = { info: ReactNode; actions?: ReactNode };
 
 export function ConnectorPanel({
 	logo,

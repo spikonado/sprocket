@@ -30,7 +30,7 @@ fn connection_results_resolve_actual_ids_without_guessing_slugs() {
         stdio.clone(),
         IntegrationRequest::Known(local.connector.id.clone()),
     ] {
-        let (server, skills) = requested_mcp_server(&request, &locals, &remotes).unwrap();
+        let (server, skills) = find_mcp_server(&request, &locals, &remotes).unwrap();
         assert_eq!(server.connector.id, "work-tracker-2");
         assert_eq!(skills, ["work-tracker-2"]);
     }
@@ -39,12 +39,12 @@ fn connection_results_resolve_actual_ids_without_guessing_slugs() {
         IntegrationRequest::Known("atlassian".into()),
         IntegrationRequest::Known("remote:work-tracker-2".into()),
     ] {
-        let (server, skills) = requested_mcp_server(&request, &locals, &remotes).unwrap();
+        let (server, skills) = find_mcp_server(&request, &locals, &remotes).unwrap();
         assert_eq!(server.connector.id, "remote:work-tracker-2");
         assert_eq!(skills, ["remote:work-tracker-2", "atlassian"]);
     }
     assert!(
-        requested_mcp_server(
+        find_mcp_server(
             &IntegrationRequest::Known("notion".into()),
             &locals,
             &remotes
@@ -53,11 +53,11 @@ fn connection_results_resolve_actual_ids_without_guessing_slugs() {
     );
     let mut other = local;
     other.connector.id = "work-tracker-3".into();
-    let error = requested_mcp_server(&stdio, &[locals[0].clone(), other], &remotes).unwrap_err();
+    let error = find_mcp_server(&stdio, &[locals[0].clone(), other], &remotes).unwrap_err();
     assert!(error.to_string().contains("exact integration ID"));
     remote.catalog_id = None;
     assert!(
-        requested_mcp_server(
+        find_mcp_server(
             &IntegrationRequest::Known("atlassian".into()),
             &[],
             &[remote]
@@ -236,24 +236,14 @@ fn remote_server(catalog_id: Option<&str>, status: &str) -> RemoteServer {
     .unwrap()
 }
 
-#[tokio::test]
-async fn workspace_advertises_only_enabled_ready_integrations_without_connecting_mcp() {
+#[test]
+fn workspace_advertises_only_enabled_ready_integrations() {
     let kicad = integration::bundle("kicad").unwrap();
     let cli = bundle_prompt_line(kicad);
     assert!(cli.starts_with("KiCad (ID `kicad`): "));
     assert!(cli.contains(&kicad.description));
     assert!(cli.contains("Access: CLI `kicad-cli`"));
 
-    let directory = tempfile::tempdir().unwrap();
-    let host = Host::load(crate::HostConfig {
-        data_dir: directory.path().into(),
-        convex_deployment_url: "https://example.convex.cloud".into(),
-        native_login_callback_url: "http://localhost/auth/callback".into(),
-        browser_sessions: None,
-        temporary: true,
-    })
-    .unwrap();
-    let hub = RunServiceHub::new(&host, "user");
     let local = McpServer {
         connector: McpConnector {
             id: "local-files".into(),
@@ -276,21 +266,17 @@ async fn workspace_advertises_only_enabled_ready_integrations_without_connecting
     needs_auth.integration_id = "auth-pending".into();
     let mut disabled_remote = remote_server(Some("linear"), "connected");
     disabled_remote.integration_id = "disabled-remote".into();
-    let preferences = integration::bundles()
-        .iter()
-        .filter(|bundle| bundle.installer.is_some())
-        .map(|bundle| bundle.id.clone())
-        .chain([disabled_local.connector.id.clone(), disabled_remote.id()])
+    let preferences = [disabled_local.connector.id.clone(), disabled_remote.id()]
+        .into_iter()
         .map(|id| IntegrationPreference { id, enabled: false })
         .collect::<Vec<_>>();
 
-    let (instructions, ready) = hub
-        .ready_integrations(
-            &preferences,
-            &[local, disabled_local],
-            &[connected, custom, needs_auth, disabled_remote],
-        )
-        .await;
+    let (instructions, ready) = ready_integrations(
+        &preferences,
+        Vec::new(),
+        &[local, disabled_local],
+        &[connected, custom, needs_auth, disabled_remote],
+    );
     assert_eq!(
         ready,
         [
@@ -312,7 +298,6 @@ async fn workspace_advertises_only_enabled_ready_integrations_without_connecting
         instructions[2],
         "Custom tools (ID `remote:custom`): Custom MCP server. Access: MCP."
     );
-    assert!(hub.connections.lock().unwrap().is_empty());
 }
 
 fn not_connected(query: &str, remote: &[RemoteServer]) -> Vec<String> {
@@ -337,7 +322,7 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
             ["remote:work-tracker-2"]
         );
     }
-    assert!(remote.ready_integration_ids(&[]).is_empty());
+    assert!(!remote.is_ready(&[]));
 
     remote.status = ConnectorStatus::Connected;
     assert!(not_connected("Jira", std::slice::from_ref(&remote)).is_empty());
@@ -347,8 +332,9 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
     assert_eq!(hits[0].1.name, "Work tracker");
     assert_eq!(hits[0].1.status, IntegrationStatus::Connected);
     assert!(hits[0].1.description.contains("Jira"));
+    assert!(remote.is_ready(&[]));
     assert_eq!(
-        remote.ready_integration_ids(&[]),
+        remote.skill_integrations(),
         ["remote:work-tracker-2", "atlassian"]
     );
 
@@ -356,7 +342,7 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
         id: remote.id(),
         enabled: false,
     }];
-    assert!(remote.ready_integration_ids(&preferences).is_empty());
+    assert!(!remote.is_ready(&preferences));
     let hits = connector_hits(&["jira".into()], &[remote], &preferences);
     assert_eq!(hits[0].1.integration, "remote:work-tracker-2");
     assert_eq!(hits[0].1.status, IntegrationStatus::NotConnected);
@@ -438,10 +424,8 @@ async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
     let mut remote = remote_server(Some("github"), "connected");
     remote.integration_id = "github".into();
     remote.name = "Remote GitHub".into();
-    assert_eq!(
-        remote.ready_integration_ids(&preferences),
-        ["remote:github"]
-    );
+    assert!(remote.is_ready(&preferences));
+    assert_eq!(remote.skill_integrations(), ["remote:github"]);
     let hits = connector_hits(&["github".into()], &[remote], &preferences);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].1.integration, "remote:github");
@@ -590,7 +574,9 @@ async fn discovery_reports_preference_and_connection_failures_instead_of_missing
             },
         )
         .unwrap();
-    let described = hub.describe_tools(&[connector.id.clone()], &[]).await;
+    let described = hub
+        .describe_tools(std::slice::from_ref(&connector.id), &[])
+        .await;
     assert!(described.missing.is_empty());
     assert_eq!(described.unavailable.len(), 1);
     assert_eq!(

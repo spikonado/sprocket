@@ -8,10 +8,10 @@ import {
 	type AgentQuestionDetail,
 	type AgentQuestionOption
 } from '@convex/lib/agentQuestions';
-import { catalogConnector } from '$lib/connectors/catalog';
 import {
 	integrationCatalog,
 	integrationEnabled,
+	remoteMcpIntegration,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import { BuiltinIntegration } from './builtin-integration';
@@ -22,7 +22,7 @@ import {
 	RemoteConnectorSetup,
 	normalizedMcpUrl
 } from './mcp-connectors';
-import { REMOTE_MCP_PREFIX } from './mcp-connectors-client';
+import { REMOTE_MCP_PREFIX, remoteMcpConnector } from './mcp-connectors-client';
 import type { ConnectorsApi } from './settings-connectors';
 import { useIntegrationBundles } from './use-connectors';
 
@@ -163,7 +163,7 @@ function ConnectorRequest({
 	onConnected: () => void;
 }) {
 	const { connector } = detail;
-	const catalog = connector.type === 'known' ? catalogConnector(connector.id) : undefined;
+	const catalog = connector.type === 'known' ? remoteMcpIntegration(connector.id) : undefined;
 
 	const builtin =
 		connector.type === 'known'
@@ -181,14 +181,11 @@ function ConnectorRequest({
 			? servers?.find((server) => server.url === normalizedMcpUrl(connector.url))
 			: undefined;
 
-	const preferenceId =
-		remote || catalog
-			? remote
-				? `${REMOTE_MCP_PREFIX}${remote.integrationId}`
-				: null
-			: connector.type === 'known'
-				? connector.id
-				: null;
+	const preferenceId = remote
+		? remoteMcpConnector(remote).id
+		: connector.type === 'known' && !catalog
+			? connector.id
+			: null;
 
 	const enabled =
 		preferences !== undefined &&
@@ -212,9 +209,7 @@ function ConnectorRequest({
 					disabled={pending !== null}
 					onClick={() =>
 						void act('enable', async () => {
-							if (setup.localApi)
-								await setup.localApi.setIntegrationEnabled(setup.userId, preferenceId, true);
-							else await setEnabled({ id: preferenceId, enabled: true });
+							await setEnabled({ id: preferenceId, enabled: true });
 						})
 					}
 				>

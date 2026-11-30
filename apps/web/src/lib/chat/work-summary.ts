@@ -5,12 +5,7 @@ type Activity = { verb: string; noun: string; plural?: string };
 
 type SummarizedToolName = Exclude<
 	Infer<typeof vCurrentExecutorJobKind>,
-	| `poll_${string}`
-	| `mandate_${string}`
-	| 'add_artifact'
-	| 'request_connector'
-	| 'search_connectors'
-	| 'service_search'
+	`poll_${string}` | `mandate_${string}` | 'add_artifact'
 >;
 
 const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {
@@ -34,7 +29,7 @@ const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {
 	ask_question: { verb: 'asked', noun: 'question' },
 	request_integration: { verb: 'requested', noun: 'integration' },
 	search_integrations: { verb: 'searched integrations', noun: 'time' },
-	service_describe: { verb: 'discover', noun: 'integration tools' },
+	service_describe: { verb: 'listed tools for', noun: 'integration' },
 	service_tool_describe: { verb: 'read', noun: 'tool schema' },
 	service_call: { verb: 'called', noun: 'integration tool' },
 	bind_artifact: { verb: 'bound', noun: 'artifact' },

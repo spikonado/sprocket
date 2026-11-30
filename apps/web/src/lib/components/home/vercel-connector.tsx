@@ -15,18 +15,6 @@ export type VercelApi = SignInApi & Pick<LocalApi, 'fetchVercelStatus' | 'signOu
 
 const description = 'Lets the agent deploy your projects';
 
-function useVercelStatus(userId: string, localApi: VercelApi) {
-	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
-
-	const polled = usePolledStatus(
-		fetchStatus,
-		pollWhileInstalling,
-		"Couldn't check Vercel on this computer."
-	);
-
-	return polled;
-}
-
 export default function VercelConnector({
 	userId,
 	localApi,
@@ -38,7 +26,13 @@ export default function VercelConnector({
 	onConnected?: () => void;
 	actions?: ReactNode;
 }) {
-	const { status, setStatus, loadError, checking, reload } = useVercelStatus(userId, localApi);
+	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
+
+	const { status, setStatus, loadError, checking, reload } = usePolledStatus(
+		fetchStatus,
+		pollWhileInstalling,
+		"Couldn't check Vercel on this computer."
+	);
 
 	const signIn = useDeviceSignIn(localApi, userId, { connector: 'vercel' }, () => void reload());
 	const { pending, error, act } = useConnectorAction<'signOut'>('Vercel');

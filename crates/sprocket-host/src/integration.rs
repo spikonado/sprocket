@@ -1,6 +1,5 @@
 use std::sync::LazyLock;
 
-use anyhow::bail;
 use futures::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
 
@@ -11,14 +10,12 @@ pub trait Installer: Send + Sync {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState>;
     fn ready(&self) -> BoxFuture<'_, bool>;
     fn version(&self) -> BoxFuture<'_, Option<String>>;
+}
 
-    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(async { bail!("This integration has no software to install.") })
-    }
-
-    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(async { bail!("This integration has no software to uninstall.") })
-    }
+/// An installer whose software the user installs and removes from Settings.
+pub trait Software: Installer {
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>>;
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>>;
 }
 
 #[derive(Deserialize, Serialize)]
@@ -29,6 +26,23 @@ pub struct Bundle {
     pub description: String,
     pub components: Vec<Component>,
     pub installer: Option<String>,
+}
+
+impl Bundle {
+    pub fn cli_commands(&self) -> impl Iterator<Item = &str> {
+        self.components
+            .iter()
+            .filter_map(|component| match component {
+                Component::Cli { command } => Some(command.as_str()),
+                _ => None,
+            })
+    }
+
+    pub fn has_mcp(&self) -> bool {
+        self.components
+            .iter()
+            .any(|component| matches!(component, Component::Mcp { .. }))
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -52,9 +66,6 @@ pub fn bundles() -> &'static [Bundle] {
 pub fn bundle(id: &str) -> Option<&'static Bundle> {
     bundles().iter().find(|bundle| bundle.id == id)
 }
-
-#[cfg(test)]
-mod tests;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +94,14 @@ impl Host {
     pub(crate) fn integration_installer(&self, bundle: &Bundle) -> Option<&dyn Installer> {
         match bundle.installer.as_deref()? {
             "github" => Some(self.github.as_ref()),
+            installer => self
+                .software(installer)
+                .map(|software| software as &dyn Installer),
+        }
+    }
+
+    fn software(&self, installer: &str) -> Option<&dyn Software> {
+        match installer {
             "vercel" => Some(self.vercel.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
             _ => None,
@@ -158,10 +177,12 @@ impl Host {
         self.software_installer(id)?.uninstall().await
     }
 
-    fn software_installer(&self, id: &str) -> anyhow::Result<&dyn Installer> {
+    fn software_installer(&self, id: &str) -> anyhow::Result<&dyn Software> {
         bundle(id)
-            .filter(|bundle| bundle.installer.as_deref() != Some("github"))
-            .and_then(|bundle| self.integration_installer(bundle))
+            .and_then(|bundle| self.software(bundle.installer.as_deref()?))
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local software."))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,28 +1,26 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { useAction, useConvex } from 'convex/react';
+import { useAction, useConvex, useMutation } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
-import type { CatalogConnector } from '$lib/connectors/catalog';
+import type { RemoteMcpIntegration } from '../../../../../../integrations/catalog';
 import { inputClass, primaryButtonClass } from './connector-parts';
 import { caughtMessage } from './use-connectors';
-import { waitForMcpConnector } from './mcp-connectors-client';
+import { REMOTE_MCP_PREFIX, waitForMcpConnector } from './mcp-connectors-client';
 
 const clientRequiredError = z.object({ code: z.literal('client_required') });
 
 type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
 
-export type McpOAuthTarget = { integrationId: string } | { catalog: CatalogConnector };
+export type McpOAuthTarget = { integrationId: string } | { catalog: RemoteMcpIntegration };
 
 type McpOAuthParts = { button: ReactNode; details: ReactNode };
 
 /** The Connect button goes in the card header; `details` holds the fields and status below it. */
-export function useMcpOAuth(
-	target: McpOAuthTarget | null,
-	enableIntegration: (integrationId: string) => Promise<void>
-): McpOAuthParts {
+export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 	const convex = useConvex();
 	const addRemote = useAction(api.mcpServers.add);
+	const setEnabled = useMutation(api.integrations.setEnabled);
 	const startOAuth = useAction(api.mcpServers.startOAuth);
 	const formId = useId();
 
@@ -56,7 +54,7 @@ export function useMcpOAuth(
 							catalogId: target.catalog.id
 						});
 
-			await enableIntegration(integrationId);
+			await setEnabled({ id: `${REMOTE_MCP_PREFIX}${integrationId}`, enabled: true });
 
 			if ('catalog' in target) {
 				const server = await waitForMcpConnector(convex, integrationId);

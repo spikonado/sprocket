@@ -51,11 +51,13 @@ function mount(
 
 	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => kicad());
 
-	const setIntegrationEnabled = vi.fn<LocalApi['setIntegrationEnabled']>(
-		async (_userId, id, enabled) => {
-			client.registerQuery(api.integrations.listMine, [{ id, enabled }]);
-		}
-	);
+	const setEnabled = vi.fn(async (preference: IntegrationPreference) => {
+		client.registerQuery(api.integrations.listMine, [preference]);
+
+		return null;
+	});
+
+	client.handleMutation(api.integrations.setEnabled, setEnabled);
 
 	const unused = async () => {
 		throw new Error('Not used in this test.');
@@ -69,7 +71,6 @@ function mount(
 					fetchIntegrationBundles,
 					installIntegration,
 					uninstallIntegration,
-					setIntegrationEnabled,
 					fetchGitHubStatus: unused,
 					fetchVercelStatus: unused,
 					updateGitHubSettings: unused,
@@ -89,7 +90,7 @@ function mount(
 		</ConvexTestProvider>
 	);
 
-	return { client, installIntegration, uninstallIntegration, setIntegrationEnabled };
+	return { client, installIntegration, uninstallIntegration, setEnabled };
 }
 
 async function openIntegration(name: string) {
@@ -123,7 +124,7 @@ it('keeps account enablement separate from installing and uninstalling software'
 	expect(calls.uninstallIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setIntegrationEnabled).toHaveBeenCalledTimes(1);
+	expect(calls.setEnabled).toHaveBeenCalledTimes(1);
 
 	fireEvent.click(screen.getByRole('button', { name: 'Back to integrations' }));
 	const list = screen.getByRole('list', { name: 'Available integrations' });
@@ -143,19 +144,19 @@ it('enables a disabled integration when installing it', async () => {
 		true
 	);
 	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setIntegrationEnabled).toHaveBeenCalledWith('user-a', 'kicad', true);
+	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'kicad', enabled: true });
 });
 
 it('waits for account preferences and preserves them when saving fails', async () => {
-	const setIntegrationEnabled = vi.fn<LocalApi['setIntegrationEnabled']>(async () => {
-		throw new Error('Account unavailable.');
-	});
-
 	const { client } = mount(
 		async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })],
-		{ setIntegrationEnabled },
+		{},
 		null
 	);
+
+	client.handleMutation(api.integrations.setEnabled, async () => {
+		throw new Error('Account unavailable.');
+	});
 
 	const list = await screen.findByRole('region', { name: 'Installed integrations' });
 	expect(await within(list).findByRole('switch', { name: 'Enable KiCad' })).toHaveProperty(

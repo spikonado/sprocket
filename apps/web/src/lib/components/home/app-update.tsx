@@ -13,7 +13,10 @@ import {
 import ConfirmDialog from './confirm-dialog';
 import { caughtMessage, useIntegrationBundles } from './use-connectors';
 
-export type ConnectorUpdatesApi = Pick<LocalApi, 'fetchIntegrationBundles' | 'installIntegration'>;
+export type IntegrationUpdatesApi = Pick<
+	LocalApi,
+	'fetchIntegrationBundles' | 'installIntegration'
+>;
 
 type FailedRequest = { error: string; status: UpdateState['status'] | null };
 
@@ -36,7 +39,7 @@ export default function AppUpdate({
 	localApi
 }: {
 	userId: string | null;
-	localApi: ConnectorUpdatesApi | null;
+	localApi: IntegrationUpdatesApi | null;
 }) {
 	const auth = useConvexAuth();
 
@@ -50,31 +53,28 @@ export default function AppUpdate({
 	const [failedRequest, setFailedRequest] = useState<FailedRequest | null>(null);
 	const [busy, setBusy] = useState(false);
 	const revisionRef = useRef(0);
-	const { bundles: connectors, loadError, replace } = useIntegrationBundles(userId, localApi);
+	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
 	const outdated =
-		connectors?.filter(
-			(connector) =>
-				connector.updateAvailable ||
-				connector.state === 'failed' ||
-				connector.state === 'installing'
+		bundles?.filter(
+			(bundle) =>
+				bundle.updateAvailable || bundle.state === 'failed' || bundle.state === 'installing'
 		) ?? [];
 
-	const pending = outdated.filter((connector) => connector.state !== 'installing');
-	const updatesInstalling = outdated.length > pending.length;
-	const connectorsInstalling = connectors?.some((connector) => connector.state === 'installing');
-	const connectorError = outdated.find((connector) => connector.error)?.error ?? null;
+	const pending = outdated.filter((bundle) => bundle.state !== 'installing');
+	const bundlesInstalling = outdated.length > pending.length;
+	const bundleError = outdated.find((bundle) => bundle.error)?.error ?? null;
 
 	const sprocketWorking =
 		updateState?.status === 'downloading' || updateState?.status === 'installing';
 
-	const connectorsLoading = Boolean(localApi && userId && connectors === null);
-	const working = busy || sprocketWorking || connectorsInstalling || connectorsLoading;
+	const bundlesLoading = Boolean(localApi && userId && bundles === null);
+	const working = busy || sprocketWorking || bundlesInstalling || bundlesLoading;
 	const restartReady = updateState?.status === 'installed' || updateState?.status === 'downloaded';
-	const restartAwaitsConnectors = restartReady && pending.some((connector) => !connector.error);
-	const restartNow = restartReady && !restartAwaitsConnectors;
+	const restartAwaitsBundles = restartReady && pending.some((bundle) => !bundle.error);
+	const restartNow = restartReady && !restartAwaitsBundles;
 
 	const requestError =
 		failedRequest && failedRequest.status === (updateState?.status ?? null)
@@ -84,24 +84,20 @@ export default function AppUpdate({
 	const continuesAgents =
 		preferences.status === 'success' && preferences.data?.automaticAgentContinuation !== false;
 
-	const connectorLabel = outdated.length
-		? connectorError
-			? 'Retry update'
-			: 'Update available'
-		: null;
+	const bundleLabel = outdated.length ? (bundleError ? 'Retry update' : 'Update available') : null;
 
 	const label =
 		busy && restartNow
 			? 'Restarting Sprocket...'
-			: updatesInstalling && !sprocketWorking
+			: bundlesInstalling && !sprocketWorking
 				? 'Installing update…'
-				: restartAwaitsConnectors
-					? connectorLabel
-					: (sprocketLabel ?? connectorLabel);
+				: restartAwaitsBundles
+					? bundleLabel
+					: (sprocketLabel ?? bundleLabel);
 
 	const title = [
 		sprocketLabel && updateState?.version ? `Sprocket ${updateState.version}` : null,
-		...outdated.map((connector) => `${connector.name} integration`)
+		...outdated.map((bundle) => `${bundle.name} integration`)
 	]
 		.filter(Boolean)
 		.join(', ');
@@ -185,10 +181,10 @@ export default function AppUpdate({
 
 		try {
 			const results = await Promise.allSettled([
-				restartAwaitsConnectors ? undefined : updateSprocket(startedRevision),
+				restartAwaitsBundles ? undefined : updateSprocket(startedRevision),
 				...(!restartNow && userId && localApi
-					? pending.map(async (connector) =>
-							replace(await localApi.installIntegration(userId, connector.id))
+					? pending.map(async (bundle) =>
+							replace(await localApi.installIntegration(userId, bundle.id))
 						)
 					: [])
 			]);
@@ -214,7 +210,7 @@ export default function AppUpdate({
 
 	if (!label) return null;
 
-	const error = requestError || updateState?.error || connectorError || loadError;
+	const error = requestError || updateState?.error || bundleError || loadError;
 
 	return (
 		<div className="mb-1" aria-live="polite">

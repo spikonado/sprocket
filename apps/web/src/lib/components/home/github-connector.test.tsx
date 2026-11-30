@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { GitHubStatus } from '$lib/types/sprocket';
+import { api as convexApi } from '@convex/_generated/api';
+import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
+import type { GitHubStatus, IntegrationPreference } from '$lib/types/sprocket';
 import GitHubConnector, { type GitHubApi } from './github-connector';
 
 afterEach(() => {
@@ -18,6 +20,10 @@ const signedIn: GitHubStatus = {
 };
 
 function mount(status: GitHubStatus = signedIn) {
+	const convex = new ConvexTestClient();
+	const setEnabled = vi.fn<(preference: IntegrationPreference) => Promise<null>>(async () => null);
+	convex.handleMutation(convexApi.integrations.setEnabled, setEnabled);
+
 	const api = {
 		fetchGitHubStatus: vi.fn<GitHubApi['fetchGitHubStatus']>(async () => status),
 		updateGitHubSettings: vi.fn<GitHubApi['updateGitHubSettings']>(async (_userId, update) => {
@@ -44,9 +50,13 @@ function mount(status: GitHubStatus = signedIn) {
 		}))
 	};
 
-	render(<GitHubConnector userId="user-a" localApi={api} />);
+	render(
+		<ConvexTestProvider client={convex}>
+			<GitHubConnector userId="user-a" localApi={api} />
+		</ConvexTestProvider>
+	);
 
-	return api;
+	return { ...api, setEnabled };
 }
 
 it('shows how each host signs in', async () => {
@@ -60,16 +70,19 @@ it('shows how each host signs in', async () => {
 	expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(1);
 });
 
-it('signs in to a host with a device code and refreshes once it finishes', async () => {
+it('turns GitHub on, signs in to a host with a device code, and refreshes once it finishes', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	const api = mount();
 
 	fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
 
-	expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
-		connector: 'github',
-		host: 'ghe.example.com'
-	});
+	expect(api.setEnabled).toHaveBeenCalledWith({ id: 'github', enabled: true });
+	await waitFor(() =>
+		expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
+			connector: 'github',
+			host: 'ghe.example.com'
+		})
+	);
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
 	expect(screen.getByRole('link', { name: 'Open github.com' })).toHaveProperty(
 		'href',
@@ -93,10 +106,12 @@ it('signs in to a new Enterprise host', async () => {
 	});
 	fireEvent.submit(screen.getByLabelText('Enterprise host'));
 
-	expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
-		connector: 'github',
-		host: 'github.acme.com'
-	});
+	await waitFor(() =>
+		expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
+			connector: 'github',
+			host: 'github.acme.com'
+		})
+	);
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
 });
 

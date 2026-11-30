@@ -47,10 +47,6 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
     ));
     assert_eq!(connector.installed_version().as_deref(), Some("v0.0.1"));
     assert_eq!(
-        connector.installed().unwrap(),
-        "KiCad connector v0.0.1 (KiCad 11.0.1)"
-    );
-    assert_eq!(
         connector.environment(),
         vec![
             (
@@ -249,28 +245,6 @@ async fn a_new_machine_and_an_incomplete_install_do_not_report_installed_softwar
 fn reads_kicad_versions() {
     assert_eq!(major_minor("10.99.0-6189-g113c71d59d"), Some((10, 99)));
     assert_eq!(major_minor("(9.0.2)"), Some((9, 0)));
-}
-
-#[test]
-fn copies_lib_tables_into_fresh_connector_config() {
-    let directory = tempfile::tempdir().unwrap();
-    let (template, config) = (
-        directory.path().join("template"),
-        directory.path().join("connector/config/11.0"),
-    );
-    fs::create_dir_all(&template).unwrap();
-    fs::write(template.join("fp-lib-table"), "template fp").unwrap();
-    fs::write(template.join("sym-lib-table"), "template sym").unwrap();
-    copy_lib_tables(&template, &config).unwrap();
-
-    assert_eq!(
-        fs::read_to_string(config.join("fp-lib-table")).unwrap(),
-        "template fp"
-    );
-    assert_eq!(
-        fs::read_to_string(config.join("sym-lib-table")).unwrap(),
-        "template sym"
-    );
 }
 
 #[test]

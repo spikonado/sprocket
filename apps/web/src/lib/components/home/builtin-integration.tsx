@@ -1,11 +1,24 @@
 import type { ReactNode } from 'react';
+import { LoaderCircle } from 'lucide-react';
+import { useMutation } from 'convex/react';
+import { api } from '@convex/_generated/api';
 import { installsSoftware, type IntegrationPackage } from '../../../../../../integrations/catalog';
-import type { IntegrationBundleStatus } from '$lib/types/sprocket';
-import { useOnConnected } from './connector-parts';
+import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
+import {
+	ConnectorPanel,
+	primaryButtonClass,
+	secondaryButtonClass,
+	useConnectorAction,
+	useOnConnected
+} from './connector-parts';
 import GitHubConnector, { GitHubMark, type GitHubApi } from './github-connector';
-import { IntegrationSoftware, type IntegrationSoftwareApi } from './integration-bundle';
 import { McpLogo } from './mcp-connectors';
 import VercelConnector, { VercelMark, type VercelApi } from './vercel-connector';
+
+export type IntegrationSoftwareApi = Pick<
+	LocalApi,
+	'fetchIntegrationBundles' | 'installIntegration' | 'uninstallIntegration'
+>;
 
 export function integrationLogo(entry: IntegrationPackage) {
 	switch (entry.id) {
@@ -18,6 +31,70 @@ export function integrationLogo(entry: IntegrationPackage) {
 		default:
 			return <McpLogo iconUrl={entry.iconUrl} />;
 	}
+}
+
+function isInstalled(bundle: IntegrationBundleStatus | undefined) {
+	return bundle?.state === 'ready' || bundle?.state === 'needsAuth';
+}
+
+export function IntegrationSoftwareAction({
+	userId,
+	localApi,
+	entry,
+	bundle,
+	onChange
+}: {
+	userId: string;
+	localApi: IntegrationSoftwareApi | null;
+	entry: IntegrationPackage;
+	bundle: IntegrationBundleStatus | undefined;
+	onChange: (bundle: IntegrationBundleStatus) => void;
+}) {
+	const setEnabled = useMutation(api.integrations.setEnabled);
+	const { pending, error, act } = useConnectorAction<'install' | 'uninstall'>(entry.name);
+	const installing = bundle?.state === 'installing';
+	const installed = isInstalled(bundle);
+	const busy = pending !== null || installing;
+
+	return (
+		<div className="flex min-w-0 flex-col items-end gap-1.5">
+			<button
+				type="button"
+				className={installed ? secondaryButtonClass : primaryButtonClass}
+				disabled={!localApi || !bundle || busy}
+				onClick={() => {
+					if (!localApi) return;
+					void act(installed ? 'uninstall' : 'install', async () => {
+						if (!installed) await setEnabled({ id: entry.id, enabled: true });
+						onChange(
+							await (installed
+								? localApi.uninstallIntegration(userId, entry.id)
+								: localApi.installIntegration(userId, entry.id))
+						);
+					});
+				}}
+			>
+				{busy && (
+					<LoaderCircle
+						className="size-3.5 animate-spin motion-reduce:animate-none"
+						aria-hidden="true"
+					/>
+				)}
+				{installing || pending === 'install'
+					? 'Installing…'
+					: pending === 'uninstall'
+						? 'Uninstalling…'
+						: installed
+							? 'Uninstall'
+							: 'Install'}
+			</button>
+			{(error ?? bundle?.error) && (
+				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">
+					{error ?? bundle?.error}
+				</p>
+			)}
+		</div>
+	);
 }
 
 export function BuiltinIntegration({
@@ -39,41 +116,45 @@ export function BuiltinIntegration({
 	enablement?: ReactNode;
 	onConnected?: () => void;
 }) {
-	useOnConnected(entry.id === 'kicad' && bundle?.state === 'ready', onConnected);
+	const AccountPanel =
+		entry.id === 'github' ? GitHubConnector : entry.id === 'vercel' ? VercelConnector : null;
+
+	const software = installsSoftware(entry);
+	useOnConnected(!AccountPanel && bundle?.state === 'ready', onConnected);
+
+	const actions = (
+		<>
+			{enablement}
+			{software && (
+				<IntegrationSoftwareAction
+					userId={userId}
+					localApi={localApi}
+					entry={entry}
+					bundle={bundle}
+					onChange={onChange}
+				/>
+			)}
+		</>
+	);
+
+	if (AccountPanel && (!software || isInstalled(bundle))) {
+		return (
+			<AccountPanel
+				userId={userId}
+				localApi={localApi}
+				actions={actions}
+				onConnected={onConnected}
+			/>
+		);
+	}
 
 	return (
-		<IntegrationSoftware
-			userId={userId}
-			localApi={localApi}
-			id={entry.id}
+		<ConnectorPanel
+			logo={integrationLogo(entry)}
 			name={entry.name}
 			description={entry.description}
-			logo={integrationLogo(entry)}
-			bundle={bundle}
-			loadError={loadError}
-			onChange={onChange}
-			enablement={enablement}
-			software={installsSoftware(entry)}
-		>
-			{entry.id === 'github'
-				? (actions) => (
-						<GitHubConnector
-							userId={userId}
-							localApi={localApi}
-							actions={actions}
-							onConnected={onConnected}
-						/>
-					)
-				: entry.id === 'vercel'
-					? (actions) => (
-							<VercelConnector
-								userId={userId}
-								localApi={localApi}
-								actions={actions}
-								onConnected={onConnected}
-							/>
-						)
-					: undefined}
-		</IntegrationSoftware>
+			error={loadError}
+			actions={actions}
+		/>
 	);
 }

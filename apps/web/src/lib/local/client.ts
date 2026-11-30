@@ -483,13 +483,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 	const { request } = transport;
 	const socket = localSocket(baseUrl);
 
-	async function setIntegrationEnabled(userId: string, id: string, enabled: boolean) {
-		await transport.response('/api/integrations/enabled', {
-			method: 'POST',
-			body: JSON.stringify({ userId, id, enabled })
-		});
-	}
-
 	return {
 		ensureBrowser: (signal) =>
 			request('/api/browser/start', browserStatusSchema, { method: 'POST', signal }),
@@ -843,8 +836,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 			return await request(`${path}?${new URLSearchParams(params).toString()}`, signInStatusSchema);
 		},
 		startConnectorSignIn: async (userId, target) => {
-			await setIntegrationEnabled(userId, target.connector, true);
-
 			const { path, params } = signInRequest(userId, target);
 
 			return await request(path, signInStatusSchema, {
@@ -875,7 +866,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
-		setIntegrationEnabled,
 		fetchMcpConnectors: async (userId) =>
 			await request(
 				`/api/connectors/mcp?${new URLSearchParams({ userId }).toString()}`,

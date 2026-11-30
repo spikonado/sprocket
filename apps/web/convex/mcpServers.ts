@@ -102,14 +102,14 @@ function parseVaultJson<T>(object: VaultObject, schema: z.ZodType<T>): T {
 	try {
 		return schema.parse(JSON.parse(object.value));
 	} catch {
-		throw new ConvexError('WorkOS Vault returned an invalid connector credential.');
+		throw new ConvexError('WorkOS Vault returned an invalid integration credential.');
 	}
 }
 
 function needsAuthError(server: Doc<'mcpServers'>): ConvexError<{ code: string; message: string }> {
 	return new ConvexError({
 		code: 'needs_auth',
-		message: `${server.name} needs you to connect it again in Settings → Connectors.`
+		message: `${server.name} needs you to connect it again in Settings → Integrations.`
 	});
 }
 
@@ -166,7 +166,7 @@ export const listMine = query({
 	}
 });
 
-function connectorSlug(name: string): string {
+function integrationSlug(name: string): string {
 	const slug = name
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, '-')
@@ -190,7 +190,7 @@ export const insertServer = internalMutation({
 		}
 
 		const taken = new Set(existing.map((s) => s.integrationId));
-		const base = connectorSlug(args.name);
+		const base = integrationSlug(args.name);
 		let integrationId = base;
 
 		for (let suffix = 2; taken.has(integrationId); suffix++) integrationId = `${base}-${suffix}`;
@@ -317,7 +317,7 @@ export const setPolicy = mutation({
 		const userId = await getUserId(ctx);
 
 		if (!(await findServer(ctx, userId, integrationId))) {
-			throw new ConvexError('Connector not found.');
+			throw new ConvexError('Integration not found.');
 		}
 
 		if (!tool || tool.length > MAX_TOOL_NAME_LENGTH) throw new ConvexError('Invalid tool name.');
@@ -507,7 +507,7 @@ export const startOAuth = action({
 			integrationId: args.integrationId
 		});
 
-		if (!server) throw new ConvexError('Connector not found.');
+		if (!server) throw new ConvexError('Integration not found.');
 
 		if (server.auth === 'headers')
 			throw new ConvexError(`${server.name} uses headers, not sign-in.`);
@@ -664,7 +664,7 @@ async function completeAuthorization(
 
 	if (!authorized) {
 		await deleteVaultObject(name);
-		throw new ConvexError('The connector was removed during sign-in.');
+		throw new ConvexError('The integration was removed during sign-in.');
 	}
 }
 
@@ -741,7 +741,7 @@ export const authorizeMachine = internalQuery({
 		await requireMachineProcess(ctx, args.userId, args.machineId, args.processId);
 		const server = await findServer(ctx, args.userId, args.integrationId);
 
-		if (!server) throw new ConvexError('Connector not found.');
+		if (!server) throw new ConvexError('Integration not found.');
 
 		return server;
 	}

@@ -4,7 +4,10 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import type { AgentQuestionDetail } from '@convex/lib/agentQuestions';
 import { cn } from '$lib/utils';
-import { catalogConnector, type CatalogConnector } from '$lib/connectors/catalog';
+import {
+	remoteMcpIntegration,
+	type RemoteMcpIntegration
+} from '../../../../../../integrations/catalog';
 import type { LocalApi, McpConnector, McpTool, ToolPolicy } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
@@ -19,7 +22,6 @@ import { caughtMessage, usePolledStatus } from './use-connectors';
 import {
 	remoteMcpConnector,
 	useAddMcpConnector,
-	useEnableRemoteIntegration,
 	type AddedConnector,
 	type RemoteMcpServer
 } from './mcp-connectors-client';
@@ -32,7 +34,6 @@ export type McpApi = Pick<
 	| 'removeMcpConnector'
 	| 'fetchMcpTools'
 	| 'setMcpToolPolicy'
-	| 'setIntegrationEnabled'
 >;
 
 type RequestedMcpConnector = Exclude<
@@ -129,7 +130,7 @@ export function McpConnectorPanel({
 	onRemoved?: () => void;
 	remote?: RemoteMcpServer;
 	onConnected?: () => void;
-	catalog?: CatalogConnector;
+	catalog?: RemoteMcpIntegration;
 	loading?: boolean;
 	enablement?: ReactNode;
 }) {
@@ -139,7 +140,6 @@ export function McpConnectorPanel({
 	const toolsApi = needsAuth || notConnected ? null : localApi;
 	const line = connector.transport.type === 'stdio' ? transportLine(connector.transport) : null;
 	const secrets = secretNames(connector.transport);
-	const enableRemote = useEnableRemoteIntegration(userId, localApi);
 
 	const oauth = useMcpOAuth(
 		loading
@@ -148,8 +148,7 @@ export function McpConnectorPanel({
 				? { integrationId: remote.integrationId }
 				: notConnected
 					? { catalog }
-					: null,
-		enableRemote
+					: null
 	);
 
 	return (
@@ -255,7 +254,7 @@ export function CatalogConnectorSetup({
 }: {
 	userId: string;
 	localApi: McpApi | null;
-	entry: CatalogConnector;
+	entry: RemoteMcpIntegration;
 	onConnected?: () => void;
 	onRemoved?: () => void;
 	enablement?: ReactNode;
@@ -799,7 +798,7 @@ export function RemoteConnectorSetup({
 			localApi={localApi}
 			connector={remoteMcpConnector(remote)}
 			remote={remote}
-			catalog={catalogConnector(remote.catalogId)}
+			catalog={remoteMcpIntegration(remote.catalogId)}
 			onConnected={onConnected}
 			onRemoved={onRemoved}
 			enablement={enablement}

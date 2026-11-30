@@ -11,7 +11,7 @@ use sprocket_workspace::github::hide_console_window;
 use tokio::process::Command;
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
-use crate::integration::Installer;
+use crate::integration::{Installer, Software};
 use crate::tool_install::{IntegrationTool, SoftwareState, ToolInstall, set_executable};
 
 const VERCEL: &str = if cfg!(windows) {
@@ -251,20 +251,22 @@ impl Installer for VercelConnector {
         Box::pin(async move { VercelConnector::software_state(self) })
     }
 
-    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(VercelConnector::install_or_update(self))
-    }
-
-    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(VercelConnector::uninstall(self))
-    }
-
     fn ready(&self) -> BoxFuture<'_, bool> {
         Box::pin(async move { matches!(self.status().await.account, Account::SignedIn { .. }) })
     }
 
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.installed_version() })
+    }
+}
+
+impl Software for VercelConnector {
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(VercelConnector::install_or_update(self))
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(VercelConnector::uninstall(self))
     }
 }
 

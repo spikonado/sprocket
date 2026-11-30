@@ -133,7 +133,6 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		fetchIntegrationBundles: unused,
 		installIntegration: unused,
 		uninstallIntegration: unused,
-		setIntegrationEnabled: unused,
 		fetchMcpConnectors: unused,
 		addMcpConnector: unused,
 		removeMcpConnector: unused,
