@@ -39,7 +39,7 @@ import {
 	recordCompletionTranscript,
 	recordHiddenPrompts,
 	recordPromptTranscript,
-	recordSettledToolTranscripts
+	recordToolTranscript
 } from '@convex/lib/transcriptWrites';
 import {
 	PAYMENTS_MOVED_TO_AGENTCARD,
@@ -868,6 +868,7 @@ export const finalizeCompletionCall = mutation({
 		}
 
 		const invocationIds = new Set<string>();
+		const existingJobs: Doc<'executorJobs'>[] = [];
 
 		for (const invocation of args.toolInvocations) {
 			if (invocationIds.has(invocation.toolInvocationId)) {
@@ -893,6 +894,8 @@ export const finalizeCompletionCall = mutation({
 			) {
 				throw new Error('Invalid tool invocation assignment.');
 			}
+
+			if (job) existingJobs.push(job);
 		}
 
 		const completionToolCalls = args.items.flatMap((item) =>
@@ -954,11 +957,17 @@ export const finalizeCompletionCall = mutation({
 			toolInvocations: args.toolInvocations
 		});
 
-		const settledParts = await recordSettledToolTranscripts(ctx, {
-			threadId: run.threadId,
-			runId: run._id,
-			toolInvocations: args.toolInvocations
-		});
+		const settledParts: Doc<'threadTranscriptParts'>[] = [];
+
+		for (const job of existingJobs) {
+			const settledPart = await recordToolTranscript(ctx, {
+				threadId: run.threadId,
+				runId: run._id,
+				job
+			});
+
+			if (settledPart) settledParts.push(settledPart);
+		}
 
 		if (part && args.usage) {
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);

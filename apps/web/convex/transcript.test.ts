@@ -80,11 +80,13 @@ describe('numbered transcript parts', () => {
 
 		expect(await asUser.mutation(api.agentRuntime.beginToolJob, jobArgs)).toEqual(job);
 
+		const output = { output: 'x'.repeat(64 * 1024) };
+
 		const result = await asUser.mutation(api.executor.complete, {
 			...base,
 			jobId: job.jobId,
 			returnParts: true,
-			result: { output: '/workspace' }
+			result: output
 		});
 
 		expect(result).toMatchObject({
@@ -95,17 +97,35 @@ describe('numbered transcript parts', () => {
 					tool: {
 						toolInvocationId: call.toolInvocationId,
 						status: 'completed',
-						output: { output: '/workspace' }
+						output
 					}
 				}
 			]
 		});
-		const retried = await asUser.mutation(api.agentRuntime.finalizeCompletionCall, completionArgs);
+
+		// Allow reading the job result and persisted part once each.
+		const retried = await asUser.run((ctx) =>
+			ctx.runMutation(api.agentRuntime.finalizeCompletionCall, completionArgs, {
+				transactionLimits: { bytesRead: 160 * 1024 }
+			})
+		);
 
 		expect(retried).toMatchObject({
 			completion: saved.completion,
 			parts: [{ number: 1 }, { number: 3 }]
 		});
+		await expect(
+			asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+				...completionArgs,
+				items: [completionArgs.items[0], { ...call, input: { cmd: 'ls' } }]
+			})
+		).rejects.toThrow('Conflicting transcript part retry.');
+		await expect(
+			asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+				...completionArgs,
+				streamId: 'another-stream'
+			})
+		).rejects.toThrow('Invalid tool invocation assignment.');
 		const page = await readTranscriptRange(asUser, threadId, 0, 4);
 
 		expect(page.parts.map((part) => [part.kind, part.tool?.status])).toEqual([
