@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useConvexAuth, useQuery_experimental as useConvexQueryResult } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import { installsSoftware, integrationCatalog } from '../../../../../../integrations/catalog';
 import type { LocalApi } from '$lib/types/sprocket';
 import {
 	installPackageUpdate,
@@ -60,7 +61,8 @@ export default function AppUpdate({
 	const outdated =
 		bundles?.filter(
 			(bundle) =>
-				bundle.updateAvailable || bundle.state === 'failed' || bundle.state === 'installing'
+				integrationCatalog.some((entry) => entry.id === bundle.id && installsSoftware(entry)) &&
+				(bundle.updateAvailable || bundle.state === 'failed' || bundle.state === 'installing')
 		) ?? [];
 
 	const pending = outdated.filter((bundle) => bundle.state !== 'installing');

@@ -227,7 +227,10 @@ it('removes remote connections through Convex and local integrations from this c
 	fireEvent.click(yourConnectors().getByRole('button', { name: 'Remove' }));
 	await waitFor(() => expect(removeLocal).toHaveBeenCalledWith('user-a', local.id));
 	await waitFor(() => expect(yourConnectors().queryByText('Local Linear')).toBeNull());
-	expect(setEnabled).toHaveBeenCalledExactlyOnceWith({ id: 'built-in:linear', enabled: false });
+	expect(setEnabled.mock.calls).toEqual([
+		[{ id: 'built-in:linear', enabled: false }],
+		[{ id: 'local:linear', enabled: true }]
+	]);
 });
 
 it('loads canonical remote tool IDs and saves account policies reactively', async () => {

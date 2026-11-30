@@ -59,15 +59,20 @@ async fn uninstall(
     Path(id): Path<String>,
     AuthorizedJson(_): AuthorizedJson<UserRequest>,
 ) -> Result<Json<BundleStatus>, ApiError> {
-    state
-        .host
-        .uninstall_integration(&id)
-        .await
-        .map_err(ApiError::bad_request)?;
-    state
-        .host
-        .integration_bundle_status(&id)
-        .await
-        .map(Json)
-        .map_err(ApiError::internal)
+    // A spawned uninstall still finishes and resets its activity if the client disconnects.
+    tokio::spawn(async move {
+        state
+            .host
+            .uninstall_integration(&id)
+            .await
+            .map_err(ApiError::bad_request)?;
+        state
+            .host
+            .integration_bundle_status(&id)
+            .await
+            .map(Json)
+            .map_err(ApiError::internal)
+    })
+    .await
+    .map_err(|error| ApiError::internal(error.into()))?
 }

@@ -288,61 +288,54 @@ function userServers(ctx: MutationCtx, userId: string) {
 		.collect();
 }
 
-/** Older `add` calls allowed several rows per catalog entry, so only the oldest unclaimed one becomes built-in. */
+/**
+ * Older `add` calls allowed several rows per catalog entry, and new-format rows can be added before
+ * this runs, so a taken ID falls back to `custom:<slug>`, then `custom:<slug>-<n>`.
+ */
 function prefixedServerId(servers: Doc<'mcpServers'>[], server: Doc<'mcpServers'>) {
-	const builtIn = server.catalogId && `${BUILT_IN_PREFIX}${server.catalogId}`;
+	const others = servers.filter((other) => other._id !== server._id);
 
-	const taken = servers.some(
-		(other) =>
-			other._id !== server._id &&
-			(other.integrationId === builtIn ||
-				(!other.integrationId.includes(':') &&
-					other.catalogId === server.catalogId &&
-					other._creationTime < server._creationTime))
+	const taken = new Set(
+		others.flatMap(({ integrationId }) =>
+			integrationId.includes(':') ? [integrationId] : [`${CUSTOM_PREFIX}${integrationId}`]
+		)
 	);
 
-	return builtIn && !taken ? builtIn : `${CUSTOM_PREFIX}${server.integrationId}`;
+	const olderShare = others.some(
+		(other) =>
+			!other.integrationId.includes(':') &&
+			other.catalogId === server.catalogId &&
+			other._creationTime < server._creationTime
+	);
+
+	const builtIn = `${BUILT_IN_PREFIX}${server.catalogId}`;
+
+	if (server.catalogId && !olderShare && !taken.has(builtIn)) return builtIn;
+	let id = `${CUSTOM_PREFIX}${server.integrationId}`;
+
+	for (let n = 2; taken.has(id); n++) id = `${CUSTOM_PREFIX}${server.integrationId}-${n}`;
+
+	return id;
 }
 
-/** Runs before `prefixMcpServerIds`, which it reads unmigrated `mcpServers` rows from. */
-export const prefixIntegrationPreferences = migrations.define({
-	table: 'integrationPreferences',
-	migrateOne: async (ctx, preference) => {
-		const { userId, id } = preference;
+async function movePreference(ctx: MutationCtx, userId: string, from: string, to: string) {
+	const preference = await findPreference(ctx, userId, from);
 
-		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX, LOCAL_PREFIX].some((prefix) => id.startsWith(prefix))) {
-			return;
-		}
+	if (!preference) return;
 
-		let to: string | undefined;
-
-		if (id.startsWith(LEGACY_REMOTE_PREFIX)) {
-			const slug = id.slice(LEGACY_REMOTE_PREFIX.length);
-			const servers = await userServers(ctx, userId);
-			const server = servers.find(({ integrationId }) => integrationId === slug);
-
-			if (server) to = prefixedServerId(servers, server);
-		} else {
-			const builtIn = `${BUILT_IN_PREFIX}${id}`;
-			to = builtInIntegration(builtIn) ? builtIn : `${LOCAL_PREFIX}${id}`;
-		}
-
-		const taken =
-			to !== undefined &&
-			(await ctx.db
-				.query('integrationPreferences')
-				.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', to))
-				.unique());
-
-		if (to === undefined || taken) {
-			await ctx.db.delete('integrationPreferences', preference._id);
-
-			return;
-		}
-
-		return { id: to };
+	if (await findPreference(ctx, userId, to)) {
+		await ctx.db.delete('integrationPreferences', preference._id);
+	} else {
+		await ctx.db.patch('integrationPreferences', preference._id, { id: to });
 	}
-});
+}
+
+function findPreference(ctx: MutationCtx, userId: string, id: string) {
+	return ctx.db
+		.query('integrationPreferences')
+		.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', id))
+		.unique();
+}
 
 export const prefixMcpServerIds = migrations.define({
 	table: 'mcpServers',
@@ -351,6 +344,8 @@ export const prefixMcpServerIds = migrations.define({
 
 		if (from.includes(':')) return;
 		const to = prefixedServerId(await userServers(ctx, userId), server);
+
+		await movePreference(ctx, userId, `${LEGACY_REMOTE_PREFIX}${from}`, to);
 
 		const policies = await ctx.db
 			.query('mcpToolPolicies')
@@ -370,6 +365,30 @@ export const prefixMcpServerIds = migrations.define({
 			catalogId: undefined,
 			name: to.startsWith(BUILT_IN_PREFIX) ? undefined : server.name
 		};
+	}
+});
+
+/** Runs after `prefixMcpServerIds`, which moves every `remote:` preference that still has a server. */
+export const prefixIntegrationPreferences = migrations.define({
+	table: 'integrationPreferences',
+	migrateOne: async (ctx, { _id, userId, id }) => {
+		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX, LOCAL_PREFIX].some((prefix) => id.startsWith(prefix))) {
+			return;
+		}
+
+		if (id.startsWith(LEGACY_REMOTE_PREFIX)) {
+			await ctx.db.delete('integrationPreferences', _id);
+
+			return;
+		}
+
+		const builtIn = `${BUILT_IN_PREFIX}${id}`;
+		await movePreference(
+			ctx,
+			userId,
+			id,
+			builtInIntegration(builtIn) ? builtIn : `${LOCAL_PREFIX}${id}`
+		);
 	}
 });
 
@@ -398,6 +417,6 @@ export const run = migrations.runner([
 	internal.migrations.stripTerminalJobPayloads,
 	internal.migrations.deleteAttachmentUploads,
 	internal.migrations.backfillTreeActivity,
-	internal.migrations.prefixIntegrationPreferences,
-	internal.migrations.prefixMcpServerIds
+	internal.migrations.prefixMcpServerIds,
+	internal.migrations.prefixIntegrationPreferences
 ]);

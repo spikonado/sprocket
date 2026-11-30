@@ -128,7 +128,7 @@ impl Host {
     fn software(&self, installer: &str) -> Option<&dyn Software> {
         match installer {
             "vercel" => Some(self.vercel.as_ref()),
-            "kicad" => Some(self.kicad.as_ref()),
+            "kicad" => Some(&self.kicad),
             _ => None,
         }
     }

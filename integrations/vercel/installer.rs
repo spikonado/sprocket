@@ -116,14 +116,6 @@ impl VercelIntegration {
     }
 
     pub async fn start_sign_in(&self) -> SignInStatus {
-        self.start_login(false).await
-    }
-
-    pub async fn start_setup_sign_in(&self) -> SignInStatus {
-        self.start_login(true).await
-    }
-
-    async fn start_login(&self, setup: bool) -> SignInStatus {
         let _guard = self.lifecycle.lock().await;
         if !self.software_state().is_available() {
             return SignInStatus::Failed {
@@ -132,13 +124,7 @@ impl VercelIntegration {
         }
         let mut command = self.command(&["login"]);
         command.env_remove(TOKEN_VARIABLE);
-        let tool = Arc::clone(&self.tool);
-        self.sign_ins
-            .start(SIGN_IN_KEY, command, move |result| async move {
-                if setup && let Err(error) = result {
-                    tool.setup_failed(error).await;
-                }
-            })
+        self.sign_ins.start(SIGN_IN_KEY, command, |_| async {})
     }
 
     pub fn cancel_sign_in(&self) -> SignInStatus {

@@ -351,14 +351,6 @@ impl IntegrationTool {
         result
     }
 
-    pub(crate) async fn setup_failed(&self, error: String) {
-        let cleanup = self.uninstall().await;
-        *self.activity() = Activity::Failed(match cleanup {
-            Ok(()) => error,
-            Err(cleanup) => format!("{error}. Cleanup failed: {cleanup:#}"),
-        });
-    }
-
     async fn remove_owned_contents(&self) -> anyhow::Result<()> {
         let root = self.pinned.tool_dir.clone();
         tokio::task::spawn_blocking(move || remove_owned_contents(&root)).await??;

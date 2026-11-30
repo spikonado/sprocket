@@ -62,6 +62,13 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 		});
 		await ctx.db.insert('mcpServers', {
 			...server,
+			integrationId: 'custom:tracker',
+			name: 'Tracker Cloud',
+			auth: 'none',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
 			integrationId: 'linear-2',
 			name: 'Linear 2',
 			catalogId: 'linear',
@@ -80,6 +87,7 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 			'remote:tracker',
 			'remote:linear-2',
 			'remote:notion',
+			'remote:gone',
 			'github',
 			'files'
 		]) {
@@ -105,12 +113,13 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 		{ integrationId: 'built-in:notion', name: undefined, catalogId: undefined },
 		{ integrationId: 'custom:linear-2', name: 'Linear 2', catalogId: undefined },
 		{ integrationId: 'custom:notion', name: 'Notion', catalogId: undefined },
-		{ integrationId: 'custom:tracker', name: 'Tracker', catalogId: undefined }
+		{ integrationId: 'custom:tracker', name: 'Tracker Cloud', catalogId: undefined },
+		{ integrationId: 'custom:tracker-2', name: 'Tracker', catalogId: undefined }
 	]);
 	expect(policies.map(({ integrationId }) => integrationId)).toEqual(['built-in:linear']);
 	expect(preferences.map(({ id }) => id)).toEqual([
 		'built-in:linear',
-		'custom:tracker',
+		'custom:tracker-2',
 		'custom:linear-2',
 		'custom:notion',
 		'built-in:github',

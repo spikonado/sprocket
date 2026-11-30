@@ -109,10 +109,18 @@ const outdatedKiCad: IntegrationBundleStatus = {
 };
 
 const outdatedConnectors = [
-	{ ...outdatedKiCad, id: 'github', name: 'GitHub', version: null },
+	{
+		...outdatedKiCad,
+		id: 'github',
+		name: 'GitHub',
+		state: 'failed',
+		error: 'GitHub CLI download failed',
+		updateAvailable: false,
+		version: null
+	},
 	{ ...outdatedKiCad, id: 'vercel', name: 'Vercel', version: null },
 	outdatedKiCad
-];
+] satisfies IntegrationBundleStatus[];
 
 function outdatedConnector(id: string) {
 	const connector = outdatedConnectors.find((connector) => connector.id === id);
@@ -163,11 +171,10 @@ it.each(['outdated', 'failed'])(
 			name: state === 'failed' ? 'Retry update' : 'Update available'
 		});
 
-		expect(button.title).toBe('GitHub integration, Vercel integration, KiCad integration');
+		expect(button.title).toBe('Vercel integration, KiCad integration');
 
 		await act(async () => fireEvent.click(button));
 		expect(localApi.installIntegration.mock.calls).toEqual([
-			['user-test', 'github'],
 			['user-test', 'vercel'],
 			['user-test', 'kicad']
 		]);
@@ -190,9 +197,7 @@ it('updates Sprocket and integrations together and restarts only after all finis
 	publish(available);
 	const button = await screen.findByRole('button', { name: 'Update available' });
 	await waitFor(() =>
-		expect(button.title).toBe(
-			'Sprocket 1.1.0, GitHub integration, Vercel integration, KiCad integration'
-		)
+		expect(button.title).toBe('Sprocket 1.1.0, Vercel integration, KiCad integration')
 	);
 
 	vi.useFakeTimers();
@@ -201,7 +206,7 @@ it('updates Sprocket and integrations together and restarts only after all finis
 		expect.stringContaining('/api/update/install'),
 		expect.objectContaining({ method: 'POST' })
 	);
-	expect(localApi.installIntegration).toHaveBeenCalledTimes(3);
+	expect(localApi.installIntegration).toHaveBeenCalledTimes(2);
 
 	publish({ ...available, status: 'installed' });
 	expect(screen.getByRole('button', { name: 'Installing update…' })).toBeTruthy();
@@ -285,12 +290,12 @@ it('installs outdated integrations before restarting into an installed update', 
 
 	await act(async () => fireEvent.click(button));
 	expect(screen.queryByRole('dialog')).toBeNull();
-	expect(localApi.installIntegration).toHaveBeenCalledTimes(3);
+	expect(localApi.installIntegration).toHaveBeenCalledTimes(2);
 	expect(fetcher).not.toHaveBeenCalled();
 });
 
 it.each([
-	['request', 'github'],
+	['request', 'vercel'],
 	['installation', 'kicad']
 ] as const)(
 	'waits for concurrent updates before retrying %s errors for %s',
@@ -317,7 +322,7 @@ it.each([
 		await act(async () => fireEvent.click(button));
 		expect(button).toHaveProperty('disabled', true);
 		fireEvent.click(button);
-		expect(localApi.installIntegration).toHaveBeenCalledTimes(3);
+		expect(localApi.installIntegration).toHaveBeenCalledTimes(2);
 
 		await act(async () =>
 			installation.resolve({ ...outdatedConnector(pendingId), updateAvailable: false })
@@ -337,7 +342,6 @@ it.each([
 		});
 		await act(async () => fireEvent.click(retry));
 		expect(localApi.installIntegration.mock.calls).toEqual([
-			['user-test', 'github'],
 			['user-test', 'vercel'],
 			['user-test', 'kicad'],
 			['user-test', failedId]

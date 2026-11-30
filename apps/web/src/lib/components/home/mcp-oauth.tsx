@@ -48,10 +48,8 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 			const integrationId =
 				'integrationId' in target ? target.integrationId : target.catalog.integrationId;
 
-			if ('catalog' in target) await addRemote({ integrationId });
-			await setEnabled({ id: integrationId, enabled: true });
-
 			if ('catalog' in target) {
+				await addRemote({ integrationId });
 				const server = await waitForMcpConnector(convex, integrationId);
 
 				if (server.status === 'connected') {
@@ -60,6 +58,8 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 
 					return;
 				}
+			} else {
+				await setEnabled({ id: integrationId, enabled: true });
 			}
 
 			const { authorizationUrl } = await startOAuth({

@@ -219,6 +219,7 @@ export function McpRemoveButton({
 	onRemoved?: () => void;
 }) {
 	const removeRemote = useAction(api.mcpServers.remove);
+	const setEnabled = useMutation(api.integrations.setEnabled);
 	const { pending, error, act } = useConnectorAction<'remove'>(connector.name);
 
 	return (
@@ -230,7 +231,11 @@ export function McpRemoveButton({
 				onClick={() =>
 					void act('remove', async () => {
 						if (remote) await removeRemote({ integrationId: remote.integrationId });
-						else if (localApi) await localApi.removeMcpConnector(userId, connector.id);
+						else if (localApi) {
+							await localApi.removeMcpConnector(userId, connector.id);
+							await setEnabled({ id: connector.id, enabled: true });
+						}
+
 						onRemoved?.();
 					})
 				}

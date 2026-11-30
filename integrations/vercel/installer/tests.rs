@@ -40,7 +40,7 @@ async fn wait_for_login(connector: &VercelIntegration) {
 }
 
 #[tokio::test]
-async fn old_cli_stays_available_but_failed_setup_login_removes_it() {
+async fn failed_login_keeps_an_old_cli_available() {
     let data = tempfile::tempdir().unwrap();
     let connector = connector(data.path(), "echo 'login refused' >&2; exit 1");
     let status = connector.status().await;
@@ -53,35 +53,15 @@ async fn old_cli_stays_available_but_failed_setup_login_removes_it() {
     wait_for_login(&connector).await;
     assert_eq!(connector.software_state(), SoftwareState::UpdateAvailable);
     assert!(connector.executable().is_file());
-
-    connector.start_setup_sign_in().await;
-    wait_for_login(&connector).await;
-    assert!(matches!(
-        connector.software_state(),
-        SoftwareState::Retry { .. }
-    ));
-    assert_eq!(connector.installed_version(), None);
-    assert!(!data.path().join("tools/vercel/1.0.0").exists());
 }
 
 #[tokio::test]
-async fn canceling_setup_login_finishes_cleanup_before_becoming_idle() {
-    for uninstall in [false, true] {
-        let data = tempfile::tempdir().unwrap();
-        let connector = connector(data.path(), "exec sleep 60");
-        connector.start_setup_sign_in().await;
-        if uninstall {
-            connector.uninstall().await.unwrap();
-            assert_eq!(connector.software_state(), SoftwareState::NotInstalled);
-        } else {
-            connector.cancel_sign_in();
-            wait_for_login(&connector).await;
-            assert!(matches!(
-                connector.software_state(),
-                SoftwareState::Retry { .. }
-            ));
-        }
-        assert_eq!(connector.sign_in_status(), SignInStatus::Idle);
-        assert!(!data.path().join("tools/vercel/1.0.0").exists());
-    }
+async fn uninstall_stops_a_running_login() {
+    let data = tempfile::tempdir().unwrap();
+    let connector = connector(data.path(), "exec sleep 60");
+    connector.start_sign_in().await;
+    connector.uninstall().await.unwrap();
+    assert_eq!(connector.software_state(), SoftwareState::NotInstalled);
+    assert_eq!(connector.sign_in_status(), SignInStatus::Idle);
+    assert!(!data.path().join("tools/vercel/1.0.0").exists());
 }

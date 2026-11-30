@@ -53,11 +53,7 @@ async fn sign_in_handler(
     State(state): State<AppState>,
     AuthorizedJson(_): AuthorizedJson<UserRequest>,
 ) -> Json<SignInStatus> {
-    Json(if state.host.integration_ready("vercel").await {
-        state.host.vercel.start_sign_in().await
-    } else {
-        state.host.vercel.start_setup_sign_in().await
-    })
+    Json(state.host.vercel.start_sign_in().await)
 }
 
 async fn cancel_sign_in_handler(

@@ -1,7 +1,23 @@
 use super::*;
 
-fn connector(data_dir: &Path) -> KiCadIntegration {
-    KiCadIntegration::new(data_dir, Arc::new(PythonTools::new(data_dir).unwrap())).unwrap()
+fn connector_via(data_dir: &Path, proxy: Option<&str>) -> Arc<KiCadIntegration> {
+    let mut connector =
+        KiCadIntegration::new(data_dir, Arc::new(PythonTools::new(data_dir).unwrap())).unwrap();
+    if let Some(proxy) = proxy {
+        connector.client = reqwest::Client::builder()
+            .proxy(reqwest::Proxy::all(proxy).unwrap())
+            .build()
+            .unwrap();
+    }
+    Arc::new(connector)
+}
+
+fn connector(data_dir: &Path) -> Arc<KiCadIntegration> {
+    connector_via(data_dir, None)
+}
+
+fn failing_connector(data_dir: &Path) -> Arc<KiCadIntegration> {
+    connector_via(data_dir, Some("http://127.0.0.1:0"))
 }
 
 fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
@@ -10,13 +26,6 @@ fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
     fs::write(dir.join(LAUNCHER_DIR).join("kicad-cli"), "old launcher").unwrap();
     fs::write(dir.join(KICAD_VERSION_FILE), "11.0.1\n").unwrap();
     dir
-}
-
-fn fail_downloads(connector: &mut KiCadIntegration) {
-    connector.client = reqwest::Client::builder()
-        .proxy(reqwest::Proxy::all("http://127.0.0.1:0").unwrap())
-        .build()
-        .unwrap();
 }
 
 async fn check_finds(connector: &KiCadIntegration, version: &str) {
@@ -99,9 +108,22 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
 }
 
 #[tokio::test]
+async fn status_does_not_wait_for_the_release_check() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let unresponsive = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy = format!("http://{}", unresponsive.local_addr().unwrap());
+    let connector = connector_via(data_dir.path(), Some(&proxy));
+    ready_install(&connector, "v0.0.1");
+    let state = tokio::time::timeout(Duration::from_secs(1), connector.software_state())
+        .await
+        .expect("status waited on the release check");
+    assert!(matches!(state, SoftwareState::Installed));
+}
+
+#[tokio::test]
 async fn uninstall_blocks_install_while_waiting_for_the_machine_lock() {
     let data_dir = tempfile::tempdir().unwrap();
-    let connector = Arc::new(connector(data_dir.path()));
+    let connector = connector(data_dir.path());
     ready_install(&connector, "v0.0.1");
     let held = acquire_lock(connector.root.join(INSTALL_LOCK))
         .await
@@ -128,8 +150,7 @@ async fn uninstall_blocks_install_while_waiting_for_the_machine_lock() {
 #[tokio::test]
 async fn failed_update_removes_all_owned_files_without_removing_shared_or_user_software() {
     let data_dir = tempfile::tempdir().unwrap();
-    let mut connector = connector(data_dir.path());
-    fail_downloads(&mut connector);
+    let connector = failing_connector(data_dir.path());
     let old = ready_install(&connector, "v0.0.1");
     for path in [
         old.join("kicad/bin/kicad-cli"),
@@ -186,8 +207,7 @@ async fn failed_update_removes_all_owned_files_without_removing_shared_or_user_s
 #[tokio::test]
 async fn locked_versions_report_cleanup_failure_and_do_not_prevent_other_cleanup() {
     let data_dir = tempfile::tempdir().unwrap();
-    let mut connector = connector(data_dir.path());
-    fail_downloads(&mut connector);
+    let connector = failing_connector(data_dir.path());
     let locked = ready_install(&connector, "v0.0.1");
     let held = open_lock_file(&locked.join(INSTALL_LOCK)).unwrap();
     held.lock().unwrap();

@@ -88,6 +88,17 @@ struct Check {
     latest: Result<Arc<Latest>, String>,
 }
 
+impl Check {
+    fn expired(&self) -> bool {
+        let ttl = if self.latest.is_ok() {
+            CHECK_TTL
+        } else {
+            FAILED_CHECK_TTL
+        };
+        self.at.elapsed() >= ttl
+    }
+}
+
 #[derive(Deserialize)]
 struct Commit {
     sha: String,
@@ -135,13 +146,26 @@ impl KiCadIntegration {
         });
     }
 
-    pub async fn software_state(&self) -> SoftwareState {
+    pub async fn software_state(self: &Arc<Self>) -> SoftwareState {
         let state = self.software_state_from(None);
         if !matches!(state, SoftwareState::Installed) {
             return state;
         }
-        let latest = self.latest(false).await.ok();
+        let latest = self.checked_latest();
         self.software_state_from(latest.as_deref())
+    }
+
+    /// Status reads the last release check and refreshes it in the background, so it never
+    /// waits on GitHub.
+    fn checked_latest(self: &Arc<Self>) -> Option<Arc<Latest>> {
+        let check = self.check.try_lock().ok()?;
+        if check.as_ref().is_none_or(Check::expired) {
+            let integration = Arc::clone(self);
+            tokio::spawn(async move {
+                let _ = integration.latest(false).await;
+            });
+        }
+        check.as_ref()?.latest.clone().ok()
     }
 
     fn software_state_from(&self, latest: Option<&Latest>) -> SoftwareState {
@@ -162,15 +186,11 @@ impl KiCadIntegration {
 
     async fn latest(&self, refresh: bool) -> anyhow::Result<Arc<Latest>> {
         let mut check = self.check.lock().await;
-        if !refresh && let Some(check) = &*check {
-            let ttl = if check.latest.is_ok() {
-                CHECK_TTL
-            } else {
-                FAILED_CHECK_TTL
-            };
-            if check.at.elapsed() < ttl {
-                return check.latest.clone().map_err(anyhow::Error::msg);
-            }
+        if !refresh
+            && let Some(check) = &*check
+            && !check.expired()
+        {
+            return check.latest.clone().map_err(anyhow::Error::msg);
         }
         let latest = tokio::time::timeout(CHECK_TIMEOUT, self.fetch_latest())
             .await
@@ -884,7 +904,7 @@ fn copy_lib_tables(template: &Path, config: &Path) -> io::Result<()> {
     Ok(())
 }
 
-impl Installer for KiCadIntegration {
+impl Installer for Arc<KiCadIntegration> {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(KiCadIntegration::software_state(self))
     }
@@ -898,7 +918,7 @@ impl Installer for KiCadIntegration {
     }
 }
 
-impl Software for KiCadIntegration {
+impl Software for Arc<KiCadIntegration> {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(KiCadIntegration::install_or_update(self))
     }

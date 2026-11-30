@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -11,8 +11,8 @@ use serde_json::Value;
 use sprocket_agent::services::{
     IntegrationAccess, IntegrationCli, IntegrationRequest, IntegrationStatus, JsonObject,
     McpServerTool, McpServerTools, SearchHit, SearchResults, ServiceHub, ServiceTool,
-    SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy, Unavailable, mcp_http_url,
-    split_tool_path,
+    SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy, Unavailable,
+    loopback_http_url, mcp_http_url, split_tool_path,
 };
 
 use crate::Host;
@@ -232,9 +232,11 @@ impl RunServiceHub {
     ) -> anyhow::Result<(McpServer, String)> {
         let needs_remote = match request {
             IntegrationRequest::Known(id) => !id.starts_with(LOCAL_PREFIX),
-            IntegrationRequest::Custom(custom) => {
-                matches!(custom.transport, McpTransport::Http { .. })
-            }
+            // Local HTTP servers are loopback-only and remote ones are public HTTPS.
+            IntegrationRequest::Custom(custom) => match &custom.transport {
+                McpTransport::Http { url, .. } => loopback_http_url(url).is_err(),
+                McpTransport::Stdio { .. } => false,
+            },
         };
         let (local, remote) = tokio::join!(self.host.mcp.run(|store| store.list()), async {
             if needs_remote {
@@ -436,13 +438,9 @@ impl RunServiceHub {
         path: &str,
         preferences: &[IntegrationPreference],
     ) -> anyhow::Result<(McpServer, Arc<McpClient>, Tool)> {
-        let (id, name) =
-            split_tool_path(path).context("Use an MCP tool path from service_describe.")?;
+        let (id, name) = tool_path(path)?;
         let (server, client, tools) = self.server_tools(id, preferences).await?;
-        let tool = tools
-            .into_iter()
-            .find(|tool| tool.name == name)
-            .with_context(|| format!("No service tool has the path '{path}'."))?;
+        let tool = find_tool(&tools, path, name)?.clone();
         Ok((server, client, tool))
     }
 
@@ -607,11 +605,25 @@ impl ServiceHub for RunServiceHub {
         Box::pin(async move {
             let preferences = self.preferences().await?;
             let preferences = &preferences;
-            let tools = try_join_all(paths.iter().map(|path| async move {
-                let (server, _, tool) = self.resolve(path, preferences).await?;
-                anyhow::Ok(describe_tool(&server, tool))
+            let paths = paths
+                .iter()
+                .map(|path| Ok((path.as_str(), tool_path(path)?)))
+                .collect::<anyhow::Result<Vec<_>>>()?;
+            let ids: BTreeSet<_> = paths.iter().map(|(_, (id, _))| *id).collect();
+            let catalogs: HashMap<_, _> = try_join_all(ids.into_iter().map(|id| async move {
+                let (server, _, tools) = self.server_tools(id, preferences).await?;
+                anyhow::Ok((id, (server, tools)))
             }))
-            .await?;
+            .await?
+            .into_iter()
+            .collect();
+            let tools = paths
+                .into_iter()
+                .map(|(path, (id, name))| {
+                    let (server, tools) = &catalogs[id];
+                    Ok(describe_tool(server, find_tool(tools, path, name)?.clone()))
+                })
+                .collect::<anyhow::Result<_>>()?;
             Ok(ToolDescriptions { tools })
         })
     }
@@ -816,6 +828,17 @@ fn local_hits(
             })
         })
         .collect()
+}
+
+fn tool_path(path: &str) -> anyhow::Result<(&str, &str)> {
+    split_tool_path(path).context("Use an MCP tool path from service_describe.")
+}
+
+fn find_tool<'a>(tools: &'a [Tool], path: &str, name: &str) -> anyhow::Result<&'a Tool> {
+    tools
+        .iter()
+        .find(|tool| tool.name == name)
+        .with_context(|| format!("No service tool has the path '{path}'."))
 }
 
 fn list_tools(server: &McpServer, tools: &[Tool]) -> Vec<McpServerTool> {
