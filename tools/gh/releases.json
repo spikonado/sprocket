@@ -1,35 +1,35 @@
 {
-	"version": "2.105.0",
+	"version": "2.106.0",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_arm64.zip",
-			"bytes": 14135394,
-			"sha256": "2a5d03103ae444927383b93d9ffd65579a26e2eb900ce1cf11f55258d5319ded"
+			"url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_arm64.zip",
+			"bytes": 14183624,
+			"sha256": "22b2b723dfbc69b6022b1b08604ff51c0db5aa8b6774b4ced1a47b8413a995d6"
 		},
 		"darwin-x64": {
-			"url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_amd64.zip",
-			"bytes": 15734736,
-			"sha256": "23602cbccbbdc6285a8520745b714cb927ce2ca621779373c2a20cd8e33fda66"
+			"url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_amd64.zip",
+			"bytes": 15785124,
+			"sha256": "f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3"
 		},
 		"linux-arm64": {
-			"url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_arm64.tar.gz",
-			"bytes": 13684308,
-			"sha256": "b1278c75107423d818f1937fd92cafc9e5e9b606631568f68d7fb816f5885a02"
+			"url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_arm64.tar.gz",
+			"bytes": 13734973,
+			"sha256": "5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67"
 		},
 		"linux-x64": {
-			"url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_amd64.tar.gz",
-			"bytes": 15050573,
-			"sha256": "79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f"
+			"url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz",
+			"bytes": 15101741,
+			"sha256": "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033"
 		},
 		"win32-arm64": {
-			"url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_windows_arm64.zip",
-			"bytes": 13650151,
-			"sha256": "5282a09c7757210c6e2dfb11a56b11e14e646df9b3b6a49f155465f5f881c3b7"
+			"url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_arm64.zip",
+			"bytes": 13700098,
+			"sha256": "6099b15d88eb96b7955050e84bd002432f9572857402d7f342c87cfaeaa83082"
 		},
 		"win32-x64": {
-			"url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_windows_amd64.zip",
-			"bytes": 15212614,
-			"sha256": "8813a72c899900afaa10e3fec8fbc64b908c89dbfe837e95ed2fa500fc140627"
+			"url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_amd64.zip",
+			"bytes": 15265298,
+			"sha256": "d406f442ca0baa3d3e9c695e9cded1aa48e67dad3294b8947e5ab84f980b4844"
 		}
 	}
 }
