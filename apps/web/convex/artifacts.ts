@@ -456,6 +456,45 @@ export const getArtifactState = query({
 	}
 });
 
+export const getBoundArtifactStates = query({
+	args: { repositoryKey: v.string(), artifactIds: v.array(v.id('artifacts')) },
+	returns: v.object({
+		revision: v.number(),
+		artifacts: v.array(
+			schema.doc('artifacts').pick('_id', 'revision').extend({ contentHash: v.string() })
+		)
+	}),
+	handler: async (ctx, args) => {
+		const repositoryKey = validateRepositoryKey(args.repositoryKey);
+		const userId = await getUserId(ctx);
+
+		// Bound document reads stay below the transaction limit even at 500 KB per artifact.
+		if (args.artifactIds.length > 16) throw new Error('Too many artifact IDs.');
+
+		const states = await Promise.all(
+			args.artifactIds.map(async (id) => {
+				const artifact = await ctx.db.get('artifacts', id);
+
+				if (!artifact || !canAccessArtifact(artifact, userId, repositoryKey)) return null;
+
+				const { _id, revision, content } = artifact;
+				const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+
+				const contentHash = Array.from(new Uint8Array(digest), (byte) =>
+					byte.toString(16).padStart(2, '0')
+				).join('');
+
+				return { _id, revision, contentHash };
+			})
+		);
+
+		return {
+			artifacts: states.filter((state) => state !== null),
+			revision: (await registryState(ctx, userId, repositoryKey))?.revision ?? 0
+		};
+	}
+});
+
 export const getArtifactForRun = query({
 	args: {
 		runId: v.id('runs'),

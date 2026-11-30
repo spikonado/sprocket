@@ -7,7 +7,7 @@ use futures::{Stream, StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use sprocket_convex::{decode_labeled_function_result, deserialize_convex_u64};
 use sprocket_workspace::artifact_bindings::{
-    ArtifactBindings, conflicting_binding_ids, content_hash,
+    ArtifactBinding, ArtifactBindings, conflicting_binding_ids, content_hash,
 };
 use sprocket_workspace::read_artifact_file;
 use tokio::sync::broadcast;
@@ -22,24 +22,19 @@ const NETWORK_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoteArtifact {
+pub struct BoundArtifactState {
     #[serde(rename = "_id")]
     pub id: String,
-    pub user_id: String,
-    pub repository_key: String,
-    pub content: String,
-    pub title: String,
+    pub content_hash: String,
     #[serde(deserialize_with = "deserialize_convex_u64")]
     pub revision: u64,
-    #[serde(deserialize_with = "deserialize_convex_u64")]
-    pub updated_at: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalArtifact {
     #[serde(flatten)]
-    remote: RemoteArtifact,
+    remote: BoundArtifactState,
     #[serde(skip_serializing_if = "Option::is_none")]
     local_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -169,24 +164,19 @@ impl ArtifactWatchSession {
             let mut feed = ArtifactFeed::new(self.key.clone(), bindings.clone());
             flush_feed(
                 &mut feed,
-                || async {
-                    Ok(client
-                        .list_artifacts(&self.key.repository_key)
-                        .await?
-                        .artifacts)
+                |ids| {
+                    let client = &client;
+                    async move {
+                        Ok(client
+                            .bound_artifact_states(&self.key.repository_key, &ids)
+                            .await?
+                            .artifacts)
+                    }
                 },
                 |request| {
                     let client = &client;
                     let bindings = &bindings;
-                    async move {
-                        sync(
-                            client,
-                            bindings,
-                            Path::new(&self.key.workspace_path),
-                            &request,
-                        )
-                        .await
-                    }
+                    async move { sync(client, bindings, &self.key, &request).await }
                 },
             )
             .await
@@ -202,15 +192,19 @@ async fn flush_feed<L, LF, S, SF>(
     mut synchronize: S,
 ) -> anyhow::Result<()>
 where
-    L: FnMut() -> LF,
-    LF: std::future::Future<Output = anyhow::Result<Vec<RemoteArtifact>>>,
+    L: FnMut(Vec<String>) -> LF,
+    LF: std::future::Future<Output = anyhow::Result<Vec<BoundArtifactState>>>,
     S: FnMut(SyncRequest) -> SF,
     SF: std::future::Future<Output = anyhow::Result<()>>,
 {
     loop {
-        feed.apply_registry(load().await?);
+        let ids = bound_artifact_ids(&feed.bindings.snapshot().await?);
+        feed.apply_registry(load(ids.clone()).await?);
         feed.refresh().await?;
-        if feed.pending.is_empty() {
+        if ids != feed.work.artifact_ids {
+            continue;
+        }
+        if feed.work.pending.is_empty() {
             if let Some(error) = feed
                 .local
                 .values()
@@ -218,7 +212,7 @@ where
                 .cloned()
             {
                 let previous = feed.remote.clone();
-                feed.apply_registry(load().await?);
+                feed.apply_registry(load(ids).await?);
                 if feed.remote != previous {
                     continue;
                 }
@@ -226,7 +220,7 @@ where
             }
             return Ok(());
         }
-        for request in std::mem::take(&mut feed.pending) {
+        for request in std::mem::take(&mut feed.work.pending) {
             synchronize(request).await?;
         }
     }
@@ -242,7 +236,7 @@ async fn watch(
     let mut feed = ArtifactFeed::new(key.clone(), bindings.clone());
     let mut cloud_stale = true;
     let mut cloud_error = None;
-    let (pending_tx, pending_rx) = tokio::sync::watch::channel(Vec::new());
+    let (work_tx, work_rx) = tokio::sync::watch::channel(SyncWork::default());
     let (cloud_tx, mut cloud_rx) = tokio::sync::mpsc::channel(1);
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(check_auth(
@@ -250,7 +244,7 @@ async fn watch(
         key.user_id.clone(),
         cloud_tx.clone(),
     ));
-    tasks.spawn(cloud_worker(source, key, bindings, pending_rx, cloud_tx));
+    tasks.spawn(cloud_worker(source, key, bindings, work_rx, cloud_tx));
     let mut poll = interval(Duration::from_millis(500));
     poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
@@ -279,7 +273,7 @@ async fn watch(
             .map(|failure| failure.to_string());
         let stale = cloud_stale || local_error.is_some();
         let error = cloud_error.clone().or(local_error);
-        pending_tx.send_replace(feed.pending.clone());
+        work_tx.send_replace(feed.work.clone());
         publish(&events, &latest, feed.snapshot(stale, error));
     }
 }
@@ -288,7 +282,7 @@ async fn cloud_worker(
     source: WatchSource,
     key: WatchKey,
     bindings: ArtifactBindings,
-    pending: tokio::sync::watch::Receiver<Vec<SyncRequest>>,
+    work: tokio::sync::watch::Receiver<SyncWork>,
     output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
 ) {
     loop {
@@ -305,14 +299,18 @@ async fn cloud_worker(
                         decode_labeled_function_result(result, "artifacts:getArtifactState")?;
                     Ok(revision as u64)
                 }),
-                &pending,
+                &work,
                 &output,
-                || client.list_artifacts(&key.repository_key),
+                |ids| {
+                    let client = &client;
+                    let repository_key = &key.repository_key;
+                    async move { client.bound_artifact_states(repository_key, &ids).await }
+                },
                 |request| {
                     let client = &client;
                     let bindings = &bindings;
-                    let workspace = Path::new(&key.workspace_path);
-                    async move { sync(client, bindings, workspace, &request).await }
+                    let key = &key;
+                    async move { sync(client, bindings, key, &request).await }
                 },
             )
             .await
@@ -332,14 +330,14 @@ async fn cloud_worker(
 
 async fn cloud_session<U, L, LF, S, SF>(
     mut updates: U,
-    pending: &tokio::sync::watch::Receiver<Vec<SyncRequest>>,
+    local_work: &tokio::sync::watch::Receiver<SyncWork>,
     output: &tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
     mut load: L,
     mut synchronize: S,
 ) -> anyhow::Result<()>
 where
     U: Stream<Item = anyhow::Result<u64>> + Unpin,
-    L: FnMut() -> LF,
+    L: FnMut(Vec<String>) -> LF,
     LF: std::future::Future<Output = anyhow::Result<ArtifactSnapshot>>,
     S: FnMut(SyncRequest) -> SF,
     SF: std::future::Future<Output = anyhow::Result<()>>,
@@ -349,23 +347,33 @@ where
         .ok_or_else(|| anyhow::anyhow!("Artifact subscription ended"))??;
     let mut observed_revision = Some(first);
     let mut loaded_revision = None;
-    let mut requests = Vec::new();
+    let mut loaded_ids = Vec::new();
+    let mut work = local_work.borrow().clone();
     let mut poll = interval(Duration::from_secs(1));
     poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
-        let had_pending = !requests.is_empty();
-        for request in requests.drain(..) {
+        let had_pending = !work.pending.is_empty();
+        for request in work.pending.drain(..) {
             timeout(NETWORK_TIMEOUT, synchronize(request)).await??;
         }
         // A page load can read ahead of buffered subscription updates.
         if had_pending
+            || work.artifact_ids != loaded_ids
             || observed_revision
                 .is_some_and(|next| loaded_revision.is_none_or(|loaded| next > loaded))
         {
-            let snapshot = load().await?;
+            let snapshot = if work.artifact_ids.is_empty() {
+                ArtifactSnapshot {
+                    artifacts: vec![],
+                    revision: observed_revision.max(loaded_revision).unwrap_or_default(),
+                }
+            } else {
+                load(work.artifact_ids.clone()).await?
+            };
             if observed_revision.is_some_and(|revision| snapshot.revision < revision) {
                 anyhow::bail!("Artifact registry changed during refresh; retrying");
             }
+            loaded_ids.clone_from(&work.artifact_ids);
             loaded_revision = Some(snapshot.revision);
             if output.send(Ok(snapshot)).await.is_err() {
                 return Ok(());
@@ -376,7 +384,7 @@ where
                 observed_revision = Some(update.ok_or_else(|| anyhow::anyhow!("Artifact subscription ended"))??);
             }
             _ = poll.tick() => {
-                requests = pending.borrow().clone();
+                work = local_work.borrow().clone();
                 observed_revision = None;
             }
             _ = output.closed() => return Ok(()),
@@ -426,16 +434,32 @@ pub fn is_native_account_revoked(error: &anyhow::Error) -> bool {
 
 #[derive(Clone)]
 struct SyncRequest {
-    artifact: RemoteArtifact,
+    artifact: BoundArtifactState,
     path: String,
     baseline: String,
     content: String,
 }
 
+#[derive(Clone, Default)]
+struct SyncWork {
+    artifact_ids: Vec<String>,
+    pending: Vec<SyncRequest>,
+}
+
+fn bound_artifact_ids(bindings: &[ArtifactBinding]) -> Vec<String> {
+    let mut ids: Vec<_> = bindings
+        .iter()
+        .filter_map(|binding| binding.artifact_id.clone())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 async fn sync(
     client: &UserConvexClient,
     bindings: &ArtifactBindings,
-    workspace: &Path,
+    key: &WatchKey,
     request: &SyncRequest,
 ) -> anyhow::Result<()> {
     let mut guard = bindings.lock().await?;
@@ -445,11 +469,13 @@ async fn sync(
     if binding.local_path != request.path || binding.content_hash != request.baseline {
         return Ok(());
     }
-    guard.validate_destination(workspace, binding).await?;
+    guard
+        .validate_destination(Path::new(&key.workspace_path), binding)
+        .await?;
     if client
         .sync_artifact(
             &request.artifact.id,
-            &request.artifact.repository_key,
+            &key.repository_key,
             request.artifact.revision,
             &request.content,
         )
@@ -466,9 +492,9 @@ async fn sync(
 struct ArtifactFeed {
     key: WatchKey,
     bindings: ArtifactBindings,
-    remote: BTreeMap<String, RemoteArtifact>,
+    remote: BTreeMap<String, BoundArtifactState>,
     local: BTreeMap<String, LocalArtifact>,
-    pending: Vec<SyncRequest>,
+    work: SyncWork,
 }
 
 impl ArtifactFeed {
@@ -478,21 +504,17 @@ impl ArtifactFeed {
             bindings,
             remote: BTreeMap::new(),
             local: BTreeMap::new(),
-            pending: Vec::new(),
+            work: SyncWork::default(),
         }
     }
 
-    fn apply_registry(&mut self, artifacts: Vec<RemoteArtifact>) {
+    fn apply_registry(&mut self, artifacts: Vec<BoundArtifactState>) {
         self.remote = artifacts
             .into_iter()
-            .filter(|artifact| {
-                artifact.user_id == self.key.user_id
-                    && artifact.repository_key == self.key.repository_key
-            })
             .map(|artifact| (artifact.id.clone(), artifact))
             .collect();
         self.local.retain(|id, _| self.remote.contains_key(id));
-        self.pending.clear();
+        self.work.pending.clear();
     }
 
     fn snapshot(&self, stale: bool, error: Option<String>) -> ArtifactWatchEvent {
@@ -505,6 +527,7 @@ impl ArtifactFeed {
 
     async fn refresh(&mut self) -> anyhow::Result<()> {
         let snapshot = self.bindings.snapshot().await?;
+        let artifact_ids = bound_artifact_ids(&snapshot);
         let conflicts =
             conflicting_binding_ids(Path::new(&self.key.workspace_path), &snapshot).await;
         let bindings: HashMap<_, _> = snapshot
@@ -552,16 +575,19 @@ impl ArtifactFeed {
                 {
                     Ok(file) => {
                         let disk = content_hash(&file.content);
-                        let cloud = content_hash(&artifact.content);
-                        if disk == cloud {
-                            if binding.content_hash != cloud {
-                                baseline_updates.push((artifact.id.clone(), binding, cloud));
+                        let cloud = &artifact.content_hash;
+                        if &disk == cloud {
+                            if &binding.content_hash != cloud {
+                                baseline_updates.push((
+                                    artifact.id.clone(),
+                                    binding,
+                                    cloud.clone(),
+                                ));
                             }
                         } else if disk == binding.content_hash {
                             view.local_error = Some("The cloud artifact is newer than this local file. Showing the cloud version; save to a new path to bind it.".into());
                         } else {
-                            view.remote.content = file.content.clone();
-                            if cloud == binding.content_hash {
+                            if cloud == &binding.content_hash {
                                 pending.push(SyncRequest {
                                     artifact: artifact.clone(),
                                     path: binding.local_path,
@@ -569,25 +595,21 @@ impl ArtifactFeed {
                                     content: file.content,
                                 });
                             } else {
-                                view.local_error = Some("Both the local file and cloud artifact changed. Local preview retained; sync paused until you explicitly resolve the conflict.".into());
+                                view.local_error = Some("Both the local file and cloud artifact changed. Sync is paused until you resolve the conflict.".into());
                             }
                         }
                     }
                     Err(error) => {
-                        if let Some(previous) = self
-                            .local
-                            .get(&artifact.id)
-                            .filter(|previous| previous.local_path == view.local_path)
-                        {
-                            view.remote.content = previous.remote.content.clone();
-                        }
                         view.local_error = Some(error.to_string());
                     }
                 }
             }
             local.insert(artifact.id.clone(), view);
         }
-        self.pending = pending;
+        self.work = SyncWork {
+            artifact_ids,
+            pending,
+        };
         self.local = local;
         if !baseline_updates.is_empty() {
             let Ok(guard) = timeout(Duration::from_millis(50), self.bindings.lock()).await else {

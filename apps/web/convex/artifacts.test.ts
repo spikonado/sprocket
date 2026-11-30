@@ -69,6 +69,34 @@ describe('cloud artifacts', () => {
 		expect(uiMetadata.page).toEqual([{ _id: created.artifactId, title: fields.title }]);
 	});
 
+	it('returns sync state only for the requested bindings and skips deleted artifacts', async () => {
+		const { asUser, repositoryKey, auth } = await seedActiveRun();
+		await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
+
+		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, {
+			...auth,
+			...fields,
+			registrationId: 'bound',
+			content: 'café'
+		});
+
+		const load = () =>
+			asUser.query(api.artifacts.getBoundArtifactStates, {
+				repositoryKey,
+				artifactIds: [artifactId]
+			});
+
+		expect((await load()).artifacts).toEqual([
+			{
+				_id: artifactId,
+				revision: 1,
+				contentHash: '850f7dc43910ff890f8879c0ed26fe697c93a067ad93a7d50f466a7028a9bf4e'
+			}
+		]);
+		await asUser.mutation(api.artifacts.deleteArtifact, { repositoryKey, artifactId });
+		expect((await load()).artifacts).toEqual([]);
+	});
+
 	it('keeps the source path when edits omit it and clears it on null', async () => {
 		const { asUser, repositoryKey, auth } = await seedActiveRun();
 
@@ -260,6 +288,22 @@ describe('cloud artifacts', () => {
 			})
 		).rejects.toThrow(/not found/i);
 		const bob = t.withIdentity({ subject: 'user_bob' });
+		const artifactIds = [created.artifactId];
+		expect(
+			(
+				await asUser.query(api.artifacts.getBoundArtifactStates, {
+					repositoryKey: 'other',
+					artifactIds
+				})
+			).artifacts
+		).toEqual([]);
+		expect(
+			(await bob.query(api.artifacts.getBoundArtifactStates, { repositoryKey, artifactIds }))
+				.artifacts
+		).toEqual([]);
+		await expect(
+			t.query(api.artifacts.getBoundArtifactStates, { repositoryKey, artifactIds })
+		).rejects.toThrow(/authentication required/i);
 		await expect(
 			bob.query(api.artifacts.getArtifact, {
 				repositoryKey,

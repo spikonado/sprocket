@@ -1,5 +1,4 @@
 use super::*;
-use sprocket_workspace::artifact_bindings::ArtifactBinding;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 impl ArtifactWatchers {
@@ -15,16 +14,17 @@ impl ArtifactWatchers {
 #[tokio::test(start_paused = true)]
 async fn cloud_subscription_does_not_poll_or_reload_already_loaded_revisions() {
     let (updates, subscription) = futures::channel::mpsc::unbounded();
-    let (_pending, pending) = tokio::sync::watch::channel(Vec::new());
+    let (work_tx, work) = tokio::sync::watch::channel(SyncWork::default());
     let (output, mut snapshots) = tokio::sync::mpsc::channel(1);
     let loads = Arc::new(AtomicUsize::new(0));
     let task_loads = Arc::clone(&loads);
     let task = tokio::spawn(async move {
         cloud_session(
             subscription,
-            &pending,
+            &work,
             &output,
-            || {
+            |ids| {
+                assert_eq!(ids, ["artifact"]);
                 let revision = task_loads.fetch_add(1, Ordering::SeqCst) as u64 + 2;
                 std::future::ready(Ok(ArtifactSnapshot {
                     artifacts: vec![],
@@ -36,6 +36,13 @@ async fn cloud_subscription_does_not_poll_or_reload_already_loaded_revisions() {
         .await
     });
     updates.unbounded_send(Ok(1)).unwrap();
+    assert_eq!(snapshots.recv().await.unwrap().unwrap().revision, 1);
+    assert_eq!(loads.load(Ordering::SeqCst), 0);
+
+    work_tx.send_replace(SyncWork {
+        artifact_ids: vec!["artifact".into()],
+        pending: vec![],
+    });
     assert_eq!(snapshots.recv().await.unwrap().unwrap().revision, 2);
     updates.unbounded_send(Ok(1)).unwrap();
     updates.unbounded_send(Ok(2)).unwrap();
@@ -54,16 +61,19 @@ async fn cloud_subscription_does_not_poll_or_reload_already_loaded_revisions() {
 #[tokio::test(start_paused = true)]
 async fn local_changes_sync_without_a_cloud_revision_event() {
     let (updates, subscription) = futures::channel::mpsc::unbounded();
-    let (pending_tx, pending) = tokio::sync::watch::channel(Vec::new());
+    let (work_tx, work) = tokio::sync::watch::channel(SyncWork {
+        artifact_ids: vec!["artifact".into()],
+        pending: vec![],
+    });
     let (output, mut snapshots) = tokio::sync::mpsc::channel(1);
     let syncs = Arc::new(AtomicUsize::new(0));
     let task_syncs = Arc::clone(&syncs);
     let task = tokio::spawn(async move {
         cloud_session(
             subscription,
-            &pending,
+            &work,
             &output,
-            || async {
+            |_| async {
                 Ok(ArtifactSnapshot {
                     artifacts: vec![],
                     revision: 1,
@@ -79,12 +89,14 @@ async fn local_changes_sync_without_a_cloud_revision_event() {
     });
     updates.unbounded_send(Ok(1)).unwrap();
     snapshots.recv().await.unwrap().unwrap();
-    pending_tx.send_replace(vec![SyncRequest {
-        artifact: remote(),
-        path: "notes.md".into(),
-        baseline: content_hash("initial"),
-        content: "local edit".into(),
-    }]);
+    work_tx.send_modify(|work| {
+        work.pending.push(SyncRequest {
+            artifact: remote(),
+            path: "notes.md".into(),
+            baseline: content_hash("initial"),
+            content: "local edit".into(),
+        });
+    });
     tokio::time::advance(Duration::from_secs(1)).await;
     snapshots.recv().await.unwrap().unwrap();
     assert_eq!(syncs.load(Ordering::SeqCst), 1);
@@ -99,13 +111,13 @@ async fn cloud_subscription_failures_exit_for_reconnect() {
         vec![Err(anyhow::anyhow!("Denied"))],
         vec![Ok(1), Err(anyhow::anyhow!("Disconnected"))],
     ] {
-        let (_pending_tx, pending) = tokio::sync::watch::channel(Vec::new());
+        let (_pending_tx, pending) = tokio::sync::watch::channel(SyncWork::default());
         let (output, _snapshots) = tokio::sync::mpsc::channel(1);
         let result = cloud_session(
             stream::iter(updates),
             &pending,
             &output,
-            || async {
+            |_| async {
                 Ok(ArtifactSnapshot {
                     artifacts: vec![],
                     revision: 1,
@@ -116,13 +128,13 @@ async fn cloud_subscription_failures_exit_for_reconnect() {
         .await;
         assert!(result.is_err());
     }
-    let (_pending_tx, pending) = tokio::sync::watch::channel(Vec::new());
+    let (_pending_tx, pending) = tokio::sync::watch::channel(SyncWork::default());
     let (output, _snapshots) = tokio::sync::mpsc::channel(1);
     let result = cloud_session(
         stream::pending(),
         &pending,
         &output,
-        || async { panic!("must receive the first revision before loading") },
+        |_| async { panic!("must receive the first revision before loading") },
         |_| async { Ok(()) },
     )
     .await;
@@ -176,15 +188,11 @@ fn duplicate_snapshots_do_not_fill_the_event_channel() {
     ));
 }
 
-fn remote() -> RemoteArtifact {
-    RemoteArtifact {
+fn remote() -> BoundArtifactState {
+    BoundArtifactState {
         id: "artifact".into(),
-        user_id: "alice".into(),
-        repository_key: "repo".into(),
-        content: "initial".into(),
-        title: "Notes".into(),
+        content_hash: content_hash("initial"),
         revision: 1,
-        updated_at: 1,
     }
 }
 
@@ -225,7 +233,7 @@ async fn cloud_deletion_preserves_local_bindings_and_files() {
     feed.refresh().await.unwrap();
 
     assert!(feed.local.is_empty());
-    assert!(feed.pending.is_empty());
+    assert!(feed.work.pending.is_empty());
     assert!(
         feed.bindings
             .lock()
@@ -241,18 +249,7 @@ async fn cloud_deletion_preserves_local_bindings_and_files() {
 }
 
 #[tokio::test]
-async fn unbound_artifacts_use_cloud_without_creating_files() {
-    let (dir, mut feed) = setup().await;
-    feed.refresh().await.unwrap();
-    let view = &feed.local["artifact"];
-    assert_eq!(view.remote.content, "initial");
-    assert_eq!(view.local_path, None);
-    assert!(feed.pending.is_empty());
-    assert!(!dir.path().join("notes.md").exists());
-}
-
-#[tokio::test]
-async fn colliding_legacy_bindings_keep_cloud_content_and_pause_sync() {
+async fn colliding_legacy_bindings_pause_sync() {
     let (dir, mut feed) = setup().await;
     bind(&feed).await;
     tokio::fs::write(dir.path().join("notes.md"), "local edit")
@@ -268,16 +265,14 @@ async fn colliding_legacy_bindings_keep_cloud_content_and_pause_sync() {
     drop(guard);
     feed.apply_registry(vec![
         remote(),
-        RemoteArtifact {
+        BoundArtifactState {
             id: "second".into(),
-            content: "second content".into(),
+            content_hash: content_hash("second content"),
             ..remote()
         },
     ]);
     feed.refresh().await.unwrap();
-    assert!(feed.pending.is_empty());
-    assert_eq!(feed.local["artifact"].remote.content, "initial");
-    assert_eq!(feed.local["second"].remote.content, "second content");
+    assert!(feed.work.pending.is_empty());
     assert!(
         feed.local
             .values()
@@ -299,17 +294,22 @@ async fn baseline_survives_restart_and_detects_conflicts() {
         .await
         .unwrap();
     let mut newer = remote();
-    newer.content = "cloud edit".into();
+    newer.content_hash = content_hash("cloud edit");
     newer.revision = 2;
     feed.apply_registry(vec![newer]);
     feed.refresh().await.unwrap();
-    assert_eq!(feed.local["artifact"].remote.content, "cloud edit");
-    assert!(feed.pending.is_empty());
+    assert!(feed.work.pending.is_empty());
+    assert!(
+        feed.local["artifact"]
+            .local_error
+            .as_ref()
+            .unwrap()
+            .contains("newer")
+    );
     tokio::fs::write(dir.path().join("notes.md"), "local edit")
         .await
         .unwrap();
     feed.refresh().await.unwrap();
-    assert_eq!(feed.local["artifact"].remote.content, "local edit");
     assert!(
         feed.local["artifact"]
             .local_error
@@ -317,7 +317,7 @@ async fn baseline_survives_restart_and_detects_conflicts() {
             .unwrap()
             .contains("Both")
     );
-    assert!(feed.pending.is_empty());
+    assert!(feed.work.pending.is_empty());
 }
 
 #[tokio::test]
@@ -327,12 +327,11 @@ async fn local_edits_sync_but_missing_files_are_not_recreated() {
     let path = dir.path().join("notes.md");
     tokio::fs::write(&path, "local edit").await.unwrap();
     feed.refresh().await.unwrap();
-    assert_eq!(feed.pending.len(), 1);
-    assert_eq!(feed.pending[0].artifact.revision, 1);
+    assert_eq!(feed.work.pending.len(), 1);
+    assert_eq!(feed.work.pending[0].artifact.revision, 1);
     tokio::fs::remove_file(&path).await.unwrap();
     feed.refresh().await.unwrap();
-    assert!(feed.pending.is_empty());
-    assert_eq!(feed.local["artifact"].remote.content, "local edit");
+    assert!(feed.work.pending.is_empty());
     assert!(feed.local["artifact"].local_error.is_some());
     assert!(!path.exists());
 }
@@ -345,7 +344,7 @@ async fn interrupted_sync_ack_reconciles_baseline() {
         .await
         .unwrap();
     let mut synced = remote();
-    synced.content = "synced".into();
+    synced.content_hash = content_hash("synced");
     feed.apply_registry(vec![synced]);
     feed.refresh().await.unwrap();
     assert_eq!(
@@ -362,11 +361,11 @@ async fn interrupted_sync_ack_reconciles_baseline() {
         .await
         .unwrap();
     feed.refresh().await.unwrap();
-    assert_eq!(feed.pending.len(), 1);
+    assert_eq!(feed.work.pending.len(), 1);
 }
 
 #[tokio::test]
-async fn previews_continue_while_a_sync_holds_the_binding_lock() {
+async fn local_edits_are_tracked_while_a_sync_holds_the_binding_lock() {
     let (dir, mut feed) = setup().await;
     bind(&feed).await;
     let _in_flight = feed.bindings.lock().await.unwrap();
@@ -378,8 +377,7 @@ async fn previews_continue_while_a_sync_holds_the_binding_lock() {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(feed.local["artifact"].remote.content, content);
-        assert_eq!(feed.pending[0].content, content);
+        assert_eq!(feed.work.pending[0].content, content);
     }
 }
 
@@ -390,7 +388,7 @@ async fn flush_saves_readable_files_before_reporting_missing_ones() {
     tokio::fs::write(dir.path().join("notes.md"), "final edit")
         .await
         .unwrap();
-    let missing = RemoteArtifact {
+    let missing = BoundArtifactState {
         id: "missing".into(),
         ..remote()
     };
@@ -408,17 +406,20 @@ async fn flush_saves_readable_files_before_reporting_missing_ones() {
     let registry = Mutex::new(vec![remote(), missing]);
     let result = flush_feed(
         &mut feed,
-        || std::future::ready(Ok(registry.lock().unwrap().clone())),
+        |_| std::future::ready(Ok(registry.lock().unwrap().clone())),
         |request| {
             let mut registry = registry.lock().unwrap();
-            registry[0].content = request.content;
+            registry[0].content_hash = content_hash(&request.content);
             registry[0].revision += 1;
             std::future::ready(Ok(()))
         },
     )
     .await;
     assert!(result.is_err());
-    assert_eq!(registry.lock().unwrap()[0].content, "final edit");
+    assert_eq!(
+        registry.lock().unwrap()[0].content_hash,
+        content_hash("final edit")
+    );
     assert!(!dir.path().join("missing.md").exists());
 }
 
@@ -438,13 +439,13 @@ async fn flush_reloads_if_another_watcher_advanced_the_baseline() {
     let mut loads = 0;
     flush_feed(
         &mut feed,
-        || {
+        |_| {
             loads += 1;
             let artifact = if loads == 1 {
                 remote()
             } else {
-                RemoteArtifact {
-                    content: "synced".into(),
+                BoundArtifactState {
+                    content_hash: content_hash("synced"),
                     revision: 2,
                     ..remote()
                 }
@@ -460,23 +461,4 @@ async fn flush_reloads_if_another_watcher_advanced_the_baseline() {
     .await
     .unwrap();
     assert!(loads >= 2);
-}
-
-#[tokio::test]
-async fn registry_filters_account_and_repository() {
-    let (_dir, mut feed) = setup().await;
-    for artifact in [
-        RemoteArtifact {
-            user_id: "bob".into(),
-            ..remote()
-        },
-        RemoteArtifact {
-            repository_key: "other".into(),
-            ..remote()
-        },
-    ] {
-        feed.apply_registry(vec![artifact]);
-        feed.refresh().await.unwrap();
-        assert!(feed.local.is_empty());
-    }
 }
