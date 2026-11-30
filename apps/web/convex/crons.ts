@@ -35,4 +35,11 @@ crons.daily(
 	{}
 );
 
+crons.cron(
+	'delete expired token usage chart buckets',
+	'50 3 * * *',
+	internal.usageRetention.sweep,
+	{}
+);
+
 export default crons;
