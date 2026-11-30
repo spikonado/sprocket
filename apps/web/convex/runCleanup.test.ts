@@ -535,13 +535,15 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await expectCleanedJobs(t, jobs);
 		expect((await readTranscriptState(asUser, threadId)).totalParts).toBe(jobs.length + 1);
 
-		await t.mutation(internal.runCleanup.continueCleanup, {
-			runId,
-			completedAt: run!.completedAt!,
-			jobCursor: -1,
-			questionCursor: -1
-		});
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(
+			await asUser.run((ctx) =>
+				ctx.runMutation(
+					api.agentRuntime.finalizeExecutorRun,
+					{ runId, executionSecret: 'secret', status: 'cancelled' },
+					{ transactionLimits: { functionsScheduled: 0 } }
+				)
+			)
+		).toEqual({ accepted: true, outcome: { status: 'cancelled', error: null } });
 		expect((await readTranscriptState(asUser, threadId)).totalParts).toBe(jobs.length + 1);
 	});
 

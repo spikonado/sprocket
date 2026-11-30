@@ -160,7 +160,7 @@ describe('agentRuntime context accounting', () => {
 		vi.useRealTimers();
 	});
 
-	it('records each model call once', async () => {
+	it('records each model call once, including calls reported after the run ends', async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date('2026-08-01T23:59:30.000Z'));
 
@@ -188,6 +188,11 @@ describe('agentRuntime context accounting', () => {
 
 		await recordCall(1, modelCall());
 		await recordCall(1, modelCall());
+		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
+			runId,
+			executionSecret,
+			status: 'completed'
+		});
 
 		vi.setSystemTime(new Date('2026-08-02T00:00:30.000Z'));
 		await recordCall(2, modelCall({ longContext: true }));
