@@ -444,8 +444,13 @@ const vSearchConnectorsPayload = vSearchIntegrationsPayload.extend({
 	limit: v.optional(v.number())
 });
 
-export const vServiceDescribePayload = v.object({
-	paths: v.array(v.string())
+export const vServiceDescribePayload = v.union(
+	v.object({ integration: v.string() }),
+	v.object({ paths: v.array(v.string()) })
+);
+
+export const vServiceToolDescribePayload = v.object({
+	path: v.string()
 });
 
 // MCP arguments, schemas and content are JSON strings because Convex rejects object keys that
@@ -542,6 +547,7 @@ export const vCurrentExecutorJobPayload = v.union(
 	vRequestConnectorPayload,
 	vSearchConnectorsPayload,
 	vServiceDescribePayload,
+	vServiceToolDescribePayload,
 	vServiceCallPayload,
 	vExecCommandPayload,
 	vReadSkillPayload,
@@ -844,7 +850,24 @@ export const vAskQuestionAnswer = v.object({
 	text: v.optional(v.string())
 });
 
+const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('disabled'));
+
 const vQuestionResultFields = {
+	access: v.optional(
+		v.object({
+			integration: v.string(),
+			clis: v.array(v.object({ command: v.string() })),
+			mcpServers: v.array(
+				v.object({
+					integration: v.string(),
+					name: v.string(),
+					tools: v.array(
+						v.object({ path: v.string(), description: v.string(), policy: vToolPolicy })
+					)
+				})
+			)
+		})
+	),
 	skills: v.optional(v.array(v.object({ name: v.string(), description: v.string() }))),
 	status: v.union(
 		v.literal('pending'),
@@ -1042,32 +1065,21 @@ const vListConnectorsResult = v.object({
 	connectors: v.array(v.object({ name: v.string(), version: v.string() }))
 });
 
-const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('disabled'));
+const vIntegrationUnavailable = v.object({
+	integration: v.optional(v.string()),
+	error: v.string()
+});
 
 const vSearchIntegrationsResult = v.object({
 	results: v.array(
-		v.union(
-			v.object({
-				path: v.string(),
-				integration: v.string(),
-				description: v.string(),
-				policy: vToolPolicy
-			}),
-			v.object({
-				status: v.literal('cli'),
-				integration: v.string(),
-				command: v.string(),
-				description: v.string()
-			}),
-			v.object({
-				integration: v.string(),
-				status: v.literal('not_connected')
-			})
-		)
+		v.object({
+			integration: v.string(),
+			name: v.string(),
+			status: v.union(v.literal('connected'), v.literal('not_connected')),
+			description: v.string()
+		})
 	),
-	unavailable: v.optional(
-		v.array(v.object({ integration: v.optional(v.string()), error: v.string() }))
-	)
+	unavailable: v.optional(v.array(vIntegrationUnavailable))
 });
 
 const vSearchConnectorsResult = v.object({
@@ -1096,19 +1108,25 @@ const vSearchConnectorsResult = v.object({
 	unavailable: v.optional(v.array(v.object({ connector: v.string(), error: v.string() })))
 });
 
-const vServiceDescribeResult = v.object({
-	tools: v.array(
-		v.object({
-			path: v.string(),
-			description: v.optional(v.string()),
-			inputSchema: v.string(),
-			outputSchema: v.optional(v.string()),
-			annotations: v.optional(v.any()),
-			policy: vToolPolicy
-		})
-	),
-	missing: v.optional(v.array(v.string()))
+const vServiceToolDescription = v.object({
+	path: v.string(),
+	description: v.optional(v.string()),
+	inputSchema: v.string(),
+	outputSchema: v.optional(v.string()),
+	annotations: v.optional(v.any()),
+	policy: vToolPolicy
 });
+
+const vHistoricalServiceDescribeResult = v.object({
+	tools: v.array(vServiceToolDescription),
+	missing: v.optional(v.array(v.string())),
+	unavailable: v.optional(v.array(vIntegrationUnavailable))
+});
+
+const vServiceDescribeResult = v.union(
+	v.object({ paths: v.array(v.string()), unavailable: v.optional(v.array(vIntegrationUnavailable)) }),
+	vHistoricalServiceDescribeResult
+);
 
 const vServiceCallResult = v.object({
 	content: v.string(),
@@ -1211,6 +1229,7 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('search_connectors'),
 	v.literal('service_search'),
 	v.literal('service_describe'),
+	v.literal('service_tool_describe'),
 	v.literal('service_call'),
 	v.literal('exec_cmd'),
 	v.literal('get_workspace_instructions'),

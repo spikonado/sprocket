@@ -71,7 +71,8 @@ fn advertises_integration_skills_only_when_ready() {
         pcb_skill,
         manual_skill,
     ];
-    let installed = ["KiCad integration: Use `kicad-cli` for checks and exports.".to_string()];
+    let installed =
+        ["KiCad (ID `kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string()];
     let without_ready = context_with_connectors(&[], &skills, &installed, &[]);
     let with_ready = context_with_connectors(&[], &skills, &installed, &["kicad".to_string()]);
     let shown = without_ready.prompts(Path::new("/tmp/project"));
@@ -87,8 +88,8 @@ fn advertises_integration_skills_only_when_ready() {
 #[test]
 fn renders_ready_integrations_with_tool_usage() {
     let entries = [
-        "KiCad integration: Use `kicad-cli` for checks and exports.".to_string(),
-        "Files integration (MCP server, ID `files`)".to_string(),
+        "KiCad (ID `kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string(),
+        "Files (ID `files`): Custom MCP server. Access: MCP.".to_string(),
     ];
     let [instructions, _] =
         context_with_connectors(&[], &[], &entries, &["kicad".into(), "files".into()])
@@ -98,15 +99,7 @@ fn renders_ready_integrations_with_tool_usage() {
         .split("\n\n## ")
         .find_map(|section| section.strip_prefix("Ready integrations\n\n"))
         .unwrap();
-    assert!(integrations.starts_with(&format!("- {}\n- {}\n\n", entries[0], entries[1])));
-    for tool in [
-        "exec_cmd",
-        "search_integrations",
-        "service_describe",
-        "service_call",
-    ] {
-        assert!(integrations.contains(&format!("`{tool}`")));
-    }
+    assert_eq!(integrations, format!("- {}\n- {}", entries[0], entries[1]));
 }
 
 #[test]

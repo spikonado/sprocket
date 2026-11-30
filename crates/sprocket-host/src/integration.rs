@@ -12,7 +12,6 @@ pub trait Installer: Send + Sync {
     fn ready(&self) -> BoxFuture<'_, bool>;
     fn version(&self) -> BoxFuture<'_, Option<String>>;
 
-    /// Only called for bundles with a `software` component.
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(async { bail!("This integration has no software to install.") })
     }
@@ -35,10 +34,9 @@ pub struct Bundle {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Component {
-    Cli { command: String, guidance: String },
+    Cli { command: String },
     Mcp { url: String },
     Skill { name: String },
-    Software { name: String },
 }
 
 pub fn bundles() -> &'static [Bundle] {
@@ -55,13 +53,8 @@ pub fn bundle(id: &str) -> Option<&'static Bundle> {
     bundles().iter().find(|bundle| bundle.id == id)
 }
 
-impl Bundle {
-    fn has_software(&self) -> bool {
-        self.components
-            .iter()
-            .any(|component| matches!(component, Component::Software { .. }))
-    }
-}
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -167,7 +160,7 @@ impl Host {
 
     fn software_installer(&self, id: &str) -> anyhow::Result<&dyn Installer> {
         bundle(id)
-            .filter(|bundle| bundle.has_software())
+            .filter(|bundle| bundle.installer.as_deref() != Some("github"))
             .and_then(|bundle| self.integration_installer(bundle))
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local software."))
     }

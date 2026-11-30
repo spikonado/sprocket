@@ -796,6 +796,7 @@ async fn run_with_completion_model(
         .tool(tools.set_cwd)
         .tool(tools.search_integrations)
         .tool(tools.service_describe)
+        .tool(tools.service_tool_describe)
         .tool(tools.service_call)
         .tool(tools.link_prs)
         .tool(tools.poll_pr);

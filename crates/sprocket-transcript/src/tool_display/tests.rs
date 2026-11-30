@@ -115,6 +115,18 @@ fn tool_labels_and_summaries() {
         ),
         (
             "service_describe",
+            json!({"integration": "linear"}),
+            Some("Described Service Tools"),
+            "linear",
+        ),
+        (
+            "service_tool_describe",
+            json!({"path": "linear/search"}),
+            Some("Described Service Tool"),
+            "linear/search",
+        ),
+        (
+            "service_describe",
             json!({"paths": ["linear/search", "linear/create_issue"]}),
             Some("Described Service Tools"),
             "linear/search, linear/create_issue",

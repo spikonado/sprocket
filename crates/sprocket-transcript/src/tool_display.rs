@@ -318,16 +318,20 @@ impl<'a> ToolDisplayInput<'a> {
                 field("query").unwrap_or("Integrations").into()
             }
             "service_describe" => input
-                .get("paths")
-                .and_then(Value::as_array)
-                .map(|paths| {
-                    paths
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                .get("integration")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| {
+                    input.get("paths").and_then(Value::as_array).map(|paths| {
+                        paths
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
                 })
                 .unwrap_or_else(|| "Service tools".into()),
+            "service_tool_describe" => field("path").unwrap_or("Service tool").into(),
             "service_call" => field("path").unwrap_or("Service tool").into(),
             name @ ("request_connector" | "request_integration") => {
                 let key = if name == "request_connector" {
@@ -419,6 +423,7 @@ fn label(name: &str) -> Option<String> {
                 "Searched Integrations"
             }
             "service_describe" => "Described Service Tools",
+            "service_tool_describe" => "Described Service Tool",
             "service_call" => "Called Service Tool",
             "request_connector" | "request_integration" => "Requested Integration",
             name => return Some(titleize(name)),

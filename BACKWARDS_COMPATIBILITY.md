@@ -247,7 +247,8 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - Historical tool results without a matching completion call, including `executor-job:<id>` call IDs. Their `name`, `callId`, and optional `input` preserve details unavailable in a call item.
 - `spawn_subagent` calls with `threadId`, from before follow-ups moved to `control_subagent`.
 - Retired tool names `exec_command`, `control_command`, `poll_command`, `write_stdin` and `await_question`, their historical `yieldTimeMs` values, and question text, options and poll IDs in results.
-- Retired integration tool names `service_search`, `search_connectors` and `request_connector` in stored jobs and transcripts, including search `limit`, request `connector`, and result `connector` and `connectorId` fields.
+- Retired integration tool names `service_search`, `search_connectors` and `request_connector`, including search `limit`, request `connector`, and tool, CLI and not-connected search results using `connector` and `connectorId`. Search failures retain `unavailable` entries with `connector` and `error`.
+- Historical `service_describe` jobs with `paths` payloads and results without `unavailable`, including optional `missing`. Tool descriptors retain JSON-string schemas, required `policy`, and optional `description`, `outputSchema` and `annotations`.
 - The optional `workdir` on `vExecCommandPayload`, shown as `(cwd …)` in the UI and ignored on replay.
 - Retired tool kinds: the old artifact create and update tools, Browserbase `browser_observe`, `browser_act` and `browser_extract`, Firecrawl `browser_interact` and `browser_screenshot`, `screenshot_url`, and `list_connectors`.
 - Scope and thread metadata on artifact tool payloads and results.

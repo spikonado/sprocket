@@ -664,7 +664,7 @@ describe('integration bundles', () => {
 		id: 'github',
 		name: 'GitHub',
 		description: 'Manage repositories and pull requests',
-		components: [{ type: 'cli', command: 'gh', guidance: 'Use gh for GitHub operations' }],
+		components: [{ type: 'cli', command: 'gh' }],
 		state: 'needsAuth',
 		error: null,
 		updateAvailable: false,
@@ -688,6 +688,23 @@ describe('integration bundles', () => {
 			run: (client: LocalApi) => client.startConnectorSignIn('user-1', { connector: 'vercel' })
 		}
 	];
+
+	it('reads integration bundles with CLI, skill, and MCP components', async () => {
+		const components: IntegrationBundleStatus['components'] = [
+			...bundle.components,
+			{ type: 'skill', name: 'example-skill' },
+			{ type: 'mcp', url: 'https://example.com/mcp' }
+		];
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json([{ ...bundle, components }]))
+		);
+
+		await expect(
+			createLocalClient('http://127.0.0.1:7731').fetchIntegrationBundles('user-1')
+		).resolves.toMatchObject([{ id: bundle.id, components }]);
+	});
 
 	it.each(setupCases)(
 		'awaits enabling $id before setup at $path',

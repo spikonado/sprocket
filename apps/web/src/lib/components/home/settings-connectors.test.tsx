@@ -20,7 +20,7 @@ function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBun
 		id: 'kicad',
 		name: 'KiCad',
 		description: 'Design PCBs',
-		components: [{ type: 'software', name: 'KiCad' }],
+		components: [],
 		state: 'notInstalled',
 		error: null,
 		updateAvailable: false,

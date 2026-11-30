@@ -45,10 +45,7 @@ import webflow from './webflow/integration.json' with { type: 'json' };
 import zapier from './zapier/integration.json' with { type: 'json' };
 
 export type IntegrationComponent =
-	| { type: 'cli'; command: string; guidance: string }
-	| { type: 'skill'; name: string }
-	| { type: 'mcp'; url: string }
-	| { type: 'software'; name: string };
+	{ type: 'cli'; command: string } | { type: 'skill'; name: string } | { type: 'mcp'; url: string };
 
 export type IntegrationPackage = {
 	id: string;
@@ -107,7 +104,7 @@ export const integrationCatalog = [
 	vercel,
 	webflow,
 	zapier
-] as IntegrationPackage[];
+] as readonly IntegrationPackage[];
 
 export type RemoteMcpIntegration = IntegrationPackage & { url: string };
 
@@ -118,8 +115,8 @@ export function integrationEnabled(
 	return preferences?.find((preference) => preference.id === id)?.enabled ?? true;
 }
 
-export function installsSoftware(integration: Pick<IntegrationPackage, 'components'>) {
-	return integration.components.some((component) => component.type === 'software');
+export function installsSoftware({ installer }: Pick<IntegrationPackage, 'installer'>) {
+	return installer === kicad.installer || installer === vercel.installer;
 }
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>

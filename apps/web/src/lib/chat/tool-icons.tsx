@@ -98,6 +98,7 @@ export function toolKindIcon(kind: string): LucideIcon {
 		case 'search_integrations':
 			return TextSearch;
 		case 'service_describe':
+		case 'service_tool_describe':
 			return BookOpen;
 		case 'service_call':
 			return Plug;

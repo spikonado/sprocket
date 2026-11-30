@@ -291,10 +291,9 @@ const integrationBundleSchema = z.object({
 	description: z.string(),
 	components: z.array(
 		z.discriminatedUnion('type', [
-			z.object({ type: z.literal('cli'), command: z.string(), guidance: z.string() }),
+			z.object({ type: z.literal('cli'), command: z.string() }),
 			z.object({ type: z.literal('skill'), name: z.string() }),
-			z.object({ type: z.literal('mcp'), url: z.string() }),
-			z.object({ type: z.literal('software'), name: z.string() })
+			z.object({ type: z.literal('mcp'), url: z.string() })
 		])
 	),
 	state: z.enum(['notInstalled', 'installing', 'needsAuth', 'ready', 'failed']),

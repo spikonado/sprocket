@@ -58,6 +58,63 @@ impl McpTransport {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+pub struct CustomMcpServer {
+    pub name: String,
+    #[serde(flatten)]
+    pub transport: McpTransport,
+}
+
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(inline)]
+pub enum IntegrationRequest {
+    Known(String),
+    Custom(CustomMcpServer),
+}
+
+// Preserve field errors that derived untagged deserialization would hide.
+impl<'de> Deserialize<'de> for IntegrationRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
+            Value::String(id) => Ok(Self::Known(id)),
+            value => serde_json::from_value(value)
+                .map(Self::Custom)
+                .map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrationAccess {
+    pub integration: String,
+    pub clis: Vec<IntegrationCli>,
+    pub mcp_servers: Vec<IntegrationMcpServer>,
+    // Match skills against the verified components, which can have their own IDs.
+    #[serde(skip)]
+    pub skill_integrations: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrationCli {
+    pub command: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrationMcpServer {
+    pub integration: String,
+    pub name: String,
+    pub tools: Vec<IntegrationMcpTool>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrationMcpTool {
+    pub path: String,
+    pub description: String,
+    pub policy: ToolPolicy,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ToolPolicy {
@@ -73,23 +130,18 @@ impl ToolPolicy {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum SearchHit {
-    NotConnected {
-        integration: String,
-    },
-    Cli {
-        integration: String,
-        command: String,
-        description: String,
-    },
-    #[serde(untagged)]
-    Connected {
-        path: String,
-        integration: String,
-        description: String,
-        policy: ToolPolicy,
-    },
+pub struct SearchHit {
+    pub integration: String,
+    pub name: String,
+    pub status: IntegrationStatus,
+    pub description: String,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IntegrationStatus {
+    Connected,
+    NotConnected,
 }
 
 #[derive(Debug, Serialize)]
@@ -124,6 +176,15 @@ pub struct Descriptions {
     pub tools: Vec<ToolDescription>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unavailable: Vec<Unavailable>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrationTools {
+    pub paths: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unavailable: Vec<Unavailable>,
 }
 
 /// A tool ready to call, named for the approval prompt.
@@ -156,6 +217,11 @@ pub trait ServiceHub: Send + Sync {
 
     /// The name of an integration `request_integration` can set up by ID.
     fn integration_name(&self, id: &str) -> Option<String>;
+
+    fn integration_access<'a>(
+        &'a self,
+        request: &'a IntegrationRequest,
+    ) -> BoxFuture<'a, anyhow::Result<IntegrationAccess>>;
 }
 
 /// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.

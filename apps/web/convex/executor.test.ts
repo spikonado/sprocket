@@ -116,23 +116,29 @@ const commandResult = {
 describe('executor', () => {
 	it.each([
 		{
+			scenario: 'integration search with partial discovery failures',
 			kind: 'search_integrations',
 			payload: { query: 'issues' },
 			result: {
 				results: [
 					{
-						path: 'remote:work-tracker/search',
 						integration: 'remote:work-tracker',
-						description: 'Search issues',
-						policy: 'enabled'
+						name: 'Work tracker',
+						status: 'connected',
+						description: 'Track and search issues'
 					},
 					{
-						status: 'cli',
 						integration: 'github',
-						command: 'gh',
+						name: 'GitHub',
+						status: 'connected',
 						description: 'Use gh issue list'
 					},
-					{ status: 'not_connected', integration: 'remote:other-tracker' }
+					{
+						integration: 'remote:other-tracker',
+						name: 'Other tracker',
+						status: 'not_connected',
+						description: 'Manage issues'
+					}
 				],
 				unavailable: [
 					{ integration: 'remote:offline', error: 'Connection closed' },
@@ -141,6 +147,31 @@ describe('executor', () => {
 			}
 		},
 		{
+			scenario: 'integration search without failures',
+			kind: 'search_integrations',
+			payload: { query: 'issues' },
+			result: {
+				results: [
+					{
+						integration: 'github',
+						name: 'GitHub',
+						status: 'connected',
+						description: 'Use gh issue list'
+					}
+				]
+			}
+		},
+		{
+			scenario: 'integration search preference failure',
+			kind: 'search_integrations',
+			payload: { query: 'issues' },
+			result: {
+				results: [],
+				unavailable: [{ error: 'Integration preferences unavailable' }]
+			}
+		},
+		{
+			scenario: 'released connector search',
 			kind: 'search_connectors',
 			payload: { query: 'issues', limit: 5 },
 			result: {
@@ -166,8 +197,73 @@ describe('executor', () => {
 				],
 				unavailable: [{ connector: 'Offline', error: 'Connection closed' }]
 			}
+		},
+		{
+			scenario: 'released service search',
+			kind: 'service_search',
+			payload: { query: 'issues', limit: 5 },
+			result: {
+				results: [
+					{ path: 'remote:work-tracker/search', connector: 'Work tracker', policy: 'ask' },
+					{
+						connector: 'Other tracker',
+						connectorId: 'remote:other-tracker',
+						status: 'not_connected'
+					}
+				],
+				unavailable: [{ connector: 'Offline', error: 'Connection closed' }]
+			}
+		},
+		{
+			scenario: 'integration tool discovery with partial failures',
+			kind: 'service_describe',
+			payload: { integration: 'remote:work-tracker' },
+			result: {
+				paths: ['remote:work-tracker/search'],
+				unavailable: [{ error: 'Local MCP connectors: unavailable' }]
+			}
+		},
+		{
+			scenario: 'schema discovery preference failure',
+			kind: 'service_describe',
+			payload: { integration: 'remote:work-tracker' },
+			result: {
+				paths: [],
+				unavailable: [{ error: 'Integration preferences unavailable' }]
+			}
+		},
+		{
+			scenario: 'exact-path tool schema discovery',
+			kind: 'service_tool_describe',
+			payload: { path: 'remote:other-tracker/search' },
+			result: {
+				tools: [{
+					path: 'remote:other-tracker/search',
+					inputSchema: '{"type":"object"}',
+					policy: 'ask'
+				}]
+			}
+		},
+		{
+			scenario: 'released schema discovery',
+			kind: 'service_describe',
+			payload: { paths: ['remote:work-tracker/search', 'remote:work-tracker/missing'] },
+			result: {
+				tools: [
+					{
+						path: 'remote:work-tracker/search',
+						description: 'Search issues',
+						inputSchema:
+							'{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}',
+						outputSchema: '{"type":"array"}',
+						annotations: { readOnlyHint: true },
+						policy: 'enabled'
+					}
+				],
+				missing: ['remote:work-tracker/missing']
+			}
 		}
-	] as const)('preserves $kind results in transcripts', async ({ kind, payload, result }) => {
+	] as const)('persists $scenario results', async ({ kind, payload, result }) => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const executionSecret = `integration-search-${kind}`;
@@ -202,6 +298,9 @@ describe('executor', () => {
 				result
 			})
 		).resolves.toBe(true);
+		await expect(
+			asUser.query(api.executor.getJob, { runId, jobId, executionSecret })
+		).resolves.toMatchObject({ status: 'completed', result });
 		const parts = await readTranscriptRange(asUser, threadId, 0, 3);
 		expect(parts.parts.find((part) => part.tool?.status === 'completed')?.tool?.output).toEqual(
 			result
@@ -619,6 +718,30 @@ describe('executor', () => {
 
 			const resultsByClient = {
 				current: { status, ...(answered && { answer: { optionId: 'safe' } }) },
+				...(answered && {
+					connected: {
+						status,
+						answer: { optionId: 'connected' },
+						access: {
+							integration: 'github',
+							clis: [{ command: 'gh' }],
+							mcpServers: [
+								{
+									integration: 'remote:work-tracker',
+									name: 'Work tracker',
+									tools: [
+										{
+											path: 'remote:work-tracker/search',
+											description: 'Search issues',
+											policy: 'enabled'
+										}
+									]
+								}
+							]
+						},
+						skills: [{ name: 'github', description: 'Work with GitHub repositories.' }]
+					}
+				}),
 				released: {
 					pending: status === 'pending',
 					timedOut: status === 'timedOut',
@@ -627,7 +750,7 @@ describe('executor', () => {
 				}
 			} satisfies Record<string, Infer<typeof vPollQuestionResult>>;
 
-			for (const kind of ['ask_question', 'poll_question'] as const) {
+			for (const kind of ['ask_question', 'request_integration', 'poll_question'] as const) {
 				for (const [client, pollResult] of Object.entries(resultsByClient)) {
 					const { asUser, runId, jobId, claimId, executionSecret } = await seedRunWithJob(t, {
 						executionSecret: `compact-question-${kind}-${client}-${status}`
@@ -656,11 +779,13 @@ describe('executor', () => {
 							payload:
 								kind === 'ask_question'
 									? { question: 'Which configuration?', options: [{ id: 'safe', label: 'Safe' }] }
-									: { questionId }
+									: kind === 'request_integration'
+										? { integration: 'github' }
+										: { questionId }
 						});
 					});
 
-					const result = kind === 'ask_question' ? { ...pollResult, questionId } : pollResult;
+					const result = kind === 'poll_question' ? pollResult : { ...pollResult, questionId };
 
 					await expect(
 						asUser.mutation(api.executor.complete, {
@@ -675,6 +800,13 @@ describe('executor', () => {
 					const stored = await t.run(async (ctx) => ctx.db.get('executorJobs', jobId));
 
 					expect(stored?.result).toEqual(result);
+					await expect(
+						asUser.query(api.executor.getJob, { runId, jobId, executionSecret })
+					).resolves.toMatchObject({
+						status: 'completed',
+						result,
+						part: { tool: { status: 'completed', output: result } }
+					});
 				}
 			}
 		}

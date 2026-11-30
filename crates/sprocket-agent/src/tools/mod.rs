@@ -38,6 +38,7 @@ use self::pull_requests::{LinkPrsTool, PollPrTool};
 use self::questions::{AskQuestionTool, PollQuestionTool};
 use self::services::{
     RequestIntegrationTool, SearchIntegrationsTool, ServiceCallTool, ServiceDescribeTool,
+    ServiceToolDescribeTool,
 };
 use self::skills::ReadSkillTool;
 use self::subagents::{ControlSubagentTool, PollSubagentTool, SpawnSubagentTool};
@@ -77,6 +78,7 @@ pub(crate) const AGENT_TOOLS: &[(&str, NormalizeToolArgs)] = &[
     agent_tool::<SearchIntegrationsTool>(),
     agent_tool::<ServiceCallTool>(),
     agent_tool::<ServiceDescribeTool>(),
+    agent_tool::<ServiceToolDescribeTool>(),
     agent_tool::<SetCwdTool>(),
     agent_tool::<SpawnSubagentTool>(),
     agent_tool::<WebSearchTool>(),
@@ -129,6 +131,7 @@ pub(crate) struct AgentToolSet {
     pub(crate) report_order: ReportOrderTool,
     pub(crate) search_integrations: SearchIntegrationsTool,
     pub(crate) service_describe: ServiceDescribeTool,
+    pub(crate) service_tool_describe: ServiceToolDescribeTool,
     pub(crate) service_call: ServiceCallTool,
     pub(crate) request_integration: RequestIntegrationTool,
 }
@@ -272,6 +275,7 @@ pub(crate) fn agent_tools(
         poll_checkout: PollCheckoutTool(context.clone()),
         search_integrations: SearchIntegrationsTool(context.clone()),
         service_describe: ServiceDescribeTool(context.clone()),
+        service_tool_describe: ServiceToolDescribeTool(context.clone()),
         service_call: ServiceCallTool(context.clone()),
         request_integration: RequestIntegrationTool(context.clone()),
         report_order: ReportOrderTool(context),

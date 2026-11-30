@@ -103,14 +103,11 @@ fn connectors_section(connectors: &[String]) -> String {
     if connectors.is_empty() {
         "No integrations are ready to use.".to_string()
     } else {
-        let entries = connectors
+        connectors
             .iter()
             .map(|connector| format!("- {connector}"))
             .collect::<Vec<_>>()
-            .join("\n");
-        format!(
-            "{entries}\n\nRun CLI commands with `exec_cmd`. For MCP integrations, discover tools with `search_integrations`, read their schemas with `service_describe`, then call them with `service_call`. MCP servers connect on demand. This list does not confirm they are reachable."
-        )
+            .join("\n")
     }
 }
 

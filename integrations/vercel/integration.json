@@ -1,14 +1,9 @@
 {
 	"id": "vercel",
 	"name": "Vercel",
-	"description": "Deploy projects and manage hosting, deployments, logs, environment variables, and domains.",
+	"description": "Deploy projects, check deployment logs, and manage environment variables and domains.",
 	"components": [
-		{ "type": "software", "name": "Vercel CLI" },
-		{
-			"type": "cli",
-			"command": "vercel",
-			"guidance": "Use `vercel` for deployments. Read the deploying skill and pass `--non-interactive` to every command."
-		},
+		{ "type": "cli", "command": "vercel" },
 		{ "type": "skill", "name": "deploying" }
 	],
 	"installer": "vercel"
