@@ -281,6 +281,11 @@ function projectTrigger(name: string) {
 	return screen.findByRole('button', { name: `Select project. Current project: ${name}` });
 }
 
+function closeInbox() {
+	const inbox = screen.getByRole('complementary', { name: 'Thread inbox' });
+	fireEvent.click(within(inbox).getAllByRole('button', { name: 'Close sidebar' })[0]!);
+}
+
 async function openProjectFromHeading(from: string, target: string) {
 	fireEvent.click(await projectTrigger(from));
 	fireEvent.click(
@@ -1503,6 +1508,7 @@ it('renders transcript snapshots progressively and allows sending before older h
 		)
 	);
 	fireEvent.click(await screen.findByText('Remote robot work'));
+	closeInbox();
 	await waitFor(() => expect(update).toBeDefined());
 	expect(screen.queryByText('Loading conversation history...')).toBeNull();
 	act(() => update?.({ type: 'downloading' }));
@@ -1532,6 +1538,36 @@ it('renders transcript snapshots progressively and allows sending before older h
 	});
 	expect(await screen.findByText('An older robot update')).toBeTruthy();
 	await waitFor(() => expect(screen.queryByText('Loading history')).toBeNull());
+});
+
+it('pauses inbox reads while collapsed or in Settings and refreshes on return', async () => {
+	const { client, thread } = await renderThreadLaunch();
+
+	const inboxQueries = [
+		api.inbox.list,
+		api.threads.ancestorChain,
+		api.threads.subtreeSummaryForThread
+	];
+
+	const subscriptions = () => inboxQueries.map((query) => client.isSubscribed(query));
+	expect(subscriptions()).toEqual([true, true, true]);
+
+	closeInbox();
+	await waitFor(() => expect(subscriptions()).toEqual([false, false, false]));
+	expect(client.isSubscribed(api.chat.selectedThreadLifecycle)).toBe(true);
+
+	client.registerPaginatedQuery(api.inbox.list, [{ ...thread, title: 'Renamed while hidden' }]);
+	fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+	expect(
+		await screen.findByRole('button', { name: 'Renamed while hidden', current: 'page' })
+	).toBeTruthy();
+
+	fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+	await waitFor(() => expect(subscriptions()).toEqual([false, false, false]));
+	expect(client.isSubscribed(api.chat.selectedThreadLifecycle)).toBe(true);
+
+	fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+	await waitFor(() => expect(subscriptions()).toEqual([true, true, true]));
 });
 
 it('launches the continuation prompt after an agent question is answered', async () => {
