@@ -22,7 +22,7 @@
 		"concurrently": "^10.0.0",
 		"convex": "catalog:",
 		"oxlint": "1.94.0",
-		"tldts": "7.4.19",
+		"tldts": "7.5.5",
 		"vercel": "catalog:",
 		"workos": "catalog:",
 		"wrangler": "^4.164.0"
