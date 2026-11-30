@@ -493,7 +493,7 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
 }
 
 #[test]
-fn mcp_discovery_describes_enabled_tools_and_still_accepts_exact_paths() {
+fn mcp_discovery_lists_and_describes_only_callable_tools() {
     let mut server = McpServer {
         connector: McpConnector {
             id: "remote:files".into(),
@@ -517,22 +517,21 @@ fn mcp_discovery_describes_enabled_tools_and_still_accepts_exact_paths() {
         .unwrap(),
     );
     read.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
-    let tools = vec![
-        read,
-        Tool::new("delete", "Delete a file", JsonObject::new()),
-    ];
-    for path in ["remote:files", "remote:files/dir/read"] {
-        let described = describe_server_tools(path, &server, tools.clone());
-        assert_eq!(described.len(), 1);
-        assert_eq!(described[0].path, "remote:files/dir/read");
-        assert_eq!(described[0].description, "Read a file");
-        assert_eq!(described[0].policy, ToolPolicy::Enabled);
-        assert_eq!(described[0].input_schema["required"][0], "path");
-    }
+    let delete = Tool::new("delete", "Delete a file", JsonObject::new());
+    assert_eq!(
+        callable_tool_paths(&server, &[read.clone(), delete.clone()]),
+        ["remote:files/dir/read"]
+    );
+    let described = describe_tool(&server, read).unwrap();
+    assert_eq!(described.path, "remote:files/dir/read");
+    assert_eq!(described.description, "Read a file");
+    assert_eq!(described.policy, ToolPolicy::Enabled);
+    assert_eq!(described.input_schema["required"][0], "path");
+    assert!(describe_tool(&server, delete).is_err());
 }
 
 #[tokio::test]
-async fn discovery_reports_preference_and_connection_failures_instead_of_missing_tools() {
+async fn discovery_reports_preference_and_connection_failures() {
     let directory = tempfile::tempdir().unwrap();
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
@@ -550,14 +549,8 @@ async fn discovery_reports_preference_and_connection_failures_instead_of_missing
             .error
             .contains("Integration preferences")
     );
-    let described = hub.describe(&["files".into()]).await;
-    assert!(described.missing.is_empty());
-    assert_eq!(described.unavailable.len(), 1);
-    assert!(
-        described.unavailable[0]
-            .error
-            .contains("Integration preferences")
-    );
+    let error = hub.integration_tools("files").await.unwrap_err();
+    assert!(format!("{error:#}").contains("Integration preferences"));
 
     let connector = host
         .mcp
@@ -574,18 +567,8 @@ async fn discovery_reports_preference_and_connection_failures_instead_of_missing
             },
         )
         .unwrap();
-    let described = hub
-        .describe_tools(std::slice::from_ref(&connector.id), &[])
-        .await;
-    assert!(described.missing.is_empty());
-    assert_eq!(described.unavailable.len(), 1);
-    assert_eq!(
-        described.unavailable[0].integration.as_deref(),
-        Some(connector.id.as_str())
-    );
-    assert!(
-        described.unavailable[0]
-            .error
-            .contains("Could not connect to MCP server 'Files'")
-    );
+    let Err(error) = hub.server_tools(&connector.id, &[]).await else {
+        panic!("connecting to a missing MCP server succeeded");
+    };
+    assert!(format!("{error:#}").contains("Could not connect to MCP server 'Files'"));
 }

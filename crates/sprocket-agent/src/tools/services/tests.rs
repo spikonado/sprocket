@@ -59,7 +59,7 @@ fn has_reserved_convex_key(value: &Value) -> bool {
 fn stored_service_jobs_have_no_keys_convex_rejects() {
     let schema = json!({ "$schema": "https://json-schema.org/draft/2020-12/schema" });
     let mut payload = json!({ "path": "gh/search", "arguments": { "_meta": {} } });
-    let mut described = json!({ "tools": [{ "path": "gh/search", "inputSchema": schema }] });
+    let mut described = json!({ "path": "gh/search", "inputSchema": schema });
     let mut called = json!({
         "content": [{ "type": "text", "text": "ok", "_meta": {} }],
         "structuredContent": { "_id": 1 },

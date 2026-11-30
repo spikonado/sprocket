@@ -12,8 +12,8 @@ use super::questions::{
 };
 use crate::secret_redaction::redact_secrets;
 use crate::services::{
-    Descriptions, IntegrationRequest, IntegrationTools, JsonObject, SearchResults, ServiceHub,
-    ServiceTool, SharedServiceHub, ToolPolicy, split_tool_path,
+    IntegrationRequest, JsonObject, SearchResults, ServiceHub, ServiceTool, SharedServiceHub,
+    ToolPolicy, split_tool_path,
 };
 
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
@@ -105,12 +105,8 @@ pub(super) fn encode_stored_payload(kind: &str, payload: &mut Value) {
 pub(super) fn encode_stored_result(kind: &str, result: &mut Value) {
     match kind {
         ServiceToolDescribeTool::NAME => {
-            if let Some(tools) = result.get_mut("tools").and_then(Value::as_array_mut) {
-                for tool in tools {
-                    stringify_field(tool, "inputSchema");
-                    stringify_field(tool, "outputSchema");
-                }
-            }
+            stringify_field(result, "inputSchema");
+            stringify_field(result, "outputSchema");
         }
         ServiceCallTool::NAME => {
             stringify_field(result, "content");
@@ -168,7 +164,7 @@ impl rig::tool::Tool for ServiceDescribeTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Discover available MCP tools for one integration ID from search_integrations. Connects to the server on demand and reports discovery failures in unavailable. Use service_tool_describe with an exact tool path to read a tool's schemas.".to_string()
+        "List the MCP tool paths of one integration ID from search_integrations. Use service_tool_describe with a path to read that tool's schemas.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -184,18 +180,12 @@ impl rig::tool::Tool for ServiceDescribeTool {
         if args.integration.trim().is_empty() || args.integration.contains('/') {
             return Err(tool_failure("Provide one integration ID, not a tool path."));
         }
-        let paths = vec![args.integration.clone()];
+        let integration = args.integration.clone();
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
             cancelled_read(&cancellation, async {
-                let descriptions = hub.describe(&paths).await;
-                Ok::<IntegrationTools, _>(IntegrationTools {
-                    paths: descriptions
-                        .tools
-                        .into_iter()
-                        .map(|tool| tool.path)
-                        .collect(),
-                    unavailable: descriptions.unavailable,
-                })
+                hub.integration_tools(&integration)
+                    .await
+                    .map_err(tool_error)
             })
             .await
         })
@@ -224,10 +214,10 @@ impl rig::tool::Tool for ServiceToolDescribeTool {
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
         validate_exact_tool_path(&args.path)?;
-        let paths = vec![args.path.clone()];
+        let path = args.path.clone();
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
             cancelled_read(&cancellation, async {
-                Ok::<Descriptions, _>(hub.describe(&paths).await)
+                hub.describe_tool(&path).await.map_err(tool_error)
             })
             .await
         })

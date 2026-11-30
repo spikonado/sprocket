@@ -171,20 +171,9 @@ pub struct ToolDescription {
     pub policy: ToolPolicy,
 }
 
-#[derive(Debug, Default, Serialize)]
-pub struct Descriptions {
-    pub tools: Vec<ToolDescription>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub missing: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub unavailable: Vec<Unavailable>,
-}
-
 #[derive(Debug, Serialize)]
 pub struct IntegrationTools {
     pub paths: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub unavailable: Vec<Unavailable>,
 }
 
 /// A tool ready to call, named for the approval prompt.
@@ -199,7 +188,13 @@ pub struct ServiceTool {
 pub trait ServiceHub: Send + Sync {
     fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults>;
 
-    fn describe<'a>(&'a self, paths: &'a [String]) -> BoxFuture<'a, Descriptions>;
+    fn integration_tools<'a>(
+        &'a self,
+        integration: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>>;
+
+    fn describe_tool<'a>(&'a self, path: &'a str)
+    -> BoxFuture<'a, anyhow::Result<ToolDescription>>;
 
     fn tool<'a>(&'a self, path: &'a str) -> BoxFuture<'a, anyhow::Result<ServiceTool>>;
 

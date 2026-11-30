@@ -9,10 +9,10 @@ use rmcp::model::Tool;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sprocket_agent::services::{
-    Descriptions, IntegrationAccess, IntegrationCli, IntegrationMcpServer, IntegrationMcpTool,
-    IntegrationRequest, IntegrationStatus, JsonObject, SearchHit, SearchResults, ServiceHub,
-    ServiceTool, SharedServiceHub, ToolDescription, ToolPolicy, Unavailable, mcp_http_url,
-    split_tool_path,
+    IntegrationAccess, IntegrationCli, IntegrationMcpServer, IntegrationMcpTool,
+    IntegrationRequest, IntegrationStatus, IntegrationTools, JsonObject, SearchHit, SearchResults,
+    ServiceHub, ServiceTool, SharedServiceHub, ToolDescription, ToolPolicy, Unavailable,
+    mcp_http_url, split_tool_path,
 };
 
 use crate::Host;
@@ -503,35 +503,6 @@ impl RunServiceHub {
         }))
         .await
     }
-
-    async fn describe_tools(
-        &self,
-        paths: &[String],
-        preferences: &[IntegrationPreference],
-    ) -> Descriptions {
-        let mut result = Descriptions::default();
-        for (path, id, resolved) in join_all(paths.iter().map(|path| async move {
-            let id = split_tool_path(path).map_or(path.as_str(), |(id, _)| id);
-            (path, id, self.server_tools(id, preferences).await)
-        }))
-        .await
-        {
-            match resolved {
-                Ok((server, _, tools)) => {
-                    let descriptions = describe_server_tools(path, &server, tools);
-                    if descriptions.is_empty() {
-                        result.missing.push(path.clone());
-                    }
-                    result.tools.extend(descriptions);
-                }
-                Err(error) => result.unavailable.push(Unavailable {
-                    integration: Some(id.to_string()),
-                    error: format!("{error:#}"),
-                }),
-            }
-        }
-        result
-    }
 }
 
 impl ServiceHub for RunServiceHub {
@@ -626,21 +597,27 @@ impl ServiceHub for RunServiceHub {
         })
     }
 
-    fn describe<'a>(&'a self, paths: &'a [String]) -> BoxFuture<'a, Descriptions> {
+    fn integration_tools<'a>(
+        &'a self,
+        integration: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>> {
         Box::pin(async move {
-            let preferences = match self.preferences().await {
-                Ok(preferences) => preferences,
-                Err(error) => {
-                    return Descriptions {
-                        unavailable: vec![Unavailable {
-                            integration: None,
-                            error: format!("Integration preferences: {error:#}"),
-                        }],
-                        ..Descriptions::default()
-                    };
-                }
-            };
-            self.describe_tools(paths, &preferences).await
+            let preferences = self.preferences().await?;
+            let (server, _, tools) = self.server_tools(integration, &preferences).await?;
+            Ok(IntegrationTools {
+                paths: callable_tool_paths(&server, &tools),
+            })
+        })
+    }
+
+    fn describe_tool<'a>(
+        &'a self,
+        path: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<ToolDescription>> {
+        Box::pin(async move {
+            let preferences = self.preferences().await?;
+            let (server, _, tool) = self.resolve(path, &preferences).await?;
+            describe_tool(&server, tool)
         })
     }
 
@@ -850,30 +827,35 @@ fn local_hits(
         .collect()
 }
 
-fn describe_server_tools(path: &str, server: &McpServer, tools: Vec<Tool>) -> Vec<ToolDescription> {
-    let name = split_tool_path(path).map(|(_, name)| name);
+fn callable_tool_paths(server: &McpServer, tools: &[Tool]) -> Vec<String> {
     tools
-        .into_iter()
-        .filter(|tool| name.is_none_or(|name| tool.name == name))
-        .filter_map(|tool| {
-            let policy = effective_policy(server, &tool);
-            (policy != ToolPolicy::Disabled).then(|| ToolDescription {
-                path: format!("{}/{}", server.connector.id, tool.name),
-                policy,
-                description: tool
-                    .description
-                    .map(|value| value.into_owned())
-                    .unwrap_or_default(),
-                input_schema: Value::Object((*tool.input_schema).clone()),
-                output_schema: tool
-                    .output_schema
-                    .map(|value| Value::Object((*value).clone())),
-                annotations: tool
-                    .annotations
-                    .map(|value| serde_json::to_value(value).expect("serializable annotations")),
-            })
-        })
+        .iter()
+        .filter(|tool| effective_policy(server, tool) != ToolPolicy::Disabled)
+        .map(|tool| format!("{}/{}", server.connector.id, tool.name))
         .collect()
+}
+
+fn describe_tool(server: &McpServer, tool: Tool) -> anyhow::Result<ToolDescription> {
+    let policy = effective_policy(server, &tool);
+    ensure!(
+        policy != ToolPolicy::Disabled,
+        "This service tool is disabled in Settings."
+    );
+    Ok(ToolDescription {
+        path: format!("{}/{}", server.connector.id, tool.name),
+        policy,
+        description: tool
+            .description
+            .map(|value| value.into_owned())
+            .unwrap_or_default(),
+        input_schema: Value::Object((*tool.input_schema).clone()),
+        output_schema: tool
+            .output_schema
+            .map(|value| Value::Object((*value).clone())),
+        annotations: tool
+            .annotations
+            .map(|value| serde_json::to_value(value).expect("serializable annotations")),
+    })
 }
 
 fn read_only(tool: &Tool) -> bool {

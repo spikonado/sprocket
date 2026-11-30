@@ -4,8 +4,8 @@ use futures::future::BoxFuture;
 
 use super::*;
 use crate::services::{
-    Descriptions, IntegrationCli, IntegrationMcpServer, IntegrationMcpTool, JsonObject,
-    SearchResults, ServiceTool, ToolPolicy,
+    IntegrationCli, IntegrationMcpServer, IntegrationMcpTool, IntegrationTools, JsonObject,
+    SearchResults, ServiceTool, ToolDescription, ToolPolicy,
 };
 
 fn snapshot(question_id: &str, status: &str) -> QuestionSnapshot {
@@ -119,7 +119,14 @@ impl ServiceHub for IntegrationAccessStub {
         unreachable!()
     }
 
-    fn describe<'a>(&'a self, _: &'a [String]) -> BoxFuture<'a, Descriptions> {
+    fn integration_tools<'a>(
+        &'a self,
+        _: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>> {
+        unreachable!()
+    }
+
+    fn describe_tool<'a>(&'a self, _: &'a str) -> BoxFuture<'a, anyhow::Result<ToolDescription>> {
         unreachable!()
     }
 
