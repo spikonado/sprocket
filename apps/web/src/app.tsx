@@ -488,6 +488,8 @@ export default function App({
 	const [sidebarOpen, setSidebarOpen] = useState(true);
 	const [viewportWidth, setViewportWidth] = useState(0);
 	const sidebarVisible = sidebarOpen || (settingsOpen && viewportWidth >= 768);
+	const inboxVisible = sidebarOpen && !settingsOpen;
+	const inboxEnabled = authReady && inboxVisible;
 	const [projectFilter, setProjectFilter] = useState<string[]>([]);
 	const [settledInboxOpen, setSettledInboxOpen] = useState(false);
 	const [threadSearch, setThreadSearch] = useState('');
@@ -664,7 +666,8 @@ export default function App({
 	}, [inboxProjects, projectFilter]);
 
 	const inbox = useThreadInbox({
-		enabled: authReady,
+		userId: authReady ? signedInUserId : null,
+		visible: inboxVisible,
 		repositoryKeys: inboxProjectKeys,
 		settledOpen: settledInboxOpen,
 		search: threadSearch
@@ -2485,9 +2488,10 @@ export default function App({
 						<InboxSidebarContainer
 							signedInUserId={signedInUserId}
 							localApi={localApi}
-							pullRequestRefresher={sidebarVisible ? pullRequestRefresher : null}
+							pullRequestRefresher={inboxEnabled ? pullRequestRefresher : null}
 							repositoryKeys={inboxProjectKeys}
 							sections={inbox.sections}
+							readPausedRows={sidebarOpen ? undefined : inbox.readPausedRows}
 							projects={inboxProjects}
 							models={modelCatalog?.models ?? []}
 							selectedProjects={projectFilter}
@@ -2496,7 +2500,7 @@ export default function App({
 							onSettledOpenChange={setSettledInboxOpen}
 							search={threadSearch}
 							onSearchChange={setThreadSearch}
-							mutationsEnabled={authReady}
+							mutationsEnabled={inboxEnabled}
 							theme={workspaceTheme}
 							onThemeChange={(theme) => void handleThemeChange(theme)}
 							onClose={() => void closeSidebar()}

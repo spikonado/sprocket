@@ -72,6 +72,10 @@ export class ConvexTestClient extends ConvexReactClient {
 		super('https://fixtures.invalid');
 	}
 
+	isSubscribed(query: QueryReference): boolean {
+		return (this.#queryListeners.get(getFunctionName(query))?.size ?? 0) > 0;
+	}
+
 	registerQuery<Query extends QueryReference>(
 		query: Query,
 		result: FunctionReturnType<Query>

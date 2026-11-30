@@ -3,7 +3,7 @@ import {
 	type UsePaginatedQueryObjectReturnType,
 	type UsePaginatedQueryOptions
 } from 'convex/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
 import type { InboxState } from '@convex/lib/inboxState';
@@ -24,27 +24,48 @@ function normalizeRepositoryKeys(repositoryKeys: string[]): string[] {
 
 type InboxSectionInput = {
 	state: InboxState;
-	enabled: boolean;
-	sectionOpen: boolean;
+	userId: string | null;
+	visible: boolean;
+	scope: string | null;
 	repositoryKeys: string[];
 	search: string;
+	requestedSearch: string;
 };
 
-function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook): InboxSectionData {
+function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
+	const { userId, visible, scope, repositoryKeys, search, requestedSearch } = input;
+
 	const query = queryHook({
 		query: api.inbox.list,
 		args:
-			input.enabled && input.sectionOpen && input.repositoryKeys.length > 0
+			visible && scope
 				? {
 						state: input.state,
-						repositoryKeys: input.repositoryKeys,
-						query: input.search || undefined
+						repositoryKeys,
+						query: search || undefined
 					}
 				: 'skip',
 		initialNumItems: INBOX_PAGE_SIZE
 	});
 
-	return {
+	const lastLoaded = useRef<{ scope: string | null; rows: Doc<'threadRecords'>[] }>({
+		scope: null,
+		rows: []
+	});
+
+	// The live list can still show the previous search during debounce.
+	const loadedRows =
+		visible && search === requestedSearch && query.status !== 'error' ? query.data : undefined;
+
+	useLayoutEffect(() => {
+		if (lastLoaded.current.scope !== scope) lastLoaded.current = { scope, rows: [] };
+
+		if (scope && loadedRows?.every((row) => row.userId === userId)) {
+			lastLoaded.current = { scope, rows: loadedRows };
+		}
+	}, [scope, loadedRows, userId]);
+
+	const section: InboxSectionData = {
 		state: input.state,
 		rows: query.data ?? [],
 		loading: query.isLoading,
@@ -52,55 +73,65 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook): I
 		error: query.error?.message,
 		loadMore: () => query.loadMore(INBOX_PAGE_SIZE)
 	};
+
+	return {
+		section,
+		readPausedRows: () => (lastLoaded.current.scope === scope ? lastLoaded.current.rows : [])
+	};
 }
 
 type InboxInput = {
-	enabled: boolean;
+	userId: string | null;
+	visible: boolean;
 	repositoryKeys: string[];
 	settledOpen: boolean;
 	search?: string;
 };
 
 function useDebouncedSearch(search: string): string {
-	const trimmed = search.trim();
-	const [debounced, setDebounced] = useState(trimmed);
+	const [debounced, setDebounced] = useState(search);
 
 	useEffect(() => {
-		const timer = setTimeout(() => setDebounced(trimmed), SEARCH_DEBOUNCE_MS);
+		const timer = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS);
 
 		return () => clearTimeout(timer);
-	}, [trimmed]);
+	}, [search]);
 
-	return trimmed === '' ? '' : debounced;
+	return search === '' ? '' : debounced;
 }
 
 export function useThreadInbox(
 	input: InboxInput,
 	queryHook: InboxQueryHook = usePaginatedQueryResult
 ) {
-	const search = useDebouncedSearch(input.search ?? '');
+	const requestedSearch = input.search?.trim() ?? '';
+	const search = useDebouncedSearch(requestedSearch);
+	const repositoryKeys = normalizeRepositoryKeys(input.repositoryKeys);
+
+	const scope =
+		input.userId && repositoryKeys.length > 0
+			? JSON.stringify([input.userId, repositoryKeys, requestedSearch])
+			: null;
 
 	const sectionInput = {
-		enabled: input.enabled,
-		repositoryKeys: normalizeRepositoryKeys(input.repositoryKeys),
-		search
+		userId: input.userId,
+		visible: input.visible,
+		repositoryKeys,
+		search,
+		requestedSearch
 	};
 
-	const unsettled = useInboxSection(
-		{ state: 'unsettled', sectionOpen: true, ...sectionInput },
-		queryHook
-	);
+	const unsettled = useInboxSection({ state: 'unsettled', scope, ...sectionInput }, queryHook);
 
 	const settled = useInboxSection(
-		{
-			state: 'settled',
-			sectionOpen: input.settledOpen,
-			...sectionInput
-		},
+		{ state: 'settled', scope: input.settledOpen ? scope : null, ...sectionInput },
 		queryHook
 	);
 
-	return { sections: [unsettled, settled] };
+	return {
+		sections: [unsettled.section, settled.section],
+		readPausedRows: () => [...unsettled.readPausedRows(), ...settled.readPausedRows()]
+	};
 }
 
 export type InboxSectionData = {

@@ -269,7 +269,7 @@ async function renderThreadLaunch() {
 	);
 	fireEvent.click(await screen.findByText('Robot work'));
 
-	return { client, thread, launch, runAgent };
+	return { client, thread, otherThread, launch, runAgent };
 }
 
 async function flushPendingWork(): Promise<void> {
@@ -280,6 +280,11 @@ async function flushPendingWork(): Promise<void> {
 
 function projectTrigger(name: string) {
 	return screen.findByRole('button', { name: `Select project. Current project: ${name}` });
+}
+
+function closeInbox() {
+	const inbox = screen.getByRole('complementary', { name: 'Thread inbox' });
+	fireEvent.click(within(inbox).getAllByRole('button', { name: 'Close sidebar' })[0]!);
 }
 
 async function openProjectFromHeading(from: string, target: string) {
@@ -1507,6 +1512,7 @@ it('renders transcript snapshots progressively and allows sending before older h
 		)
 	);
 	fireEvent.click(await screen.findByText('Remote robot work'));
+	closeInbox();
 	await waitFor(() => expect(update).toBeDefined());
 	expect(screen.queryByText('Loading conversation history...')).toBeNull();
 	act(() => update?.({ type: 'downloading' }));
@@ -1536,6 +1542,82 @@ it('renders transcript snapshots progressively and allows sending before older h
 	});
 	expect(await screen.findByText('An older robot update')).toBeTruthy();
 	await waitFor(() => expect(screen.queryByText('Loading history')).toBeNull());
+});
+
+it('keeps keyboard navigation while the inbox is paused and refreshes on return', async () => {
+	const { client, thread, otherThread } = await renderThreadLaunch();
+
+	const child = {
+		...threadRecord('child', thread.repositoryKey, 'Robot subagent'),
+		parentThreadId: thread._id
+	};
+
+	act(() => {
+		client.registerPaginatedQuery(api.threads.listChildren, [child]);
+		client.handleQuery(api.threads.subtreeSummaryForThread, ({ threadId }) => ({
+			descendantCount: threadId === thread._id ? 1 : 0,
+			workingDescendantCount: 0,
+			anyActive: false,
+			descendantsActive: false,
+			waitingForInput: false
+		}));
+		client.handleQuery(api.threads.getByThreadId, ({ threadId }) =>
+			threadId === otherThread._id ? otherThread : thread
+		);
+		client.handleQuery(
+			api.chat.selectedThreadLifecycle,
+			({ threadId }): FunctionReturnType<typeof api.chat.selectedThreadLifecycle> =>
+				threadId === otherThread._id
+					? {
+							threadId,
+							phase: 'running',
+							run: { runId: fixtureId<'runs'>('other-run'), startedAt: 1 }
+						}
+					: { threadId, phase: 'idle', run: null }
+		);
+	});
+	fireEvent.click(
+		await screen.findByRole('button', { name: 'Expand subagents of Robot work: 1 subagent' })
+	);
+	expect(await screen.findByRole('button', { name: child.title })).toBeTruthy();
+
+	const inboxQueries = [
+		api.inbox.list,
+		api.threads.ancestorChain,
+		api.threads.subtreeSummaryForThread,
+		api.threads.listChildren
+	];
+
+	const subscriptions = () => inboxQueries.map((query) => client.isSubscribed(query));
+	expect(subscriptions()).toEqual([true, true, true, true]);
+
+	closeInbox();
+	await waitFor(() => expect(subscriptions()).toEqual([false, false, false, false]));
+	expect(client.isSubscribed(api.chat.selectedThreadLifecycle)).toBe(true);
+
+	client.registerPaginatedQuery(api.inbox.list, [{ ...thread, title: 'Renamed while hidden' }]);
+	client.registerPaginatedQuery(api.threads.listChildren, [
+		{ ...child, title: 'Updated subagent' }
+	]);
+	fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true });
+	expect(await screen.findByRole('button', { name: 'Stop generation' })).toBeTruthy();
+	fireEvent.keyDown(window, { key: 'ArrowUp', altKey: true });
+	expect(await screen.findByRole('button', { name: 'Send message' })).toBeTruthy();
+	expect(subscriptions()).toEqual([false, false, false, false]);
+
+	fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+	expect(
+		await screen.findByRole('button', { name: 'Renamed while hidden', current: 'page' })
+	).toBeTruthy();
+	expect(await screen.findByRole('button', { name: 'Updated subagent' })).toBeTruthy();
+
+	fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+	await waitFor(() => expect(subscriptions()).toEqual([false, false, false, false]));
+	expect(client.isSubscribed(api.chat.selectedThreadLifecycle)).toBe(true);
+
+	fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+	await waitFor(() => expect(subscriptions()).toEqual([true, true, true, true]));
+	expect(await screen.findByRole('button', { name: 'Updated subagent' })).toBeTruthy();
 });
 
 it('launches the continuation prompt after an agent question is answered', async () => {
