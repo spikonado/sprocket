@@ -35,4 +35,11 @@ crons.daily(
 	{}
 );
 
+crons.cron(
+	'delete hourly token usage older than seven days',
+	'50 3 * * *',
+	internal.usageRetention.sweep,
+	{}
+);
+
 export default crons;

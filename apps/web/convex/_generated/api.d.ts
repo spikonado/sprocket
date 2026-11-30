@@ -116,6 +116,7 @@ import type * as threads from "../threads.js";
 import type * as transcript from "../transcript.js";
 import type * as uiPreferences from "../uiPreferences.js";
 import type * as usage from "../usage.js";
+import type * as usageRetention from "../usageRetention.js";
 import type * as webRequests from "../webRequests.js";
 import type * as webSearchPool from "../webSearchPool.js";
 import type * as webToolHttp from "../webToolHttp.js";
@@ -236,6 +237,7 @@ declare const fullApi: ApiFromModules<{
   transcript: typeof transcript;
   uiPreferences: typeof uiPreferences;
   usage: typeof usage;
+  usageRetention: typeof usageRetention;
   webRequests: typeof webRequests;
   webSearchPool: typeof webSearchPool;
   webToolHttp: typeof webToolHttp;
