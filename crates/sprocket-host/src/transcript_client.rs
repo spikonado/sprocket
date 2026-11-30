@@ -76,32 +76,32 @@ impl UserConvexClient {
             .await
     }
 
-    pub async fn bound_artifact_states(
+    pub async fn artifact_hashes(
         &self,
         repository_key: &str,
         artifact_ids: &[String],
-    ) -> anyhow::Result<ArtifactSnapshot> {
+    ) -> anyhow::Result<ArtifactHashSnapshot> {
         let mut artifacts = Vec::new();
         let mut revision = None;
-        for ids in artifact_ids.chunks(MAX_BOUND_ARTIFACT_IDS) {
+        for ids in artifact_ids.chunks(MAX_ARTIFACT_HASH_BATCH_SIZE) {
             let mut args = repository_args(repository_key);
             args.insert(
                 "artifactIds".into(),
                 Value::Array(ids.iter().cloned().map(Value::String).collect()),
             );
-            let batch: ArtifactSnapshot = tokio::time::timeout(
+            let batch: ArtifactHashSnapshot = tokio::time::timeout(
                 Duration::from_secs(10),
-                self.query("artifacts:getBoundArtifactStates", args),
+                self.query("artifacts:getArtifactHashes", args),
             )
             .await
-            .map_err(|_| anyhow::anyhow!("artifact state query timed out"))??;
+            .map_err(|_| anyhow::anyhow!("artifact hash query timed out"))??;
             if revision.is_some_and(|revision| revision != batch.revision) {
                 anyhow::bail!("Artifact registry changed between batches; retrying.");
             }
             revision = Some(batch.revision);
             artifacts.extend(batch.artifacts);
         }
-        Ok(ArtifactSnapshot {
+        Ok(ArtifactHashSnapshot {
             artifacts,
             revision: revision.unwrap_or_default(),
         })
@@ -189,14 +189,14 @@ pub(crate) fn thread_id_args(thread_id: &str) -> BTreeMap<String, Value> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ArtifactSnapshot {
-    pub artifacts: Vec<crate::artifact_watch::BoundArtifactState>,
+pub struct ArtifactHashSnapshot {
+    pub artifacts: Vec<crate::artifact_watch::ArtifactHash>,
     #[serde(deserialize_with = "sprocket_convex::deserialize_convex_u64")]
     pub revision: u64,
 }
 
-/// Matches `MAX_BOUND_ARTIFACT_IDS` in `apps/web/convex/artifacts.ts`.
-const MAX_BOUND_ARTIFACT_IDS: usize = 16;
+/// Matches `MAX_ARTIFACT_HASH_BATCH_SIZE` in `apps/web/convex/artifacts.ts`.
+const MAX_ARTIFACT_HASH_BATCH_SIZE: usize = 16;
 
 fn repository_args(repository_key: &str) -> BTreeMap<String, Value> {
     let mut args = BTreeMap::new();

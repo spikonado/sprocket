@@ -16,7 +16,7 @@ const MAX_TITLE_LENGTH = MAX_FILE_NAME_LENGTH;
 export const MAX_ARTIFACT_CONTENT_BYTES = 500_000;
 
 // Reading this many artifacts at MAX_ARTIFACT_CONTENT_BYTES stays under Convex's 16 MiB read limit.
-const MAX_BOUND_ARTIFACT_IDS = 16;
+const MAX_ARTIFACT_HASH_BATCH_SIZE = 16;
 
 const MAX_PAGE_BYTES_READ = 1_000_000;
 
@@ -459,7 +459,7 @@ export const getArtifactState = query({
 	}
 });
 
-export const getBoundArtifactStates = query({
+export const getArtifactHashes = query({
 	args: { repositoryKey: v.string(), artifactIds: v.array(v.id('artifacts')) },
 	returns: v.object({
 		revision: v.number(),
@@ -471,11 +471,11 @@ export const getBoundArtifactStates = query({
 		const repositoryKey = validateRepositoryKey(args.repositoryKey);
 		const userId = await getUserId(ctx);
 
-		if (args.artifactIds.length > MAX_BOUND_ARTIFACT_IDS) {
-			throw new Error(`Cannot read more than ${MAX_BOUND_ARTIFACT_IDS} artifacts at once.`);
+		if (args.artifactIds.length > MAX_ARTIFACT_HASH_BATCH_SIZE) {
+			throw new Error(`Cannot read more than ${MAX_ARTIFACT_HASH_BATCH_SIZE} artifacts at once.`);
 		}
 
-		const states = await Promise.all(
+		const hashes = await Promise.all(
 			args.artifactIds.map(async (id) => {
 				const artifact = await ctx.db.get('artifacts', id);
 
@@ -493,7 +493,7 @@ export const getBoundArtifactStates = query({
 		);
 
 		return {
-			artifacts: states.filter((state) => state !== null),
+			artifacts: hashes.filter((hash) => hash !== null),
 			revision: (await registryState(ctx, userId, repositoryKey))?.revision ?? 0
 		};
 	}

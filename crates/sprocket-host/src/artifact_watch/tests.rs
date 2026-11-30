@@ -26,7 +26,7 @@ async fn cloud_subscription_does_not_poll_or_reload_already_loaded_revisions() {
             |ids| {
                 assert_eq!(ids, ["artifact"]);
                 let revision = task_loads.fetch_add(1, Ordering::SeqCst) as u64 + 2;
-                std::future::ready(Ok(ArtifactSnapshot {
+                std::future::ready(Ok(ArtifactHashSnapshot {
                     artifacts: vec![],
                     revision,
                 }))
@@ -74,7 +74,7 @@ async fn local_changes_sync_without_a_cloud_revision_event() {
             &work,
             &output,
             |_| async {
-                Ok(ArtifactSnapshot {
+                Ok(ArtifactHashSnapshot {
                     artifacts: vec![],
                     revision: 1,
                 })
@@ -118,7 +118,7 @@ async fn cloud_subscription_failures_exit_for_reconnect() {
             &pending,
             &output,
             |_| async {
-                Ok(ArtifactSnapshot {
+                Ok(ArtifactHashSnapshot {
                     artifacts: vec![],
                     revision: 1,
                 })
@@ -188,8 +188,8 @@ fn duplicate_snapshots_do_not_fill_the_event_channel() {
     ));
 }
 
-fn remote() -> BoundArtifactState {
-    BoundArtifactState {
+fn remote() -> ArtifactHash {
+    ArtifactHash {
         id: "artifact".into(),
         content_hash: content_hash("initial"),
         revision: 1,
@@ -265,7 +265,7 @@ async fn colliding_legacy_bindings_pause_sync() {
     drop(guard);
     feed.apply_registry(vec![
         remote(),
-        BoundArtifactState {
+        ArtifactHash {
             id: "second".into(),
             content_hash: content_hash("second content"),
             ..remote()
@@ -388,7 +388,7 @@ async fn flush_saves_readable_files_before_reporting_missing_ones() {
     tokio::fs::write(dir.path().join("notes.md"), "final edit")
         .await
         .unwrap();
-    let missing = BoundArtifactState {
+    let missing = ArtifactHash {
         id: "missing".into(),
         ..remote()
     };
@@ -444,7 +444,7 @@ async fn flush_reloads_if_another_watcher_advanced_the_baseline() {
             let artifact = if loads == 1 {
                 remote()
             } else {
-                BoundArtifactState {
+                ArtifactHash {
                     content_hash: content_hash("synced"),
                     revision: 2,
                     ..remote()

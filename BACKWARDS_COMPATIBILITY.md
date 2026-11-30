@@ -44,7 +44,7 @@ Released agents send `contentType` to `artifacts:addArtifact` and `artifacts:edi
 
 ### Full artifact listing
 
-Released servers page `artifacts:listArtifacts`, which returns whole artifacts, to sync bound files. Current servers read only bound artifacts' hashes through `artifacts:getBoundArtifactStates`. Once those servers age out, remove `listArtifacts`.
+Released clients page `artifacts:listArtifacts`, which returns whole artifacts. Current servers select artifact IDs from local bindings and request their hashes through `artifacts:getArtifactHashes`. Remove `listArtifacts` once clients that call it age out.
 
 ### Prompts recorded at run creation
 

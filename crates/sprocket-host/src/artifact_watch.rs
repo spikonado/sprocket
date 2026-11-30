@@ -15,14 +15,14 @@ use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use crate::convex_clients::ConvexClients;
 use crate::native_auth::NativeAuthManager;
-use crate::transcript_client::{ArtifactSnapshot, UserConvexClient};
+use crate::transcript_client::{ArtifactHashSnapshot, UserConvexClient};
 use crate::watch_registry::{WatchRegistry, WatchSession};
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BoundArtifactState {
+pub struct ArtifactHash {
     #[serde(rename = "_id")]
     pub id: String,
     pub content_hash: String,
@@ -34,7 +34,7 @@ pub struct BoundArtifactState {
 #[serde(rename_all = "camelCase")]
 pub struct LocalArtifact {
     #[serde(flatten)]
-    remote: BoundArtifactState,
+    remote: ArtifactHash,
     #[serde(skip_serializing_if = "Option::is_none")]
     local_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -168,7 +168,7 @@ impl ArtifactWatchSession {
                     let client = &client;
                     async move {
                         Ok(client
-                            .bound_artifact_states(&self.key.repository_key, &ids)
+                            .artifact_hashes(&self.key.repository_key, &ids)
                             .await?
                             .artifacts)
                     }
@@ -193,7 +193,7 @@ async fn flush_feed<L, LF, S, SF>(
 ) -> anyhow::Result<()>
 where
     L: FnMut(Vec<String>) -> LF,
-    LF: std::future::Future<Output = anyhow::Result<Vec<BoundArtifactState>>>,
+    LF: std::future::Future<Output = anyhow::Result<Vec<ArtifactHash>>>,
     S: FnMut(SyncRequest) -> SF,
     SF: std::future::Future<Output = anyhow::Result<()>>,
 {
@@ -283,7 +283,7 @@ async fn cloud_worker(
     key: WatchKey,
     bindings: ArtifactBindings,
     work: tokio::sync::watch::Receiver<SyncWork>,
-    output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
+    output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactHashSnapshot>>,
 ) {
     loop {
         let outcome = async {
@@ -304,7 +304,7 @@ async fn cloud_worker(
                 |ids| {
                     let client = &client;
                     let repository_key = &key.repository_key;
-                    async move { client.bound_artifact_states(repository_key, &ids).await }
+                    async move { client.artifact_hashes(repository_key, &ids).await }
                 },
                 |request| {
                     let client = &client;
@@ -331,14 +331,14 @@ async fn cloud_worker(
 async fn cloud_session<U, L, LF, S, SF>(
     mut updates: U,
     local_work: &tokio::sync::watch::Receiver<SyncWork>,
-    output: &tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
+    output: &tokio::sync::mpsc::Sender<anyhow::Result<ArtifactHashSnapshot>>,
     mut load: L,
     mut synchronize: S,
 ) -> anyhow::Result<()>
 where
     U: Stream<Item = anyhow::Result<u64>> + Unpin,
     L: FnMut(Vec<String>) -> LF,
-    LF: std::future::Future<Output = anyhow::Result<ArtifactSnapshot>>,
+    LF: std::future::Future<Output = anyhow::Result<ArtifactHashSnapshot>>,
     S: FnMut(SyncRequest) -> SF,
     SF: std::future::Future<Output = anyhow::Result<()>>,
 {
@@ -363,7 +363,7 @@ where
                 .is_some_and(|next| loaded_revision.is_none_or(|loaded| next > loaded))
         {
             let snapshot = if work.artifact_ids.is_empty() {
-                ArtifactSnapshot {
+                ArtifactHashSnapshot {
                     artifacts: vec![],
                     revision: observed_revision.max(loaded_revision).unwrap_or_default(),
                 }
@@ -395,7 +395,7 @@ where
 async fn check_auth(
     auth: Arc<NativeAuthManager>,
     user_id: String,
-    output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
+    output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactHashSnapshot>>,
 ) {
     loop {
         tokio::time::sleep(Duration::from_secs(15)).await;
@@ -434,7 +434,7 @@ pub fn is_native_account_revoked(error: &anyhow::Error) -> bool {
 
 #[derive(Clone)]
 struct SyncRequest {
-    artifact: BoundArtifactState,
+    artifact: ArtifactHash,
     path: String,
     baseline: String,
     content: String,
@@ -492,7 +492,7 @@ async fn sync(
 struct ArtifactFeed {
     key: WatchKey,
     bindings: ArtifactBindings,
-    remote: BTreeMap<String, BoundArtifactState>,
+    remote: BTreeMap<String, ArtifactHash>,
     local: BTreeMap<String, LocalArtifact>,
     work: SyncWork,
 }
@@ -508,7 +508,7 @@ impl ArtifactFeed {
         }
     }
 
-    fn apply_registry(&mut self, artifacts: Vec<BoundArtifactState>) {
+    fn apply_registry(&mut self, artifacts: Vec<ArtifactHash>) {
         self.remote = artifacts
             .into_iter()
             .map(|artifact| (artifact.id.clone(), artifact))
