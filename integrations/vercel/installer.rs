@@ -51,13 +51,13 @@ pub enum AccountSource {
     Environment,
 }
 
-pub struct VercelConnector {
+pub struct VercelIntegration {
     tool: Arc<IntegrationTool>,
     sign_ins: Arc<DeviceSignIns>,
     lifecycle: tokio::sync::Mutex<()>,
 }
 
-impl VercelConnector {
+impl VercelIntegration {
     pub(crate) fn new(data_dir: &Path) -> anyhow::Result<Self> {
         Ok(Self {
             tool: Arc::new(IntegrationTool::new(
@@ -246,9 +246,9 @@ fn unpack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     bail!("Vercel CLI archive has no {}", entry_path.display())
 }
 
-impl Installer for VercelConnector {
+impl Installer for VercelIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
-        Box::pin(async move { VercelConnector::software_state(self) })
+        Box::pin(async move { VercelIntegration::software_state(self) })
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
@@ -260,13 +260,13 @@ impl Installer for VercelConnector {
     }
 }
 
-impl Software for VercelConnector {
+impl Software for VercelIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(VercelConnector::install_or_update(self))
+        Box::pin(VercelIntegration::install_or_update(self))
     }
 
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(VercelConnector::uninstall(self))
+        Box::pin(VercelIntegration::uninstall(self))
     }
 }
 

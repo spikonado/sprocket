@@ -14,12 +14,12 @@ pub mod device_sign_in;
 mod gh_install;
 mod git_install;
 #[path = "../../../integrations/github/installer.rs"]
-pub mod github_connector;
+pub mod github_integration;
 pub mod integration;
 pub mod integration_preferences;
 mod kicad_cache;
 #[path = "../../../integrations/kicad/installer.rs"]
-pub mod kicad_connector;
+pub mod kicad_integration;
 pub mod kicad_scenes;
 pub mod lifetime;
 pub mod machine_identity;
@@ -41,7 +41,7 @@ mod tool_install;
 pub mod transcript_client;
 pub mod transcript_watch;
 #[path = "../../../integrations/vercel/installer.rs"]
-pub mod vercel_connector;
+pub mod vercel_integration;
 mod wakatime;
 mod watch_registry;
 mod work_sync;
@@ -61,8 +61,8 @@ use crate::chatgpt_credentials::ChatGptService;
 use crate::claude_code_cli::ClaudeCodeCli;
 use crate::command_sessions::ThreadCommandSessions;
 use crate::convex_clients::ConvexClients;
-use crate::github_connector::GitHubConnector;
-use crate::kicad_connector::KiCadConnector;
+use crate::github_integration::GitHubIntegration;
+use crate::kicad_integration::KiCadIntegration;
 use crate::kicad_scenes::KiCadScenes;
 use crate::lifetime::HostLifetime;
 use crate::machine_identity::MachineIdentity;
@@ -78,7 +78,7 @@ use crate::tool_install::{PinnedTool, append_path, prepend_path};
 pub use crate::tool_install::{SoftwareState, ToolInstall};
 use crate::transcript_client::UserConvexClient;
 use crate::transcript_watch::TranscriptWatchers;
-use crate::vercel_connector::VercelConnector;
+use crate::vercel_integration::VercelIntegration;
 use crate::workspace_search::WorkspaceSearchIndex;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -111,8 +111,8 @@ pub struct Host {
     pub lifetime: Arc<HostLifetime>,
     pub native_auth: Arc<NativeAuthManager>,
     pub chatgpt_credentials: Arc<ChatGptService>,
-    pub github: Arc<GitHubConnector>,
-    pub vercel: Arc<VercelConnector>,
+    pub github: Arc<GitHubIntegration>,
+    pub vercel: Arc<VercelIntegration>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
     pub transcript: Arc<TranscriptStore>,
     pub transcript_watchers: Arc<TranscriptWatchers>,
@@ -126,7 +126,7 @@ pub struct Host {
     pub run_recovery: Arc<RunRecovery>,
     pub package_updates: Arc<PackageUpdateManager>,
     pub browsers: Arc<BrowserManager>,
-    pub kicad: Arc<KiCadConnector>,
+    pub kicad: Arc<KiCadIntegration>,
     pub kicad_scenes: Arc<KiCadScenes>,
     pub mcp: Arc<McpStore>,
     pub claude_code_cli: Arc<ClaudeCodeCli>,
@@ -177,8 +177,8 @@ impl Host {
         Ok(Self {
             lifetime: HostLifetime::new(),
             chatgpt_credentials,
-            github: GitHubConnector::load(data_dir, Arc::clone(&gh)),
-            vercel: Arc::new(VercelConnector::new(data_dir)?),
+            github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
+            vercel: Arc::new(VercelIntegration::new(data_dir)?),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
             transcript_watchers: TranscriptWatchers::new(
                 Arc::clone(&convex),
@@ -200,7 +200,7 @@ impl Host {
             run_recovery: RunRecovery::load(data_dir)?,
             package_updates,
             browsers: BrowserManager::new(data_dir.to_path_buf())?,
-            kicad: Arc::new(KiCadConnector::new(data_dir, Arc::clone(&python))?),
+            kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
             kicad_scenes: Arc::default(),
             mcp: Arc::new(McpStore::new(data_dir, sealed_file::os_key_store())),
             claude_code: sprocket_agent::ClaudeCode::new(

@@ -88,7 +88,6 @@ impl<'de> Deserialize<'de> for IntegrationRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IntegrationAccess {
-    pub integration: String,
     pub clis: Vec<IntegrationCli>,
     pub mcp_servers: Vec<IntegrationMcpServer>,
     // Match skills against the verified components, which can have their own IDs.
@@ -105,14 +104,6 @@ pub struct IntegrationCli {
 pub struct IntegrationMcpServer {
     pub integration: String,
     pub name: String,
-    pub tools: Vec<IntegrationMcpTool>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct IntegrationMcpTool {
-    pub path: String,
-    pub description: String,
-    pub policy: ToolPolicy,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -132,7 +123,6 @@ impl ToolPolicy {
 #[derive(Debug, Serialize)]
 pub struct SearchHit {
     pub integration: String,
-    pub name: String,
     pub status: IntegrationStatus,
     pub description: String,
 }
@@ -176,6 +166,11 @@ pub struct IntegrationTools {
     pub paths: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct ToolDescriptions {
+    pub tools: Vec<ToolDescription>,
+}
+
 /// A tool ready to call, named for the approval prompt.
 #[derive(Clone, Debug)]
 pub struct ServiceTool {
@@ -193,8 +188,10 @@ pub trait ServiceHub: Send + Sync {
         integration: &'a str,
     ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>>;
 
-    fn describe_tool<'a>(&'a self, path: &'a str)
-    -> BoxFuture<'a, anyhow::Result<ToolDescription>>;
+    fn describe_tools<'a>(
+        &'a self,
+        paths: &'a [String],
+    ) -> BoxFuture<'a, anyhow::Result<ToolDescriptions>>;
 
     fn tool<'a>(&'a self, path: &'a str) -> BoxFuture<'a, anyhow::Result<ServiceTool>>;
 

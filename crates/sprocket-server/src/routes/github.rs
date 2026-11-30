@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::routing::{get, post};
 use serde::Deserialize;
 use sprocket_host::device_sign_in::SignInStatus;
-use sprocket_host::github_connector::GitHubConnectorStatus;
+use sprocket_host::github_integration::GitHubIntegrationStatus;
 use sprocket_host::project_attachments::{WorkspacePathResolution, resolve_workspace_path};
 use sprocket_workspace::github::is_valid_host;
 use sprocket_workspace::github::repositories::{
@@ -128,14 +128,14 @@ fn valid_host(host: &str) -> Result<String, ApiError> {
 async fn status_handler(
     State(state): State<AppState>,
     AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
-) -> Json<GitHubConnectorStatus> {
+) -> Json<GitHubIntegrationStatus> {
     Json(state.host.github.status().await)
 }
 
 async fn update_handler(
     State(state): State<AppState>,
     AuthorizedJson(update): AuthorizedJson<SettingsUpdate>,
-) -> Result<Json<GitHubConnectorStatus>, ApiError> {
+) -> Result<Json<GitHubIntegrationStatus>, ApiError> {
     let host = update
         .host
         .map(|host| valid_host(&host.host).map(|name| (name, host.enabled)))
@@ -183,7 +183,7 @@ async fn cancel_sign_in_handler(
 async fn sign_out_handler(
     State(state): State<AppState>,
     AuthorizedJson(request): AuthorizedJson<HostRequest>,
-) -> Result<Json<GitHubConnectorStatus>, ApiError> {
+) -> Result<Json<GitHubIntegrationStatus>, ApiError> {
     state
         .host
         .github

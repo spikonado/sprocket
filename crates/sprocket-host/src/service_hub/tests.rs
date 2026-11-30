@@ -154,11 +154,6 @@ async fn connection_access_requires_live_discovery_and_reports_allowed_tool_path
     let access = hub.mcp_access(server, &[]).await.unwrap();
     assert_eq!(lists.load(Ordering::SeqCst), 2);
     assert_eq!(access.integration, "local-files-2");
-    assert_eq!(access.tools.len(), 2);
-    assert_eq!(access.tools[0].path, "local-files-2/dir/read");
-    assert_eq!(access.tools[0].policy, ToolPolicy::Enabled);
-    assert_eq!(access.tools[1].path, "local-files-2/write");
-    assert_eq!(access.tools[1].policy, ToolPolicy::Ask);
 
     let remote = remote_server(Some("atlassian"), "needs_auth");
     let config = remote.config();
@@ -329,7 +324,6 @@ fn catalog_search_reuses_remote_request_until_auth_completes() {
     let hits = connector_hits(&["jira".into()], std::slice::from_ref(&remote), &[]);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].1.integration, "remote:work-tracker-2");
-    assert_eq!(hits[0].1.name, "Work tracker");
     assert_eq!(hits[0].1.status, IntegrationStatus::Connected);
     assert!(hits[0].1.description.contains("Jira"));
     assert!(remote.is_ready(&[]));
@@ -429,7 +423,6 @@ async fn connector_requests_resolve_catalog_ids_and_remote_ids_separately() {
     let hits = connector_hits(&["github".into()], &[remote], &preferences);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].1.integration, "remote:github");
-    assert_eq!(hits[0].1.name, "Remote GitHub");
     assert_eq!(hits[0].1.status, IntegrationStatus::Connected);
 }
 
@@ -452,7 +445,6 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
     let hits = hub.installed_hits(&["kicad".into()], &preferences).await;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].1.integration, "kicad");
-    assert_eq!(hits[0].1.name, "KiCad");
     assert_eq!(hits[0].1.status, IntegrationStatus::NotConnected);
     assert!(hits[0].1.description.contains("PCB"));
 
@@ -485,7 +477,6 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
         );
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].1.integration, "files");
-        assert_eq!(hits[0].1.name, "Files");
         assert_eq!(hits[0].1.status, status);
         assert!(!hits[0].1.description.is_empty());
     }

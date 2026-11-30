@@ -27,7 +27,7 @@ mod linux {
     use dwarfs::positioned_io::Slice;
     use dwarfs::{Archive, AsChunks, Dir, InodeKind};
 
-    pub(in crate::kicad_connector) fn unpack(appimage: &Path, tree: &Path) -> anyhow::Result<()> {
+    pub(in crate::kicad_integration) fn unpack(appimage: &Path, tree: &Path) -> anyhow::Result<()> {
         let mut image = File::open(appimage)?;
         let mut header = [0; 64];
         image.read_exact(&mut header)?;
@@ -107,7 +107,10 @@ mod windows {
     use nsis::NsisInstaller;
     use nsis::decompress::CompressionMode;
 
-    pub(in crate::kicad_connector) fn unpack(installer: &Path, tree: &Path) -> anyhow::Result<()> {
+    pub(in crate::kicad_integration) fn unpack(
+        installer: &Path,
+        tree: &Path,
+    ) -> anyhow::Result<()> {
         let file = File::open(installer)?;
         // SAFETY: the verified download is private to this install and nothing writes it while mapped.
         let map = unsafe { memmap2::Mmap::map(&file)? };
@@ -147,7 +150,7 @@ mod macos {
 
     use anyhow::{Context, ensure};
 
-    pub(in crate::kicad_connector) fn unpack(image: &Path, tree: &Path) -> anyhow::Result<()> {
+    pub(in crate::kicad_integration) fn unpack(image: &Path, tree: &Path) -> anyhow::Result<()> {
         let mount = tempfile::tempdir()?;
         run(Command::new("hdiutil")
             .args([

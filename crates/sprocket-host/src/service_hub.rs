@@ -3,16 +3,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail, ensure};
-use futures::future::{BoxFuture, join_all};
+use futures::future::{BoxFuture, join_all, try_join_all};
 use futures::{FutureExt, StreamExt};
 use rmcp::model::Tool;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sprocket_agent::services::{
-    IntegrationAccess, IntegrationCli, IntegrationMcpServer, IntegrationMcpTool,
-    IntegrationRequest, IntegrationStatus, IntegrationTools, JsonObject, SearchHit, SearchResults,
-    ServiceHub, ServiceTool, SharedServiceHub, ToolDescription, ToolPolicy, Unavailable,
-    mcp_http_url, split_tool_path,
+    IntegrationAccess, IntegrationCli, IntegrationMcpServer, IntegrationRequest, IntegrationStatus,
+    IntegrationTools, JsonObject, SearchHit, SearchResults, ServiceHub, ServiceTool,
+    SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy, Unavailable, mcp_http_url,
+    split_tool_path,
 };
 
 use crate::Host;
@@ -219,22 +219,10 @@ impl RunServiceHub {
         preferences: &[IntegrationPreference],
     ) -> anyhow::Result<IntegrationMcpServer> {
         require_enabled(preferences, &server.connector.id)?;
-        let (_, tools) = self.connect_tools(&server).await?;
-        let tools = tools
-            .into_iter()
-            .filter_map(|tool| {
-                let policy = effective_policy(&server, &tool);
-                (policy != ToolPolicy::Disabled).then(|| IntegrationMcpTool {
-                    path: format!("{}/{}", server.connector.id, tool.name),
-                    description: tool.description.map(|d| d.into_owned()).unwrap_or_default(),
-                    policy,
-                })
-            })
-            .collect();
+        self.connect_tools(&server).await?;
         Ok(IntegrationMcpServer {
             integration: server.connector.id,
             name: server.connector.name,
-            tools,
         })
     }
 
@@ -494,7 +482,6 @@ impl RunServiceHub {
                     score,
                     SearchHit {
                         integration: bundle.id.clone(),
-                        name: bundle.name.clone(),
                         status,
                         description: bundle.description.clone(),
                     },
@@ -521,7 +508,6 @@ impl ServiceHub for RunServiceHub {
                     bundle.name
                 );
                 return Ok(IntegrationAccess {
-                    integration: bundle.id.clone(),
                     clis: bundle
                         .cli_commands()
                         .map(|command| IntegrationCli {
@@ -535,7 +521,6 @@ impl ServiceHub for RunServiceHub {
             let (server, skill_integrations) = self.requested_mcp_server(request).await?;
             let mcp = self.mcp_access(server, &preferences).await?;
             Ok(IntegrationAccess {
-                integration: mcp.integration.clone(),
                 clis: Vec::new(),
                 mcp_servers: vec![mcp],
                 skill_integrations,
@@ -610,14 +595,19 @@ impl ServiceHub for RunServiceHub {
         })
     }
 
-    fn describe_tool<'a>(
+    fn describe_tools<'a>(
         &'a self,
-        path: &'a str,
-    ) -> BoxFuture<'a, anyhow::Result<ToolDescription>> {
+        paths: &'a [String],
+    ) -> BoxFuture<'a, anyhow::Result<ToolDescriptions>> {
         Box::pin(async move {
             let preferences = self.preferences().await?;
-            let (server, _, tool) = self.resolve(path, &preferences).await?;
-            describe_tool(&server, tool)
+            let preferences = &preferences;
+            let tools = try_join_all(paths.iter().map(|path| async move {
+                let (server, _, tool) = self.resolve(path, preferences).await?;
+                describe_tool(&server, tool)
+            }))
+            .await?;
+            Ok(ToolDescriptions { tools })
         })
     }
 
@@ -787,7 +777,6 @@ fn connector_hits(
                     score,
                     SearchHit {
                         integration: id,
-                        name: name.clone(),
                         status,
                         description: catalog
                             .map_or(CUSTOM_MCP_DESCRIPTION, |bundle| bundle.description.as_str())
@@ -813,7 +802,6 @@ fn local_hits(
                     score,
                     SearchHit {
                         integration: server.connector.id.clone(),
-                        name: server.connector.name.clone(),
                         status: if enabled(preferences, &server.connector.id) {
                             IntegrationStatus::Connected
                         } else {
@@ -836,13 +824,14 @@ fn callable_tool_paths(server: &McpServer, tools: &[Tool]) -> Vec<String> {
 }
 
 fn describe_tool(server: &McpServer, tool: Tool) -> anyhow::Result<ToolDescription> {
+    let path = format!("{}/{}", server.connector.id, tool.name);
     let policy = effective_policy(server, &tool);
     ensure!(
         policy != ToolPolicy::Disabled,
-        "This service tool is disabled in Settings."
+        "{path} is disabled in Settings."
     );
     Ok(ToolDescription {
-        path: format!("{}/{}", server.connector.id, tool.name),
+        path,
         policy,
         description: tool
             .description

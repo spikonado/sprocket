@@ -123,19 +123,16 @@ describe('executor', () => {
 				results: [
 					{
 						integration: 'remote:work-tracker',
-						name: 'Work tracker',
 						status: 'connected',
 						description: 'Track and search issues'
 					},
 					{
 						integration: 'github',
-						name: 'GitHub',
 						status: 'connected',
 						description: 'Use gh issue list'
 					},
 					{
 						integration: 'remote:other-tracker',
-						name: 'Other tracker',
 						status: 'not_connected',
 						description: 'Manage issues'
 					}
@@ -147,18 +144,17 @@ describe('executor', () => {
 			}
 		},
 		{
-			scenario: 'integration tool discovery with partial failures',
+			scenario: 'integration tool discovery',
 			kind: 'service_describe',
 			payload: { integration: 'remote:work-tracker' },
 			result: {
-				paths: ['remote:work-tracker/search'],
-				unavailable: [{ error: 'Local MCP connectors: unavailable' }]
+				paths: ['remote:work-tracker/search']
 			}
 		},
 		{
-			scenario: 'exact-path tool schema discovery',
+			scenario: 'tool schema discovery',
 			kind: 'service_tool_describe',
-			payload: { path: 'remote:work-tracker/search' },
+			payload: { paths: ['remote:work-tracker/search'] },
 			result: {
 				tools: [
 					{
@@ -170,8 +166,7 @@ describe('executor', () => {
 						annotations: { readOnlyHint: true },
 						policy: 'enabled'
 					}
-				],
-				missing: ['remote:work-tracker/missing']
+				]
 			}
 		}
 	] as const)('persists $scenario results', async ({ kind, payload, result }) => {
@@ -634,19 +629,11 @@ describe('executor', () => {
 						status,
 						answer: { optionId: 'connected' },
 						access: {
-							integration: 'github',
 							clis: [{ command: 'gh' }],
 							mcpServers: [
 								{
 									integration: 'remote:work-tracker',
-									name: 'Work tracker',
-									tools: [
-										{
-											path: 'remote:work-tracker/search',
-											description: 'Search issues',
-											policy: 'enabled'
-										}
-									]
+									name: 'Work tracker'
 								}
 							]
 						},

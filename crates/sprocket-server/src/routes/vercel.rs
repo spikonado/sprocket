@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::routing::{get, post};
 use serde::Deserialize;
 use sprocket_host::device_sign_in::SignInStatus;
-use sprocket_host::vercel_connector::VercelStatus;
+use sprocket_host::vercel_integration::VercelStatus;
 
 use crate::AppState;
 use crate::routes::api_error::ApiError;

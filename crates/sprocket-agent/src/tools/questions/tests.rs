@@ -4,8 +4,8 @@ use futures::future::BoxFuture;
 
 use super::*;
 use crate::services::{
-    IntegrationCli, IntegrationMcpServer, IntegrationMcpTool, IntegrationTools, JsonObject,
-    SearchResults, ServiceTool, ToolDescription, ToolPolicy,
+    IntegrationCli, IntegrationMcpServer, IntegrationTools, JsonObject, SearchResults, ServiceTool,
+    ToolDescriptions, ToolPolicy,
 };
 
 fn snapshot(question_id: &str, status: &str) -> QuestionSnapshot {
@@ -126,7 +126,10 @@ impl ServiceHub for IntegrationAccessStub {
         unreachable!()
     }
 
-    fn describe_tool<'a>(&'a self, _: &'a str) -> BoxFuture<'a, anyhow::Result<ToolDescription>> {
+    fn describe_tools<'a>(
+        &'a self,
+        _: &'a [String],
+    ) -> BoxFuture<'a, anyhow::Result<ToolDescriptions>> {
         unreachable!()
     }
 
@@ -158,18 +161,12 @@ impl ServiceHub for IntegrationAccessStub {
             assert_eq!(json!(request), self.expected_request);
             anyhow::ensure!(!self.fail_next.swap(false, Ordering::Relaxed), "not ready");
             Ok(IntegrationAccess {
-                integration: "verified".to_string(),
                 clis: vec![IntegrationCli {
                     command: "vercel".to_string(),
                 }],
                 mcp_servers: vec![IntegrationMcpServer {
                     integration: "vercel-mcp".to_string(),
                     name: "Vercel MCP".to_string(),
-                    tools: vec![IntegrationMcpTool {
-                        path: "vercel-mcp/list_projects".to_string(),
-                        description: "List projects".to_string(),
-                        policy: ToolPolicy::Enabled,
-                    }],
                 }],
                 skill_integrations: vec!["vercel".to_string(), "vercel-mcp".to_string()],
             })
@@ -218,11 +215,10 @@ async fn connected_questions_report_verified_access_and_component_skills() {
         .await
         .unwrap();
     assert_eq!(result["answer"]["optionId"], "connected");
-    assert_eq!(result["access"]["integration"], "verified");
     assert_eq!(result["access"]["clis"][0]["command"], "vercel");
     assert_eq!(
-        result["access"]["mcpServers"][0]["tools"][0]["path"],
-        "vercel-mcp/list_projects"
+        result["access"]["mcpServers"][0]["integration"],
+        "vercel-mcp"
     );
     assert_eq!(result["skills"], expected_skills);
 }
@@ -250,7 +246,7 @@ async fn custom_connector_verification_failure_explains_how_to_retry() {
         .await
         .unwrap();
     assert_eq!(retried["answer"]["optionId"], "connected");
-    assert_eq!(retried["access"]["integration"], "verified");
+    assert_eq!(retried["access"]["clis"][0]["command"], "vercel");
 }
 
 #[tokio::test(start_paused = true)]

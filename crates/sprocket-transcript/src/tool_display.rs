@@ -321,17 +321,11 @@ impl<'a> ToolDisplayInput<'a> {
                 .get("integration")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
-                .or_else(|| {
-                    input.get("paths").and_then(Value::as_array).map(|paths| {
-                        paths
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    })
-                })
+                .or_else(|| joined_paths(input))
                 .unwrap_or_else(|| "Service tools".into()),
-            "service_tool_describe" => field("path").unwrap_or("Service tool").into(),
+            "service_tool_describe" => {
+                joined_paths(input).unwrap_or_else(|| "Service tools".into())
+            }
             "service_call" => field("path").unwrap_or("Service tool").into(),
             name @ ("request_connector" | "request_integration") => {
                 let key = if name == "request_connector" {
@@ -423,7 +417,7 @@ fn label(name: &str) -> Option<String> {
                 "Searched Integrations"
             }
             "service_describe" => "Described Service Tools",
-            "service_tool_describe" => "Described Service Tool",
+            "service_tool_describe" => "Described Service Tools",
             "service_call" => "Called Service Tool",
             "request_connector" | "request_integration" => "Requested Integration",
             name => return Some(titleize(name)),
@@ -475,6 +469,17 @@ impl SessionCommands {
 
 fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
+}
+
+fn joined_paths(input: &Value) -> Option<String> {
+    let paths = input.get("paths")?.as_array()?;
+    Some(
+        paths
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
 }
 
 fn titleize(name: &str) -> String {

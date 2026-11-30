@@ -453,7 +453,7 @@ const vHistoricalServiceDescribePayload = v.object({
 });
 
 export const vServiceToolDescribePayload = v.object({
-	path: v.string()
+	paths: v.array(v.string())
 });
 
 // MCP arguments, schemas and content are JSON strings because Convex rejects object keys that
@@ -859,15 +859,11 @@ const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('d
 const vQuestionResultFields = {
 	access: v.optional(
 		v.object({
-			integration: v.string(),
 			clis: v.array(v.object({ command: v.string() })),
 			mcpServers: v.array(
 				v.object({
 					integration: v.string(),
-					name: v.string(),
-					tools: v.array(
-						v.object({ path: v.string(), description: v.string(), policy: vToolPolicy })
-					)
+					name: v.string()
 				})
 			)
 		})
@@ -1078,7 +1074,6 @@ const vSearchIntegrationsResult = v.object({
 	results: v.array(
 		v.object({
 			integration: v.string(),
-			name: v.string(),
 			status: v.union(v.literal('connected'), v.literal('not_connected')),
 			description: v.string()
 		})
@@ -1122,14 +1117,12 @@ const vServiceToolDescription = v.object({
 });
 
 const vServiceDescribeResult = v.object({
-	paths: v.array(v.string()),
-	unavailable: v.optional(v.array(vIntegrationUnavailable))
+	paths: v.array(v.string())
 });
 
 const vServiceToolDescribeResult = v.object({
 	tools: v.array(vServiceToolDescription),
-	missing: v.optional(v.array(v.string())),
-	unavailable: v.optional(v.array(vIntegrationUnavailable))
+	missing: v.optional(v.array(v.string()))
 });
 
 const vServiceCallResult = v.object({

@@ -18,20 +18,20 @@ const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GitHubConnectorStatus {
+pub struct GitHubIntegrationStatus {
     pub install: ToolInstall,
     #[serde(flatten)]
     pub github: GitHubStatus,
 }
 
-pub struct GitHubConnector {
+pub struct GitHubIntegration {
     path: PathBuf,
     write_lock: tokio::sync::Mutex<()>,
     gh: Arc<PinnedTool>,
     sign_ins: Arc<DeviceSignIns>,
 }
 
-impl GitHubConnector {
+impl GitHubIntegration {
     pub(crate) fn load(data_dir: &Path, gh: Arc<PinnedTool>) -> Arc<Self> {
         let path = data_dir.join(FILE_NAME);
         match read(&path) {
@@ -49,8 +49,8 @@ impl GitHubConnector {
         })
     }
 
-    pub async fn status(&self) -> GitHubConnectorStatus {
-        GitHubConnectorStatus {
+    pub async fn status(&self) -> GitHubIntegrationStatus {
+        GitHubIntegrationStatus {
             install: self.gh.install_state().await,
             github: github::status::status().await,
         }
@@ -144,7 +144,7 @@ fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
 }
 
 /// The host installs `gh` like its other tools, so this integration only signs in.
-impl Installer for GitHubConnector {
+impl Installer for GitHubIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move {
             match self.gh.install_state().await {

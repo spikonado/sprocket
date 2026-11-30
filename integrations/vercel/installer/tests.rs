@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn connector(data: &Path, login: &str) -> VercelConnector {
+fn connector(data: &Path, login: &str) -> VercelIntegration {
     let bin = data.join("tools/vercel/1.0.0/bin");
     std::fs::create_dir_all(&bin).unwrap();
     let executable = bin.join(VERCEL);
@@ -14,7 +14,7 @@ fn connector(data: &Path, login: &str) -> VercelConnector {
     )
     .unwrap();
     set_executable(&executable).unwrap();
-    VercelConnector {
+    VercelIntegration {
         tool: Arc::new(
             IntegrationTool::new(
                 data,
@@ -29,7 +29,7 @@ fn connector(data: &Path, login: &str) -> VercelConnector {
     }
 }
 
-async fn wait_for_login(connector: &VercelConnector) {
+async fn wait_for_login(connector: &VercelIntegration) {
     tokio::time::timeout(Duration::from_secs(3), async {
         while connector.sign_in_status().is_running() {
             tokio::time::sleep(Duration::from_millis(10)).await;

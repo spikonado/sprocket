@@ -10,7 +10,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 use crate::Host;
-use crate::kicad_connector::KiCadConnector;
+use crate::kicad_integration::KiCadIntegration;
 use crate::run_recovery::RunOwner;
 
 const AGENT_START_CLEANUP_TIMEOUT: Duration = Duration::from_secs(12);
@@ -383,7 +383,7 @@ fn thread_tool_sessions(thread_id: &str) -> [(std::ffi::OsString, std::ffi::OsSt
 
 /// Read for every command, since connector installs and GitHub sign-ins change during a run.
 async fn command_environment(
-    kicad: &KiCadConnector,
+    kicad: &KiCadIntegration,
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     let mut environment = kicad.environment();
     environment.extend(

@@ -222,7 +222,7 @@ impl rig::tool::Tool for PollQuestionTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Read the current result of a question. For a connected integration, return verified CLI commands, MCP tools, and related skills."
+        "Read the current result of a question. For a connected integration, also return its CLI commands, MCP servers, and skills."
             .to_string()
     }
 

@@ -99,7 +99,7 @@ enum Activity {
     Failed(String),
 }
 
-pub struct KiCadConnector {
+pub struct KiCadIntegration {
     root: PathBuf,
     python: Arc<PythonTools>,
     client: reqwest::Client,
@@ -112,7 +112,7 @@ pub struct KiCadConnector {
     models: KiCadCache,
 }
 
-impl KiCadConnector {
+impl KiCadIntegration {
     pub(crate) fn new(data_dir: &Path, python: Arc<PythonTools>) -> anyhow::Result<Self> {
         Ok(Self {
             root: data_dir.join("connectors").join("kicad"),
@@ -884,9 +884,9 @@ fn copy_lib_tables(template: &Path, config: &Path) -> io::Result<()> {
     Ok(())
 }
 
-impl Installer for KiCadConnector {
+impl Installer for KiCadIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
-        Box::pin(KiCadConnector::software_state(self))
+        Box::pin(KiCadIntegration::software_state(self))
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
@@ -898,13 +898,13 @@ impl Installer for KiCadConnector {
     }
 }
 
-impl Software for KiCadConnector {
+impl Software for KiCadIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(KiCadConnector::install_or_update(self))
+        Box::pin(KiCadIntegration::install_or_update(self))
     }
 
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(KiCadConnector::uninstall(self))
+        Box::pin(KiCadIntegration::uninstall(self))
     }
 }
 

@@ -1,10 +1,10 @@
 use super::*;
 
-fn connector(data_dir: &Path) -> KiCadConnector {
-    KiCadConnector::new(data_dir, Arc::new(PythonTools::new(data_dir).unwrap())).unwrap()
+fn connector(data_dir: &Path) -> KiCadIntegration {
+    KiCadIntegration::new(data_dir, Arc::new(PythonTools::new(data_dir).unwrap())).unwrap()
 }
 
-fn ready_install(connector: &KiCadConnector, version: &str) -> PathBuf {
+fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
     let dir = connector.root.join(version);
     fs::create_dir_all(dir.join(LAUNCHER_DIR)).unwrap();
     fs::write(dir.join(LAUNCHER_DIR).join("kicad-cli"), "old launcher").unwrap();
@@ -12,14 +12,14 @@ fn ready_install(connector: &KiCadConnector, version: &str) -> PathBuf {
     dir
 }
 
-fn fail_downloads(connector: &mut KiCadConnector) {
+fn fail_downloads(connector: &mut KiCadIntegration) {
     connector.client = reqwest::Client::builder()
         .proxy(reqwest::Proxy::all("http://127.0.0.1:0").unwrap())
         .build()
         .unwrap();
 }
 
-async fn check_finds(connector: &KiCadConnector, version: &str) {
+async fn check_finds(connector: &KiCadIntegration, version: &str) {
     *connector.check.lock().await = Some(Check {
         at: Instant::now(),
         latest: Ok(Arc::new(Latest {
