@@ -2,21 +2,23 @@
 
 ## Recommendation
 
-Keep Convex for authentication, billing, run ownership, durable coordination, and small reactive records. Its transactional guarantees matter for billing and run claims, and current storage and I/O spending does not justify replacing it. The largest mismatch is storing large immutable payloads in a reactive, indexed database, so move conversation bodies and artifact content to immutable, compressed R2 objects.
+Keep Convex for authentication, billing, run ownership, durable coordination, and small reactive records. Its transactional guarantees matter for billing and run claims, and current storage and I/O spending does not justify replacing it. Separate large bodies into unindexed Convex tables first while released APIs still need inline content. Moving bodies to immutable, compressed R2 objects is a later step that also needs cloud producer and client changes.
 
 This audits `af01812c` against current Convex documentation. Existing dashboard usage metrics were read with the user's approval. No application-data queries, exports, migrations, or deployment changes were run. Account-specific measurements are left out of this document.
 
 Dashboard attribution shows substantial export and migration I/O. Separate that from steady-state application traffic. Among ordinary runtime paths, tool settlement, completion finalization, and tool startup are important targets.
 
-| Priority | Change                                                                                  | Main saving                     | Scope                                 |
-| -------- | --------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------- |
-| 1        | Separate transcript and artifact bodies from indexed metadata, then move bodies to R2   | Database storage and body reads | Large                                 |
-| 2        | Remove backward completion scans, eager history fills, and duplicate tool-result writes | Database I/O                    | Medium                                |
-| 3        | Stop hidden sidebar subscriptions and unnecessary idle heartbeats                       | Database I/O and function calls | Small to medium                       |
-| 4        | Separate transcript head counters from context summaries                                | Database I/O                    | Small                                 |
-| 5        | Replace recurring scans of retained data with cleanup of due items                      | Background I/O                  | Small to medium                       |
-| 6        | Expire detailed usage and terminal execution records independently of conversations     | Storage and cleanup I/O         | Medium                                |
-| 7        | Verify existing migrations finished and remove genuinely unused indexes                 | Storage                         | Small, subject to compatibility gates |
+| Priority | Change                                                                                 | Main saving                     | Scope                                 |
+| -------- | -------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------- |
+| 1        | Separate transcript and artifact bodies from indexed metadata, then move bodies to R2  | Database storage and body reads | Large                                 |
+| 2        | Reduce backward completion scans, duplicate downloads, and duplicate tool-result reads | Database I/O                    | Medium                                |
+| 3        | Stop hidden sidebar subscriptions and unnecessary idle heartbeats                      | Database I/O and function calls | Small to medium                       |
+| 4        | Separate transcript head counters from context summaries                               | Database I/O                    | Small                                 |
+| 5        | Replace recurring scans of retained data with cleanup of due items                     | Background I/O                  | Small to medium                       |
+| 6        | Expire detailed usage and terminal execution records independently of conversations    | Storage and cleanup I/O         | Medium                                |
+| 7        | Verify existing migrations finished and remove unused indexes                          | Storage                         | Small, subject to compatibility gates |
+
+The first implementation batch keeps the existing schema. Body storage changes, compact completed-run usage totals, and terminal-job deletion come in later batches because they need schema changes or released-client compatibility. Every batch preserves full conversation history, reasoning, and tool detail under the existing 180-day idle-thread retention.
 
 ## What Convex bills
 
@@ -83,21 +85,21 @@ Current Rust agents omit `work` when [finalizing a completion](crates/sprocket-a
 
 Keep compact per-run grouping and invocation metadata instead of rebuilding them from bodies. Remove legacy grouping for new clients when the released-client gate allows it. Preserve old part numbers and existing history. Do not add indexes over heavy completion rows to speed up this reconstruction.
 
-### Fetch the visible history window
+### Show recent history while downloading the complete thread
 
-The UI already reads transcripts through the local server, not a direct subscription to every Convex transcript page. [`TranscriptStore`](apps/web/src/lib/home/transcript-store.ts#L116) uses local snapshots and append events. Preserve that path. However, the remote watcher in [`work_sync.rs`](crates/sprocket-host/src/work_sync.rs#L145) fills all uncached parts in `0..total`, even though the displayed window is recent. [`download_monitor_page`](crates/sprocket-transcript/src/monitor.rs#L96) also fills the whole thread before applying monitor cursor/output limits, because patch pairing depends on earlier history.
+The UI already reads transcripts through the local server, not a direct subscription to every Convex transcript page. [`TranscriptStore`](apps/web/src/lib/home/transcript-store.ts#L116) uses local snapshots and append events. Preserve that path. The remote watcher in [`work_sync.rs`](crates/sprocket-host/src/work_sync.rs#L145) fills all uncached parts in `0..total`. [`download_monitor_page`](crates/sprocket-transcript/src/monitor.rs#L96) also fills the whole thread before applying monitor cursor/output limits, because patch pairing depends on earlier history.
 
-Make viewing tail-first, with older ranges loaded on scroll. Keep whole-history downloads for explicit export, offline prefetch, and model replay that needs them. Give monitor patch pairing a checkpoint or compact index before removing its history dependency. Shared host watchers, gap checks, and locally saved run parts already prevent many duplicate downloads; retain them.
+Keep these whole-history downloads. Render recent or cached messages while they finish, and deduplicate overlapping downloads. Shared host watchers, gap checks, and locally saved run parts already prevent many duplicates; keep them.
 
 The cloud API's [`getPartsPage`](apps/web/convex/transcript.ts#L40) loads bounded document ranges. Each request also reads `threadRecords` for ownership. A status or settings change can invalidate an otherwise immutable history query. With object bodies, authorize a bounded manifest or read capability once, then let the host cache immutable bodies by hash.
 
-For artifacts, [`TranscriptClient::list_artifacts`](crates/sprocket-host/src/transcript_client.rs#L79) pages through the project and downloads full content. A single project registry revision should not force every unchanged artifact body through Convex again. Compare metadata hashes/revisions and fetch only changed bodies. Keep a full small metadata refresh initially. Add a change log only if metadata itself becomes costly.
+For artifacts, [`TranscriptClient::list_artifacts`](crates/sprocket-host/src/transcript_client.rs#L79) pages through the project and downloads full content. A single project registry revision should not force every unchanged artifact body through Convex again. Keep full metadata refreshes, but fetch content only for changed bound artifacts or opened previews. Until the storage split, those metadata queries still read inline bodies inside Convex.
 
 ### Store tool results once
 
 [`applyExecutorJobSuccess`](apps/web/convex/lib/executorJobs.ts#L35) writes the result to `executorJobs.result` and then records it in the transcript. Terminal cleanup later [checks the transcript and clears the job copy](apps/web/convex/lib/runTerminal.ts#L54). Cleanup bounds the time both copies remain, but does not avoid the duplicate initial write or cleanup reads.
 
-Atomically settle a job and link its canonical finished transcript part or body. Derive the separate `result` response required by released clients during rollout. Keep inputs while execution and retry validation still need them. Reuse jobs already loaded for invocation validation rather than querying them again during transcript writes.
+Atomically settle a job and link its canonical finished transcript part or body. Derive the separate `result` response required by released clients during rollout. Keep inputs while execution and retry validation still need them. Reuse jobs already loaded for invocation validation rather than querying them again during transcript writes. If saving a completion or tool result fails, pause execution and retry the save without rerunning finished operations. Once content and charges are saved, a reporting failure must not stop execution.
 
 ## 3. Reduce unnecessary subscriptions and heartbeats
 
@@ -129,7 +131,7 @@ Do not add a generic cache layer first. Fix the read dependencies so Convex's ex
 
 Make the frequently read head small. Fetch a summary only when its revision changes or a run needs model context. Existing context cutoffs and reasoning-strip markers must remain available to the run.
 
-[`stripReasoningThrough`](apps/web/convex/lib/contextHandoff.ts#L34) writes a cutoff marker. It does not delete stored reasoning, so context compaction limits model history without reclaiming transcript-body storage. Archive old reasoning before considering deletion. Users may still need to inspect it.
+[`stripReasoningThrough`](apps/web/convex/lib/contextHandoff.ts#L34) writes a cutoff marker. It does not delete stored reasoning, so context compaction limits model history without reclaiming transcript-body storage.
 
 ## 5. Stop rescanning retained data for cleanup
 
@@ -145,16 +147,16 @@ Attachments already moved to R2. [`toolImageUrlsForRun`](apps/web/convex/imageUp
 
 Index the authoritative retention activity/deadline on a small root-retention record, or schedule a root check that verifies the current deadline before deleting. Use the existing activity state rather than inventing another meaning of "active". Keep the deletion batches and headroom checks.
 
-Do not shorten the 180-day conversation retention policy silently. Archiving bodies to R2 can cut cost without deleting user history.
+Moving bodies to R2 cuts this storage cost without shortening the 180-day retention.
 
 ## 6. Give execution and analytics data their own retention
 
 [`recordModelCallUsage`](apps/web/convex/lib/tokenUsage.ts#L149) inserts an idempotency event and updates thread, hourly user, and daily user totals for every model call. This buys correct retry behavior and fast reporting, but duplicates writes and retains multiple views.
 
-- Hourly reporting accepts only a two-day query range; daily reporting accepts 400 days in [`aiUsage.ts`](apps/web/convex/aiUsage.ts#L11). Retain hourly rows for a short rolling window unless another consumer needs older data. Keep daily totals for the supported reporting period.
-- Detailed `modelCallUsage` rows currently live until their run/thread is deleted. Retain compact deduplication receipts for the released-client retry window and archive detailed events separately if audits need them. Do not delete receipts while old runs can still report usage.
-- Batch non-financial reporting projections by run/checkpoint if their UI can tolerate delayed updates. Keep authoritative credit charging and idempotency transactional.
-- Terminal executor rows keep multiple indexed copies after runtime reconciliation and [`stripTerminalJobPayloads`](apps/web/convex/migrations.ts#L232) clear their payload and result. Delete or archive them after transcript reconciliation and a defined recovery/debugging window. Keep outstanding questions, purchases, and any released-client polling requirements separate.
+- Retain hourly chart buckets for seven days and daily buckets for thirteen calendar months. The two-day hourly and 400-day daily limits in [`aiUsage.ts`](apps/web/convex/aiUsage.ts#L11) limit query width, not historical lookback.
+- Detailed `modelCallUsage` rows currently live until their run/thread is deleted. Compact completed-run totals can avoid summing these rows on each popover read, but require a schema change. Retain compact deduplication receipts for the released-client retry window and archive detailed events separately if audits need them. Do not delete receipts while old runs can still report usage.
+- Keep the AI usage popover subscribed only while open, with per-model-call updates. Account charts may lag up to a minute when batching reduces work. Keep authoritative credit charging and idempotency transactional.
+- Terminal executor rows keep multiple indexed copies after runtime reconciliation and [`stripTerminalJobPayloads`](apps/web/convex/migrations.ts#L232) clear their payload and result. Delete them seven days after full reconciliation, once released-client polling and retry compatibility allow it. Keep outstanding questions, purchases, and deduplication receipts separate.
 
 Installed components are not a large storage target. Exa has an empty schema, Workpool deletes completed work/payload records, and PostHog stores feature-flag state rather than captured events.
 
@@ -166,7 +168,7 @@ Do not remove prefix indexes solely because a linter calls them redundant. A lon
 
 Two removal candidates have no readers in this checkout: `threadRecords.by_userId_lastMessageAt` and `executorJobs.by_runId_and_callId`. Confirm the deployed functions and compatibility requirements before removing them.
 
-Verify existing cleanup migrations through migration status, not new full-table scans, before removing their fallbacks. They already cover transcript context, retired command logs, command sessions, hosted parse requests, web requests, old billing tables, attachment uploads, and terminal job bodies. Empty compatibility tables do not themselves account for large stored bytes. Follow the removal gates in [`BACKWARDS_COMPATIBILITY.md`](BACKWARDS_COMPATIBILITY.md).
+Verify existing cleanup migrations through migration status, not new full-table scans, before removing their fallbacks. The migration runner skips completed backfills, so running it on every deploy does not rescan those tables. Tool-image cleanup is the exception. It must rerun to catch images skipped while their threads were running and new legacy uploads, until the legacy tool-image gate passes. The migrations also cover transcript context, retired command logs, command sessions, hosted parse requests, web requests, old billing tables, attachment uploads, and terminal job bodies. Empty compatibility tables hold few stored bytes. Follow the removal gates in [`BACKWARDS_COMPATIBILITY.md`](BACKWARDS_COMPATIBILITY.md).
 
 ## Target architecture and migration
 
@@ -195,7 +197,7 @@ Start with one immutable body per completed part if request volume permits. If o
 | Architecture                                                  | What it removes                                                | What it costs or risks                                                                           | Recommendation                                              |
 | ------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
 | Convex metadata + R2 bodies                                   | Heavy indexed storage and most body I/O                        | Cross-store publish/delete protocol and body fetch support                                       | Preferred                                                   |
-| Local-first history with optional R2 cloud backup             | Routine cloud body reads/writes for users who do not need sync | New product contract for backup, browser access, and recovery after machine loss                 | Worth offering, not silently enabling                       |
+| Local-first history with optional R2 cloud backup             | Routine cloud body reads/writes for users who do not need sync | New product contract for backup, browser access, and recovery after machine loss                 | Out of scope. Preserve cloud recovery.                      |
 | Dedicated sync service + R2, Convex for billing/account state | High-frequency leases, coordination, and metadata churn        | Another service with authentication, fencing, reconnect, and recovery responsibilities           | Consider if small-record I/O dominates after the body split |
 | Postgres + R2 + explicit event delivery                       | Convex database meters and duplicated-index storage billing    | Rebuild reactive queries, auth boundaries, scheduler integration, and transactional coordination | Benchmark only after attributing the bill                   |
 | Self-hosted Convex + R2                                       | Vendor metered database charges                                | Infrastructure, backups, upgrades, monitoring, on-call, and capacity planning                    | Not automatically cheaper in total cost                     |
