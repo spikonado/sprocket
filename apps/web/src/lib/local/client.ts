@@ -73,6 +73,19 @@ const workspaceFileContentSchema = z.object({
 	unsupported: z.enum(['binary', 'tooLarge']).nullable()
 });
 
+const localArtifactSchema = z.object({
+	_id: z.string(),
+	userId: z.string(),
+	repositoryKey: z.string(),
+	title: z.string(),
+	revision: z.number(),
+	updatedAt: z.number(),
+	content: z.string(),
+	localPath: z.string().optional()
+});
+
+const artifactSyncEventSchema = z.object({ artifactIds: z.array(z.string()) });
+
 const diskErrorSchema = z.object({ kind: z.literal('error'), message: z.string() });
 
 const workspaceFilesEventSchema = z.discriminatedUnion('kind', [
@@ -716,6 +729,12 @@ export function createLocalClient(baseUrl: string): LocalApi {
 					threadId: requestBody.threadId
 				})
 			}),
+		openArtifact: async (requestBody, signal) =>
+			await request('/api/artifacts/open', localArtifactSchema.nullable(), {
+				method: 'POST',
+				body: JSON.stringify(requestBody),
+				signal
+			}),
 		deleteArtifact: async (requestBody) => {
 			await request('/api/artifacts/delete', z.null(), {
 				method: 'POST',
@@ -723,7 +742,11 @@ export function createLocalClient(baseUrl: string): LocalApi {
 			});
 		},
 		watchArtifactSync: (requestBody, handlers) =>
-			socket.subscribe({ kind: 'artifactSync', params: requestBody }, z.null(), handlers),
+			socket.subscribe(
+				{ kind: 'artifactSync', params: requestBody },
+				artifactSyncEventSchema,
+				handlers
+			),
 		requestRunCancellation: async (requestBody) => {
 			await request('/api/threads/cancel', z.boolean(), {
 				method: 'POST',

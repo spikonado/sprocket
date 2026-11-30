@@ -1,7 +1,6 @@
 // @vitest-environment-options {"url":"https://sprocket.test/"}
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
 import { defaultProviderOrder } from '@convex/lib/providerOrder';
 import type { Doc, Id } from '@convex/_generated/dataModel';
@@ -131,6 +130,7 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		fetchTranscriptAttachment: unused,
 		uploadTranscriptAttachment: unused,
 		discardTranscriptAttachment: unused,
+		openArtifact: unused,
 		deleteArtifact: async () => {},
 		watchArtifactSync: () => new Promise<void>(() => {}),
 		requestRunCancellation: async () => {},
@@ -513,7 +513,6 @@ it('deletes an attached project artifact through the local server and keeps fail
 	expect(deleteArtifact).toHaveBeenLastCalledWith({
 		userId: 'user-a',
 		repositoryKey: 'repo-alpha',
-		workspacePath: '/work/alpha',
 		artifactId: 'artifact-a'
 	});
 });
@@ -526,21 +525,17 @@ it('shows live artifact content in a workspace tab and returns to the list once 
 
 	const metadata = { _id: fixtureId<'artifacts'>('artifact-a'), title: 'Artifact notes' };
 
-	const stored: FunctionReturnType<typeof api.artifacts.getArtifact> = {
+	let stored: Awaited<ReturnType<LocalApi['openArtifact']>> = {
 		...metadata,
-		_creationTime: 1,
 		userId: 'user-a',
 		repositoryKey: 'repo-alpha',
-		scope: 'project',
-		registrationId: 'registration-a',
 		content: 'First draft',
-		type: 'markdown',
 		revision: 1,
 		updatedAt: 1
 	};
 
 	client.registerPaginatedQuery(api.artifacts.listArtifactMetadata, [metadata]);
-	client.registerQuery(api.artifacts.getArtifact, stored);
+	let synced: Parameters<LocalApi['watchArtifactSync']>[1]['onEvent'] | undefined;
 
 	await renderApp(
 		client,
@@ -548,7 +543,13 @@ it('shows live artifact content in a workspace tab and returns to the list once 
 			createLocalApi({
 				listProjectAttachments: async () => [
 					projectAttachment('/work/alpha', 'repo-alpha', 'Alpha')
-				]
+				],
+				openArtifact: async () => stored,
+				watchArtifactSync: (_request, { onEvent }) => {
+					synced = onEvent;
+
+					return new Promise<void>(() => {});
+				}
 			})
 		)
 	);
@@ -559,9 +560,8 @@ it('shows live artifact content in a workspace tab and returns to the list once 
 	fireEvent.click(await screen.findByText('Artifact notes'));
 	await screen.findByText('First draft');
 
-	act(() =>
-		client.registerQuery(api.artifacts.getArtifact, { ...stored, content: 'Second draft' })
-	);
+	stored = { ...stored, content: 'Second draft' };
+	act(() => synced?.({ artifactIds: [metadata._id] }));
 	await screen.findByText('Second draft');
 
 	act(() => client.registerPaginatedQuery(api.artifacts.listArtifactMetadata, []));

@@ -30,5 +30,6 @@ Precondition: the dev `tiers` table has rows, as in [threads.md](./threads.md).
 
 ## Gotchas
 
-- The browser reads artifacts only from Convex, so a live update in the second session proves the local server synced the edit.
+- The browser lists Convex metadata but opens content through Rust. Check `/api/artifacts/open` requests and the tracked local file alongside the preview. Without a local server, opening shows a connection-required error.
+- Rust syncs tracked files while the server runs, even with no project open. Local deletion stops tracking without deleting the cloud artifact; explicitly reopening downloads to the data directory. A newer cloud revision overwrites local edits.
 - Artifacts belong to the project's repository, so the list includes other threads' artifacts. Delete only the one this run made.

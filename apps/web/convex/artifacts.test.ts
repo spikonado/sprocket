@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { api } from '@convex/_generated/api';
-import type { Doc } from '@convex/_generated/dataModel';
 import {
 	createQueuedRun,
 	initConvexTest,
@@ -36,7 +35,7 @@ const fields = {
 
 describe('cloud artifacts', () => {
 	it('stores no local path, deduplicates retry identities, and returns cloud content without a workspace', async () => {
-		const { asUser, repositoryKey, auth } = await seedActiveRun();
+		const { t, asUser, repositoryKey, auth } = await seedActiveRun();
 		const created = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
 
 		const retry = await asUser.mutation(api.artifacts.addArtifact, {
@@ -66,10 +65,110 @@ describe('cloud artifacts', () => {
 			paginationOpts: { numItems: 10, cursor: null }
 		});
 
-		expect(uiMetadata.page).toEqual([{ _id: created.artifactId, title: fields.title }]);
+		expect(uiMetadata.page).toEqual([
+			expect.objectContaining({ _id: created.artifactId, title: fields.title })
+		]);
+		expect(uiMetadata.page[0]).not.toHaveProperty('content');
+
+		const stored = await t.run(async (ctx) => ({
+			metadata: await ctx.db.get('artifacts', created.artifactId),
+			contents: await ctx.db.query('artifactContents').collect()
+		}));
+
+		expect(stored.metadata).not.toHaveProperty('content');
+		expect(stored.contents).toEqual([
+			expect.objectContaining({ artifactId: created.artifactId, content: 'initial' })
+		]);
 	});
 
-	it('keeps the source path when edits omit it and clears it on null', async () => {
+	it("resolves owned metadata across projects, omitting deleted and other users' IDs", async () => {
+		const { t, asUser, repositoryKey, threadId, auth } = await seedActiveRun();
+		const first = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
+		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, { repositoryKey: 'other' }));
+
+		const second = await asUser.mutation(api.artifacts.addArtifact, {
+			...auth,
+			...fields,
+			registrationId: 'second',
+			title: 'Other project'
+		});
+
+		const deleted = await asUser.mutation(api.artifacts.addArtifact, {
+			...auth,
+			...fields,
+			registrationId: 'deleted'
+		});
+
+		await asUser.mutation(api.artifacts.deleteArtifact, {
+			...deleted,
+			repositoryKey: 'other'
+		});
+		const bob = await seedActiveRun('user_bob', t);
+
+		const foreign = await bob.asUser.mutation(api.artifacts.addArtifact, {
+			...bob.auth,
+			...fields
+		});
+
+		const args = {
+			artifactIds: [second.artifactId, foreign.artifactId, deleted.artifactId, first.artifactId]
+		};
+
+		const metadata = await asUser.query(api.artifacts.getArtifactMetadataByIds, args);
+		expect(metadata).toEqual([
+			expect.objectContaining({ _id: second.artifactId, repositoryKey: 'other', revision: 1 }),
+			expect.objectContaining({ _id: first.artifactId, repositoryKey, revision: 1 })
+		]);
+
+		for (const artifact of metadata) {
+			expect(artifact).not.toHaveProperty('content');
+			expect(artifact).not.toHaveProperty('sourcePath');
+			expect(artifact).not.toHaveProperty('scope');
+			expect(artifact).not.toHaveProperty('type');
+		}
+
+		const page = await asUser.query(api.artifacts.listArtifactMetadata, {
+			repositoryKey,
+			paginationOpts: { numItems: 10, cursor: null }
+		});
+
+		expect(page.page.map((artifact) => artifact._id)).toEqual([first.artifactId]);
+		expect(
+			await asUser.query(api.artifacts.getArtifactContent, {
+				artifactId: first.artifactId,
+				repositoryKey
+			})
+		).toMatchObject({ content: fields.content, revision: 1 });
+		expect(
+			await asUser.query(api.artifacts.getArtifactContent, {
+				artifactId: deleted.artifactId,
+				repositoryKey: 'other'
+			})
+		).toBeNull();
+		await expect(
+			asUser.query(api.artifacts.getArtifactContent, {
+				artifactId: foreign.artifactId,
+				repositoryKey
+			})
+		).rejects.toThrow('Artifact not found.');
+		await expect(
+			asUser.query(api.artifacts.getArtifactContent, {
+				artifactId: second.artifactId,
+				repositoryKey
+			})
+		).rejects.toThrow('Artifact not found.');
+		await expect(
+			t.query(api.artifacts.getArtifactContent, {
+				artifactId: first.artifactId,
+				repositoryKey
+			})
+		).rejects.toThrow(/authentication required/i);
+		await expect(t.query(api.artifacts.getArtifactMetadataByIds, args)).rejects.toThrow(
+			/authentication required/i
+		);
+	});
+
+	it('accepts and ignores released source paths without changing revisions', async () => {
 		const { asUser, repositoryKey, auth } = await seedActiveRun();
 
 		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, {
@@ -80,7 +179,7 @@ describe('cloud artifacts', () => {
 
 		const load = () => asUser.query(api.artifacts.getArtifact, { artifactId, repositoryKey });
 
-		expect(await load()).toMatchObject({ sourcePath: 'docs/notes.md', revision: 1 });
+		expect(await load()).not.toHaveProperty('sourcePath');
 
 		await asUser.mutation(api.artifacts.syncArtifact, {
 			artifactId,
@@ -90,56 +189,23 @@ describe('cloud artifacts', () => {
 		});
 		const edit = { ...auth, artifactId, title: fields.title, content: 'edited' };
 		await asUser.mutation(api.artifacts.editArtifact, { ...edit, expectedRevision: 2 });
-		expect(await load()).toMatchObject({ sourcePath: 'docs/notes.md', revision: 3 });
+		expect(await load()).toMatchObject({ content: 'edited', revision: 3 });
 
 		await asUser.mutation(api.artifacts.editArtifact, {
 			...edit,
 			expectedRevision: 3,
 			sourcePath: 'hardware/notes.md'
 		});
-		expect(await load()).toMatchObject({ sourcePath: 'hardware/notes.md', revision: 4 });
+		expect(await load()).toMatchObject({ revision: 3 });
 
 		await asUser.mutation(api.artifacts.editArtifact, {
 			...edit,
-			expectedRevision: 4,
+			expectedRevision: 3,
 			sourcePath: null
 		});
 		const external = await load();
-		expect(external.revision).toBe(5);
+		expect(external.revision).toBe(3);
 		expect(external).not.toHaveProperty('sourcePath');
-	});
-
-	it.each([
-		'',
-		'/tmp/notes.md',
-		'C:/notes.md',
-		'\\\\host\\notes.md',
-		'../notes.md',
-		'docs/../notes.md',
-		'./notes.md',
-		'docs//notes.md',
-		'notes\0.md'
-	])('rejects unsafe source path %j on add and edit', async (sourcePath) => {
-		const { asUser, auth } = await seedActiveRun();
-		await expect(
-			asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields, sourcePath })
-		).rejects.toThrow(/project-relative/i);
-
-		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, {
-			...auth,
-			...fields
-		});
-
-		await expect(
-			asUser.mutation(api.artifacts.editArtifact, {
-				...auth,
-				artifactId,
-				expectedRevision: 1,
-				title: fields.title,
-				content: fields.content,
-				sourcePath
-			})
-		).rejects.toThrow(/project-relative/i);
 	});
 
 	it('uses revision CAS for explicit edits and automatic sync', async () => {
@@ -179,6 +245,38 @@ describe('cloud artifacts', () => {
 				artifactId: created.artifactId
 			})
 		).toMatchObject({ content: '<p>edited</p>', revision: 3 });
+
+		const stored = await asUser.query(api.artifacts.getArtifact, {
+			artifactId: created.artifactId,
+			repositoryKey
+		});
+
+		expect(stored).toMatchObject({ title: 'Edited.html', content: '<p>edited</p>', revision: 3 });
+	});
+
+	it('allows only one competing content update for a revision', async () => {
+		const { asUser, repositoryKey, auth } = await seedActiveRun();
+		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
+
+		const updates = await Promise.all(
+			['first', 'second'].map((content) =>
+				asUser.mutation(api.artifacts.syncArtifact, {
+					artifactId,
+					repositoryKey,
+					expectedRevision: 1,
+					content
+				})
+			)
+		);
+
+		expect(updates.filter(Boolean)).toHaveLength(1);
+		const winner = ['first', 'second'][updates.indexOf(true)];
+		expect(
+			await asUser.query(api.artifacts.getArtifact, { artifactId, repositoryKey })
+		).toMatchObject({
+			content: winner,
+			revision: 2
+		});
 	});
 
 	it("accepts released clients' content types and derives the type they read from the title", async () => {
@@ -209,7 +307,7 @@ describe('cloud artifacts', () => {
 		});
 
 		const stored = await t.run((ctx) => ctx.db.get('artifacts', created.artifactId));
-		expect(stored?.scope).toBe('project');
+		expect(stored?.repositoryKey).toBe(repositoryKey);
 		expect(stored).not.toHaveProperty('threadId');
 
 		const otherRun = await seedActiveRun('user_alice', t);
@@ -405,6 +503,7 @@ describe('cloud artifacts', () => {
 		).toBe(false);
 		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(2);
 		expect(await t.run((ctx) => ctx.db.get('artifacts', artifactId))).toBeNull();
+		expect(await t.run((ctx) => ctx.db.query('artifactContents').collect())).toEqual([]);
 		expect((await asUser.query(api.artifacts.listArtifacts, { repositoryKey })).page).toEqual([]);
 		await expect(asUser.query(api.artifacts.getArtifact, args)).rejects.toThrow(/not found/i);
 		await expect(
@@ -513,15 +612,18 @@ describe('cloud artifacts', () => {
 
 		for (let i = 0; i < 36; i++) {
 			await t.run(async (ctx) => {
-				await ctx.db.insert('artifacts', {
+				const artifactId = await ctx.db.insert('artifacts', {
 					userId: 'user_alice',
-					scope: 'project',
 					repositoryKey,
 					registrationId: `registration-${i}`,
-					content: 'x'.repeat(500_000),
 					title: `Notes ${i}`,
 					revision: 1,
 					updatedAt: 1
+				});
+
+				await ctx.db.insert('artifactContents', {
+					artifactId,
+					content: 'x'.repeat(500_000)
 				});
 			});
 		}
@@ -531,7 +633,7 @@ describe('cloud artifacts', () => {
 		let pages = 0;
 
 		for (;;) {
-			const result: { page: Doc<'artifacts'>[]; isDone: boolean; continueCursor: string } =
+			const result: { page: { content: string }[]; isDone: boolean; continueCursor: string } =
 				await asUser.query(api.artifacts.listArtifacts, { repositoryKey, cursor });
 
 			count += result.page.length;
@@ -544,5 +646,13 @@ describe('cloud artifacts', () => {
 
 		expect(count).toBe(36);
 		expect(pages).toBeGreaterThan(4);
+
+		const metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
+			repositoryKey,
+			paginationOpts: { numItems: 50, cursor: null }
+		});
+
+		expect(metadata.page).toHaveLength(36);
+		expect(metadata.isDone).toBe(true);
 	}, 15_000);
 });

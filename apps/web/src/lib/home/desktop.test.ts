@@ -63,6 +63,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		fetchTranscriptAttachment: unusedDesktopCall,
 		uploadTranscriptAttachment: unusedDesktopCall,
 		discardTranscriptAttachment: unusedDesktopCall,
+		openArtifact: unusedDesktopCall,
 		deleteArtifact: unusedDesktopCall,
 		watchArtifactSync: unusedDesktopCall,
 		requestRunCancellation: unusedDesktopCall,

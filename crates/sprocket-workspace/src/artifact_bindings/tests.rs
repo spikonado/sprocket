@@ -64,9 +64,15 @@ async fn deletion_failure_keeps_the_binding_and_does_not_remove_directories() {
     guard.reserve("notes.md".into()).artifact_id = Some("artifact".into());
     guard.persist().await.unwrap();
     assert!(guard.delete_artifact(dir.path(), "artifact").await.is_err());
-    assert!(guard.get("artifact").is_some());
+    assert_eq!(
+        guard.get("artifact").unwrap().status,
+        ArtifactBindingStatus::PendingDeletion
+    );
     drop(guard);
-    assert_eq!(store.snapshot().await.unwrap().len(), 1);
+    assert_eq!(
+        store.snapshot().await.unwrap()[0].status,
+        ArtifactBindingStatus::PendingDeletion
+    );
     assert_eq!(
         std::fs::read_to_string(path.join("keep.md")).unwrap(),
         "source"
@@ -166,11 +172,14 @@ async fn colliding_bindings_load_without_merging_files() {
     drop(guard);
     let guard = store.lock().await.unwrap();
     assert_eq!(guard.bindings.len(), 1);
-    assert_eq!(guard.get("second").unwrap().local_path, "second.md");
+    assert_eq!(
+        Path::new(&guard.get("second").unwrap().local_path),
+        dir.path().join("second.md")
+    );
 }
 
 #[tokio::test]
-async fn bindings_survive_restart_and_are_isolated_and_locked() {
+async fn bindings_survive_restart_share_workspaces_and_isolate_accounts() {
     let dir = tempfile::tempdir().unwrap();
     let store = ArtifactBindings::new(dir.path(), "deployment", "alice", Path::new("/ws"));
     let mut guard = store.lock().await.unwrap();
@@ -193,13 +202,17 @@ async fn bindings_survive_restart_and_are_isolated_and_locked() {
             .get("artifact")
             .unwrap()
             .local_path,
-        "notes.md"
+        canonical_path(Path::new("/ws/notes.md")).to_str().unwrap()
     );
-    for (deployment, user, workspace) in [
-        ("other", "alice", "/ws"),
-        ("deployment", "bob", "/ws"),
-        ("deployment", "alice", "/other"),
-    ] {
+    assert!(
+        ArtifactBindings::new(dir.path(), "deployment/", "alice", Path::new("/other"))
+            .lock()
+            .await
+            .unwrap()
+            .get("artifact")
+            .is_some()
+    );
+    for (deployment, user, workspace) in [("other", "alice", "/ws"), ("deployment", "bob", "/ws")] {
         assert!(
             ArtifactBindings::new(dir.path(), deployment, user, Path::new(workspace))
                 .lock()
@@ -259,4 +272,183 @@ async fn equivalent_paths_cannot_bind_different_artifacts() {
                 .is_err()
         );
     }
+}
+
+fn write_legacy_registry(
+    root: &Path,
+    deployment: &str,
+    user: &str,
+    workspace: &Path,
+    bindings: serde_json::Value,
+) -> PathBuf {
+    let workspace = workspace
+        .canonicalize()
+        .unwrap_or_else(|_| workspace.to_path_buf());
+    let identity = serde_json::to_vec(&(deployment, user, workspace)).unwrap();
+    let directory = root.join(hex::encode(Sha256::digest(identity)));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("bindings.json");
+    std::fs::write(&path, serde_json::to_vec(&bindings).unwrap()).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn migration_imports_known_workspaces_without_replacing_an_existing_binding() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("artifact-bindings");
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    std::fs::create_dir_all(&first).unwrap();
+    std::fs::create_dir_all(&second).unwrap();
+    save_new_file(&first, "notes.md", "first copy")
+        .await
+        .unwrap();
+    save_new_file(&second, "notes.md", "second copy")
+        .await
+        .unwrap();
+    std::fs::write(
+        dir.path().join("project-attachments.json"),
+        serde_json::to_vec(&serde_json::json!([
+            {"workspacePath": second}, {"workspacePath": first}
+        ]))
+        .unwrap(),
+    )
+    .unwrap();
+    let legacy_first = write_legacy_registry(
+        &root,
+        "deployment",
+        "alice",
+        &first,
+        serde_json::json!([
+            {"registration_id": "first", "artifact_id": "artifact",
+             "local_path": "./notes.md", "content_hash": "first-baseline"}
+        ]),
+    );
+    let legacy_second = write_legacy_registry(
+        &root,
+        "deployment",
+        "alice",
+        &second,
+        serde_json::json!([
+            {"registration_id": "duplicate", "artifact_id": "artifact",
+             "local_path": "notes.md", "content_hash": "second-baseline"},
+            {"registration_id": "other", "artifact_id": "other",
+             "local_path": "other.md", "content_hash": "other-baseline"}
+        ]),
+    );
+    let other_account = write_legacy_registry(
+        &root,
+        "deployment",
+        "bob",
+        &first,
+        serde_json::json!([
+            {"registration_id": "bob", "artifact_id": "private",
+             "local_path": "notes.md", "content_hash": "private-baseline"}
+        ]),
+    );
+    let store = ArtifactBindings::new(&root, "deployment", "alice", &first);
+    let mut guard = store.lock().await.unwrap();
+    assert_eq!(guard.bindings.len(), 2);
+    let binding = guard.get("artifact").unwrap();
+    assert_eq!(Path::new(&binding.local_path), first.join("notes.md"));
+    assert_eq!(binding.content_hash, "first-baseline");
+    assert_eq!(binding.synced_revision, None);
+    assert_eq!(binding.status, ArtifactBindingStatus::Active);
+    assert!(!legacy_first.exists());
+    assert!(!legacy_second.exists());
+    assert!(other_account.exists());
+    let mut rebound = binding.clone();
+    rebound.local_path = second.join("notes.md").to_str().unwrap().into();
+    rebound.synced_revision = Some(42);
+    guard.bind(rebound).unwrap();
+    guard.persist().await.unwrap();
+    drop(guard);
+    let reopened = ArtifactBindings::new(&root, "deployment", "alice", &second);
+    let mut guard = reopened.lock().await.unwrap();
+    assert_eq!(guard.get("artifact").unwrap().synced_revision, Some(42));
+    assert_eq!(
+        Path::new(&guard.get("artifact").unwrap().local_path),
+        second.join("notes.md")
+    );
+    assert_eq!(
+        std::fs::read_to_string(first.join("notes.md")).unwrap(),
+        "first copy"
+    );
+    assert_eq!(
+        std::fs::read_to_string(second.join("notes.md")).unwrap(),
+        "second copy"
+    );
+    assert!(guard.forget_artifact("artifact"));
+    guard.persist().await.unwrap();
+    drop(guard);
+    assert!(store.lock().await.unwrap().get("artifact").is_none());
+}
+
+#[tokio::test]
+async fn invalid_legacy_registry_is_not_overwritten_or_discarded() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("artifact-bindings");
+    let legacy = write_legacy_registry(
+        &root,
+        "deployment",
+        "alice",
+        dir.path(),
+        serde_json::json!({"unexpected": "data"}),
+    );
+    let bytes = std::fs::read(&legacy).unwrap();
+    let store = ArtifactBindings::new(&root, "deployment", "alice", dir.path());
+    assert!(store.lock().await.is_err());
+    assert_eq!(std::fs::read(legacy).unwrap(), bytes);
+    assert!(!store.directory.join("bindings.json").exists());
+}
+
+#[tokio::test]
+async fn concurrent_workspaces_keep_each_others_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("artifact-bindings");
+    let mut tasks = tokio::task::JoinSet::new();
+    for index in 0..8 {
+        let store = ArtifactBindings::new(
+            &root,
+            "deployment",
+            "alice",
+            &dir.path().join(format!("workspace-{index}")),
+        );
+        tasks.spawn(async move {
+            let mut guard = store.lock().await.unwrap();
+            guard.reserve("notes.md".into()).artifact_id = Some(format!("artifact-{index}"));
+            guard.persist().await.unwrap();
+        });
+    }
+    while let Some(result) = tasks.join_next().await {
+        result.unwrap();
+    }
+    let store = ArtifactBindings::new(&root, "deployment", "alice", dir.path());
+    assert_eq!(store.snapshot().await.unwrap().len(), 8);
+}
+
+#[tokio::test]
+async fn missing_file_untracks_without_remembering_the_old_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
+    save_new_file(dir.path(), "notes.md", "hello")
+        .await
+        .unwrap();
+    let mut guard = store.lock().await.unwrap();
+    guard.reserve("notes.md".into()).artifact_id = Some("artifact".into());
+    guard.persist().await.unwrap();
+    assert!(!guard.remove_missing_files().await.unwrap());
+    std::fs::remove_file(dir.path().join("notes.md")).unwrap();
+    assert!(guard.remove_missing_files().await.unwrap());
+    drop(guard);
+    assert!(store.snapshot().await.unwrap().is_empty());
+    let path = store.default_content_path("artifact", "notes.md");
+    save_new_file(dir.path(), path.to_str().unwrap(), "reopened")
+        .await
+        .unwrap();
+    let mut guard = store.lock().await.unwrap();
+    guard.reserve(path.to_str().unwrap().into()).artifact_id = Some("artifact".into());
+    guard.persist().await.unwrap();
+    assert_eq!(Path::new(&guard.get("artifact").unwrap().local_path), path);
+    assert!(!dir.path().join("notes.md").exists());
 }

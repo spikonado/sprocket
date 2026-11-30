@@ -313,10 +313,9 @@ pub(crate) async fn open(
         Topic::Transcript(scope) => json(transcript_rows::watch_rows(state, Authorized(scope))),
         Topic::TranscriptWork(scope) => json(transcript_rows::watch_work(state, Authorized(scope))),
         Topic::TranscriptItem(scope) => json(transcript_rows::watch_item(state, Authorized(scope))),
-        Topic::ArtifactSync(request) => artifacts::watch_events(state, Authorized(request))
-            .await?
-            .map(|_| serde_json::Value::Null)
-            .boxed(),
+        Topic::ArtifactSync(request) => {
+            json(artifacts::watch_events(state, Authorized(request)).await?)
+        }
         Topic::Commands(request) => json(agent::command_events(state, Authorized(request))),
         Topic::AuthChanges => json(auth::session_change_events(state, Authorized(()))?),
         Topic::BrowserStatus => json(state.host.browsers.status_events()),

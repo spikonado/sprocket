@@ -406,9 +406,9 @@ describe('deleteArtifact', () => {
 });
 
 describe('watchArtifactSync', () => {
-	it('subscribes with the artifact scope and delivers sync ticks', async () => {
+	it('subscribes with the artifact scope and delivers changed artifact IDs', async () => {
 		const sockets = stubWebSocket();
-		const request = { userId: 'user-1', repositoryKey: 'repo-1', workspacePath: '/ws' };
+		const request = { userId: 'user-1', repositoryKey: 'repo-1' };
 		const onEvent = vi.fn();
 		const controller = new AbortController();
 
@@ -422,10 +422,11 @@ describe('watchArtifactSync', () => {
 		expect(sockets[0].sent).toEqual([
 			{ type: 'subscribe', id: 1, topic: { kind: 'artifactSync', params: request } }
 		]);
-		sockets[0].receive({ type: 'event', id: 1, data: null });
+		const event = { artifactIds: ['artifact-1'] };
+		sockets[0].receive({ type: 'event', id: 1, data: event });
 		controller.abort();
 		await watching;
-		expect(onEvent).toHaveBeenCalledWith(null);
+		expect(onEvent).toHaveBeenCalledWith(event);
 	});
 });
 

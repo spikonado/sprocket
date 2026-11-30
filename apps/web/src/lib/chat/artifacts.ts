@@ -9,9 +9,9 @@ export type ArtifactEntry = {
 
 export type ArtifactContent =
 	| { status: 'loading' }
-	| { status: 'ready'; content: string; sourcePath?: string }
+	| { status: 'ready'; content: string; localPath?: string }
 	| { status: 'error'; error: string };
 
 export function artifactWatchScopeKey(scope: ArtifactsWatchRequest): string {
-	return [scope.userId, scope.repositoryKey, scope.workspacePath].join('\0');
+	return [scope.userId, scope.repositoryKey].join('\0');
 }

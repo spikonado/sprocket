@@ -157,7 +157,21 @@ export type WorkspaceSkillsResult = {
 export type ArtifactsWatchRequest = {
 	userId: string;
 	repositoryKey: string;
-	workspacePath: string;
+};
+
+export type LocalArtifact = {
+	_id: string;
+	userId: string;
+	repositoryKey: string;
+	title: string;
+	revision: number;
+	updatedAt: number;
+	content: string;
+	localPath?: string;
+};
+
+export type ArtifactSyncEvent = {
+	artifactIds: string[];
 };
 
 export type ChatGptAccount = {
@@ -432,10 +446,14 @@ export type LocalApi = {
 	) => Promise<Blob | null>;
 	uploadTranscriptAttachment: (request: TranscriptUploadRequest) => Promise<TranscriptUploadResult>;
 	discardTranscriptAttachment: (request: TranscriptDiscardRequest) => Promise<boolean>;
+	openArtifact: (
+		request: ArtifactsWatchRequest & { artifactId: string },
+		signal?: AbortSignal
+	) => Promise<LocalArtifact | null>;
 	deleteArtifact: (request: ArtifactsWatchRequest & { artifactId: string }) => Promise<void>;
 	watchArtifactSync: (
 		request: ArtifactsWatchRequest,
-		handlers: SubscriptionHandlers<null>
+		handlers: SubscriptionHandlers<ArtifactSyncEvent>
 	) => Promise<void>;
 	requestRunCancellation: (request: LocalUserRequest & { runId: Id<'runs'> }) => Promise<void>;
 	fetchPullRequestStates: (

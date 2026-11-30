@@ -128,7 +128,7 @@ export default function ArtifactScreenFullscreen({
 					<ChatMarkdown
 						content={content.content}
 						className="text-foreground text-sm"
-						imageScope={{ workspacePath, documentPath: content.sourcePath }}
+						imageScope={{ workspacePath, documentPath: content.localPath }}
 					/>
 				</div>
 			)}

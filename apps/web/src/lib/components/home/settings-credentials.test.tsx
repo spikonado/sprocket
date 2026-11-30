@@ -107,6 +107,7 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		fetchTranscriptAttachment: unused,
 		uploadTranscriptAttachment: unused,
 		discardTranscriptAttachment: unused,
+		openArtifact: unused,
 		deleteArtifact: unused,
 		watchArtifactSync: unused,
 		requestRunCancellation: unused,

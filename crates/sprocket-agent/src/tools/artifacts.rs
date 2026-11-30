@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 use rig::tool::ToolExecutionError;
 use schemars::JsonSchema;
@@ -104,32 +104,6 @@ fn artifact_summary(
     summary
 }
 
-fn artifact_source_path(workspace_root: &Path, local_path: &str) -> Option<String> {
-    let mut normalized = PathBuf::new();
-    for component in workspace_root.join(local_path).components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            _ => normalized.push(component.as_os_str()),
-        }
-    }
-    let relative = normalized.strip_prefix(workspace_root).ok()?;
-    let mut segments = Vec::new();
-    for component in relative.components() {
-        let Component::Normal(segment) = component else {
-            return None;
-        };
-        let segment = segment.to_str()?;
-        if segment.contains(['\\', ':', '\0']) {
-            return None;
-        }
-        segments.push(segment);
-    }
-    (!segments.is_empty()).then(|| segments.join("/"))
-}
-
 async fn register_file(
     context: &AgentToolContext,
     cancellation: WorkspaceCancellation,
@@ -198,6 +172,8 @@ async fn register_file(
         } else {
             baseline
         },
+        synced_revision: None,
+        status: Default::default(),
     };
     bindings
         .validate_destination(&context.workspace_root, &binding)
@@ -208,11 +184,6 @@ async fn register_file(
     }
     fields["content"] = json!(file.content);
     fields["title"] = json!(file.title);
-    if let Some(source_path) = artifact_source_path(&context.workspace_root, &file.local_path) {
-        fields["sourcePath"] = json!(source_path);
-    } else if existing.is_some() {
-        fields["sourcePath"] = serde_json::Value::Null;
-    }
     let mutation_args = mutation_args_from_payload(&context.run_id, &context.claim_id, &fields)?;
     let result = run_convex_tool_mutation(
         &context.runtime,
@@ -226,6 +197,8 @@ async fn register_file(
         .ok_or_else(|| tool_error(anyhow::anyhow!("Artifact response has no ID")))?
         .to_string();
     binding.artifact_id = Some(artifact_id.clone());
+    let published = get_artifact(context, &artifact_id).await?;
+    binding.synced_revision = (published.content == file.content).then_some(published.revision);
     bindings.bind(binding).map_err(tool_error)?;
     bindings.persist().await.map_err(tool_error)?;
     drop(bindings);
@@ -328,6 +301,8 @@ impl rig::tool::Tool for SaveArtifactTool {
                 artifact_id: Some(artifact.id.clone()),
                 local_path: normalize_destination(&path).map_err(tool_error)?,
                 content_hash: content_hash(&artifact.content),
+                synced_revision: Some(artifact.revision),
+                status: Default::default(),
             };
             bindings
                 .validate_destination(&self.0.workspace_root, &binding)
@@ -440,11 +415,7 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 _ = cancellation.cancelled() => return Err(cancelled_error()),
                 result = self.0.artifact_bindings.lock() => result.map_err(tool_error)?,
             };
-            bindings
-                .delete_artifact(&self.0.workspace_root, &args.artifact_id)
-                .await
-                .map_err(tool_error)?;
-            tokio::time::timeout(
+            let result = tokio::time::timeout(
                 std::time::Duration::from_secs(10),
                 run_convex_tool_mutation(
                     &self.0.runtime,
@@ -454,7 +425,16 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 ),
             )
             .await
-            .map_err(|error| tool_error(error.into()))?
+            .map_err(|error| tool_error(error.into()))??;
+            bindings
+                .mark_pending_deletion(&args.artifact_id)
+                .await
+                .map_err(tool_error)?;
+            bindings
+                .delete_artifact(&self.0.workspace_root, &args.artifact_id)
+                .await
+                .map_err(tool_error)?;
+            Ok(result)
         })
         .await
     }

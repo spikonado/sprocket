@@ -1,13 +1,16 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use futures::{Stream, StreamExt, stream};
+use anyhow::Context;
+use convex::Value;
+use futures::StreamExt;
+use futures::stream::{BoxStream, SelectAll};
 use serde::{Deserialize, Serialize};
 use sprocket_convex::{decode_labeled_function_result, deserialize_convex_u64};
 use sprocket_workspace::artifact_bindings::{
-    ArtifactBindings, conflicting_binding_ids, content_hash,
+    ArtifactBinding, ArtifactBindingStatus, ArtifactBindings, BindingGuard, content_hash,
 };
 use sprocket_workspace::read_artifact_file;
 use tokio::sync::broadcast;
@@ -15,10 +18,10 @@ use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use crate::convex_clients::ConvexClients;
 use crate::native_auth::NativeAuthManager;
-use crate::transcript_client::{ArtifactSnapshot, UserConvexClient};
-use crate::watch_registry::{WatchRegistry, WatchSession};
+use crate::transcript_client::UserConvexClient;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(10);
+const SUBSCRIPTION_BATCH: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,73 +38,61 @@ pub struct RemoteArtifact {
     pub updated_at: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArtifactMetadata {
+    #[serde(rename = "_id")]
+    id: String,
+    user_id: String,
+    repository_key: String,
+    title: String,
+    #[serde(deserialize_with = "deserialize_convex_u64")]
+    revision: u64,
+    #[serde(deserialize_with = "deserialize_convex_u64")]
+    updated_at: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalArtifact {
     #[serde(flatten)]
-    remote: RemoteArtifact,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    local_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    local_error: Option<String>,
+    pub remote: RemoteArtifact,
+    pub local_path: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactWatchEvent {
-    pub artifacts: Vec<LocalArtifact>,
-    pub stale: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    pub artifact_ids: Vec<String>,
+    pub version: u64,
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct WatchKey {
-    user_id: String,
-    repository_key: String,
-    workspace_path: String,
+#[derive(Default)]
+struct ProjectEvents {
+    version: u64,
 }
 
-#[derive(Clone)]
-struct WatchSource {
+struct EventChannel {
+    sender: broadcast::Sender<ArtifactWatchEvent>,
+    state: Mutex<ProjectEvents>,
+}
+
+type ProjectKey = (String, String);
+
+pub struct ArtifactWatchers {
     convex: Arc<ConvexClients>,
     native_auth: Arc<NativeAuthManager>,
     bindings_root: PathBuf,
-}
-
-impl WatchSource {
-    fn bindings(&self, user_id: &str, workspace: &Path) -> ArtifactBindings {
-        ArtifactBindings::new(
-            &self.bindings_root,
-            self.convex.deployment_url(),
-            user_id,
-            workspace,
-        )
-    }
-
-    async fn connect(&self, key: &WatchKey) -> anyhow::Result<UserConvexClient> {
-        self.native_auth.require_user(&key.user_id).await?;
-        self.convex.client_for(&key.user_id).await
-    }
-}
-
-pub struct ArtifactWatchers {
-    source: WatchSource,
-    registry: Arc<ArtifactRegistry>,
+    channels: Mutex<HashMap<ProjectKey, Weak<EventChannel>>>,
 }
 
 pub struct ArtifactWatchSession {
     watchers: Arc<ArtifactWatchers>,
-    key: WatchKey,
-    session: ArtifactSession,
-    latest: LatestEvent,
+    user_id: String,
+    repository_key: String,
+    channel: Arc<EventChannel>,
+    receiver: broadcast::Receiver<ArtifactWatchEvent>,
 }
-
-type LatestEvent = Arc<Mutex<Option<ArtifactWatchEvent>>>;
-
-type ArtifactRegistry = WatchRegistry<WatchKey, ArtifactWatchEvent, LatestEvent>;
-
-type ArtifactSession = WatchSession<WatchKey, ArtifactWatchEvent, LatestEvent>;
 
 impl ArtifactWatchers {
     pub fn new(
@@ -110,306 +101,535 @@ impl ArtifactWatchers {
         bindings_root: PathBuf,
     ) -> Arc<Self> {
         Arc::new(Self {
-            source: WatchSource {
-                convex,
-                native_auth,
-                bindings_root,
-            },
-            registry: WatchRegistry::new(),
+            convex,
+            native_auth,
+            bindings_root,
+            channels: Mutex::new(HashMap::new()),
         })
     }
 
     pub fn bindings(&self, user_id: &str, workspace: &Path) -> ArtifactBindings {
-        self.source.bindings(user_id, workspace)
+        ArtifactBindings::new(
+            &self.bindings_root,
+            self.convex.deployment_url(),
+            user_id,
+            workspace,
+        )
+    }
+
+    pub fn start(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        let watchers = Arc::clone(self);
+        tokio::spawn(async move { watchers.run().await })
+    }
+
+    async fn run(&self) {
+        let mut changes = self.native_auth.subscribe_changes();
+        loop {
+            let session = self.native_auth.browser_session(false).await;
+            changes.borrow_and_update();
+            match session {
+                Ok(Some(session)) => {
+                    tokio::select! {
+                        result = self.watch_account(&session.user.id) => {
+                            if let Err(error) = result {
+                                tracing::warn!("artifact sync disconnected: {error:#}");
+                            }
+                        }
+                        _ = changes.changed() => continue,
+                    }
+                }
+                Ok(None) => {
+                    if changes.changed().await.is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                Err(error) => tracing::warn!("artifact sync sign-in unavailable: {error:#}"),
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                _ = changes.changed() => {}
+            }
+        }
     }
 
     pub async fn open(
         self: &Arc<Self>,
         user_id: &str,
         repository_key: &str,
-        workspace_path: &str,
+        _workspace_path: &str,
     ) -> ArtifactWatchSession {
-        let key = WatchKey {
-            user_id: user_id.into(),
-            repository_key: repository_key.into(),
-            workspace_path: workspace_path.into(),
-        };
-        let (session, latest) = self.registry.open_with(
-            key.clone(),
-            1,
-            || Arc::new(Mutex::new(None)),
-            |events, latest| tokio::spawn(watch(self.source.clone(), key.clone(), events, latest)),
-        );
+        let mut channels = self
+            .channels
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        channels.retain(|_, channel| channel.strong_count() > 0);
+        let key = (user_id.to_owned(), repository_key.to_owned());
+        let channel = channels
+            .get(&key)
+            .and_then(Weak::upgrade)
+            .unwrap_or_else(|| {
+                let channel = Arc::new(EventChannel {
+                    sender: broadcast::channel(64).0,
+                    state: Mutex::new(ProjectEvents::default()),
+                });
+                channels.insert(key, Arc::downgrade(&channel));
+                channel
+            });
         ArtifactWatchSession {
             watchers: Arc::clone(self),
-            key,
-            session,
-            latest,
+            user_id: user_id.into(),
+            repository_key: repository_key.into(),
+            receiver: channel.sender.subscribe(),
+            channel,
+        }
+    }
+
+    fn publish(&self, user_id: &str, repository_key: &str, artifact_ids: Vec<String>) {
+        let channel = self
+            .channels
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&(user_id.into(), repository_key.into()))
+            .and_then(Weak::upgrade);
+        if let Some(channel) = channel {
+            let mut state = channel
+                .state
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            state.version += 1;
+            let event = ArtifactWatchEvent {
+                artifact_ids,
+                version: state.version,
+            };
+            let _ = channel.sender.send(event);
+        }
+    }
+
+    pub async fn open_artifact(
+        &self,
+        user_id: &str,
+        repository_key: &str,
+        artifact_id: &str,
+    ) -> anyhow::Result<Option<LocalArtifact>> {
+        self.native_auth.require_user(user_id).await?;
+        let client = self.convex.client_for(user_id).await?;
+        let store = self.bindings(user_id, Path::new("/"));
+        let mut guard = store.lock().await?;
+        let metadata: Vec<ArtifactMetadata> = timeout(
+            NETWORK_TIMEOUT,
+            client.query(
+                "artifacts:getArtifactMetadataByIds",
+                metadata_args(&[artifact_id.into()]),
+            ),
+        )
+        .await??;
+        let Some(metadata) = metadata.into_iter().next() else {
+            if guard
+                .get(artifact_id)
+                .is_some_and(|binding| binding.status == ArtifactBindingStatus::Active)
+                && guard.forget_artifact(artifact_id)
+            {
+                guard.persist().await?;
+            }
+            return Ok(None);
+        };
+        anyhow::ensure!(
+            metadata.repository_key == repository_key && metadata.user_id == user_id,
+            "Artifact not found."
+        );
+        if let Some(binding) = guard.get(artifact_id) {
+            anyhow::ensure!(
+                binding.status == ArtifactBindingStatus::Active,
+                "Artifact deletion is awaiting local file cleanup"
+            );
+            if binding
+                .synced_revision
+                .is_some_and(|revision| revision >= metadata.revision)
+            {
+                match read_artifact_file(Path::new("/"), &binding.local_path).await {
+                    Ok(file) => {
+                        return Ok(Some(LocalArtifact {
+                            remote: RemoteArtifact {
+                                id: metadata.id,
+                                user_id: metadata.user_id,
+                                repository_key: metadata.repository_key,
+                                title: metadata.title,
+                                content: file.content,
+                                revision: binding.synced_revision.unwrap_or(metadata.revision),
+                                updated_at: metadata.updated_at,
+                            },
+                            local_path: binding.local_path.clone(),
+                        }));
+                    }
+                    Err(error) if is_missing_file(&error) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        let Some(mut remote) = get_artifact(&client, repository_key, artifact_id).await? else {
+            if guard.forget_artifact(artifact_id) {
+                guard.persist().await?;
+            }
+            return Ok(None);
+        };
+        let binding = guard.get(artifact_id).cloned();
+        let existing = match binding {
+            Some(binding) if binding.status == ArtifactBindingStatus::Active => {
+                match tokio::fs::metadata(&binding.local_path).await {
+                    Ok(_) => Some(binding),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        guard.forget_artifact(artifact_id);
+                        guard.persist().await?;
+                        None
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Some(_) => anyhow::bail!("Artifact deletion is awaiting local file cleanup"),
+            None => None,
+        };
+        let local_path = if let Some(mut binding) = existing {
+            guard.validate_destination(Path::new("/"), &binding).await?;
+            reconcile_download(&mut guard, &mut binding, &remote).await?;
+            remote.content = read_artifact_file(Path::new("/"), &binding.local_path)
+                .await?
+                .content;
+            binding.local_path
+        } else {
+            let path = store.default_content_path(artifact_id, &remote.title);
+            tokio::fs::create_dir_all(path.parent().context("Artifact cache path has no parent")?)
+                .await?;
+            let path = path
+                .to_str()
+                .context("Artifact cache path must be UTF-8")?
+                .to_owned();
+            let binding = ArtifactBinding {
+                registration_id: uuid::Uuid::new_v4().to_string(),
+                artifact_id: Some(artifact_id.into()),
+                local_path: path.clone(),
+                content_hash: content_hash(&remote.content),
+                synced_revision: Some(remote.revision),
+                status: ArtifactBindingStatus::Active,
+            };
+            guard.validate_destination(Path::new("/"), &binding).await?;
+            guard.write_content(&path, &remote.content).await?;
+            guard.bind(binding)?;
+            guard.persist().await?;
+            path
+        };
+        Ok(Some(LocalArtifact { remote, local_path }))
+    }
+
+    async fn watch_account(&self, user_id: &str) -> anyhow::Result<()> {
+        let client = self.convex.client_for(user_id).await?;
+        let store = self.bindings(user_id, Path::new("/"));
+        let mut ids = Vec::new();
+        let mut metadata = HashMap::<String, ArtifactMetadata>::new();
+        let mut subscriptions = SelectAll::<
+            BoxStream<'static, anyhow::Result<(Vec<String>, Vec<ArtifactMetadata>)>>,
+        >::new();
+        let mut poll = interval(Duration::from_millis(500));
+        poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                update = subscriptions.next(), if !subscriptions.is_empty() => {
+                    let (requested, artifacts) = update.context("Artifact subscription ended")??;
+                    let present: std::collections::HashSet<_> = artifacts.iter().map(|artifact| artifact.id.as_str()).collect();
+                    let mut guard = store.lock().await?;
+                    let mut changed = false;
+                    for id in requested {
+                        if !present.contains(id.as_str()) {
+                            if let Some(previous) = metadata.remove(&id) {
+                                self.publish(user_id, &previous.repository_key, vec![id.clone()]);
+                            }
+                            if guard.get(&id).is_some_and(|binding| binding.status == ArtifactBindingStatus::Active) {
+                                changed |= guard.forget_artifact(&id);
+                            }
+                        }
+                    }
+                    if changed { guard.persist().await?; }
+                    for artifact in artifacts {
+                        if artifact.user_id == user_id { metadata.insert(artifact.id.clone(), artifact); }
+                    }
+                }
+                _ = poll.tick() => {}
+            }
+            let live = live_bindings(&store).await?;
+            let mut next_ids: Vec<_> = live
+                .iter()
+                .filter_map(|binding| binding.artifact_id.clone())
+                .collect();
+            next_ids.sort();
+            next_ids.dedup();
+            if ids != next_ids {
+                subscriptions.clear();
+                metadata.retain(|id, _| next_ids.binary_search(id).is_ok());
+                for batch in next_ids.chunks(SUBSCRIPTION_BATCH) {
+                    let requested = batch.to_vec();
+                    let args = metadata_args(batch);
+                    let subscription = timeout(
+                        NETWORK_TIMEOUT,
+                        client.subscribe("artifacts:getArtifactMetadataByIds", args),
+                    )
+                    .await??;
+                    subscriptions.push(
+                        subscription
+                            .map(move |result| {
+                                decode_labeled_function_result(
+                                    result,
+                                    "artifacts:getArtifactMetadataByIds",
+                                )
+                                .map(|artifacts| (requested.clone(), artifacts))
+                            })
+                            .boxed(),
+                    );
+                }
+                ids = next_ids;
+            }
+            for binding in live {
+                if let Some(artifact) = binding.artifact_id.as_ref().and_then(|id| metadata.get(id))
+                {
+                    match sync_binding(&client, &store, artifact).await {
+                        Ok(true) => self.publish(
+                            user_id,
+                            &artifact.repository_key,
+                            vec![artifact.id.clone()],
+                        ),
+                        Ok(false) => {}
+                        Err(error) if is_native_account_revoked(&error) => return Err(error),
+                        Err(error) => tracing::warn!(
+                            artifact_id = artifact.id,
+                            "artifact sync failed: {error:#}"
+                        ),
+                    }
+                }
+            }
         }
     }
 }
 
 impl ArtifactWatchSession {
     pub fn receiver(&mut self) -> &mut broadcast::Receiver<ArtifactWatchEvent> {
-        self.session.receiver()
+        &mut self.receiver
     }
+
     pub fn latest_event(&self) -> Option<ArtifactWatchEvent> {
-        self.latest
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
+        Some(ArtifactWatchEvent {
+            artifact_ids: Vec::new(),
+            version: self
+                .channel
+                .state
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .version,
+        })
     }
 
     pub async fn flush(&self) -> anyhow::Result<()> {
         timeout(Duration::from_secs(30), async {
-            let client = self.watchers.source.connect(&self.key).await?;
-            let bindings = self
-                .watchers
-                .bindings(&self.key.user_id, Path::new(&self.key.workspace_path));
-            let mut feed = ArtifactFeed::new(self.key.clone(), bindings.clone());
-            flush_feed(
-                &mut feed,
-                || async {
-                    Ok(client
-                        .list_artifacts(&self.key.repository_key)
-                        .await?
-                        .artifacts)
-                },
-                |request| {
-                    let client = &client;
-                    let bindings = &bindings;
-                    async move {
-                        sync(
-                            client,
-                            bindings,
-                            Path::new(&self.key.workspace_path),
-                            &request,
-                        )
-                        .await
+            self.watchers
+                .native_auth
+                .require_user(&self.user_id)
+                .await?;
+            let client = self.watchers.convex.client_for(&self.user_id).await?;
+            let store = self.watchers.bindings(&self.user_id, Path::new("/"));
+            let ids: Vec<_> = live_bindings(&store)
+                .await?
+                .into_iter()
+                .filter_map(|binding| binding.artifact_id)
+                .collect();
+            for batch in ids.chunks(SUBSCRIPTION_BATCH) {
+                let artifacts: Vec<ArtifactMetadata> = timeout(
+                    NETWORK_TIMEOUT,
+                    client.query("artifacts:getArtifactMetadataByIds", metadata_args(batch)),
+                )
+                .await??;
+                for artifact in artifacts.into_iter().filter(|artifact| {
+                    artifact.repository_key == self.repository_key
+                        && artifact.user_id == self.user_id
+                }) {
+                    if sync_binding(&client, &store, &artifact).await? {
+                        self.watchers.publish(
+                            &self.user_id,
+                            &self.repository_key,
+                            vec![artifact.id],
+                        );
                     }
-                },
-            )
-            .await
+                }
+            }
+            Ok(())
         })
         .await
-        .map_err(|_| anyhow::anyhow!("Artifact flush timed out; local files remain unsynced"))?
+        .context("Artifact flush timed out")?
     }
 }
 
-async fn flush_feed<L, LF, S, SF>(
-    feed: &mut ArtifactFeed,
-    mut load: L,
-    mut synchronize: S,
-) -> anyhow::Result<()>
-where
-    L: FnMut() -> LF,
-    LF: std::future::Future<Output = anyhow::Result<Vec<RemoteArtifact>>>,
-    S: FnMut(SyncRequest) -> SF,
-    SF: std::future::Future<Output = anyhow::Result<()>>,
-{
-    loop {
-        feed.apply_registry(load().await?);
-        feed.refresh().await?;
-        if feed.pending.is_empty() {
-            if let Some(error) = feed
-                .local
-                .values()
-                .find_map(|artifact| artifact.local_error.as_ref())
-                .cloned()
-            {
-                let previous = feed.remote.clone();
-                feed.apply_registry(load().await?);
-                if feed.remote != previous {
-                    continue;
-                }
-                anyhow::bail!("Artifact flush failed: {error}");
-            }
-            return Ok(());
-        }
-        for request in std::mem::take(&mut feed.pending) {
-            synchronize(request).await?;
-        }
-    }
+fn metadata_args(ids: &[String]) -> BTreeMap<String, Value> {
+    BTreeMap::from([(
+        "artifactIds".into(),
+        Value::Array(ids.iter().cloned().map(Value::String).collect()),
+    )])
 }
 
-async fn watch(
-    source: WatchSource,
-    key: WatchKey,
-    events: broadcast::Sender<ArtifactWatchEvent>,
-    latest: Arc<Mutex<Option<ArtifactWatchEvent>>>,
-) {
-    let bindings = source.bindings(&key.user_id, Path::new(&key.workspace_path));
-    let mut feed = ArtifactFeed::new(key.clone(), bindings.clone());
-    let mut cloud_stale = true;
-    let mut cloud_error = None;
-    let (pending_tx, pending_rx) = tokio::sync::watch::channel(Vec::new());
-    let (cloud_tx, mut cloud_rx) = tokio::sync::mpsc::channel(1);
-    let mut tasks = tokio::task::JoinSet::new();
-    tasks.spawn(check_auth(
-        Arc::clone(&source.native_auth),
-        key.user_id.clone(),
-        cloud_tx.clone(),
-    ));
-    tasks.spawn(cloud_worker(source, key, bindings, pending_rx, cloud_tx));
-    let mut poll = interval(Duration::from_millis(500));
-    poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    loop {
-        tokio::select! {
-            result = cloud_rx.recv() => {
-                match result {
-                    Some(Ok(snapshot)) => {
-                        feed.apply_registry(snapshot.artifacts);
-                        cloud_stale = false;
-                        cloud_error = None;
-                    }
-                    Some(Err(failure)) if is_native_account_revoked(&failure) => {
-                        publish(&events, &latest, ArtifactWatchEvent { artifacts: vec![], stale: true, error: Some(failure.to_string()) });
-                        return;
-                    }
-                    Some(Err(failure)) => { cloud_stale = true; cloud_error = Some(failure.to_string()); }
-                    None => return,
-                }
-            }
-            _ = poll.tick() => {}
+async fn live_bindings(store: &ArtifactBindings) -> anyhow::Result<Vec<ArtifactBinding>> {
+    let mut guard = store.lock().await?;
+    for id in guard
+        .bindings
+        .iter()
+        .filter(|binding| binding.status == ArtifactBindingStatus::PendingDeletion)
+        .filter_map(|binding| binding.artifact_id.clone())
+        .collect::<Vec<_>>()
+    {
+        if let Err(error) = guard.delete_artifact(Path::new("/"), &id).await {
+            tracing::warn!(artifact_id = id, "artifact file cleanup failed: {error:#}");
         }
-        let local_error = feed
-            .refresh()
-            .await
-            .err()
-            .map(|failure| failure.to_string());
-        let stale = cloud_stale || local_error.is_some();
-        let error = cloud_error.clone().or(local_error);
-        pending_tx.send_replace(feed.pending.clone());
-        publish(&events, &latest, feed.snapshot(stale, error));
     }
+    guard.remove_missing_files().await?;
+    Ok(guard
+        .bindings
+        .iter()
+        .filter(|binding| binding.status == ArtifactBindingStatus::Active)
+        .cloned()
+        .collect())
 }
 
-async fn cloud_worker(
-    source: WatchSource,
-    key: WatchKey,
-    bindings: ArtifactBindings,
-    pending: tokio::sync::watch::Receiver<Vec<SyncRequest>>,
-    output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
-) {
-    loop {
-        let outcome = async {
-            let client = timeout(NETWORK_TIMEOUT, source.connect(&key)).await??;
-            let updates = timeout(
-                NETWORK_TIMEOUT,
-                client.subscribe_artifact_state(&key.repository_key),
-            )
-            .await??;
-            cloud_session(
-                updates.map(|result| {
-                    let revision: f64 =
-                        decode_labeled_function_result(result, "artifacts:getArtifactState")?;
-                    Ok(revision as u64)
-                }),
-                &pending,
-                &output,
-                || client.list_artifacts(&key.repository_key),
-                |request| {
-                    let client = &client;
-                    let bindings = &bindings;
-                    let workspace = Path::new(&key.workspace_path);
-                    async move { sync(client, bindings, workspace, &request).await }
-                },
-            )
-            .await
-        }
-        .await;
-        match outcome {
-            Ok(()) => return,
-            Err(error) => {
-                if output.send(Err(error)).await.is_err() {
-                    return;
-                }
-            }
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
+async fn get_artifact(
+    client: &UserConvexClient,
+    repository_key: &str,
+    artifact_id: &str,
+) -> anyhow::Result<Option<RemoteArtifact>> {
+    let args = BTreeMap::from([
+        ("repositoryKey".into(), Value::String(repository_key.into())),
+        ("artifactId".into(), Value::String(artifact_id.into())),
+    ]);
+    timeout(
+        NETWORK_TIMEOUT,
+        client.query("artifacts:getArtifactContent", args),
+    )
+    .await?
 }
 
-async fn cloud_session<U, L, LF, S, SF>(
-    mut updates: U,
-    pending: &tokio::sync::watch::Receiver<Vec<SyncRequest>>,
-    output: &tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
-    mut load: L,
-    mut synchronize: S,
-) -> anyhow::Result<()>
-where
-    U: Stream<Item = anyhow::Result<u64>> + Unpin,
-    L: FnMut() -> LF,
-    LF: std::future::Future<Output = anyhow::Result<ArtifactSnapshot>>,
-    S: FnMut(SyncRequest) -> SF,
-    SF: std::future::Future<Output = anyhow::Result<()>>,
-{
-    let first = timeout(NETWORK_TIMEOUT, updates.next())
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("Artifact subscription ended"))??;
-    let mut observed_revision = Some(first);
-    let mut loaded_revision = None;
-    let mut requests = Vec::new();
-    let mut poll = interval(Duration::from_secs(1));
-    poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    loop {
-        let had_pending = !requests.is_empty();
-        for request in requests.drain(..) {
-            timeout(NETWORK_TIMEOUT, synchronize(request)).await??;
+async fn sync_binding(
+    client: &UserConvexClient,
+    store: &ArtifactBindings,
+    metadata: &ArtifactMetadata,
+) -> anyhow::Result<bool> {
+    let mut guard = store.lock().await?;
+    let Some(mut binding) = guard
+        .get(&metadata.id)
+        .filter(|binding| binding.status == ArtifactBindingStatus::Active)
+        .cloned()
+    else {
+        return Ok(false);
+    };
+    guard.validate_destination(Path::new("/"), &binding).await?;
+    match tokio::fs::metadata(&binding.local_path).await {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            guard.forget_artifact(&metadata.id);
+            guard.persist().await?;
+            return Ok(true);
         }
-        // A page load can read ahead of buffered subscription updates.
-        if had_pending
-            || observed_revision
-                .is_some_and(|next| loaded_revision.is_none_or(|loaded| next > loaded))
-        {
-            let snapshot = load().await?;
-            if observed_revision.is_some_and(|revision| snapshot.revision < revision) {
-                anyhow::bail!("Artifact registry changed during refresh; retrying");
-            }
-            loaded_revision = Some(snapshot.revision);
-            if output.send(Ok(snapshot)).await.is_err() {
-                return Ok(());
-            }
-        }
-        tokio::select! {
-            update = updates.next() => {
-                observed_revision = Some(update.ok_or_else(|| anyhow::anyhow!("Artifact subscription ended"))??);
-            }
-            _ = poll.tick() => {
-                requests = pending.borrow().clone();
-                observed_revision = None;
-            }
-            _ = output.closed() => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    if binding
+        .synced_revision
+        .is_none_or(|revision| metadata.revision > revision)
+    {
+        let Some(remote) = get_artifact(client, &metadata.repository_key, &metadata.id).await?
+        else {
+            guard.forget_artifact(&metadata.id);
+            guard.persist().await?;
+            return Ok(true);
+        };
+        if reconcile_download(&mut guard, &mut binding, &remote).await? {
+            return Ok(true);
         }
     }
+    let file = read_artifact_file(Path::new("/"), &binding.local_path).await?;
+    let hash = content_hash(&file.content);
+    if hash == binding.content_hash {
+        return Ok(false);
+    }
+    let revision = binding
+        .synced_revision
+        .context("Artifact has no synced revision")?;
+    if timeout(
+        NETWORK_TIMEOUT,
+        client.sync_artifact(
+            &metadata.id,
+            &metadata.repository_key,
+            revision,
+            &file.content,
+        ),
+    )
+    .await??
+    {
+        binding.content_hash = hash;
+        binding.synced_revision = Some(revision + 1);
+        guard.bind(binding)?;
+        guard.persist().await?;
+    } else if let Some(remote) =
+        get_artifact(client, &metadata.repository_key, &metadata.id).await?
+    {
+        // A rejected write always restores cloud content, even if its hash matches the baseline.
+        replace_from_cloud(&mut guard, &mut binding, &remote).await?;
+    } else {
+        guard.forget_artifact(&metadata.id);
+        guard.persist().await?;
+    }
+    Ok(true)
 }
 
-async fn check_auth(
-    auth: Arc<NativeAuthManager>,
-    user_id: String,
-    output: tokio::sync::mpsc::Sender<anyhow::Result<ArtifactSnapshot>>,
-) {
-    loop {
-        tokio::time::sleep(Duration::from_secs(15)).await;
-        if let Ok(Err(error)) = timeout(NETWORK_TIMEOUT, auth.require_user(&user_id)).await
-            && is_native_account_revoked(&error)
-        {
-            let _ = output.send(Err(error)).await;
-            return;
-        }
+async fn reconcile_download(
+    guard: &mut BindingGuard,
+    binding: &mut ArtifactBinding,
+    remote: &RemoteArtifact,
+) -> anyhow::Result<bool> {
+    if binding
+        .synced_revision
+        .is_some_and(|revision| remote.revision < revision)
+    {
+        return Ok(false);
     }
+    let cloud_hash = content_hash(&remote.content);
+    let cloud_changed = match binding.synced_revision {
+        Some(revision) => remote.revision > revision,
+        None => cloud_hash != binding.content_hash,
+    };
+    if cloud_changed {
+        replace_from_cloud(guard, binding, remote).await?;
+        return Ok(true);
+    }
+    if binding.synced_revision.is_none() {
+        binding.synced_revision = Some(remote.revision);
+        guard.bind(binding.clone())?;
+        guard.persist().await?;
+    }
+    Ok(false)
 }
 
-fn publish(
-    events: &broadcast::Sender<ArtifactWatchEvent>,
-    latest: &Mutex<Option<ArtifactWatchEvent>>,
-    event: ArtifactWatchEvent,
-) {
-    let mut current = latest.lock().unwrap_or_else(|error| error.into_inner());
-    if current.as_ref() != Some(&event) {
-        *current = Some(event.clone());
-        let _ = events.send(event);
-    }
+async fn replace_from_cloud(
+    guard: &mut BindingGuard,
+    binding: &mut ArtifactBinding,
+    remote: &RemoteArtifact,
+) -> anyhow::Result<()> {
+    guard
+        .write_content(&binding.local_path, &remote.content)
+        .await?;
+    binding.content_hash = content_hash(&remote.content);
+    binding.synced_revision = Some(remote.revision);
+    guard.bind(binding.clone())?;
+    guard.persist().await
+}
+
+fn is_missing_file(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    })
 }
 
 pub fn is_native_account_revoked(error: &anyhow::Error) -> bool {
@@ -422,197 +642,6 @@ pub fn is_native_account_revoked(error: &anyhow::Error) -> bool {
                     | "authentication session is signed out"
             )
     })
-}
-
-#[derive(Clone)]
-struct SyncRequest {
-    artifact: RemoteArtifact,
-    path: String,
-    baseline: String,
-    content: String,
-}
-
-async fn sync(
-    client: &UserConvexClient,
-    bindings: &ArtifactBindings,
-    workspace: &Path,
-    request: &SyncRequest,
-) -> anyhow::Result<()> {
-    let mut guard = bindings.lock().await?;
-    let Some(binding) = guard.get(&request.artifact.id) else {
-        return Ok(());
-    };
-    if binding.local_path != request.path || binding.content_hash != request.baseline {
-        return Ok(());
-    }
-    guard.validate_destination(workspace, binding).await?;
-    if client
-        .sync_artifact(
-            &request.artifact.id,
-            &request.artifact.repository_key,
-            request.artifact.revision,
-            &request.content,
-        )
-        .await?
-    {
-        let mut binding = binding.clone();
-        binding.content_hash = content_hash(&request.content);
-        guard.bind(binding)?;
-        guard.persist().await?;
-    }
-    Ok(())
-}
-
-struct ArtifactFeed {
-    key: WatchKey,
-    bindings: ArtifactBindings,
-    remote: BTreeMap<String, RemoteArtifact>,
-    local: BTreeMap<String, LocalArtifact>,
-    pending: Vec<SyncRequest>,
-}
-
-impl ArtifactFeed {
-    fn new(key: WatchKey, bindings: ArtifactBindings) -> Self {
-        Self {
-            key,
-            bindings,
-            remote: BTreeMap::new(),
-            local: BTreeMap::new(),
-            pending: Vec::new(),
-        }
-    }
-
-    fn apply_registry(&mut self, artifacts: Vec<RemoteArtifact>) {
-        self.remote = artifacts
-            .into_iter()
-            .filter(|artifact| {
-                artifact.user_id == self.key.user_id
-                    && artifact.repository_key == self.key.repository_key
-            })
-            .map(|artifact| (artifact.id.clone(), artifact))
-            .collect();
-        self.local.retain(|id, _| self.remote.contains_key(id));
-        self.pending.clear();
-    }
-
-    fn snapshot(&self, stale: bool, error: Option<String>) -> ArtifactWatchEvent {
-        ArtifactWatchEvent {
-            artifacts: self.local.values().cloned().collect(),
-            stale,
-            error,
-        }
-    }
-
-    async fn refresh(&mut self) -> anyhow::Result<()> {
-        let snapshot = self.bindings.snapshot().await?;
-        let conflicts =
-            conflicting_binding_ids(Path::new(&self.key.workspace_path), &snapshot).await;
-        let bindings: HashMap<_, _> = snapshot
-            .into_iter()
-            .filter_map(|binding| binding.artifact_id.clone().map(|id| (id, binding)))
-            .collect();
-        let mut pending = Vec::new();
-        let mut local = BTreeMap::new();
-        let mut baseline_updates = Vec::new();
-        let workspace = PathBuf::from(&self.key.workspace_path);
-        let reads: Vec<_> = self
-            .remote
-            .keys()
-            .filter_map(|id| {
-                bindings
-                    .get(id)
-                    .filter(|binding| !conflicts.contains(&binding.registration_id))
-                    .map(|binding| (id.clone(), binding.local_path.clone()))
-            })
-            .collect();
-        let mut files = stream::iter(reads)
-            .map(move |(id, path)| {
-                let workspace = workspace.clone();
-                async move { (id, read_artifact_file(&workspace, &path).await) }
-            })
-            .buffer_unordered(16)
-            .collect::<HashMap<_, _>>()
-            .await;
-        for artifact in self.remote.values() {
-            let mut view = LocalArtifact {
-                remote: artifact.clone(),
-                local_path: None,
-                local_error: None,
-            };
-            if let Some(binding) = bindings.get(&artifact.id).cloned() {
-                view.local_path = Some(binding.local_path.clone());
-                if conflicts.contains(&binding.registration_id) {
-                    view.local_error = Some("Multiple artifacts are bound to this file. Sync is paused; save or rebind the artifacts to distinct paths.".into());
-                    local.insert(artifact.id.clone(), view);
-                    continue;
-                }
-                match files
-                    .remove(&artifact.id)
-                    .expect("every bound artifact was read")
-                {
-                    Ok(file) => {
-                        let disk = content_hash(&file.content);
-                        let cloud = content_hash(&artifact.content);
-                        if disk == cloud {
-                            if binding.content_hash != cloud {
-                                baseline_updates.push((artifact.id.clone(), binding, cloud));
-                            }
-                        } else if disk == binding.content_hash {
-                            view.local_error = Some("The cloud artifact is newer than this local file. Showing the cloud version; save to a new path to bind it.".into());
-                        } else {
-                            view.remote.content = file.content.clone();
-                            if cloud == binding.content_hash {
-                                pending.push(SyncRequest {
-                                    artifact: artifact.clone(),
-                                    path: binding.local_path,
-                                    baseline: binding.content_hash,
-                                    content: file.content,
-                                });
-                            } else {
-                                view.local_error = Some("Both the local file and cloud artifact changed. Local preview retained; sync paused until you explicitly resolve the conflict.".into());
-                            }
-                        }
-                    }
-                    Err(error) => {
-                        if let Some(previous) = self
-                            .local
-                            .get(&artifact.id)
-                            .filter(|previous| previous.local_path == view.local_path)
-                        {
-                            view.remote.content = previous.remote.content.clone();
-                        }
-                        view.local_error = Some(error.to_string());
-                    }
-                }
-            }
-            local.insert(artifact.id.clone(), view);
-        }
-        self.pending = pending;
-        self.local = local;
-        if !baseline_updates.is_empty() {
-            let Ok(guard) = timeout(Duration::from_millis(50), self.bindings.lock()).await else {
-                return Ok(());
-            };
-            let mut guard = guard?;
-            let mut changed = false;
-            for (id, previous, hash) in baseline_updates {
-                if let Some(current) = guard.get(&id)
-                    && current.local_path == previous.local_path
-                    && current.content_hash == previous.content_hash
-                    && current.registration_id == previous.registration_id
-                {
-                    let mut binding = current.clone();
-                    binding.content_hash = hash;
-                    guard.bind(binding)?;
-                    changed = true;
-                }
-            }
-            if changed {
-                guard.persist().await?;
-            }
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

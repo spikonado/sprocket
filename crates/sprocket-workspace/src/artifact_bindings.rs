@@ -1,4 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -8,19 +12,37 @@ use sha2::{Digest, Sha256};
 #[derive(Clone, Debug)]
 pub struct ArtifactBindings {
     directory: PathBuf,
+    root: PathBuf,
+    deployment: String,
+    user_id: String,
+    workspace: PathBuf,
+    migrated: Arc<AtomicBool>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ArtifactBinding {
     pub registration_id: String,
     pub artifact_id: Option<String>,
     pub local_path: String,
     pub content_hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_revision: Option<u64>,
+    #[serde(default)]
+    pub status: ArtifactBindingStatus,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtifactBindingStatus {
+    #[default]
+    Active,
+    PendingDeletion,
 }
 
 pub struct BindingGuard {
     lock: std::fs::File,
     directory: PathBuf,
+    workspace: PathBuf,
     pub bindings: Vec<ArtifactBinding>,
 }
 
@@ -52,64 +74,160 @@ pub async fn conflicting_binding_ids(
 
 impl ArtifactBindings {
     pub fn new(root: &Path, deployment: &str, user_id: &str, workspace: &Path) -> Self {
-        let workspace = workspace
-            .canonicalize()
-            .unwrap_or_else(|_| workspace.to_path_buf());
-        let identity = serde_json::to_vec(&(deployment.trim_end_matches('/'), user_id, workspace))
-            .expect("binding identity is serializable");
+        let root = canonical_path(root);
+        let deployment = deployment.trim_end_matches('/');
+        let identity =
+            serde_json::to_vec(&(deployment, user_id)).expect("binding identity is serializable");
         Self {
             directory: root.join(hex::encode(Sha256::digest(identity))),
+            root,
+            deployment: deployment.into(),
+            user_id: user_id.into(),
+            workspace: workspace
+                .canonicalize()
+                .unwrap_or_else(|_| workspace.to_path_buf()),
+            migrated: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub fn default_content_path(&self, artifact_id: &str, title: &str) -> PathBuf {
+        let name = if !artifact_id.is_empty()
+            && artifact_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            artifact_id.to_owned()
+        } else {
+            hex::encode(Sha256::digest(artifact_id.as_bytes()))
+        };
+        let mut path = self.directory.join("content").join(name);
+        if let Some(extension) = Path::new(title)
+            .extension()
+            .and_then(|value| value.to_str())
+            && !extension.is_empty()
+            && extension.len() <= 20
+            && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        {
+            path.set_extension(extension);
+        }
+        path
     }
 
     pub async fn lock(&self) -> anyhow::Result<BindingGuard> {
-        tokio::fs::create_dir_all(&self.directory).await?;
-        let path = self.directory.join("bindings.lock");
-        let lock = tokio::task::spawn_blocking(move || {
-            std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .read(true)
-                .write(true)
-                .open(path)
-        })
-        .await??;
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
-        loop {
-            if tokio::time::Instant::now() >= deadline {
-                bail!("Artifact bindings are busy; retry the operation.");
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let lock = acquire_lock(&store.directory)?;
+            let bindings = load_bindings(&store.directory)?;
+            let mut guard = BindingGuard {
+                lock,
+                directory: store.directory.clone(),
+                workspace: store.workspace.clone(),
+                bindings,
+            };
+            if !store.migrated.load(Ordering::Acquire) {
+                store.migrate(&mut guard)?;
+                store.migrated.store(true, Ordering::Release);
             }
-            match lock.try_lock() {
-                Ok(()) => break,
-                Err(std::fs::TryLockError::WouldBlock) => {
-                    tokio::time::sleep(Duration::from_millis(25)).await
-                }
-                Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
-            }
-        }
-        let bindings = self.load().await?;
-        Ok(BindingGuard {
-            lock,
-            directory: self.directory.clone(),
-            bindings,
+            Ok(guard)
         })
+        .await?
     }
 
     pub async fn snapshot(&self) -> anyhow::Result<Vec<ArtifactBinding>> {
-        self.load().await
+        Ok(self.lock().await?.bindings)
     }
 
-    async fn load(&self) -> anyhow::Result<Vec<ArtifactBinding>> {
-        match tokio::fs::read(self.directory.join("bindings.json")).await {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .context("Invalid artifact bindings; refusing to overwrite them"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(error) => Err(error.into()),
+    fn migrate(&self, guard: &mut BindingGuard) -> anyhow::Result<()> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Workspace {
+            workspace_path: PathBuf,
         }
+
+        let previous = guard.bindings.clone();
+        let mut normalized = Vec::<ArtifactBinding>::new();
+        for mut binding in std::mem::take(&mut guard.bindings) {
+            binding.local_path = canonical_binding_path(&self.workspace, &binding.local_path)?;
+            if !normalized.iter().any(|existing| {
+                existing.registration_id == binding.registration_id
+                    || (binding.artifact_id.is_some()
+                        && existing.artifact_id == binding.artifact_id)
+            }) {
+                normalized.push(binding);
+            }
+        }
+        guard.bindings = normalized;
+        let mut workspaces = vec![self.workspace.clone()];
+        if let Some(data_dir) = self.root.parent() {
+            match std::fs::read(data_dir.join("project-attachments.json")) {
+                Ok(bytes) => {
+                    let known: Vec<Workspace> = serde_json::from_slice(&bytes)
+                        .context("Invalid project attachments during artifact migration")?;
+                    workspaces.extend(known.into_iter().map(|entry| entry.workspace_path));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        workspaces.sort();
+        workspaces.dedup();
+        let mut sources = Vec::new();
+        for workspace in workspaces {
+            // Older registries hash the workspace path but do not store it in their contents.
+            for workspace in [workspace.clone(), canonical_path(&workspace)] {
+                let identity = serde_json::to_vec(&(&self.deployment, &self.user_id, &workspace))?;
+                let directory = self.root.join(hex::encode(Sha256::digest(identity)));
+                if !directory.join("bindings.json").exists()
+                    || sources.iter().any(|(path, _)| path == &directory)
+                {
+                    continue;
+                }
+                let lock = acquire_lock(&directory)?;
+                for mut binding in load_bindings(&directory)? {
+                    binding.local_path = canonical_binding_path(&workspace, &binding.local_path)?;
+                    if !guard.bindings.iter().any(|existing| {
+                        existing.registration_id == binding.registration_id
+                            || (binding.artifact_id.is_some()
+                                && existing.artifact_id == binding.artifact_id)
+                    }) {
+                        guard.bindings.push(binding);
+                    }
+                }
+                sources.push((directory, lock));
+            }
+        }
+        if !sources.is_empty() || guard.bindings != previous {
+            persist_bindings(&self.directory, &guard.bindings)?;
+            for (directory, _lock) in sources {
+                std::fs::remove_file(directory.join("bindings.json"))?;
+                sync_directory(&directory)?;
+            }
+        }
+        Ok(())
     }
 }
 
 impl BindingGuard {
+    pub async fn write_content(&self, path: &str, content: &str) -> anyhow::Result<()> {
+        let destination = canonical_path(Path::new(path));
+        let content = content.to_owned();
+        self.spawn_locked(move || {
+            use std::io::Write;
+            let parent = destination
+                .parent()
+                .context("Artifact path has no parent")?;
+            let mut file = tempfile::NamedTempFile::new_in(parent)?;
+            if let Ok(metadata) = std::fs::metadata(&destination) {
+                file.as_file().set_permissions(metadata.permissions())?;
+            }
+            file.write_all(content.as_bytes())?;
+            file.as_file().sync_all()?;
+            file.persist(&destination)?;
+            sync_directory(parent)
+        })
+        .await
+    }
+
     /// The blocking thread holds its own lock handle, because cancelling the caller doesn't stop it.
     async fn spawn_locked<T: Send + 'static>(
         &self,
@@ -168,6 +286,41 @@ impl BindingGuard {
             .find(|binding| binding.artifact_id.as_deref() == Some(artifact_id))
     }
 
+    pub fn forget_artifact(&mut self, artifact_id: &str) -> bool {
+        let count = self.bindings.len();
+        self.bindings
+            .retain(|binding| binding.artifact_id.as_deref() != Some(artifact_id));
+        count != self.bindings.len()
+    }
+
+    pub async fn remove_missing_files(&mut self) -> anyhow::Result<bool> {
+        let mut missing = std::collections::HashSet::new();
+        for binding in &self.bindings {
+            match tokio::fs::metadata(&binding.local_path).await {
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    missing.insert(binding.registration_id.clone());
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        self.bindings
+            .retain(|binding| !missing.contains(&binding.registration_id));
+        if !missing.is_empty() {
+            self.persist().await?;
+        }
+        Ok(!missing.is_empty())
+    }
+
+    pub async fn mark_pending_deletion(&mut self, artifact_id: &str) -> anyhow::Result<()> {
+        for binding in &mut self.bindings {
+            if binding.artifact_id.as_deref() == Some(artifact_id) {
+                binding.status = ArtifactBindingStatus::PendingDeletion;
+            }
+        }
+        self.persist().await
+    }
+
     pub async fn delete_artifact(
         &mut self,
         workspace: &Path,
@@ -183,6 +336,7 @@ impl BindingGuard {
         if paths.is_empty() {
             return Ok(());
         }
+        self.mark_pending_deletion(artifact_id).await?;
         self.spawn_locked(move || {
             for path in paths {
                 match std::fs::remove_file(&path) {
@@ -198,12 +352,13 @@ impl BindingGuard {
             Ok(())
         })
         .await?;
-        self.bindings
-            .retain(|binding| binding.artifact_id.as_deref() != Some(artifact_id));
+        self.forget_artifact(artifact_id);
         self.persist().await
     }
 
     pub fn reserve(&mut self, path: String) -> &mut ArtifactBinding {
+        let path = canonical_binding_path(&self.workspace, &path)
+            .expect("reserved artifact path was validated");
         let index = self
             .bindings
             .iter()
@@ -214,13 +369,16 @@ impl BindingGuard {
                     artifact_id: None,
                     local_path: path,
                     content_hash: String::new(),
+                    synced_revision: None,
+                    status: ArtifactBindingStatus::Active,
                 });
                 self.bindings.len() - 1
             });
         &mut self.bindings[index]
     }
 
-    pub fn bind(&mut self, binding: ArtifactBinding) -> anyhow::Result<()> {
+    pub fn bind(&mut self, mut binding: ArtifactBinding) -> anyhow::Result<()> {
+        binding.local_path = canonical_binding_path(&self.workspace, &binding.local_path)?;
         if self.bindings.iter().any(|existing| {
             existing.local_path == binding.local_path
                 && existing.artifact_id.is_some()
@@ -237,38 +395,89 @@ impl BindingGuard {
     }
 
     pub async fn persist(&self) -> anyhow::Result<()> {
-        let bytes = serde_json::to_vec(&self.bindings)?;
+        let mut bindings = self.bindings.clone();
+        for binding in &mut bindings {
+            binding.local_path = canonical_binding_path(&self.workspace, &binding.local_path)?;
+        }
         let directory = self.directory.clone();
-        self.spawn_locked(move || {
-            use std::io::Write;
-            let mut temporary = tempfile::NamedTempFile::new_in(&directory)?;
-            temporary.write_all(&bytes)?;
-            temporary.as_file().sync_all()?;
-            temporary.persist(directory.join("bindings.json"))?;
-            #[cfg(unix)]
-            {
-                std::fs::File::open(&directory)?.sync_all()?;
-                if let Some(parent) = directory.parent() {
-                    std::fs::File::open(parent)?.sync_all()?;
-                }
-            }
-            Ok(())
-        })
-        .await
+        self.spawn_locked(move || persist_bindings(&directory, &bindings))
+            .await
     }
 }
 
-async fn path_identity(workspace: &Path, path: &str) -> PathBuf {
-    let destination = workspace.join(path);
-    if let Ok(canonical) = tokio::fs::canonicalize(&destination).await {
+fn acquire_lock(directory: &Path) -> anyhow::Result<std::fs::File> {
+    std::fs::create_dir_all(directory)?;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(directory.join("bindings.lock"))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                bail!("Artifact bindings are busy; retry the operation.");
+            }
+            Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+        }
+    }
+}
+
+fn load_bindings(directory: &Path) -> anyhow::Result<Vec<ArtifactBinding>> {
+    match std::fs::read(directory.join("bindings.json")) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .context("Invalid artifact bindings; refusing to overwrite them"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn persist_bindings(directory: &Path, bindings: &[ArtifactBinding]) -> anyhow::Result<()> {
+    use std::io::Write;
+    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+    temporary.write_all(&serde_json::to_vec(bindings)?)?;
+    temporary.as_file().sync_all()?;
+    temporary.persist(directory.join("bindings.json"))?;
+    sync_directory(directory)?;
+    if let Some(parent) = directory.parent() {
+        sync_directory(parent)?;
+    }
+    Ok(())
+}
+
+fn sync_directory(directory: &Path) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(directory)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = directory;
+    Ok(())
+}
+
+fn canonical_path(path: &Path) -> PathBuf {
+    let absolute = std::path::absolute(path).expect("working directory is available");
+    if let Ok(canonical) = absolute.canonicalize() {
         return canonical;
     }
-    if let (Some(parent), Some(name)) = (destination.parent(), destination.file_name())
-        && let Ok(parent) = tokio::fs::canonicalize(parent).await
-    {
-        return parent.join(name);
-    }
-    destination.components().collect()
+    let normalized = crate::paths::normalize_path(&absolute).unwrap_or(absolute);
+    crate::paths::canonicalize_with_missing_tail(&normalized).unwrap_or(normalized)
+}
+
+fn canonical_binding_path(workspace: &Path, path: &str) -> anyhow::Result<String> {
+    normalize_destination(path)?;
+    let absolute = std::path::absolute(workspace.join(path))?;
+    Ok(crate::paths::normalize_path(&absolute)?
+        .to_str()
+        .context("Artifact path must be UTF-8.")?
+        .to_owned())
+}
+
+async fn path_identity(workspace: &Path, path: &str) -> PathBuf {
+    canonical_path(&workspace.join(path))
 }
 
 pub fn normalize_destination(path: &str) -> anyhow::Result<String> {

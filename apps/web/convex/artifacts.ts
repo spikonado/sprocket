@@ -4,8 +4,15 @@ import { paginationOptsValidator, paginationResultValidator } from 'convex/serve
 import { v } from 'convex/values';
 import { getOwnedThreadRecord } from '@convex/lib/access';
 import { getExecutionRun, getUserId } from '@convex/lib/auth';
+import {
+	artifactContent,
+	artifactContents,
+	artifactMetadata,
+	retiredArtifactFields,
+	vArtifactMetadata,
+	writeArtifactContent
+} from '@convex/lib/artifactContents';
 import { MAX_FILE_NAME_LENGTH, vLegacyArtifactType } from '@convex/lib/validators';
-import schema from '@convex/schema';
 import { registryState, bumpRegistry } from '@convex/lib/artifactRegistry';
 import { ownsActiveRunClaim } from '@convex/lib/runLease';
 import { agentError, toAgentToolConvexError } from '@convex/lib/agentErrors';
@@ -20,9 +27,13 @@ const MAX_PAGE_BYTES_READ = 1_000_000;
 const vArtifactMutationResult = v.object({ artifactId: v.id('artifacts') });
 
 // Released clients require `type` on stored artifacts and send `contentType`.
-const vProjectArtifact = schema.doc('artifacts').omit('type').extend({ type: vLegacyArtifactType });
+const vProjectArtifact = vArtifactMetadata.extend({
+	content: v.string(),
+	scope: v.literal('project'),
+	type: vLegacyArtifactType
+});
 
-function withLegacyType(artifact: Doc<'artifacts'>) {
+async function withContent(ctx: QueryCtx, artifact: Doc<'artifacts'>) {
 	const extension = /\.([^.]+)$/.exec(artifact.title)?.[1]?.toLowerCase();
 
 	const type =
@@ -32,7 +43,12 @@ function withLegacyType(artifact: Doc<'artifacts'>) {
 				? ('react' as const)
 				: ('markdown' as const);
 
-	return { ...artifact, type };
+	return {
+		...artifactMetadata(artifact),
+		content: await artifactContent(ctx, artifact),
+		scope: 'project' as const,
+		type
+	};
 }
 
 function utf8ByteLength(value: string): number {
@@ -76,20 +92,6 @@ function validateArtifactTitle(title: string): string {
 function validateArtifactContent(content: string) {
 	if (utf8ByteLength(content) > MAX_ARTIFACT_CONTENT_BYTES) {
 		throw new Error(`Artifact content cannot exceed ${MAX_ARTIFACT_CONTENT_BYTES} bytes.`);
-	}
-}
-
-function validateArtifactSourcePath(sourcePath: string | null | undefined) {
-	if (
-		sourcePath != null &&
-		(sourcePath.includes('\\') ||
-			sourcePath.includes(':') ||
-			sourcePath.includes('\0') ||
-			sourcePath
-				.split('/')
-				.some((segment) => segment === '' || segment === '.' || segment === '..'))
-	) {
-		throw new Error('Artifact source path must be a normalized project-relative file path.');
 	}
 }
 
@@ -182,6 +184,9 @@ async function deleteAccessibleArtifact(
 	const artifact = await findAccessibleArtifact(ctx, artifactId, userId, repositoryKey);
 
 	if (artifact) {
+		const contents = await artifactContents(ctx, artifact);
+
+		if (contents) await ctx.db.delete('artifactContents', contents._id);
 		await ctx.db.delete('artifacts', artifactId);
 		await bumpRegistry(ctx, userId, repositoryKey);
 	}
@@ -195,23 +200,15 @@ async function writeArtifactFields(
 	fields: {
 		content: string;
 		title: string;
-		sourcePath?: string | null;
 	}
 ): Promise<void> {
-	const sourcePath =
-		fields.sourcePath === undefined ? artifact.sourcePath : (fields.sourcePath ?? undefined);
-
-	if (
-		artifact.content === fields.content &&
-		artifact.title === fields.title &&
-		artifact.sourcePath === sourcePath
-	)
+	if ((await artifactContent(ctx, artifact)) === fields.content && artifact.title === fields.title)
 		return;
 
+	await writeArtifactContent(ctx, artifact, fields.content);
 	await ctx.db.patch('artifacts', artifact._id, {
-		content: fields.content,
+		...retiredArtifactFields,
 		title: fields.title,
-		sourcePath,
 		revision: artifact.revision + 1,
 		updatedAt: Date.now()
 	});
@@ -239,7 +236,6 @@ export const addArtifact = mutation({
 				throw new Error('Invalid registration ID.');
 			const title = validateArtifactTitle(args.title);
 			validateArtifactContent(args.content);
-			validateArtifactSourcePath(args.sourcePath);
 
 			const existing = await ctx.db
 				.query('artifacts')
@@ -258,17 +254,15 @@ export const addArtifact = mutation({
 
 			const record: Omit<Doc<'artifacts'>, '_id' | '_creationTime'> = {
 				userId: run.userId,
-				scope: 'project',
 				repositoryKey,
 				registrationId: args.registrationId,
-				content: args.content,
-				sourcePath: args.sourcePath,
 				title,
 				revision: 1,
 				updatedAt: Date.now()
 			};
 
 			const artifactId = await ctx.db.insert('artifacts', record);
+			await ctx.db.insert('artifactContents', { artifactId, content: args.content });
 			await bumpRegistry(ctx, run.userId, repositoryKey);
 
 			return { artifactId };
@@ -297,7 +291,6 @@ export const editArtifact = mutation({
 			const repositoryKey = await loadThreadForRun(ctx, run);
 			const title = validateArtifactTitle(args.title);
 			validateArtifactContent(args.content);
-			validateArtifactSourcePath(args.sourcePath);
 
 			const artifact = await requireAccessibleArtifact(
 				ctx,
@@ -311,8 +304,7 @@ export const editArtifact = mutation({
 
 			await writeArtifactFields(ctx, artifact, {
 				content: args.content,
-				title,
-				sourcePath: args.sourcePath
+				title
 			});
 
 			return { artifactId: artifact._id };
@@ -402,14 +394,14 @@ export const listArtifacts = query({
 
 		return {
 			...result,
-			page: result.page.map(withLegacyType)
+			page: await Promise.all(result.page.map((artifact) => withContent(ctx, artifact)))
 		};
 	}
 });
 
 export const listArtifactMetadata = query({
 	args: { repositoryKey: v.string(), paginationOpts: paginationOptsValidator },
-	returns: paginationResultValidator(schema.doc('artifacts').pick('_id', 'title')),
+	returns: paginationResultValidator(vArtifactMetadata.pick('_id', 'title')),
 	handler: async (ctx, args) => {
 		const repositoryKey = validateRepositoryKey(args.repositoryKey);
 		const userId = await getUserId(ctx);
@@ -419,9 +411,27 @@ export const listArtifactMetadata = query({
 			.withIndex('by_userId_and_repositoryKey_and_scope', (q) =>
 				q.eq('userId', userId).eq('repositoryKey', repositoryKey)
 			)
-			.paginate({ ...args.paginationOpts, maximumBytesRead: MAX_PAGE_BYTES_READ });
+			.paginate(args.paginationOpts);
 
 		return { ...result, page: result.page.map(({ _id, title }) => ({ _id, title })) };
+	}
+});
+
+export const getArtifactMetadataByIds = query({
+	args: { artifactIds: v.array(v.id('artifacts')) },
+	returns: v.array(vArtifactMetadata),
+	handler: async (ctx, args) => {
+		const userId = await getUserId(ctx);
+
+		const artifacts = await Promise.all(
+			[...new Set(args.artifactIds)].map((id) => ctx.db.get('artifacts', id))
+		);
+
+		return artifacts
+			.filter(
+				(artifact): artifact is Doc<'artifacts'> => artifact !== null && artifact.userId === userId
+			)
+			.map(artifactMetadata);
 	}
 });
 
@@ -469,7 +479,8 @@ export const getArtifactForRun = query({
 			const run = await requireActiveRun(ctx, args.runId, args.claimId, args.executionSecret);
 			const repositoryKey = await loadThreadForRun(ctx, run);
 
-			return withLegacyType(
+			return await withContent(
+				ctx,
 				await requireAccessibleArtifact(ctx, args.artifactId, run.userId, repositoryKey)
 			);
 		} catch (error) {
@@ -488,9 +499,24 @@ export const getArtifact = query({
 		const repositoryKey = validateRepositoryKey(args.repositoryKey);
 		const userId = await getUserId(ctx);
 
-		return withLegacyType(
+		return await withContent(
+			ctx,
 			await requireAccessibleArtifact(ctx, args.artifactId, userId, repositoryKey)
 		);
+	}
+});
+
+export const getArtifactContent = query({
+	args: { artifactId: v.id('artifacts'), repositoryKey: v.string() },
+	returns: v.union(vArtifactMetadata.extend({ content: v.string() }), v.null()),
+	handler: async (ctx, args) => {
+		const repositoryKey = validateRepositoryKey(args.repositoryKey);
+		const userId = await getUserId(ctx);
+		const artifact = await findAccessibleArtifact(ctx, args.artifactId, userId, repositoryKey);
+
+		return artifact
+			? { ...artifactMetadata(artifact), content: await artifactContent(ctx, artifact) }
+			: null;
 	}
 });
 
