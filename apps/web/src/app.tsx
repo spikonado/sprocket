@@ -488,7 +488,8 @@ export default function App({
 	const [sidebarOpen, setSidebarOpen] = useState(true);
 	const [viewportWidth, setViewportWidth] = useState(0);
 	const sidebarVisible = sidebarOpen || (settingsOpen && viewportWidth >= 768);
-	const inboxEnabled = authReady && sidebarOpen && !settingsOpen;
+	const inboxVisible = sidebarOpen && !settingsOpen;
+	const inboxEnabled = authReady && inboxVisible;
 	const [projectFilter, setProjectFilter] = useState<string[]>([]);
 	const [settledInboxOpen, setSettledInboxOpen] = useState(false);
 	const [threadSearch, setThreadSearch] = useState('');
@@ -665,7 +666,8 @@ export default function App({
 	}, [inboxProjects, projectFilter]);
 
 	const inbox = useThreadInbox({
-		enabled: inboxEnabled,
+		userId: authReady ? signedInUserId : null,
+		visible: inboxVisible,
 		repositoryKeys: inboxProjectKeys,
 		settledOpen: settledInboxOpen,
 		search: threadSearch
@@ -2489,6 +2491,7 @@ export default function App({
 							pullRequestRefresher={inboxEnabled ? pullRequestRefresher : null}
 							repositoryKeys={inboxProjectKeys}
 							sections={inbox.sections}
+							readPausedRows={sidebarOpen ? undefined : inbox.readPausedRows}
 							projects={inboxProjects}
 							models={modelCatalog?.models ?? []}
 							selectedProjects={projectFilter}

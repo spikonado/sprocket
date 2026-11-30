@@ -268,7 +268,7 @@ async function renderThreadLaunch() {
 	);
 	fireEvent.click(await screen.findByText('Robot work'));
 
-	return { client, thread, launch, runAgent };
+	return { client, thread, otherThread, launch, runAgent };
 }
 
 async function flushPendingWork(): Promise<void> {
@@ -1540,8 +1540,22 @@ it('renders transcript snapshots progressively and allows sending before older h
 	await waitFor(() => expect(screen.queryByText('Loading history')).toBeNull());
 });
 
-it('pauses inbox reads while collapsed or in Settings and refreshes on return', async () => {
-	const { client, thread } = await renderThreadLaunch();
+it('keeps keyboard navigation while the inbox is paused and refreshes on return', async () => {
+	const { client, thread, otherThread } = await renderThreadLaunch();
+	client.handleQuery(api.threads.getByThreadId, ({ threadId }) =>
+		threadId === otherThread._id ? otherThread : thread
+	);
+	client.handleQuery(
+		api.chat.selectedThreadLifecycle,
+		({ threadId }): FunctionReturnType<typeof api.chat.selectedThreadLifecycle> =>
+			threadId === otherThread._id
+				? {
+						threadId,
+						phase: 'running',
+						run: { runId: fixtureId<'runs'>('other-run'), startedAt: 1 }
+					}
+				: { threadId, phase: 'idle', run: null }
+	);
 
 	const inboxQueries = [
 		api.inbox.list,
@@ -1557,6 +1571,12 @@ it('pauses inbox reads while collapsed or in Settings and refreshes on return', 
 	expect(client.isSubscribed(api.chat.selectedThreadLifecycle)).toBe(true);
 
 	client.registerPaginatedQuery(api.inbox.list, [{ ...thread, title: 'Renamed while hidden' }]);
+	fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true });
+	expect(await screen.findByRole('button', { name: 'Stop generation' })).toBeTruthy();
+	fireEvent.keyDown(window, { key: 'ArrowUp', altKey: true });
+	expect(await screen.findByRole('button', { name: 'Send message' })).toBeTruthy();
+	expect(subscriptions()).toEqual([false, false, false]);
+
 	fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
 	expect(
 		await screen.findByRole('button', { name: 'Renamed while hidden', current: 'page' })

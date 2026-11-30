@@ -87,6 +87,7 @@ type ThreadTreeRowProps = {
 
 type InboxSidebarProps = {
 	sections: InboxSectionData[];
+	readPausedRows?: () => readonly Thread[];
 	signedInUserId: string | null;
 	localApi: ConnectorUpdatesApi | null;
 	projects: Project[];
@@ -119,6 +120,7 @@ type InboxSidebarProps = {
 
 export default function InboxSidebar({
 	sections,
+	readPausedRows,
 	signedInUserId,
 	localApi,
 	projects,
@@ -428,8 +430,9 @@ export default function InboxSidebar({
 				return;
 
 			if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-				const index = rows.findIndex((thread) => thread._id === currentThreadId);
-				const row = rows[index + (event.key === 'ArrowDown' ? 1 : -1)];
+				const navigationRows = readPausedRows?.() ?? rows;
+				const index = navigationRows.findIndex((thread) => thread._id === currentThreadId);
+				const row = navigationRows[index + (event.key === 'ArrowDown' ? 1 : -1)];
 
 				if (row) {
 					event.preventDefault();
@@ -437,7 +440,7 @@ export default function InboxSidebar({
 				}
 			}
 		},
-		[menu, closeMenu, onNew, rows, currentThreadId, onSelect]
+		[menu, closeMenu, onNew, rows, readPausedRows, currentThreadId, onSelect]
 	);
 
 	useEffect(() => {

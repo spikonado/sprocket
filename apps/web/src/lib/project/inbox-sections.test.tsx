@@ -56,6 +56,13 @@ function inboxQuery(
 	};
 }
 
+const openInbox: Parameters<typeof useThreadInbox>[0] = {
+	userId: 'user-a',
+	visible: true,
+	repositoryKeys: ['alpha'],
+	settledOpen: true
+};
+
 afterEach(() => {
 	vi.useRealTimers();
 });
@@ -92,9 +99,8 @@ it('requests both sections with normalized repositories when enabled', () => {
 	renderHook(() =>
 		useThreadInbox(
 			{
-				enabled: true,
-				repositoryKeys: ['zeta', 'alpha', 'zeta'],
-				settledOpen: true
+				...openInbox,
+				repositoryKeys: ['zeta', 'alpha', 'zeta']
 			},
 			query
 		)
@@ -110,8 +116,7 @@ it('requests the settled section when it is opened', () => {
 	const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 
 	const { rerender } = renderHook(
-		(settledOpen) =>
-			useThreadInbox({ enabled: true, repositoryKeys: ['alpha'], settledOpen }, query),
+		(settledOpen) => useThreadInbox({ ...openInbox, settledOpen }, query),
 		{ initialProps: false }
 	);
 
@@ -127,14 +132,14 @@ it('requests the settled section when it is opened', () => {
 	]);
 });
 
-it.each([
-	{ enabled: false, repositoryKeys: ['alpha'] },
-	{ enabled: true, repositoryKeys: [] }
-])('skips every section with $enabled enabled and $repositoryKeys repositories', (input) => {
-	const query = vi.fn<InboxQueryHook>(() => inboxQuery());
-	renderHook(() => useThreadInbox({ ...input, settledOpen: true }, query));
-	expect(query.mock.calls.map(([call]) => call.args)).toEqual(['skip', 'skip']);
-});
+it.each([{ visible: false }, { userId: null }, { repositoryKeys: [] }])(
+	'skips every section with %j',
+	(input) => {
+		const query = vi.fn<InboxQueryHook>(() => inboxQuery());
+		renderHook(() => useThreadInbox({ ...openInbox, ...input }, query));
+		expect(query.mock.calls.map(([call]) => call.args)).toEqual(['skip', 'skip']);
+	}
+);
 
 it('maps query state into sections, preserving errors and pagination', () => {
 	const loadMore = vi.fn<(numItems: number) => void>();
@@ -150,9 +155,7 @@ it('maps query state into sections, preserving errors and pagination', () => {
 			: inboxQuery({ error: new Error('Inbox query failed.') })
 	);
 
-	const { result } = renderHook(() =>
-		useThreadInbox({ enabled: true, repositoryKeys: ['alpha'], settledOpen: true }, query)
-	);
+	const { result } = renderHook(() => useThreadInbox(openInbox, query));
 
 	const [unsettled, settled] = result.current.sections;
 	expect(unsettled).toMatchObject({
@@ -171,14 +174,9 @@ it('passes the trimmed search to both sections after a debounce and drops it whe
 	vi.useFakeTimers();
 	const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 
-	const { rerender } = renderHook(
-		(search) =>
-			useThreadInbox(
-				{ enabled: true, repositoryKeys: ['alpha'], settledOpen: true, search },
-				query
-			),
-		{ initialProps: '' }
-	);
+	const { rerender } = renderHook((search) => useThreadInbox({ ...openInbox, search }, query), {
+		initialProps: ''
+	});
 
 	query.mockClear();
 	rerender('  rover ');
@@ -200,4 +198,45 @@ it('passes the trimmed search to both sections after a debounce and drops it whe
 		{ state: 'unsettled', repositoryKeys: ['alpha'] },
 		{ state: 'settled', repositoryKeys: ['alpha'] }
 	]);
+});
+
+it.each([
+	{ userId: null },
+	{ userId: 'user-b' },
+	{ repositoryKeys: ['other-project'] },
+	{ search: 'new search' }
+])('clears paused navigation rows when the inbox scope changes: %j', (change) => {
+	const thread = threadRecord();
+
+	const query: InboxQueryHook = ({ args }) =>
+		inboxQuery({ data: args !== 'skip' && args.state === 'unsettled' ? [thread] : [] });
+
+	const { result, rerender } = renderHook((input) => useThreadInbox(input, query), {
+		initialProps: openInbox
+	});
+
+	const pausedInbox = { ...openInbox, visible: false };
+	rerender(pausedInbox);
+	expect(result.current.readPausedRows().map((row) => row._id)).toEqual([thread._id]);
+	rerender({ ...pausedInbox, ...change });
+	expect(result.current.readPausedRows()).toEqual([]);
+	rerender(pausedInbox);
+	expect(result.current.readPausedRows()).toEqual([]);
+});
+
+it('does not retain the previous search results when collapsed before debounce', () => {
+	vi.useFakeTimers();
+	const thread = threadRecord();
+
+	const query: InboxQueryHook = ({ args }) =>
+		inboxQuery({ data: args !== 'skip' && args.state === 'unsettled' ? [thread] : [] });
+
+	const { result, rerender } = renderHook((input) => useThreadInbox(input, query), {
+		initialProps: openInbox
+	});
+
+	const nextSearch = { ...openInbox, search: 'new search' };
+	rerender(nextSearch);
+	rerender({ ...nextSearch, visible: false });
+	expect(result.current.readPausedRows()).toEqual([]);
 });
