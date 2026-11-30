@@ -10,7 +10,7 @@ import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
 import { getOrCreateTranscriptState, withToolInvocationIds } from '@convex/lib/transcriptParts';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import schema from '@convex/schema';
-import { BUILT_IN_PREFIX, CUSTOM_PREFIX } from '../../../integrations/catalog';
+import { BUILT_IN_PREFIX, CUSTOM_PREFIX, builtInIntegration } from '../../../integrations/catalog';
 
 export const migrations = new Migrations(components.migrations, { schema, internalMutation });
 
@@ -274,6 +274,57 @@ export const backfillTreeActivity = migrations.define({
 	}
 });
 
+const LEGACY_REMOTE_PREFIX = 'remote:';
+
+const LOCAL_PREFIX = 'local:';
+
+/** Runs before `prefixMcpServerIds`, which it reads unmigrated `mcpServers` rows from. */
+export const prefixIntegrationPreferences = migrations.define({
+	table: 'integrationPreferences',
+	migrateOne: async (ctx, preference) => {
+		const { userId, id } = preference;
+
+		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX, LOCAL_PREFIX].some((prefix) => id.startsWith(prefix))) {
+			return;
+		}
+
+		let to: string | undefined;
+
+		if (id.startsWith(LEGACY_REMOTE_PREFIX)) {
+			const slug = id.slice(LEGACY_REMOTE_PREFIX.length);
+
+			const server = await ctx.db
+				.query('mcpServers')
+				.withIndex('by_userId_and_integrationId', (q) =>
+					q.eq('userId', userId).eq('integrationId', slug)
+				)
+				.unique();
+
+			if (server) {
+				to = server.catalogId ? `${BUILT_IN_PREFIX}${server.catalogId}` : `${CUSTOM_PREFIX}${slug}`;
+			}
+		} else {
+			const builtIn = `${BUILT_IN_PREFIX}${id}`;
+			to = builtInIntegration(builtIn) ? builtIn : `${LOCAL_PREFIX}${id}`;
+		}
+
+		const taken =
+			to !== undefined &&
+			(await ctx.db
+				.query('integrationPreferences')
+				.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', to))
+				.unique());
+
+		if (to === undefined || taken) {
+			await ctx.db.delete('integrationPreferences', preference._id);
+
+			return;
+		}
+
+		return { id: to };
+	}
+});
+
 export const prefixMcpServerIds = migrations.define({
 	table: 'mcpServers',
 	migrateOne: async (ctx, server) => {
@@ -324,5 +375,6 @@ export const run = migrations.runner([
 	internal.migrations.stripTerminalJobPayloads,
 	internal.migrations.deleteAttachmentUploads,
 	internal.migrations.backfillTreeActivity,
+	internal.migrations.prefixIntegrationPreferences,
 	internal.migrations.prefixMcpServerIds
 ]);

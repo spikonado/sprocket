@@ -110,9 +110,8 @@ export const integrationCatalog = [
 
 export const BUILT_IN_PREFIX = 'built-in:';
 export const CUSTOM_PREFIX = 'custom:';
-export const LOCAL_PREFIX = 'local:';
 
-const MAX_INTEGRATION_ID_LENGTH = 40;
+export const MAX_INTEGRATION_ID_LENGTH = 40;
 
 /** Checks the part of a custom or local integration ID after its prefix. */
 export function validIntegrationId(id: string) {
@@ -133,6 +132,11 @@ export function builtInId({ id }: Pick<IntegrationPackage, 'id'>) {
 
 export function builtInIntegration(id: string | undefined) {
 	return integrationCatalog.find((integration) => builtInId(integration) === id);
+}
+
+/** Built-in rows have no `name` of their own. */
+export function mcpServerName({ integrationId, name }: { integrationId: string; name?: string }) {
+	return name ?? builtInIntegration(integrationId)?.name ?? integrationId;
 }
 
 /** `integrationId` and `serverId` are prefixed. */
@@ -160,7 +164,7 @@ export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatM
 					{
 						...integration,
 						integrationId: builtInId(integration),
-						serverId: `${BUILT_IN_PREFIX}${component.id}`,
+						serverId: builtInId(component),
 						url: component.url
 					}
 				]
@@ -168,7 +172,6 @@ export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatM
 	)
 );
 
-/** Looks up a built-in remote MCP integration by its prefixed integration ID. */
 export function remoteMcpIntegration(id: string | undefined) {
 	return remoteMcpCatalog.find((integration) => integration.integrationId === id);
 }

@@ -13,7 +13,7 @@ import { getOrCreateTranscriptState, getTranscriptState } from '@convex/lib/tran
 
 const DAY = 86_400_000;
 
-test('run prefixes MCP server IDs and moves their policies and credentials', async () => {
+test('run prefixes MCP server IDs and moves their preferences, policies and credentials', async () => {
 	vi.useFakeTimers();
 	vi.stubEnv('WORKOS_API_KEY', 'sk_workos_test');
 	vi.stubEnv('WORKOS_CLIENT_ID', 'client_test');
@@ -52,14 +52,19 @@ test('run prefixes MCP server IDs and moves their policies and credentials', asy
 			tool: 'delete_issue',
 			policy: 'disabled'
 		});
+
+		for (const id of ['remote:linear', 'remote:tracker', 'github', 'files']) {
+			await ctx.db.insert('integrationPreferences', { userId, id, enabled: false });
+		}
 	});
 
 	await t.mutation(internal.migrations.run, {});
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-	const { servers, policies } = await t.run(async (ctx) => ({
+	const { servers, policies, preferences } = await t.run(async (ctx) => ({
 		servers: await ctx.db.query('mcpServers').collect(),
-		policies: await ctx.db.query('mcpToolPolicies').collect()
+		policies: await ctx.db.query('mcpToolPolicies').collect(),
+		preferences: await ctx.db.query('integrationPreferences').collect()
 	}));
 
 	expect(
@@ -69,6 +74,12 @@ test('run prefixes MCP server IDs and moves their policies and credentials', asy
 		{ integrationId: 'custom:tracker', name: 'Tracker', catalogId: undefined }
 	]);
 	expect(policies.map(({ integrationId }) => integrationId)).toEqual(['built-in:linear']);
+	expect(preferences.map(({ id }) => id)).toEqual([
+		'built-in:linear',
+		'custom:tracker',
+		'built-in:github',
+		'local:files'
+	]);
 	expect(vault.get(await vaultName('built-in:linear'))?.value).toBe('{"type":"oauth"}');
 	expect(vault.has(await vaultName('linear'))).toBe(false);
 	vi.unstubAllGlobals();

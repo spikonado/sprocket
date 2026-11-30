@@ -3,7 +3,7 @@
 Each reviewed integration lives in `integrations/<id>/integration.json`. The manifest owns its
 name, description, optional icon, and components. Remote MCP components use HTTPS Streamable HTTP
 URLs and have their own kebab-case `id`. Keep the kebab-case integration `id` equal to its
-directory name. Manifest IDs are bare; Sprocket refers to them as `built-in:<id>`, next to users'
+directory name. Manifest IDs are bare. Sprocket refers to them as `built-in:<id>`, next to users'
 `custom:<id>` and machine `local:<id>` integrations. IDs are stored with users' servers, so keep
 shipped IDs stable.
 

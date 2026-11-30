@@ -16,7 +16,8 @@ import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
 import {
 	CUSTOM_PREFIX,
-	builtInIntegration,
+	MAX_INTEGRATION_ID_LENGTH,
+	mcpServerName as serverName,
 	remoteMcpIntegration,
 	validIntegrationId
 } from '../../../integrations/catalog';
@@ -111,10 +112,6 @@ function parseVaultJson<T>(object: VaultObject, schema: z.ZodType<T>): T {
 	} catch {
 		throw new ConvexError('WorkOS Vault returned an invalid integration credential.');
 	}
-}
-
-function serverName({ integrationId, name }: Pick<Doc<'mcpServers'>, 'integrationId' | 'name'>) {
-	return name ?? builtInIntegration(integrationId)?.name ?? integrationId;
 }
 
 function needsAuthError(server: Doc<'mcpServers'>): ConvexError<{ code: string; message: string }> {
@@ -232,7 +229,7 @@ function newServer(args: { integrationId: string; name?: string; url?: string })
 		!validIntegrationId(args.integrationId.slice(CUSTOM_PREFIX.length))
 	) {
 		throw new ConvexError(
-			'Enter an ID of at most 40 lowercase letters, digits, and single dashes.'
+			`Enter an ID of at most ${MAX_INTEGRATION_ID_LENGTH} lowercase letters, digits, and single dashes.`
 		);
 	}
 

@@ -37,10 +37,6 @@ fn remote_integration_id(server_id: &str) -> Option<String> {
     integration::built_in_with_server(server_id).map(|bundle| bundle.integration_id.clone())
 }
 
-fn server_integration_id(server_id: &str) -> String {
-    remote_integration_id(server_id).unwrap_or_else(|| server_id.to_owned())
-}
-
 fn mcp_access_line(server_id: &str) -> String {
     format!("MCP server `{server_id}`")
 }
@@ -455,7 +451,8 @@ impl RunServiceHub {
         id: &str,
         preferences: &[IntegrationPreference],
     ) -> anyhow::Result<(McpServer, Arc<McpClient>, Vec<Tool>)> {
-        require_enabled(preferences, &server_integration_id(id))?;
+        let integration_id = remote_integration_id(id).unwrap_or_else(|| id.to_owned());
+        require_enabled(preferences, &integration_id)?;
         let server = self.server(id).await?;
         let (client, tools) = self.connect_tools(&server).await?;
         Ok((server, client, tools))

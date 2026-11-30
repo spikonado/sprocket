@@ -138,15 +138,16 @@ describe('remote MCP servers', () => {
 
 		await add('2606:4700:4700::1111');
 		await expect(add('2606:4700:4700::1111')).rejects.toThrow('IPv6 server is already added.');
-		const id = integrationId;
-		await asUser.mutation(api.integrations.setEnabled, { id, enabled: false });
+		await asUser.mutation(api.integrations.setEnabled, { id: integrationId, enabled: false });
 		await asUser.action(api.mcpServers.remove, { integrationId });
 		const otherUser = t.withIdentity({ subject: 'user_bob' });
-		await otherUser.mutation(api.integrations.setEnabled, { id, enabled: false });
+		await otherUser.mutation(api.integrations.setEnabled, { id: integrationId, enabled: false });
 
 		await add('2606:4700:4700::1111');
 		expect(await asUser.query(api.integrations.listMine, {})).toEqual([]);
-		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([{ id, enabled: false }]);
+		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([
+			{ id: integrationId, enabled: false }
+		]);
 	});
 
 	it('picks the pasted client, then CIMD, then DCR, then asks for a client', async () => {
