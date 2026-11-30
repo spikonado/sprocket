@@ -294,7 +294,6 @@ export const run = migrations.runner([
 	internal.migrations.backfillRunCompletionProviders,
 	internal.migrations.clearUsageLimitFailureKinds,
 	internal.migrations.dropShareConversationContent,
-	internal.migrations.deleteToolImages,
 	internal.migrations.stripTerminalJobPayloads,
 	internal.migrations.deleteAttachmentUploads,
 	internal.migrations.backfillTreeActivity

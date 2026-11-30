@@ -67,6 +67,7 @@ jobs:
 
           bunx convex deploy --message "$CONVEX_DEPLOY_MESSAGE"
           bunx convex run migrations:run
+          bunx convex run migrations:deleteToolImages '{"reset":true}'
 
           if ! tested_is_main; then
             echo "main moved during the deploy, so its own run rebuilds usesprocket.dev."
