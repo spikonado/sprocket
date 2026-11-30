@@ -116,7 +116,9 @@ pub struct KiCadIntegration {
     client: reqwest::Client,
     activity: Mutex<Activity>,
     lifecycle: tokio::sync::Mutex<()>,
-    check: tokio::sync::Mutex<Option<Check>>,
+    check: Mutex<Option<Check>>,
+    /// Held across a release fetch so status can keep reading the previous `check`.
+    refresh: tokio::sync::Mutex<()>,
     /// A board's export loads every component's STEP model, which takes seconds of CPU and
     /// hundreds of MB, so boards export one at a time.
     board_exports: tokio::sync::Semaphore,
@@ -131,7 +133,8 @@ impl KiCadIntegration {
             client: large_download_client()?,
             activity: Mutex::new(Activity::Idle),
             lifecycle: tokio::sync::Mutex::new(()),
-            check: tokio::sync::Mutex::new(None),
+            check: Mutex::new(None),
+            refresh: tokio::sync::Mutex::new(()),
             board_exports: tokio::sync::Semaphore::new(1),
             models: KiCadCache::default(),
         })
@@ -158,8 +161,8 @@ impl KiCadIntegration {
     /// Status reads the last release check and refreshes it in the background, so it never
     /// waits on GitHub.
     fn checked_latest(self: &Arc<Self>) -> Option<Arc<Latest>> {
-        let check = self.check.try_lock().ok()?;
-        if check.as_ref().is_none_or(Check::expired) {
+        let check = self.check.lock().unwrap_or_else(PoisonError::into_inner);
+        if check.as_ref().is_none_or(Check::expired) && self.refresh.try_lock().is_ok() {
             let integration = Arc::clone(self);
             tokio::spawn(async move {
                 let _ = integration.latest(false).await;
@@ -185,19 +188,21 @@ impl KiCadIntegration {
     }
 
     async fn latest(&self, refresh: bool) -> anyhow::Result<Arc<Latest>> {
-        let mut check = self.check.lock().await;
-        if !refresh
-            && let Some(check) = &*check
-            && !check.expired()
-        {
-            return check.latest.clone().map_err(anyhow::Error::msg);
+        let _refresh = self.refresh.lock().await;
+        if !refresh {
+            let check = self.check.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(check) = &*check
+                && !check.expired()
+            {
+                return check.latest.clone().map_err(anyhow::Error::msg);
+            }
         }
         let latest = tokio::time::timeout(CHECK_TIMEOUT, self.fetch_latest())
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("timed out")))
             .map(Arc::new)
             .map_err(|error| format!("Couldn't check for KiCad connector updates: {error:#}"));
-        *check = Some(Check {
+        *self.check.lock().unwrap_or_else(PoisonError::into_inner) = Some(Check {
             at: Instant::now(),
             latest: latest.clone(),
         });

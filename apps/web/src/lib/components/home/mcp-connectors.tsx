@@ -232,8 +232,8 @@ export function McpRemoveButton({
 					void act('remove', async () => {
 						if (remote) await removeRemote({ integrationId: remote.integrationId });
 						else if (localApi) {
-							await localApi.removeMcpConnector(userId, connector.id);
 							await setEnabled({ id: connector.id, enabled: true });
+							await localApi.removeMcpConnector(userId, connector.id);
 						}
 
 						onRemoved?.();

@@ -58,6 +58,8 @@ export default function AppUpdate({
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
+	const bundlesInstalling = bundles?.some((bundle) => bundle.state === 'installing') ?? false;
+
 	const outdated =
 		bundles?.filter(
 			(bundle) =>
@@ -66,7 +68,6 @@ export default function AppUpdate({
 		) ?? [];
 
 	const pending = outdated.filter((bundle) => bundle.state !== 'installing');
-	const bundlesInstalling = outdated.length > pending.length;
 	const bundleError = outdated.find((bundle) => bundle.error)?.error ?? null;
 
 	const sprocketWorking =

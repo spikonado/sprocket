@@ -29,7 +29,7 @@ fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
 }
 
 async fn check_finds(connector: &KiCadIntegration, version: &str) {
-    *connector.check.lock().await = Some(Check {
+    *connector.check.lock().unwrap() = Some(Check {
         at: Instant::now(),
         latest: Ok(Arc::new(Latest {
             version: version.to_owned(),
@@ -76,7 +76,7 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
         "old launcher"
     );
 
-    *connector.check.lock().await = Some(Check {
+    *connector.check.lock().unwrap() = Some(Check {
         at: Instant::now(),
         latest: Err("Offline".into()),
     });
@@ -249,7 +249,7 @@ async fn a_new_machine_and_an_incomplete_install_do_not_report_installed_softwar
         SoftwareState::NotInstalled
     ));
     assert!(!connector.root.exists());
-    assert!(connector.check.lock().await.is_none());
+    assert!(connector.check.lock().unwrap().is_none());
     connector.uninstall().await.unwrap();
     assert!(!connector.root.exists());
 
