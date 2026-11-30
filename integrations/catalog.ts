@@ -11,7 +11,6 @@ import digitalocean from './digitalocean/integration.json' with { type: 'json' }
 import elevenlabs from './elevenlabs/integration.json' with { type: 'json' };
 import exa from './exa/integration.json' with { type: 'json' };
 import executor from './executor/integration.json' with { type: 'json' };
-import figma from './figma/integration.json' with { type: 'json' };
 import firecrawl from './firecrawl/integration.json' with { type: 'json' };
 import fireflies from './fireflies/integration.json' with { type: 'json' };
 import fly from './fly/integration.json' with { type: 'json' };
@@ -74,7 +73,6 @@ export const integrationCatalog = [
 	elevenlabs,
 	exa,
 	executor,
-	figma,
 	firecrawl,
 	fireflies,
 	fly,
