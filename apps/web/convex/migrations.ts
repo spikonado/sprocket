@@ -10,7 +10,12 @@ import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
 import { getOrCreateTranscriptState, withToolInvocationIds } from '@convex/lib/transcriptParts';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import schema from '@convex/schema';
-import { BUILT_IN_PREFIX, CUSTOM_PREFIX, builtInIntegration } from '../../../integrations/catalog';
+import {
+	BUILT_IN_PREFIX,
+	CUSTOM_PREFIX,
+	LOCAL_PREFIX,
+	builtInIntegration
+} from '../../../integrations/catalog';
 
 export const migrations = new Migrations(components.migrations, { schema, internalMutation });
 
@@ -276,8 +281,6 @@ export const backfillTreeActivity = migrations.define({
 
 const LEGACY_REMOTE_PREFIX = 'remote:';
 
-const LOCAL_PREFIX = 'local:';
-
 /** Runs before `prefixMcpServerIds`, which it reads unmigrated `mcpServers` rows from. */
 export const prefixIntegrationPreferences = migrations.define({
 	table: 'integrationPreferences',
@@ -293,15 +296,23 @@ export const prefixIntegrationPreferences = migrations.define({
 		if (id.startsWith(LEGACY_REMOTE_PREFIX)) {
 			const slug = id.slice(LEGACY_REMOTE_PREFIX.length);
 
-			const server = await ctx.db
+			const servers = await ctx.db
 				.query('mcpServers')
-				.withIndex('by_userId_and_integrationId', (q) =>
-					q.eq('userId', userId).eq('integrationId', slug)
-				)
-				.unique();
+				.withIndex('by_userId_and_integrationId', (q) => q.eq('userId', userId))
+				.collect();
+
+			const server = servers.find(({ integrationId }) => integrationId === slug);
 
 			if (server) {
-				to = server.catalogId ? `${BUILT_IN_PREFIX}${server.catalogId}` : `${CUSTOM_PREFIX}${slug}`;
+				// Matches `prefixMcpServerIds`, which gives `built-in:` to the oldest row of each catalog entry.
+				const oldest = servers
+					.filter(({ catalogId }) => catalogId && catalogId === server.catalogId)
+					.reduce((a, b) => (b._creationTime < a._creationTime ? b : a), server);
+
+				to =
+					oldest === server && server.catalogId
+						? `${BUILT_IN_PREFIX}${server.catalogId}`
+						: `${CUSTOM_PREFIX}${slug}`;
 			}
 		} else {
 			const builtIn = `${BUILT_IN_PREFIX}${id}`;
@@ -331,7 +342,19 @@ export const prefixMcpServerIds = migrations.define({
 		const { userId, integrationId: from, catalogId } = server;
 
 		if (from.includes(':')) return;
-		const to = catalogId ? `${BUILT_IN_PREFIX}${catalogId}` : `${CUSTOM_PREFIX}${from}`;
+		const builtIn = catalogId && `${BUILT_IN_PREFIX}${catalogId}`;
+
+		// Older `add` calls allowed several rows per catalog entry; later ones become custom.
+		const builtInTaken =
+			builtIn &&
+			(await ctx.db
+				.query('mcpServers')
+				.withIndex('by_userId_and_integrationId', (q) =>
+					q.eq('userId', userId).eq('integrationId', builtIn)
+				)
+				.unique());
+
+		const to = builtIn && !builtInTaken ? builtIn : `${CUSTOM_PREFIX}${from}`;
 
 		const policies = await ctx.db
 			.query('mcpToolPolicies')
@@ -346,7 +369,11 @@ export const prefixMcpServerIds = migrations.define({
 
 		await ctx.scheduler.runAfter(0, internal.mcpServers.moveCredentials, { userId, from, to });
 
-		return { integrationId: to, catalogId: undefined, name: catalogId ? undefined : server.name };
+		return {
+			integrationId: to,
+			catalogId: undefined,
+			name: to === builtIn ? undefined : server.name
+		};
 	}
 });
 

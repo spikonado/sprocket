@@ -46,6 +46,14 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 			auth: 'none',
 			status: 'connected'
 		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'linear-2',
+			name: 'Linear 2',
+			catalogId: 'linear',
+			auth: 'oauth',
+			status: 'connected'
+		});
 		await ctx.db.insert('mcpToolPolicies', {
 			userId,
 			integrationId: 'linear',
@@ -53,7 +61,7 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 			policy: 'disabled'
 		});
 
-		for (const id of ['remote:linear', 'remote:tracker', 'github', 'files']) {
+		for (const id of ['remote:linear', 'remote:tracker', 'remote:linear-2', 'github', 'files']) {
 			await ctx.db.insert('integrationPreferences', { userId, id, enabled: false });
 		}
 	});
@@ -71,12 +79,14 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 		servers.map(({ integrationId, name, catalogId }) => ({ integrationId, name, catalogId }))
 	).toEqual([
 		{ integrationId: 'built-in:linear', name: undefined, catalogId: undefined },
-		{ integrationId: 'custom:tracker', name: 'Tracker', catalogId: undefined }
+		{ integrationId: 'custom:tracker', name: 'Tracker', catalogId: undefined },
+		{ integrationId: 'custom:linear-2', name: 'Linear 2', catalogId: undefined }
 	]);
 	expect(policies.map(({ integrationId }) => integrationId)).toEqual(['built-in:linear']);
 	expect(preferences.map(({ id }) => id)).toEqual([
 		'built-in:linear',
 		'custom:tracker',
+		'custom:linear-2',
 		'built-in:github',
 		'local:files'
 	]);

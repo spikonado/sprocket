@@ -110,6 +110,7 @@ export const integrationCatalog = [
 
 export const BUILT_IN_PREFIX = 'built-in:';
 export const CUSTOM_PREFIX = 'custom:';
+export const LOCAL_PREFIX = 'local:';
 
 export const MAX_INTEGRATION_ID_LENGTH = 40;
 

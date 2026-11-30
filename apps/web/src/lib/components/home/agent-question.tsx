@@ -12,11 +12,12 @@ import {
 	builtInIntegration,
 	CUSTOM_PREFIX,
 	integrationEnabled,
+	LOCAL_PREFIX,
 	remoteMcpIntegration,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import { BuiltinIntegration } from './builtin-integration';
-import { primaryButtonClass, useConnectorAction } from './connector-parts';
+import { primaryButtonClass, useConnectorAction, useOnConnected } from './connector-parts';
 import {
 	CatalogConnectorSetup,
 	RequestedConnectorSetup,
@@ -240,6 +241,8 @@ function ConnectorRequest({
 					integrationId={connector.id}
 					onConnected={connected}
 				/>
+			) : connector.id.startsWith(LOCAL_PREFIX) ? (
+				<LocalConnectorRequest onConnected={connected} />
 			) : !setup.localApi ? (
 				openSprocket
 			) : builtin?.installer ? (
@@ -282,4 +285,10 @@ function BuiltinConnectorRequest({
 			onConnected={onConnected}
 		/>
 	);
+}
+
+function LocalConnectorRequest({ onConnected }: { onConnected?: () => void }) {
+	useOnConnected(true, onConnected);
+
+	return null;
 }

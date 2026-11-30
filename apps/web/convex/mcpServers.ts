@@ -336,7 +336,8 @@ export const moveCredentials = internalAction({
 			const object = await readVaultObject(await vaultName(userId, from));
 
 			if (!object) continue;
-			await storeVaultObject(await vaultName(userId, to), object.value);
+			// A conflict means a sign-in already wrote the new ID, so the newer credential wins.
+			await writeVaultObjectIfUnchanged(await vaultName(userId, to), object.value, null);
 			await deleteVaultObject(await vaultName(userId, from), object);
 		}
 
