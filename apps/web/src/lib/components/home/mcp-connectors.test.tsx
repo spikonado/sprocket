@@ -468,80 +468,84 @@ it('enables before reconnecting', async () => {
 	expect(onAnswer).toHaveBeenCalledWith('connected');
 });
 
-it.each([
-	{ id: 'vercel', state: 'notInstalled' },
-	{ id: 'vercel', state: 'failed' }
-] as const)('installs requested $id software from $state before sign-in', async ({ id, state }) => {
-	vi.useFakeTimers({ shouldAdvanceTime: true });
-	const convex = client();
-	const enabled = Promise.withResolvers<void>();
-	const setEnabled = handleSetEnabled(convex);
+it.each(['notInstalled', 'failed'] as const)(
+	'installs requested Vercel software from %s before sign-in',
+	async (state) => {
+		const id = 'vercel';
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const convex = client();
+		const enabled = Promise.withResolvers<void>();
+		const setEnabled = handleSetEnabled(convex);
 
-	setEnabled
-		.mockRejectedValueOnce(new Error('Account unavailable.'))
-		.mockReturnValueOnce(enabled.promise.then(() => null));
+		setEnabled
+			.mockRejectedValueOnce(new Error('Account unavailable.'))
+			.mockReturnValueOnce(enabled.promise.then(() => null));
 
-	let bundle: IntegrationBundleStatus = {
-		id,
-		name: id,
-		description: '',
-		state,
-		error: state === 'failed' ? 'Download failed.' : null,
-		updateAvailable: false,
-		version: null
-	};
+		let bundle: IntegrationBundleStatus = {
+			id,
+			name: id,
+			description: '',
+			state,
+			error: state === 'failed' ? 'Download failed.' : null,
+			updateAvailable: false,
+			version: null
+		};
 
-	const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
-		...bundle,
-		state: 'installing',
-		error: null
-	}));
+		const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
+			...bundle,
+			state: 'installing',
+			error: null
+		}));
 
-	render(
-		<ConvexTestProvider client={convex}>
-			<AgentQuestion
-				question="Set up integration"
-				options={[]}
-				detail={{ type: 'connector', connector: { type: 'known', id: `built-in:${id}` } }}
-				runEnded={false}
-				selectedOptionId={null}
-				onToggleOption={vi.fn()}
-				onAnswer={vi.fn()}
-				connectorSetup={{
-					userId: 'user-a',
-					localApi: localApi({
-						fetchIntegrationBundles: async () => [bundle],
-						installIntegration,
-						fetchVercelStatus: async () => ({
-							install: { state: 'installed' },
-							version: '50.1',
-							account: { state: 'signedOut' }
+		render(
+			<ConvexTestProvider client={convex}>
+				<AgentQuestion
+					question="Set up integration"
+					options={[]}
+					detail={{ type: 'connector', connector: { type: 'known', id: `built-in:${id}` } }}
+					runEnded={false}
+					selectedOptionId={null}
+					onToggleOption={vi.fn()}
+					onAnswer={vi.fn()}
+					connectorSetup={{
+						userId: 'user-a',
+						localApi: localApi({
+							fetchIntegrationBundles: async () => [bundle],
+							installIntegration,
+							fetchVercelStatus: async () => ({
+								install: { state: 'installed' },
+								version: '50.1',
+								account: { state: 'signedOut' }
+							})
 						})
-					})
-				}}
-			/>
-		</ConvexTestProvider>
-	);
-	const install = await screen.findByRole('button', { name: 'Install' });
-	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+					}}
+				/>
+			</ConvexTestProvider>
+		);
+		const install = await screen.findByRole('button', { name: 'Install' });
+		await waitFor(() => expect(install).toHaveProperty('disabled', false));
 
-	if (state === 'failed') expect(await screen.findByText('Download failed.')).toBeTruthy();
-	fireEvent.click(install);
-	await screen.findByText('Account unavailable.');
-	expect(installIntegration).not.toHaveBeenCalled();
-	fireEvent.click(install);
-	expect(setEnabled).toHaveBeenLastCalledWith({ id: `built-in:${id}`, enabled: true });
-	expect(installIntegration).not.toHaveBeenCalled();
-	await act(async () => enabled.resolve());
-	expect(installIntegration).toHaveBeenCalledExactlyOnceWith('user-a', id);
-	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
-		'disabled',
-		true
-	);
-	bundle = { ...bundle, state: 'needsAuth', error: null };
-	await act(() => vi.advanceTimersByTimeAsync(2000));
-	expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false);
-});
+		if (state === 'failed') expect(await screen.findByText('Download failed.')).toBeTruthy();
+		fireEvent.click(install);
+		await screen.findByText('Account unavailable.');
+		expect(installIntegration).not.toHaveBeenCalled();
+		fireEvent.click(install);
+		expect(setEnabled).toHaveBeenLastCalledWith({ id: `built-in:${id}`, enabled: true });
+		expect(installIntegration).not.toHaveBeenCalled();
+		await act(async () => enabled.resolve());
+		expect(installIntegration).toHaveBeenCalledExactlyOnceWith('user-a', id);
+		expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
+			'disabled',
+			true
+		);
+		bundle = { ...bundle, state: 'needsAuth', error: null };
+		await act(() => vi.advanceTimersByTimeAsync(2000));
+		expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveProperty(
+			'disabled',
+			false
+		);
+	}
+);
 
 it.each([
 	'built-in:github',

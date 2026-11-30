@@ -184,12 +184,12 @@ function ConnectorRequest({
 			? connector.id
 			: null;
 
-	const enabled =
-		preferences !== undefined &&
-		(!(catalog || connector.type === 'http') || servers !== undefined) &&
-		(preferenceId ? integrationEnabled(preferences, preferenceId) : true);
+	const loaded = preferences !== undefined && servers !== undefined;
+	const enabled = loaded && (!preferenceId || integrationEnabled(preferences, preferenceId));
 
 	const connected = enabled && pending === null ? onConnected : undefined;
+	const local = connector.type === 'known' && connector.id.startsWith(LOCAL_PREFIX);
+	useOnConnected(Boolean(setup) && local, connected);
 
 	const openSprocket = (
 		<p className="text-muted-foreground text-[13px]">
@@ -199,7 +199,7 @@ function ConnectorRequest({
 
 	return (
 		<div className="mt-2 space-y-3">
-			{setup && preferenceId && preferences !== undefined && !enabled && (
+			{setup && preferenceId && loaded && !enabled && (
 				<button
 					type="button"
 					className={primaryButtonClass}
@@ -241,9 +241,7 @@ function ConnectorRequest({
 					integrationId={connector.id}
 					onConnected={connected}
 				/>
-			) : connector.id.startsWith(LOCAL_PREFIX) ? (
-				<LocalConnectorRequest onConnected={connected} />
-			) : !setup.localApi ? (
+			) : local ? null : !setup.localApi ? (
 				openSprocket
 			) : builtin?.installer ? (
 				<BuiltinConnectorRequest
@@ -285,10 +283,4 @@ function BuiltinConnectorRequest({
 			onConnected={onConnected}
 		/>
 	);
-}
-
-function LocalConnectorRequest({ onConnected }: { onConnected?: () => void }) {
-	useOnConnected(true, onConnected);
-
-	return null;
 }

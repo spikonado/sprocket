@@ -25,7 +25,6 @@ test('reviewed packages are all cataloged with sorted unique ids and HTTPS endpo
 
 		for (const component of components) {
 			if (component.type === 'mcp') {
-				assert.match(component.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 				assert.equal(new URL(component.url).protocol, 'https:', `${id}: ${component.url}`);
 			}
 		}

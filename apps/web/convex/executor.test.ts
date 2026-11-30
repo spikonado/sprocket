@@ -114,108 +114,6 @@ const commandResult = {
 };
 
 describe('executor', () => {
-	it.each([
-		{
-			scenario: 'integration search with partial discovery failures',
-			kind: 'search_integrations',
-			payload: { query: 'issues' },
-			result: {
-				results: [
-					{
-						integration: 'custom:work-tracker',
-						status: 'connected',
-						description: 'Track and search issues'
-					},
-					{
-						integration: 'built-in:github',
-						status: 'connected',
-						description: 'Use gh issue list'
-					},
-					{
-						integration: 'built-in:linear',
-						status: 'not_connected',
-						description: 'Manage issues'
-					}
-				],
-				unavailable: [
-					{ integration: 'custom:offline', error: 'Connection closed' },
-					{ error: 'Local MCP connectors: unavailable' }
-				]
-			}
-		},
-		{
-			scenario: 'integration tool discovery',
-			kind: 'service_describe',
-			payload: { server: 'custom:work-tracker' },
-			result: {
-				tools: [
-					{ path: 'custom:work-tracker/search', policy: 'enabled' },
-					{ path: 'custom:work-tracker/delete', policy: 'disabled' }
-				]
-			}
-		},
-		{
-			scenario: 'tool schema discovery',
-			kind: 'service_tool_describe',
-			payload: { paths: ['custom:work-tracker/search'] },
-			result: {
-				tools: [
-					{
-						path: 'custom:work-tracker/search',
-						description: 'Search issues',
-						inputSchema:
-							'{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}',
-						outputSchema: '{"type":"array"}',
-						annotations: { readOnlyHint: true },
-						policy: 'enabled'
-					}
-				]
-			}
-		}
-	] as const)('persists $scenario results', async ({ kind, payload, result }) => {
-		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t);
-		const executionSecret = `integration-${kind}`;
-		const claimId = `claim-${kind}`;
-
-		const { runId } = await createQueuedRun(
-			t,
-			asUser,
-			threadId,
-			`search-${kind}`,
-			executionSecret,
-			'Find integrations'
-		);
-
-		await asUser.mutation(api.agentRuntime.start, { runId, claimId, executionSecret });
-
-		const { jobId } = await asUser.mutation(api.agentRuntime.beginToolJob, {
-			runId,
-			claimId,
-			executionSecret,
-			...toolTranscriptAssignment(runId, claimId),
-			kind,
-			payload
-		});
-
-		await expect(
-			asUser.mutation(api.executor.complete, {
-				runId,
-				claimId,
-				executionSecret,
-				jobId,
-				result
-			})
-		).resolves.toBe(true);
-		await expect(
-			asUser.query(api.executor.getJob, { runId, jobId, executionSecret })
-		).resolves.toMatchObject({ status: 'completed', result });
-		const parts = await readTranscriptRange(asUser, threadId, 0, 3);
-		expect(parts.parts.find((part) => part.tool?.status === 'completed')?.tool?.output).toEqual(
-			result
-		);
-	});
-
 	it.each(['complete', 'fail'] as const)(
 		'returns the persisted part from %s and settled retries',
 		async (kind) => {
@@ -627,17 +525,6 @@ describe('executor', () => {
 
 			const resultsByClient = {
 				current: { status, ...(answered && { answer: { optionId: 'safe' } }) },
-				...(answered && {
-					connected: {
-						status,
-						answer: { optionId: 'connected' },
-						access: {
-							clis: [{ command: 'gh' }],
-							mcpServers: ['custom:work-tracker']
-						},
-						skills: [{ name: 'github', description: 'Work with GitHub repositories.' }]
-					}
-				}),
 				released: {
 					pending: status === 'pending',
 					timedOut: status === 'timedOut',
@@ -646,7 +533,7 @@ describe('executor', () => {
 				}
 			} satisfies Record<string, Infer<typeof vPollQuestionResult>>;
 
-			for (const kind of ['ask_question', 'request_integration', 'poll_question'] as const) {
+			for (const kind of ['ask_question', 'poll_question'] as const) {
 				for (const [client, pollResult] of Object.entries(resultsByClient)) {
 					const { asUser, runId, jobId, claimId, executionSecret } = await seedRunWithJob(t, {
 						executionSecret: `compact-question-${kind}-${client}-${status}`
@@ -675,13 +562,11 @@ describe('executor', () => {
 							payload:
 								kind === 'ask_question'
 									? { question: 'Which configuration?', options: [{ id: 'safe', label: 'Safe' }] }
-									: kind === 'request_integration'
-										? { integration: 'github' }
-										: { questionId }
+									: { questionId }
 						});
 					});
 
-					const result = kind === 'poll_question' ? pollResult : { ...pollResult, questionId };
+					const result = kind === 'ask_question' ? { ...pollResult, questionId } : pollResult;
 
 					await expect(
 						asUser.mutation(api.executor.complete, {
@@ -696,13 +581,6 @@ describe('executor', () => {
 					const stored = await t.run(async (ctx) => ctx.db.get('executorJobs', jobId));
 
 					expect(stored?.result).toEqual(result);
-					await expect(
-						asUser.query(api.executor.getJob, { runId, jobId, executionSecret })
-					).resolves.toMatchObject({
-						status: 'completed',
-						result,
-						part: { tool: { status: 'completed', output: result } }
-					});
 				}
 			}
 		}

@@ -1,11 +1,7 @@
 import { useAction, type ConvexReactClient } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
-import {
-	CUSTOM_PREFIX,
-	mcpServerName,
-	remoteMcpIntegration
-} from '../../../../../../integrations/catalog';
+import { CUSTOM_PREFIX, mcpServerName } from '../../../../../../integrations/catalog';
 import type { LocalApi, McpConnector, NewMcpConnector } from '$lib/types/sprocket';
 
 export type RemoteMcpServer = FunctionReturnType<typeof api.mcpServers.listMine>[number];
@@ -37,7 +33,7 @@ export function waitForMcpConnector(convex: ConvexReactClient, integrationId: st
 
 export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
 	return {
-		id: remoteMcpIntegration(server.integrationId)?.serverId ?? server.integrationId,
+		id: server.integrationId,
 		name: mcpServerName(server),
 		transport: { type: 'http', url: server.url, headers: server.headerNames }
 	};

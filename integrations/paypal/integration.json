@@ -3,5 +3,5 @@
 	"name": "PayPal",
 	"description": "PayPal MCP server provides access to PayPal services and operations for AI assistants",
 	"iconUrl": "https://www.paypalobjects.com/webstatic/icon/pp258.png",
-	"components": [{ "type": "mcp", "id": "paypal", "url": "https://mcp.paypal.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.paypal.com/mcp" }]
 }

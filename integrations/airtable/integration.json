@@ -3,5 +3,5 @@
 	"name": "Airtable",
 	"description": "Official Airtable MCP server — database and operations layer for agents.",
 	"iconUrl": "https://www.airtable.com/favicon.ico",
-	"components": [{ "type": "mcp", "id": "airtable", "url": "https://mcp.airtable.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.airtable.com/mcp" }]
 }

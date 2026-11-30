@@ -5,7 +5,7 @@ description: 'Use when deploying a project, or checking, debugging, or configuri
 
 If the project already deploys somewhere else, with a `fly.toml`, a `wrangler.toml`, a deploy script, or a CI deploy workflow, deploy that way and skip the rest of this skill.
 
-Otherwise deploy with the Vercel connector's CLI, `vercel`, from the project's root.
+Otherwise deploy with the Vercel integration's CLI, `vercel`, from the project's root.
 
 ## CLI usage
 

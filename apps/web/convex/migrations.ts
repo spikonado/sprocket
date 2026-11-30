@@ -14,7 +14,9 @@ import {
 	BUILT_IN_PREFIX,
 	CUSTOM_PREFIX,
 	LOCAL_PREFIX,
-	builtInIntegration
+	builtInId,
+	builtInIntegration,
+	remoteMcpIntegration
 } from '../../../integrations/catalog';
 
 export const migrations = new Migrations(components.migrations, { schema, internalMutation });
@@ -290,7 +292,8 @@ function userServers(ctx: MutationCtx, userId: string) {
 
 /**
  * Older `add` calls allowed several rows per catalog entry, and new-format rows can be added before
- * this runs, so a taken ID falls back to `custom:<slug>`, then `custom:<slug>-<n>`.
+ * this runs, so a taken ID falls back to `custom:<slug>`, then `custom:<slug>-<n>`. Rows of entries
+ * that left the catalog become custom too.
  */
 function prefixedServerId(servers: Doc<'mcpServers'>[], server: Doc<'mcpServers'>) {
 	const others = servers.filter((other) => other._id !== server._id);
@@ -308,9 +311,12 @@ function prefixedServerId(servers: Doc<'mcpServers'>[], server: Doc<'mcpServers'
 			other._creationTime < server._creationTime
 	);
 
-	const builtIn = `${BUILT_IN_PREFIX}${server.catalogId}`;
+	const builtIn = server.catalogId && builtInId({ id: server.catalogId });
 
-	if (server.catalogId && !olderShare && !taken.has(builtIn)) return builtIn;
+	if (builtIn && remoteMcpIntegration(builtIn) && !olderShare && !taken.has(builtIn)) {
+		return builtIn;
+	}
+
 	let id = `${CUSTOM_PREFIX}${server.integrationId}`;
 
 	for (let n = 2; taken.has(id); n++) id = `${CUSTOM_PREFIX}${server.integrationId}-${n}`;
@@ -382,7 +388,7 @@ export const prefixIntegrationPreferences = migrations.define({
 			return;
 		}
 
-		const builtIn = `${BUILT_IN_PREFIX}${id}`;
+		const builtIn = builtInId({ id });
 		await movePreference(
 			ctx,
 			userId,

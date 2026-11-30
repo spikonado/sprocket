@@ -101,8 +101,6 @@ export default function SettingsConnectors({
 
 	const preferenceId = selectionId(selection, mcp.remote);
 
-	const enabled = preferenceId ? integrationEnabled(preferences, preferenceId) : false;
-
 	return (
 		<section className="flex h-full min-h-0 flex-col overflow-hidden">
 			<header className="flex h-12 shrink-0 items-center px-6">
@@ -126,29 +124,27 @@ export default function SettingsConnectors({
 			>
 				<div className="max-w-2xl">
 					{selection ? (
-						<div className="space-y-5">
-							<ConnectorDetail
-								userId={userId}
-								localApi={localApi}
-								selection={selection}
-								bundle={bundle}
-								loadError={loadError}
-								onChange={replace}
-								onSelect={setSelection}
-								onRemoved={back}
-								enablement={
-									preferenceId && (
-										<AccountEnablement
-											key={preferenceId}
-											id={preferenceId}
-											name={selection.type === 'builtin' ? selection.entry.name : 'integration'}
-											enabled={enabled}
-											loading={preferences === undefined}
-										/>
-									)
-								}
-							/>
-						</div>
+						<ConnectorDetail
+							userId={userId}
+							localApi={localApi}
+							selection={selection}
+							bundle={bundle}
+							loadError={loadError}
+							onChange={replace}
+							onSelect={setSelection}
+							onRemoved={back}
+							enablement={
+								preferenceId && (
+									<AccountEnablement
+										key={preferenceId}
+										id={preferenceId}
+										name={selection.type === 'builtin' ? selection.entry.name : 'integration'}
+										enabled={integrationEnabled(preferences, preferenceId)}
+										loading={preferences === undefined}
+									/>
+								)
+							}
+						/>
 					) : (
 						<ConnectorList
 							userId={userId}

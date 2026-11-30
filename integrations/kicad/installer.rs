@@ -10,7 +10,7 @@ use std::io;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
@@ -23,11 +23,12 @@ use crate::integration::{Installer, Software};
 use crate::kicad_cache::KiCadCache;
 use crate::python_install::PythonTools;
 use crate::tool_install::{
-    Asset, INSTALL_LOCK, SoftwareState, acquire_lock, download_atomic, is_tombstone, is_version,
-    large_download_client, open_lock_file, release_platform, remove_owned_contents,
+    Activity, Asset, INSTALL_LOCK, Lifecycle, SoftwareState, acquire_lock, download_atomic,
+    is_tombstone, is_version, large_download_client, newest_version, open_lock_file,
+    release_platform, remove_owned_contents,
 };
 
-/// The connector releases separately from Sprocket, and `main` pins its latest release.
+/// The integration releases separately from Sprocket, and `main` pins its latest release.
 /// Setting this variable to a branch installs that branch's pin, to try a release before it merges.
 const REF_VARIABLE: &str = "SPROCKET_KICAD_CONNECTOR_REF";
 const COMMITS_URL: &str = "https://api.github.com/repos/spikonado/sprocket/commits";
@@ -104,18 +105,11 @@ struct Commit {
     sha: String,
 }
 
-enum Activity {
-    Idle,
-    Installing,
-    Failed(String),
-}
-
 pub struct KiCadIntegration {
     root: PathBuf,
     python: Arc<PythonTools>,
     client: reqwest::Client,
-    activity: Mutex<Activity>,
-    lifecycle: tokio::sync::Mutex<()>,
+    lifecycle: Lifecycle,
     check: Mutex<Option<Check>>,
     /// Held across a release fetch so status can keep reading the previous `check`.
     refresh: tokio::sync::Mutex<()>,
@@ -131,8 +125,7 @@ impl KiCadIntegration {
             root: data_dir.join("connectors").join("kicad"),
             python,
             client: large_download_client()?,
-            activity: Mutex::new(Activity::Idle),
-            lifecycle: tokio::sync::Mutex::new(()),
+            lifecycle: Lifecycle::default(),
             check: Mutex::new(None),
             refresh: tokio::sync::Mutex::new(()),
             board_exports: tokio::sync::Semaphore::new(1),
@@ -172,11 +165,9 @@ impl KiCadIntegration {
     }
 
     fn software_state_from(&self, latest: Option<&Latest>) -> SoftwareState {
-        match &*self.activity() {
+        match self.lifecycle.activity() {
             Activity::Installing => SoftwareState::Installing,
-            Activity::Failed(error) => SoftwareState::Retry {
-                error: error.clone(),
-            },
+            Activity::Failed(error) => SoftwareState::Retry { error },
             Activity::Idle => match installed_version(&self.root) {
                 None => SoftwareState::NotInstalled,
                 Some(installed) if latest.is_some_and(|latest| installed != latest.version) => {
@@ -201,7 +192,7 @@ impl KiCadIntegration {
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("timed out")))
             .map(Arc::new)
-            .map_err(|error| format!("Couldn't check for KiCad connector updates: {error:#}"));
+            .map_err(|error| format!("Couldn't check for KiCad integration updates: {error:#}"));
         *self.check.lock().unwrap_or_else(PoisonError::into_inner) = Some(Check {
             at: Instant::now(),
             latest: latest.clone(),
@@ -222,7 +213,7 @@ impl KiCadIntegration {
         let commit = commits
             .into_iter()
             .next()
-            .context("GitHub found no KiCad connector release")?
+            .context("GitHub found no KiCad integration release")?
             .sha;
         let release: Release =
             serde_json::from_str(&self.fetch_file(&commit, RELEASES_FILE).await?)?;
@@ -250,61 +241,48 @@ impl KiCadIntegration {
     }
 
     pub async fn install_or_update(&self) -> anyhow::Result<()> {
-        let _operation = self.lifecycle.lock().await;
-        *self.activity() = Activity::Installing;
-        let result = async {
-            tokio::fs::create_dir_all(&self.root).await?;
-            let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
-            let result = AssertUnwindSafe(self.install_latest())
-                .catch_unwind()
-                .await
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("KiCad install panicked")));
-            match result {
-                Ok(()) => Ok(()),
-                Err(error) => match self.remove_owned_contents().await {
+        self.lifecycle
+            .run(async {
+                tokio::fs::create_dir_all(&self.root).await?;
+                let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
+                let installed = AssertUnwindSafe(self.install_latest())
+                    .catch_unwind()
+                    .await
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("KiCad install panicked")));
+                let Err(error) = installed else {
+                    return Ok(());
+                };
+                match self.remove_owned_contents().await {
                     Ok(()) => Err(error),
                     Err(cleanup) => {
                         Err(error.context(format!("KiCad cleanup failed: {cleanup:#}")))
                     }
-                },
-            }
-        }
-        .await;
-        self.finish_activity(&result);
-        result
+                }
+            })
+            .await
     }
 
     pub async fn uninstall(&self) -> anyhow::Result<()> {
-        let _operation = self.lifecycle.lock().await;
-        *self.activity() = Activity::Installing;
-        let result = async {
-            if !self.root.try_exists()? {
-                return Ok(());
-            }
-            let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
-            self.remove_owned_contents().await
-        }
-        .await;
-        self.finish_activity(&result);
-        result
+        self.lifecycle
+            .run(async {
+                if !self.root.try_exists()? {
+                    return Ok(());
+                }
+                let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
+                self.remove_owned_contents().await
+            })
+            .await
     }
 
     async fn remove_owned_contents(&self) -> anyhow::Result<()> {
         let root = self.root.clone();
         tokio::task::spawn_blocking(move || remove_owned_contents(&root))
             .await?
-            .context("Couldn't remove KiCad connector files. Close KiCad and retry.")
-    }
-
-    fn finish_activity(&self, result: &anyhow::Result<()>) {
-        *self.activity() = match result {
-            Ok(()) => Activity::Idle,
-            Err(error) => Activity::Failed(format!("{error:#}")),
-        };
+            .context("Couldn't remove KiCad integration files. Close KiCad and retry.")
     }
 
     pub fn installed_version(&self) -> Option<String> {
-        if matches!(*self.activity(), Activity::Idle) {
+        if matches!(self.lifecycle.activity(), Activity::Idle) {
             installed_version(&self.root)
         } else {
             None
@@ -353,7 +331,7 @@ impl KiCadIntegration {
         ));
         ensure!(
             cli.is_file(),
-            "Install the KiCad connector in Settings to show component models."
+            "Install the KiCad integration in Settings to show component models."
         );
         let temporary = tempfile::tempdir()?;
         let filename = path.file_name().context("the board has no file name")?;
@@ -410,10 +388,6 @@ impl KiCadIntegration {
             environment.push((ROUTING_TOOLS_VARIABLE.into(), routing_tools.into()));
         }
         environment
-    }
-
-    fn activity(&self) -> MutexGuard<'_, Activity> {
-        self.activity.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn install_latest(&self) -> anyhow::Result<()> {
@@ -617,16 +591,11 @@ fn routing_tools_asset(release: &Release) -> Option<&Asset> {
 }
 
 fn installed_version(root: &Path) -> Option<String> {
-    installed_versions(root)
-        .into_iter()
-        .filter(|version| ready_version(&root.join(version)))
-        .max_by_key(|version| {
-            version
-                .trim_start_matches('v')
-                .split(['.', '-', '+'])
-                .map(|part| part.parse::<u64>().unwrap_or(0))
-                .collect::<Vec<_>>()
-        })
+    newest_version(
+        installed_versions(root)
+            .into_iter()
+            .filter(|version| ready_version(&root.join(version))),
+    )
 }
 
 fn ready_version(dir: &Path) -> bool {

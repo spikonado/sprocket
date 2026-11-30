@@ -440,7 +440,8 @@ export const vSearchIntegrationsPayload = v.object({
 	query: v.string()
 });
 
-const vSearchConnectorsPayload = vSearchIntegrationsPayload.extend({
+const vSearchConnectorsPayload = v.object({
+	query: v.string(),
 	limit: v.optional(v.number())
 });
 
@@ -448,10 +449,7 @@ export const vServiceDescribePayload = v.object({
 	server: v.string()
 });
 
-const vHistoricalServiceDescribePayload = v.object({
-	paths: v.array(v.string())
-});
-
+// Also the payload of `service_describe` jobs stored before it took a server ID.
 export const vServiceToolDescribePayload = v.object({
 	paths: v.array(v.string())
 });
@@ -582,8 +580,7 @@ export const vExecutorJobPayload = v.union(
 	vHistoricalBrowserActPayload,
 	vBrowserInteractPayload,
 	vRequestConnectorPayload,
-	vSearchConnectorsPayload,
-	vHistoricalServiceDescribePayload
+	vSearchConnectorsPayload
 );
 
 const wiringCheckFields = {
@@ -854,8 +851,6 @@ export const vAskQuestionAnswer = v.object({
 	text: v.optional(v.string())
 });
 
-const vToolPolicy = v.union(v.literal('enabled'), v.literal('ask'), v.literal('disabled'));
-
 const vQuestionResultFields = {
 	access: v.optional(
 		v.object({
@@ -1060,11 +1055,6 @@ const vListConnectorsResult = v.object({
 	connectors: v.array(v.object({ name: v.string(), version: v.string() }))
 });
 
-const vIntegrationUnavailable = v.object({
-	integration: v.optional(v.string()),
-	error: v.string()
-});
-
 const vSearchIntegrationsResult = v.object({
 	results: v.array(
 		v.object({
@@ -1073,8 +1063,14 @@ const vSearchIntegrationsResult = v.object({
 			description: v.string()
 		})
 	),
-	unavailable: v.optional(v.array(vIntegrationUnavailable))
+	unavailable: v.optional(v.array(v.string()))
 });
+
+export const vMcpToolPolicy = v.union(
+	v.literal('enabled'),
+	v.literal('ask'),
+	v.literal('disabled')
+);
 
 const vSearchConnectorsResult = v.object({
 	results: v.array(
@@ -1083,7 +1079,7 @@ const vSearchConnectorsResult = v.object({
 				path: v.string(),
 				connector: v.string(),
 				description: v.optional(v.string()),
-				policy: vToolPolicy
+				policy: vMcpToolPolicy
 			}),
 			v.object({
 				status: v.literal('cli'),
@@ -1102,21 +1098,22 @@ const vSearchConnectorsResult = v.object({
 	unavailable: v.optional(v.array(v.object({ connector: v.string(), error: v.string() })))
 });
 
-const vServiceToolDescription = v.object({
-	path: v.string(),
-	description: v.optional(v.string()),
-	inputSchema: v.string(),
-	outputSchema: v.optional(v.string()),
-	annotations: v.optional(v.any()),
-	policy: vToolPolicy
-});
-
 const vServiceDescribeResult = v.object({
-	tools: v.array(v.object({ path: v.string(), policy: vToolPolicy }))
+	tools: v.array(v.object({ path: v.string(), policy: vMcpToolPolicy }))
 });
 
+// Also the result of `service_describe` jobs stored before it took a server ID.
 const vServiceToolDescribeResult = v.object({
-	tools: v.array(vServiceToolDescription),
+	tools: v.array(
+		v.object({
+			path: v.string(),
+			description: v.optional(v.string()),
+			inputSchema: v.string(),
+			outputSchema: v.optional(v.string()),
+			annotations: v.optional(v.any()),
+			policy: vMcpToolPolicy
+		})
+	),
 	missing: v.optional(v.array(v.string()))
 });
 
@@ -1459,12 +1456,6 @@ export type ArtifactScope = Infer<typeof vArtifactScope>;
 export const vMcpServerAuth = v.union(v.literal('oauth'), v.literal('headers'), v.literal('none'));
 
 export const vMcpServerStatus = v.union(v.literal('needs_auth'), v.literal('connected'));
-
-export const vMcpToolPolicy = v.union(
-	v.literal('enabled'),
-	v.literal('ask'),
-	v.literal('disabled')
-);
 
 export const tokenEndpointAuthMethods = [
 	'none',

@@ -3,5 +3,5 @@
 	"name": "Statsig",
 	"description": "MCP server for Statsig API - interact with Statsig's feature flags, experiments, and analytics",
 	"iconUrl": "https://www.statsig.com/images/favicons/favicon.svg",
-	"components": [{ "type": "mcp", "id": "statsig", "url": "https://api.statsig.com/v1/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://api.statsig.com/v1/mcp" }]
 }

@@ -223,9 +223,9 @@ pub struct RunAgentRequest {
     pub subagent_launcher: Option<crate::subagents::SharedSubagentLauncher>,
     pub service_hub: Option<crate::services::SharedServiceHub>,
     pub transcript_store: Option<Arc<sprocket_transcript::TranscriptStore>>,
-    /// One line per installed connector, such as `KiCad connector v0.1.0 (KiCad 10.0.1)`.
-    pub installed_connectors: Vec<String>,
-    pub ready_connectors: Vec<String>,
+    /// One workspace instructions line per ready integration.
+    pub integrations: Vec<String>,
+    pub ready_integrations: Vec<String>,
     pub available_clis: Vec<String>,
 }
 

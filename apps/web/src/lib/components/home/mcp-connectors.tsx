@@ -72,10 +72,8 @@ export function McpLogo({ iconUrl }: { iconUrl?: string }) {
 
 type Transport = McpConnector['transport'] | RequestedMcpConnector;
 
-export function transportLine(transport: Transport) {
-	if (transport.type === 'http') return transport.url;
-
-	return [transport.command, ...transport.args]
+function commandLine({ command, args }: { command: string; args: string[] }) {
+	return [command, ...args]
 		.map((part) => (/[\s"']/.test(part) ? JSON.stringify(part) : part))
 		.join(' ');
 }
@@ -140,8 +138,9 @@ export function McpConnectorPanel({
 	const needsAuth = remote?.status === 'needs_auth';
 	const notConnected = catalog !== undefined && !remote;
 	const toolsApi = needsAuth || notConnected ? null : localApi;
-	const line = connector.transport.type === 'stdio' ? transportLine(connector.transport) : null;
-	const secrets = secretNames(connector.transport);
+	const { transport } = connector;
+	const line = transport.type === 'stdio' ? commandLine(transport) : null;
+	const env = transport.type === 'stdio' ? transport.env : [];
 
 	const oauth = useMcpOAuth(
 		loading
@@ -182,8 +181,7 @@ export function McpConnectorPanel({
 							info: (
 								<span className="font-mono" title={line}>
 									{line}
-									{secrets.length > 0 &&
-										` · ${connector.transport.type === 'stdio' ? 'env' : 'headers'}: ${secrets.join(', ')}`}
+									{env.length > 0 && ` · env: ${env.join(', ')}`}
 								</span>
 							)
 						}
@@ -277,7 +275,7 @@ export function CatalogConnectorSetup({
 				remote
 					? remoteMcpConnector(remote)
 					: {
-							id: entry.serverId,
+							id: entry.integrationId,
 							name: entry.name,
 							transport: { type: 'http', url: entry.url, headers: [] }
 						}
@@ -737,7 +735,7 @@ export function RequestedConnectorSetup({
 			>
 				{connector.type === 'stdio' ? (
 					<pre className="bg-hover-fill/60 text-foreground overflow-x-auto rounded-lg px-3 py-2 font-mono text-[12px] leading-5 break-all whitespace-pre-wrap">
-						{transportLine(connector)}
+						{commandLine(connector)}
 					</pre>
 				) : (
 					<Field label="URL" mono>

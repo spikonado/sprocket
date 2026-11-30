@@ -3,5 +3,5 @@
 	"name": "Notion",
 	"description": "Official Notion MCP server",
 	"iconUrl": "https://www.notion.so/images/favicon.ico",
-	"components": [{ "type": "mcp", "id": "notion", "url": "https://mcp.notion.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.notion.com/mcp" }]
 }

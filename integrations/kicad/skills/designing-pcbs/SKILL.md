@@ -69,7 +69,7 @@ Draw a part only when the stock libraries lack it.
 kipy can't edit libraries, so write custom symbols and footprints as text:
 
 - Copy the header and structure of a stock file, and keep its format version.
-  `kicad-cli fp upgrade` converts a `.pretty` to the connector's nightly format, which released KiCad versions can't read.
+  `kicad-cli fp upgrade` converts a `.pretty` to the integration's nightly format, which released KiCad versions can't read.
 - Put them in the project and register them in `sym-lib-table` and `fp-lib-table` as `${KIPRJMOD}/lib/…`.
 - Take pads from the land-pattern drawing in the datasheet, and compare every pad's position and size with your footprint.
 - Confirm pin 1 of polarized connectors against the manufacturer's drawing or photos, and note the source in the footprint's description.

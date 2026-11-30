@@ -30,7 +30,7 @@ function mount(status: GitHubStatus = signedIn) {
 			status = {
 				...status,
 				hosts: status.hosts.map((host) =>
-					host.host === update.host?.host ? { ...host, enabled: update.host.enabled } : host
+					host.host === update.host.host ? { ...host, enabled: update.host.enabled } : host
 				)
 			};
 

@@ -3,5 +3,5 @@
 	"name": "DigitalOcean",
 	"description": "Build, deploy, manage, and troubleshoot applications and infrastructure on DigitalOcean.",
 	"iconUrl": "https://www.digitalocean.com/_do-www-marketing/a2470431/_next/static/media/favicon.91372345.svg",
-	"components": [{ "type": "mcp", "id": "digitalocean", "url": "https://mcp.digitalocean.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.digitalocean.com/mcp" }]
 }

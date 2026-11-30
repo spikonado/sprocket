@@ -20,7 +20,7 @@ pub trait Software: Installer {
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>>;
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
     /// The bare catalog ID from the manifest.
@@ -46,18 +46,16 @@ impl Bundle {
     pub fn mcp_server_id(&self) -> Option<String> {
         self.components
             .iter()
-            .find_map(|component| match component {
-                Component::Mcp { id, .. } => Some(format!("{BUILT_IN_PREFIX}{id}")),
-                _ => None,
-            })
+            .any(|component| matches!(component, Component::Mcp { .. }))
+            .then(|| self.integration_id.clone())
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Component {
     Cli { command: String },
-    Mcp { id: String, url: String },
+    Mcp { url: String },
     Skill { name: String },
 }
 
@@ -133,64 +131,25 @@ impl Host {
         }
     }
 
-    pub async fn integration_ready(&self, id: &str) -> bool {
-        if let Some(installer) = bundle(id).and_then(|bundle| self.integration_installer(bundle)) {
-            installer.ready().await
-        } else {
-            false
-        }
-    }
-
     pub async fn integration_bundle_statuses(&self) -> Vec<BundleStatus> {
-        join_all(
-            bundles()
-                .iter()
-                .filter(|bundle| bundle.installer.is_some())
-                .map(|bundle| self.bundle_status(bundle)),
-        )
+        join_all(bundles().iter().filter_map(|bundle| {
+            let installer = self.integration_installer(bundle)?;
+            Some(bundle_status(bundle, installer))
+        }))
         .await
     }
 
     pub async fn integration_bundle_status(&self, id: &str) -> anyhow::Result<BundleStatus> {
-        let bundle = bundle(id)
-            .filter(|bundle| self.integration_installer(bundle).is_some())
+        let (bundle, installer) = bundle(id)
+            .and_then(|bundle| Some((bundle, self.integration_installer(bundle)?)))
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local installer."))?;
-        Ok(self.bundle_status(bundle).await)
+        Ok(bundle_status(bundle, installer).await)
     }
 
     /// Checks that `id` has software to install before the caller reports it as installing.
     pub async fn integration_software_status(&self, id: &str) -> anyhow::Result<BundleStatus> {
         self.software_installer(id)?;
         self.integration_bundle_status(id).await
-    }
-
-    async fn bundle_status(&self, bundle: &'static Bundle) -> BundleStatus {
-        let installer = self
-            .integration_installer(bundle)
-            .expect("local integration installer");
-        let software = installer.software_state().await;
-        let update_available = matches!(software, SoftwareState::UpdateAvailable);
-        let (state, error) = match software {
-            SoftwareState::NotInstalled => (SetupState::NotInstalled, None),
-            SoftwareState::Installing => (SetupState::Installing, None),
-            SoftwareState::Retry { error } => (SetupState::Failed, Some(error)),
-            SoftwareState::Installed | SoftwareState::UpdateAvailable => {
-                if installer.ready().await {
-                    (SetupState::Ready, None)
-                } else {
-                    (SetupState::NeedsAuth, None)
-                }
-            }
-        };
-        BundleStatus {
-            id: &bundle.id,
-            name: &bundle.name,
-            description: &bundle.description,
-            state,
-            error,
-            update_available,
-            version: installer.version().await,
-        }
     }
 
     pub async fn install_integration(&self, id: &str) -> anyhow::Result<()> {
@@ -205,6 +164,32 @@ impl Host {
         bundle(id)
             .and_then(|bundle| self.software(bundle.installer.as_deref()?))
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local software."))
+    }
+}
+
+async fn bundle_status(bundle: &'static Bundle, installer: &dyn Installer) -> BundleStatus {
+    let software = installer.software_state().await;
+    let update_available = matches!(software, SoftwareState::UpdateAvailable);
+    let (state, error) = match software {
+        SoftwareState::NotInstalled => (SetupState::NotInstalled, None),
+        SoftwareState::Installing => (SetupState::Installing, None),
+        SoftwareState::Retry { error } => (SetupState::Failed, Some(error)),
+        SoftwareState::Installed | SoftwareState::UpdateAvailable => {
+            if installer.ready().await {
+                (SetupState::Ready, None)
+            } else {
+                (SetupState::NeedsAuth, None)
+            }
+        }
+    };
+    BundleStatus {
+        id: &bundle.id,
+        name: &bundle.name,
+        description: &bundle.description,
+        state,
+        error,
+        update_available,
+        version: installer.version().await,
     }
 }
 

@@ -3,5 +3,5 @@
 	"name": "Neon",
 	"description": "Official Neon MCP server for managing Neon projects and Lakebase Postgres databases.",
 	"iconUrl": "https://neon.com/brand/neon-logomark-light-color.svg",
-	"components": [{ "type": "mcp", "id": "neon", "url": "https://mcp.neon.tech/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.neon.tech/mcp" }]
 }

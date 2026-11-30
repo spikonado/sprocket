@@ -3,5 +3,5 @@
 	"name": "Sentry",
 	"description": "MCP server for Sentry - error monitoring, issue tracking, and debugging for AI assistants",
 	"iconUrl": "https://mcp.sentry.dev/sentry-icon.png",
-	"components": [{ "type": "mcp", "id": "sentry", "url": "https://mcp.sentry.dev/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.sentry.dev/mcp" }]
 }

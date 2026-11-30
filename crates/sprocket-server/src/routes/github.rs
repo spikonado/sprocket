@@ -52,7 +52,7 @@ impl HostRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SettingsUpdate {
     user_id: String,
-    host: Option<HostUpdate>,
+    host: HostUpdate,
 }
 
 impl UserScoped for SettingsUpdate {
@@ -136,20 +136,16 @@ async fn update_handler(
     State(state): State<AppState>,
     AuthorizedJson(update): AuthorizedJson<SettingsUpdate>,
 ) -> Result<Json<GitHubIntegrationStatus>, ApiError> {
-    let host = update
-        .host
-        .map(|host| valid_host(&host.host).map(|name| (name, host.enabled)))
-        .transpose()?;
+    let host = valid_host(&update.host.host)?;
+    let enabled = update.host.enabled;
     state
         .host
         .github
         .update(|settings| {
-            if let Some((host, enabled)) = host {
-                if enabled {
-                    settings.disabled_hosts.remove(&host);
-                } else {
-                    settings.disabled_hosts.insert(host);
-                }
+            if enabled {
+                settings.disabled_hosts.remove(&host);
+            } else {
+                settings.disabled_hosts.insert(host);
             }
         })
         .await

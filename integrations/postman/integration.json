@@ -3,5 +3,5 @@
 	"name": "Postman",
 	"description": "Give your AI agents trusted access to the full Postman platform.",
 	"iconUrl": "https://raw.githubusercontent.com/postmanlabs/postman-mcp-server/main/icon.png",
-	"components": [{ "type": "mcp", "id": "postman", "url": "https://mcp.postman.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.postman.com/mcp" }]
 }

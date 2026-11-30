@@ -3,5 +3,5 @@
 	"name": "CircleCI",
 	"description": "CircleCI's MCP server: inspect projects, runs, workflows, jobs, logs, tests, and artifacts.",
 	"iconUrl": "https://d2qm0z2kzhiwa.cloudfront.net/assets/android-chrome-192x192-4b4b8e31a8e09d0c50661d56be7abe09.png",
-	"components": [{ "type": "mcp", "id": "circleci", "url": "https://mcp.circleci.com/v1/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.circleci.com/v1/mcp" }]
 }

@@ -44,9 +44,7 @@ import webflow from './webflow/integration.json' with { type: 'json' };
 import zapier from './zapier/integration.json' with { type: 'json' };
 
 export type IntegrationComponent =
-	| { type: 'cli'; command: string }
-	| { type: 'skill'; name: string }
-	| { type: 'mcp'; id: string; url: string };
+	{ type: 'cli'; command: string } | { type: 'skill'; name: string } | { type: 'mcp'; url: string };
 
 /** `id` is bare in the manifest; everywhere else built-in IDs carry `BUILT_IN_PREFIX`. */
 export type IntegrationPackage = {
@@ -138,10 +136,9 @@ export function mcpServerName({ integrationId, name }: { integrationId: string; 
 	return name ?? builtInIntegration(integrationId)?.name ?? integrationId;
 }
 
-/** `integrationId` and `serverId` are prefixed. */
+/** `integrationId` is prefixed and is also the MCP server ID. */
 export type RemoteMcpIntegration = IntegrationPackage & {
 	integrationId: string;
-	serverId: string;
 	url: string;
 };
 
@@ -163,7 +160,6 @@ export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatM
 					{
 						...integration,
 						integrationId: builtInId(integration),
-						serverId: builtInId(component),
 						url: component.url
 					}
 				]

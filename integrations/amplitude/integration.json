@@ -3,5 +3,5 @@
 	"name": "Amplitude",
 	"description": "Search, access, and get insights on your Amplitude data",
 	"iconUrl": "https://amplitude.com/nextjs-public/favicon/apple-touch-icon.png",
-	"components": [{ "type": "mcp", "id": "amplitude", "url": "https://mcp.amplitude.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.amplitude.com/mcp" }]
 }

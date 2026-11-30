@@ -74,14 +74,6 @@ fn stored_service_jobs_have_no_keys_convex_rejects() {
 }
 
 #[test]
-fn tool_schema_lookup_requires_an_exact_tool_path() {
-    assert!(validate_exact_tool_path("github").is_err());
-    assert!(validate_exact_tool_path("/search").is_err());
-    assert!(validate_exact_tool_path("github/").is_err());
-    assert!(validate_exact_tool_path("github/search").is_ok());
-}
-
-#[test]
 fn integration_request_reports_the_missing_mcp_command() {
     let error = serde_json::from_value::<RequestIntegrationArgs>(
         json!({ "integration": { "name": "Local", "type": "stdio" } }),

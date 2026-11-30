@@ -3,5 +3,5 @@
 	"name": "Hugging Face",
 	"description": "Connect to Hugging Face Hub and thousands of Gradio AI Applications",
 	"iconUrl": "https://huggingface.co/front/assets/huggingface_logo-noborder.svg",
-	"components": [{ "type": "mcp", "id": "huggingface", "url": "https://huggingface.co/mcp?login" }]
+	"components": [{ "type": "mcp", "url": "https://huggingface.co/mcp?login" }]
 }

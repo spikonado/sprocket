@@ -3,5 +3,5 @@
 	"name": "Webflow",
 	"description": "AI-powered design and management for Webflow Sites",
 	"iconUrl": "https://cdn.prod.website-files.com/686294e263eb7e215bd232f7/686d53d0446d4237b2f38c5f_webclip.png",
-	"components": [{ "type": "mcp", "id": "webflow", "url": "https://mcp.webflow.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.webflow.com/mcp" }]
 }

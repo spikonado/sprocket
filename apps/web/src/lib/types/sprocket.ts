@@ -220,7 +220,7 @@ export type VercelStatus = {
 };
 
 export type GitHubSettingsUpdate = {
-	host?: { host: string; enabled: boolean };
+	host: { host: string; enabled: boolean };
 };
 
 export type IntegrationPreference = { id: string; enabled: boolean };

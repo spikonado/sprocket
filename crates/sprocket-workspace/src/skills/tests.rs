@@ -66,14 +66,16 @@ fn discovers_across_sources_with_precedence_and_sorts() {
     write_skill(&agents_user, "charlie", "from agents", "agents body");
 
     let builtin = [
-        (
-            "shared",
-            "---\nname: shared\ndescription: built-in\n---\nbuiltin body\n",
-        ),
-        (
-            "delta",
-            "---\nname: delta\ndescription: from builtin\ndisable-model-invocation: true\n---\nbuiltin delta\n",
-        ),
+        BuiltinSkill {
+            name: "shared",
+            contents: "---\nname: shared\ndescription: built-in\n---\nbuiltin body\n",
+            integration: None,
+        },
+        BuiltinSkill {
+            name: "delta",
+            contents: "---\nname: delta\ndescription: from builtin\ndisable-model-invocation: true\n---\nbuiltin delta\n",
+            integration: Some("built-in:vercel"),
+        },
     ];
 
     let loaded = load_workspace_skills(
@@ -113,6 +115,10 @@ fn discovers_across_sources_with_precedence_and_sorts() {
         .find(|skill| skill.name == "delta")
         .expect("delta skill");
     assert!(matches!(delta.source, SkillSource::BuiltIn { .. }));
+    assert_eq!(
+        delta.requires_integration.as_deref(),
+        Some("built-in:vercel")
+    );
 
     fs::remove_dir_all(root).ok();
     fs::remove_dir_all(sprocket_user).ok();

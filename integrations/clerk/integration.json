@@ -3,5 +3,5 @@
 	"name": "Clerk",
 	"description": "Manage Clerk applications, users, and production domains, and get Clerk SDK code snippets.",
 	"iconUrl": "https://img.clerk.com/static/clerk.svg",
-	"components": [{ "type": "mcp", "id": "clerk", "url": "https://mcp.clerk.com/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.clerk.com/mcp" }]
 }

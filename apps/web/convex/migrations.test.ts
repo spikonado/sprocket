@@ -75,6 +75,14 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 			auth: 'oauth',
 			status: 'connected'
 		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'figma',
+			name: 'Figma',
+			catalogId: 'figma',
+			auth: 'oauth',
+			status: 'connected'
+		});
 		await ctx.db.insert('mcpToolPolicies', {
 			userId,
 			integrationId: 'linear',
@@ -111,6 +119,7 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 	).toEqual([
 		{ integrationId: 'built-in:linear', name: undefined, catalogId: undefined },
 		{ integrationId: 'built-in:notion', name: undefined, catalogId: undefined },
+		{ integrationId: 'custom:figma', name: 'Figma', catalogId: undefined },
 		{ integrationId: 'custom:linear-2', name: 'Linear 2', catalogId: undefined },
 		{ integrationId: 'custom:notion', name: 'Notion', catalogId: undefined },
 		{ integrationId: 'custom:tracker', name: 'Tracker Cloud', catalogId: undefined },

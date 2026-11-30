@@ -3,7 +3,5 @@
 	"name": "Cloudflare Docs",
 	"description": "Cloudflare MCP servers",
 	"iconUrl": "https://www.cloudflare.com/favicon.ico",
-	"components": [
-		{ "type": "mcp", "id": "cloudflare", "url": "https://docs.mcp.cloudflare.com/mcp" }
-	]
+	"components": [{ "type": "mcp", "url": "https://docs.mcp.cloudflare.com/mcp" }]
 }

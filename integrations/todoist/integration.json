@@ -3,5 +3,5 @@
 	"name": "Todoist",
 	"description": "Official Todoist MCP server. Manage tasks and projects. Hosted, no API key needed.",
 	"iconUrl": "https://app.todoist.com/apple-touch-icon.png",
-	"components": [{ "type": "mcp", "id": "todoist", "url": "https://ai.todoist.net/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://ai.todoist.net/mcp" }]
 }

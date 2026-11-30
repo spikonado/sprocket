@@ -81,16 +81,13 @@ fn commands_and_questions_advertise_the_same_wait_policy() {
 #[tokio::test]
 async fn question_results_return_status_and_answer_with_ids_only_on_creation() {
     for status in ["pending", "answered", "timedOut", "skipped"] {
-        let mut observed = snapshot("q1", status);
-        if let Some(answer) = &mut observed.answer {
-            answer.option_id = Some("connected".to_string());
-        }
+        let observed = snapshot("q1", status);
         let result = question_result_from_snapshot(&observed, None, &[])
             .await
             .unwrap();
         let mut expected = json!({ "status": status });
         if status == "answered" {
-            expected["answer"] = json!({"optionId": "connected"});
+            expected["answer"] = json!({"optionId": "safe"});
         }
         assert_eq!(result, expected);
         let creation = question_creation_result(result.clone(), "q1", 10_000);

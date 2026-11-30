@@ -3,5 +3,5 @@
 	"name": "Sanity",
 	"description": "Gives AI agents direct access to your Sanity projects and guidance for working with them",
 	"iconUrl": "https://mcp.sanity.io/icons/sanity-black.svg",
-	"components": [{ "type": "mcp", "id": "sanity", "url": "https://mcp.sanity.io/" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.sanity.io/" }]
 }

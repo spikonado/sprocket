@@ -28,7 +28,7 @@ fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
     dir
 }
 
-async fn check_finds(connector: &KiCadIntegration, version: &str) {
+fn check_finds(connector: &KiCadIntegration, version: &str) {
     *connector.check.lock().unwrap() = Some(Check {
         at: Instant::now(),
         latest: Ok(Arc::new(Latest {
@@ -43,7 +43,7 @@ async fn check_finds(connector: &KiCadIntegration, version: &str) {
 async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
     let data_dir = tempfile::tempdir().unwrap();
     let connector = connector(data_dir.path());
-    check_finds(&connector, "v0.2.0").await;
+    check_finds(&connector, "v0.2.0");
     let old = ready_install(&connector, "v0.0.1");
     fs::write(old.join(LIBRARIES_FILE), "/kicad/share\n").unwrap();
     fs::create_dir_all(old.join(ROUTING_TOOLS_DIR)).unwrap();
@@ -88,7 +88,7 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
 
     let current = ready_install(&connector, "v0.10.0");
     fs::create_dir_all(current.join(CONFIG_DIR)).unwrap();
-    check_finds(&connector, "v0.10.0").await;
+    check_finds(&connector, "v0.10.0");
     assert!(matches!(
         connector.software_state().await,
         SoftwareState::Installed

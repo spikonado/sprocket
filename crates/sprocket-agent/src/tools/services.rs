@@ -323,11 +323,11 @@ async fn ask_approval(
     let arguments = redact_secrets(&Value::Object(arguments.clone()).to_string());
     let detail = json!({
         "type": "approval",
-        "connector": tool.connector,
+        "connector": tool.integration,
         "tool": tool.tool,
         "arguments": truncate_chars(&arguments, MAX_APPROVAL_ARGUMENTS_CHARS),
     });
-    let question = format!("Allow {} to run {}?", tool.connector, tool.tool);
+    let question = format!("Allow {} to run {}?", tool.integration, tool.tool);
     let question = blocking_question(&question, detail);
     let snapshot = ask_and_settle(context, job_id, &question).await?;
     approval_from_snapshot(&snapshot)

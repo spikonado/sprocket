@@ -282,7 +282,7 @@ fn workspace_advertises_only_enabled_ready_integrations() {
 #[test]
 fn search_keeps_built_in_ids_before_and_after_setup() {
     let search = |remote: &[RemoteServer], preferences: &[IntegrationPreference]| {
-        connector_hits(&["jira".into()], remote, preferences)
+        remote_hits(&["jira".into()], remote, preferences)
             .into_iter()
             .map(|(_, hit)| (hit.integration, hit.status))
             .collect::<Vec<_>>()
@@ -433,11 +433,7 @@ async fn discovery_reports_preference_and_connection_failures() {
     let hub = RunServiceHub::new(&host, "user");
     let search = hub.search("files").await;
     assert_eq!(search.unavailable.len(), 1);
-    assert!(
-        search.unavailable[0]
-            .error
-            .contains("Integration preferences")
-    );
+    assert!(search.unavailable[0].contains("Integration preferences"));
     let error = hub.mcp_server_tools("local:files").await.unwrap_err();
     assert!(format!("{error:#}").contains("Integration preferences"));
 

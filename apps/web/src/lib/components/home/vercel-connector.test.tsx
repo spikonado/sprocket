@@ -64,10 +64,3 @@ it('signs out of a Vercel CLI login', async () => {
 	expect(api.signOutVercel).toHaveBeenCalledWith('user-a');
 	await waitFor(() => expect(screen.getByText(/Not signed in$/)).toBeTruthy());
 });
-
-it('shows an environment account without a CLI sign-out action', async () => {
-	mount(vercel({ state: 'signedIn', login: 'robot', source: 'environment' }));
-
-	expect(await screen.findByText('Signed in as robot with VERCEL_TOKEN')).toBeTruthy();
-	expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
-});

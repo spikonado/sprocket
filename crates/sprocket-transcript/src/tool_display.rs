@@ -327,18 +327,12 @@ impl<'a> ToolDisplayInput<'a> {
                 joined_paths(input).unwrap_or_else(|| "Service tools".into())
             }
             "service_call" => field("path").unwrap_or("Service tool").into(),
-            name @ ("request_connector" | "request_integration") => {
-                let key = if name == "request_connector" {
-                    "connector"
-                } else {
-                    "integration"
-                };
-                input
-                    .get(key)
-                    .and_then(|value| value.as_str().or_else(|| string(value, "name")))
-                    .unwrap_or("Integration")
-                    .into()
-            }
+            "request_connector" | "request_integration" => input
+                .get("integration")
+                .or_else(|| input.get("connector"))
+                .and_then(|value| value.as_str().or_else(|| string(value, "name")))
+                .unwrap_or("Integration")
+                .into(),
             "web_search" => {
                 let mut summary = field("query").unwrap_or("Web search").to_owned();
                 if let Some(results) = self
@@ -416,8 +410,7 @@ fn label(name: &str) -> Option<String> {
             "service_search" | "search_connectors" | "search_integrations" => {
                 "Searched Integrations"
             }
-            "service_describe" => "Described Service Tools",
-            "service_tool_describe" => "Described Service Tools",
+            "service_describe" | "service_tool_describe" => "Described Service Tools",
             "service_call" => "Called Service Tool",
             "request_connector" | "request_integration" => "Requested Integration",
             name => return Some(titleize(name)),

@@ -3,5 +3,5 @@
 	"name": "Zapier",
 	"description": "Automate workflows across 10,000+ apps. Run one-off actions or build automations with triggers.",
 	"iconUrl": "https://zapier.com/favicon.ico",
-	"components": [{ "type": "mcp", "id": "zapier", "url": "https://mcp.zapier.com/api/v1/connect" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.zapier.com/api/v1/connect" }]
 }

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
 	ChatGptStatus,
-	IntegrationBundleStatus,
 	TranscriptEvent,
 	TranscriptRow,
 	TranscriptSnapshot
@@ -654,32 +653,6 @@ describe('transcript attachment fetch', () => {
 					fileId: 'file-1'
 				})
 			})
-		);
-	});
-});
-
-describe('integration bundles', () => {
-	const bundle: IntegrationBundleStatus = {
-		id: 'github',
-		name: 'GitHub',
-		description: 'Manage repositories and pull requests',
-		state: 'needsAuth',
-		error: null,
-		updateAvailable: false,
-		version: '2.105.0'
-	};
-
-	it('uninstalls a bundle whose ID needs URL encoding', async () => {
-		const result = { ...bundle, id: 'custom/bundle', state: 'notInstalled', version: null };
-		const fetch = vi.fn(async () => Response.json(result));
-		vi.stubGlobal('fetch', fetch);
-
-		await expect(
-			createLocalClient('http://127.0.0.1:7731').uninstallIntegration('user-1', result.id)
-		).resolves.toEqual(result);
-		expect(fetch).toHaveBeenCalledExactlyOnceWith(
-			'http://127.0.0.1:7731/api/integrations/custom%2Fbundle/uninstall',
-			expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
 		);
 	});
 });

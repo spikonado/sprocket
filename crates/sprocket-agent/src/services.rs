@@ -128,18 +128,11 @@ pub enum IntegrationStatus {
     NotConnected,
 }
 
-#[derive(Debug, Serialize)]
-pub struct Unavailable {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub integration: Option<String>,
-    pub error: String,
-}
-
 #[derive(Debug, Default, Serialize)]
 pub struct SearchResults {
     pub results: Vec<SearchHit>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub unavailable: Vec<Unavailable>,
+    pub unavailable: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -174,7 +167,7 @@ pub struct ToolDescriptions {
 /// A tool ready to call, named for the approval prompt.
 #[derive(Clone, Debug)]
 pub struct ServiceTool {
-    pub connector: String,
+    pub integration: String,
     pub tool: String,
     pub policy: ToolPolicy,
 }
@@ -218,8 +211,8 @@ pub trait ServiceHub: Send + Sync {
 
 /// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.
 pub fn split_tool_path(path: &str) -> Option<(&str, &str)> {
-    let (connector, tool) = path.split_once('/')?;
-    (!connector.is_empty() && !tool.is_empty()).then_some((connector, tool))
+    let (integration, tool) = path.split_once('/')?;
+    (!integration.is_empty() && !tool.is_empty()).then_some((integration, tool))
 }
 
 pub fn mcp_http_url(raw: &str) -> anyhow::Result<url::Url> {

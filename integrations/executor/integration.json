@@ -3,5 +3,5 @@
 	"name": "Executor",
 	"description": "Call the apps and accounts you connect in Executor through one endpoint, without exposing credentials.",
 	"iconUrl": "https://executor.sh/favicon.ico",
-	"components": [{ "type": "mcp", "id": "executor", "url": "https://mcp.executor.sh/mcp" }]
+	"components": [{ "type": "mcp", "url": "https://mcp.executor.sh/mcp" }]
 }
