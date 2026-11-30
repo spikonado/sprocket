@@ -89,7 +89,8 @@ impl<'de> Deserialize<'de> for IntegrationRequest {
 #[serde(rename_all = "camelCase")]
 pub struct IntegrationAccess {
     pub clis: Vec<IntegrationCli>,
-    pub mcp_servers: Vec<IntegrationMcpServer>,
+    /// MCP server IDs for service_describe.
+    pub mcp_servers: Vec<String>,
     // Match skills against the verified components, which can have their own IDs.
     #[serde(skip)]
     pub skill_integrations: Vec<String>,
@@ -98,12 +99,6 @@ pub struct IntegrationAccess {
 #[derive(Debug, Serialize)]
 pub struct IntegrationCli {
     pub command: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct IntegrationMcpServer {
-    pub integration: String,
-    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -163,7 +158,13 @@ pub struct ToolDescription {
 
 #[derive(Debug, Serialize)]
 pub struct IntegrationTools {
-    pub paths: Vec<String>,
+    pub tools: Vec<IntegrationTool>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrationTool {
+    pub path: String,
+    pub policy: ToolPolicy,
 }
 
 #[derive(Debug, Serialize)]

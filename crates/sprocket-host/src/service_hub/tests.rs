@@ -151,9 +151,9 @@ async fn connection_access_requires_live_discovery_and_reports_allowed_tool_path
             .contains("Discovery unavailable")
     );
     fail.store(false, Ordering::SeqCst);
-    let access = hub.mcp_access(server, &[]).await.unwrap();
+    let server_id = hub.mcp_access(server, &[]).await.unwrap();
     assert_eq!(lists.load(Ordering::SeqCst), 2);
-    assert_eq!(access.integration, "local-files-2");
+    assert_eq!(server_id, "local-files-2");
 
     let remote = remote_server(Some("atlassian"), "needs_auth");
     let config = remote.config();
@@ -484,7 +484,7 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
 }
 
 #[test]
-fn mcp_discovery_lists_and_describes_only_callable_tools() {
+fn mcp_discovery_reports_disabled_tools_by_policy() {
     let mut server = McpServer {
         connector: McpConnector {
             id: "remote:files".into(),
@@ -509,16 +509,17 @@ fn mcp_discovery_lists_and_describes_only_callable_tools() {
     );
     read.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
     let delete = Tool::new("delete", "Delete a file", JsonObject::new());
-    assert_eq!(
-        callable_tool_paths(&server, &[read.clone(), delete.clone()]),
-        ["remote:files/dir/read"]
-    );
-    let described = describe_tool(&server, read).unwrap();
+    let listed = list_tools(&server, &[read.clone(), delete.clone()]);
+    assert_eq!(listed[0].path, "remote:files/dir/read");
+    assert_eq!(listed[0].policy, ToolPolicy::Enabled);
+    assert_eq!(listed[1].path, "remote:files/delete");
+    assert_eq!(listed[1].policy, ToolPolicy::Disabled);
+    let described = describe_tool(&server, read);
     assert_eq!(described.path, "remote:files/dir/read");
     assert_eq!(described.description, "Read a file");
     assert_eq!(described.policy, ToolPolicy::Enabled);
     assert_eq!(described.input_schema["required"][0], "path");
-    assert!(describe_tool(&server, delete).is_err());
+    assert_eq!(describe_tool(&server, delete).policy, ToolPolicy::Disabled);
 }
 
 #[tokio::test]

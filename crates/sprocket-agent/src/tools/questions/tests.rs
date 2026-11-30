@@ -4,8 +4,8 @@ use futures::future::BoxFuture;
 
 use super::*;
 use crate::services::{
-    IntegrationCli, IntegrationMcpServer, IntegrationTools, JsonObject, SearchResults, ServiceTool,
-    ToolDescriptions, ToolPolicy,
+    IntegrationCli, IntegrationTools, JsonObject, SearchResults, ServiceTool, ToolDescriptions,
+    ToolPolicy,
 };
 
 fn snapshot(question_id: &str, status: &str) -> QuestionSnapshot {
@@ -164,10 +164,7 @@ impl ServiceHub for IntegrationAccessStub {
                 clis: vec![IntegrationCli {
                     command: "vercel".to_string(),
                 }],
-                mcp_servers: vec![IntegrationMcpServer {
-                    integration: "vercel-mcp".to_string(),
-                    name: "Vercel MCP".to_string(),
-                }],
+                mcp_servers: vec!["vercel-mcp".to_string()],
                 skill_integrations: vec!["vercel".to_string(), "vercel-mcp".to_string()],
             })
         })
@@ -216,10 +213,7 @@ async fn connected_questions_report_verified_access_and_component_skills() {
         .unwrap();
     assert_eq!(result["answer"]["optionId"], "connected");
     assert_eq!(result["access"]["clis"][0]["command"], "vercel");
-    assert_eq!(
-        result["access"]["mcpServers"][0]["integration"],
-        "vercel-mcp"
-    );
+    assert_eq!(result["access"]["mcpServers"][0], "vercel-mcp");
     assert_eq!(result["skills"], expected_skills);
 }
 

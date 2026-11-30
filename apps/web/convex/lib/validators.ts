@@ -860,12 +860,7 @@ const vQuestionResultFields = {
 	access: v.optional(
 		v.object({
 			clis: v.array(v.object({ command: v.string() })),
-			mcpServers: v.array(
-				v.object({
-					integration: v.string(),
-					name: v.string()
-				})
-			)
+			mcpServers: v.array(v.string())
 		})
 	),
 	skills: v.optional(v.array(v.object({ name: v.string(), description: v.string() }))),
@@ -1117,7 +1112,7 @@ const vServiceToolDescription = v.object({
 });
 
 const vServiceDescribeResult = v.object({
-	paths: v.array(v.string())
+	tools: v.array(v.object({ path: v.string(), policy: vToolPolicy }))
 });
 
 const vServiceToolDescribeResult = v.object({

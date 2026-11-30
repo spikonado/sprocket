@@ -148,7 +148,10 @@ describe('executor', () => {
 			kind: 'service_describe',
 			payload: { integration: 'remote:work-tracker' },
 			result: {
-				paths: ['remote:work-tracker/search']
+				tools: [
+					{ path: 'remote:work-tracker/search', policy: 'enabled' },
+					{ path: 'remote:work-tracker/delete', policy: 'disabled' }
+				]
 			}
 		},
 		{
@@ -630,12 +633,7 @@ describe('executor', () => {
 						answer: { optionId: 'connected' },
 						access: {
 							clis: [{ command: 'gh' }],
-							mcpServers: [
-								{
-									integration: 'remote:work-tracker',
-									name: 'Work tracker'
-								}
-							]
+							mcpServers: ['remote:work-tracker']
 						},
 						skills: [{ name: 'github', description: 'Work with GitHub repositories.' }]
 					}
