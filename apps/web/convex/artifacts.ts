@@ -15,6 +15,9 @@ const MAX_TITLE_LENGTH = MAX_FILE_NAME_LENGTH;
 
 export const MAX_ARTIFACT_CONTENT_BYTES = 500_000;
 
+// Reading this many artifacts at MAX_ARTIFACT_CONTENT_BYTES stays under Convex's 16 MiB read limit.
+const MAX_BOUND_ARTIFACT_IDS = 16;
+
 const MAX_PAGE_BYTES_READ = 1_000_000;
 
 const vArtifactMutationResult = v.object({ artifactId: v.id('artifacts') });
@@ -468,8 +471,9 @@ export const getBoundArtifactStates = query({
 		const repositoryKey = validateRepositoryKey(args.repositoryKey);
 		const userId = await getUserId(ctx);
 
-		// Bound document reads stay below the transaction limit even at 500 KB per artifact.
-		if (args.artifactIds.length > 16) throw new Error('Too many artifact IDs.');
+		if (args.artifactIds.length > MAX_BOUND_ARTIFACT_IDS) {
+			throw new Error(`Cannot read more than ${MAX_BOUND_ARTIFACT_IDS} artifacts at once.`);
+		}
 
 		const states = await Promise.all(
 			args.artifactIds.map(async (id) => {

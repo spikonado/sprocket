@@ -71,7 +71,7 @@ impl UserConvexClient {
         self.client
             .subscribe(
                 "artifacts:getArtifactState",
-                artifacts_list_args(repository_key),
+                repository_args(repository_key),
             )
             .await
     }
@@ -83,23 +83,23 @@ impl UserConvexClient {
     ) -> anyhow::Result<ArtifactSnapshot> {
         let mut artifacts = Vec::new();
         let mut revision = None;
-        for ids in artifact_ids.chunks(8) {
-            let mut args = artifacts_list_args(repository_key);
+        for ids in artifact_ids.chunks(MAX_BOUND_ARTIFACT_IDS) {
+            let mut args = repository_args(repository_key);
             args.insert(
                 "artifactIds".into(),
                 Value::Array(ids.iter().cloned().map(Value::String).collect()),
             );
-            let page: ArtifactSnapshot = tokio::time::timeout(
+            let batch: ArtifactSnapshot = tokio::time::timeout(
                 Duration::from_secs(10),
                 self.query("artifacts:getBoundArtifactStates", args),
             )
             .await
-            .map_err(|_| anyhow::anyhow!("artifact page timed out"))??;
-            if revision.is_some_and(|revision| revision != page.revision) {
-                anyhow::bail!("Artifact registry changed during paging; retrying.");
+            .map_err(|_| anyhow::anyhow!("artifact state query timed out"))??;
+            if revision.is_some_and(|revision| revision != batch.revision) {
+                anyhow::bail!("Artifact registry changed between batches; retrying.");
             }
-            revision = Some(page.revision);
-            artifacts.extend(page.artifacts);
+            revision = Some(batch.revision);
+            artifacts.extend(batch.artifacts);
         }
         Ok(ArtifactSnapshot {
             artifacts,
@@ -114,7 +114,7 @@ impl UserConvexClient {
         expected_revision: u64,
         content: &str,
     ) -> anyhow::Result<bool> {
-        let mut args = artifacts_list_args(repository_key);
+        let mut args = repository_args(repository_key);
         args.insert("artifactId".to_string(), artifact_id.to_string().into());
         args.insert(
             "expectedRevision".to_string(),
@@ -195,7 +195,10 @@ pub struct ArtifactSnapshot {
     pub revision: u64,
 }
 
-fn artifacts_list_args(repository_key: &str) -> BTreeMap<String, Value> {
+/// Matches `MAX_BOUND_ARTIFACT_IDS` in `apps/web/convex/artifacts.ts`.
+const MAX_BOUND_ARTIFACT_IDS: usize = 16;
+
+fn repository_args(repository_key: &str) -> BTreeMap<String, Value> {
     let mut args = BTreeMap::new();
     args.insert(
         "repositoryKey".to_string(),

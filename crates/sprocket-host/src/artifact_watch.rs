@@ -576,32 +576,24 @@ impl ArtifactFeed {
                     Ok(file) => {
                         let disk = content_hash(&file.content);
                         let cloud = &artifact.content_hash;
-                        if &disk == cloud {
-                            if &binding.content_hash != cloud {
-                                baseline_updates.push((
-                                    artifact.id.clone(),
-                                    binding,
-                                    cloud.clone(),
-                                ));
+                        if disk == *cloud {
+                            if binding.content_hash != *cloud {
+                                baseline_updates.push((artifact.id.clone(), binding, disk));
                             }
                         } else if disk == binding.content_hash {
                             view.local_error = Some("The cloud artifact is newer than this local file. Showing the cloud version; save to a new path to bind it.".into());
+                        } else if binding.content_hash == *cloud {
+                            pending.push(SyncRequest {
+                                artifact: artifact.clone(),
+                                path: binding.local_path,
+                                baseline: binding.content_hash,
+                                content: file.content,
+                            });
                         } else {
-                            if cloud == &binding.content_hash {
-                                pending.push(SyncRequest {
-                                    artifact: artifact.clone(),
-                                    path: binding.local_path,
-                                    baseline: binding.content_hash,
-                                    content: file.content,
-                                });
-                            } else {
-                                view.local_error = Some("Both the local file and cloud artifact changed. Sync is paused until you resolve the conflict.".into());
-                            }
+                            view.local_error = Some("Both the local file and cloud artifact changed. Sync is paused until you resolve the conflict.".into());
                         }
                     }
-                    Err(error) => {
-                        view.local_error = Some(error.to_string());
-                    }
+                    Err(error) => view.local_error = Some(error.to_string()),
                 }
             }
             local.insert(artifact.id.clone(), view);
