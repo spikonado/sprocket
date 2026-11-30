@@ -83,9 +83,7 @@ impl ArtifactBindings {
             root,
             deployment: deployment.into(),
             user_id: user_id.into(),
-            workspace: workspace
-                .canonicalize()
-                .unwrap_or_else(|_| workspace.to_path_buf()),
+            workspace: canonical_path(&workspace.join(".")),
             migrated: Arc::new(AtomicBool::new(false)),
         }
     }
