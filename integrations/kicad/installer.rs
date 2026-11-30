@@ -45,7 +45,7 @@ const FONTS_CONF_FILE: &str = "fonts.conf";
 const HOST_FONTCONFIG_DIR: &str = "/etc/fonts";
 const LIBRARIES_FILE: &str = "libraries-dir";
 const ROUTING_TOOLS_DIR: &str = "routing-tools";
-/// KiCad doesn't read this name, so a KiCad started from an agent's shell keeps its own paths.
+/// For agents only. KiCad doesn't read this name, so any KiCad keeps its own stock libraries.
 const LIBRARIES_VARIABLE: &str = "SPROCKET_KICAD_LIBRARIES";
 const ROUTING_TOOLS_VARIABLE: &str = "SPROCKET_KICAD_ROUTING_TOOLS";
 const STAGING_PREFIX: &str = ".staging-";
@@ -370,6 +370,7 @@ impl KiCadIntegration {
         Ok(bytes)
     }
 
+    /// Points any KiCad an agent starts, including the user's own, at Sprocket's KiCad config.
     pub(crate) fn environment(&self) -> Vec<(OsString, OsString)> {
         let Some(dir) = self.installed_version() else {
             return Vec::new();

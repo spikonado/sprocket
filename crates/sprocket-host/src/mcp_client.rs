@@ -44,6 +44,7 @@ impl McpClient {
             match &server.connector.transport {
                 McpTransport::Stdio { command, args, .. } => {
                     let mut environment = host.tool_environment();
+                    environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
                     let mut command =
                         tokio::process::Command::new(resolve_command(command, &environment)?);

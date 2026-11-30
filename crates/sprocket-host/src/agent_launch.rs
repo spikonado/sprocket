@@ -381,7 +381,7 @@ fn thread_tool_sessions(thread_id: &str) -> [(std::ffi::OsString, std::ffi::OsSt
     ["AGENT_BROWSER_SESSION", "AGENT_DESKTOP_AGENT_ID"].map(|name| (name.into(), thread_id.into()))
 }
 
-/// Read for every command, since connector installs and GitHub sign-ins change during a run.
+/// Read for every command, since integration installs and GitHub sign-ins change during a run.
 async fn command_environment(
     kicad: &KiCadIntegration,
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {

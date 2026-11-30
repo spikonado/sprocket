@@ -89,12 +89,12 @@ impl GitHubIntegration {
             "--skip-ssh-key",
             "--clipboard=false",
         ]);
-        let connector = Arc::clone(self);
+        let github = Arc::clone(self);
         let signed_in_host = host.to_string();
         self.sign_ins
             .start(host, command, move |result| async move {
                 if result.is_ok()
-                    && let Err(error) = connector.remember_host(&signed_in_host, true).await
+                    && let Err(error) = github.remember_host(&signed_in_host, true).await
                 {
                     tracing::warn!("Couldn't save the GitHub host {signed_in_host}: {error:#}");
                 }
