@@ -1,7 +1,6 @@
 import { v } from 'convex/values';
 import { internal } from '@convex/_generated/api';
 import { internalMutation } from '@convex/_generated/server';
-import { utcMonth } from '@convex/lib/billingWindows';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -12,29 +11,20 @@ export const sweep = internalMutation({
 	returns: v.null(),
 	handler: async (ctx) => {
 		const now = Date.now();
-		const today = new Date(now - (now % DAY_MS));
+		const cutoff = now - (now % HOUR_MS) - 7 * DAY_MS;
 
-		const cutoffs = {
-			hour: now - (now % HOUR_MS) - 7 * DAY_MS,
-			day: utcMonth(today.getUTCFullYear(), today.getUTCMonth() - 13, today.getUTCDate(), today)
-		};
+		const expired = await ctx.db
+			.query('userTokenUsage')
+			.withIndex('by_granularity_bucket', (q) =>
+				q.eq('granularity', 'hour').lt('bucketStart', cutoff)
+			)
+			.take(BATCH_SIZE);
 
-		let more = false;
+		for (const row of expired) await ctx.db.delete('userTokenUsage', row._id);
 
-		for (const granularity of ['hour', 'day'] as const) {
-			const expired = await ctx.db
-				.query('userTokenUsage')
-				.withIndex('by_granularity_bucket', (q) =>
-					q.eq('granularity', granularity).lt('bucketStart', cutoffs[granularity])
-				)
-				.take(BATCH_SIZE);
-
-			for (const row of expired) await ctx.db.delete('userTokenUsage', row._id);
-
-			more ||= expired.length === BATCH_SIZE;
+		if (expired.length === BATCH_SIZE) {
+			await ctx.scheduler.runAfter(0, internal.usageRetention.sweep, {});
 		}
-
-		if (more) await ctx.scheduler.runAfter(0, internal.usageRetention.sweep, {});
 
 		return null;
 	}

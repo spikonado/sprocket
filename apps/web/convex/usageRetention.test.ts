@@ -5,7 +5,7 @@ import { finishDueScheduledFunctions, initConvexTest } from './test.setup';
 
 afterEach(() => vi.useRealTimers());
 
-it('drains expired chart buckets across batches and keeps the oldest retained ones', async () => {
+it('expires hourly usage in batches while preserving daily totals', async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(new Date('2027-03-31T12:30:00Z'));
 	const t = initConvexTest();
@@ -27,12 +27,12 @@ it('drains expired chart buckets across batches and keeps the oldest retained on
 
 		for (let index = 0; index < 130; index++) {
 			await insert(`user_${index}`, 'hour', '2027-03-24T11:00:00Z');
-			await insert(`user_${index}`, 'day', '2026-02-27T00:00:00Z');
 		}
 
 		return [
 			await insert('user_alice', 'hour', '2027-03-24T12:00:00Z'),
-			await insert('user_alice', 'day', '2026-02-28T00:00:00Z')
+			await insert('user_alice', 'day', '2020-01-01T00:00:00Z'),
+			await insert('user_bob', 'day', '2027-03-31T00:00:00Z')
 		];
 	});
 

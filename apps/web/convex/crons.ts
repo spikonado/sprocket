@@ -36,7 +36,7 @@ crons.daily(
 );
 
 crons.cron(
-	'delete expired token usage chart buckets',
+	'delete hourly token usage older than seven days',
 	'50 3 * * *',
 	internal.usageRetention.sweep,
 	{}
