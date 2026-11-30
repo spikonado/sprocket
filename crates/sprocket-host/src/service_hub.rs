@@ -9,8 +9,8 @@ use rmcp::model::Tool;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sprocket_agent::services::{
-    IntegrationAccess, IntegrationCli, IntegrationRequest, IntegrationStatus, IntegrationTool,
-    IntegrationTools, JsonObject, SearchHit, SearchResults, ServiceHub, ServiceTool,
+    IntegrationAccess, IntegrationCli, IntegrationRequest, IntegrationStatus, JsonObject,
+    McpServerTool, McpServerTools, SearchHit, SearchResults, ServiceHub, ServiceTool,
     SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy, Unavailable, mcp_http_url,
     split_tool_path,
 };
@@ -579,14 +579,14 @@ impl ServiceHub for RunServiceHub {
         })
     }
 
-    fn integration_tools<'a>(
+    fn mcp_server_tools<'a>(
         &'a self,
-        integration: &'a str,
-    ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>> {
+        server: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<McpServerTools>> {
         Box::pin(async move {
             let preferences = self.preferences().await?;
-            let (server, _, tools) = self.server_tools(integration, &preferences).await?;
-            Ok(IntegrationTools {
+            let (server, _, tools) = self.server_tools(server, &preferences).await?;
+            Ok(McpServerTools {
                 tools: list_tools(&server, &tools),
             })
         })
@@ -812,10 +812,10 @@ fn local_hits(
         .collect()
 }
 
-fn list_tools(server: &McpServer, tools: &[Tool]) -> Vec<IntegrationTool> {
+fn list_tools(server: &McpServer, tools: &[Tool]) -> Vec<McpServerTool> {
     tools
         .iter()
-        .map(|tool| IntegrationTool {
+        .map(|tool| McpServerTool {
             path: format!("{}/{}", server.connector.id, tool.name),
             policy: effective_policy(server, tool),
         })

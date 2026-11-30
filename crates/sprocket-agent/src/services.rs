@@ -157,12 +157,12 @@ pub struct ToolDescription {
 }
 
 #[derive(Debug, Serialize)]
-pub struct IntegrationTools {
-    pub tools: Vec<IntegrationTool>,
+pub struct McpServerTools {
+    pub tools: Vec<McpServerTool>,
 }
 
 #[derive(Debug, Serialize)]
-pub struct IntegrationTool {
+pub struct McpServerTool {
     pub path: String,
     pub policy: ToolPolicy,
 }
@@ -184,10 +184,10 @@ pub struct ServiceTool {
 pub trait ServiceHub: Send + Sync {
     fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults>;
 
-    fn integration_tools<'a>(
+    fn mcp_server_tools<'a>(
         &'a self,
-        integration: &'a str,
-    ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>>;
+        server: &'a str,
+    ) -> BoxFuture<'a, anyhow::Result<McpServerTools>>;
 
     fn describe_tools<'a>(
         &'a self,

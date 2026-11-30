@@ -4,7 +4,7 @@ use futures::future::BoxFuture;
 
 use super::*;
 use crate::services::{
-    IntegrationCli, IntegrationTools, JsonObject, SearchResults, ServiceTool, ToolDescriptions,
+    IntegrationCli, JsonObject, McpServerTools, SearchResults, ServiceTool, ToolDescriptions,
     ToolPolicy,
 };
 
@@ -119,10 +119,7 @@ impl ServiceHub for IntegrationAccessStub {
         unreachable!()
     }
 
-    fn integration_tools<'a>(
-        &'a self,
-        _: &'a str,
-    ) -> BoxFuture<'a, anyhow::Result<IntegrationTools>> {
+    fn mcp_server_tools<'a>(&'a self, _: &'a str) -> BoxFuture<'a, anyhow::Result<McpServerTools>> {
         unreachable!()
     }
 

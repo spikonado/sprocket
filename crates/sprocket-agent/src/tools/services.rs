@@ -52,8 +52,8 @@ pub(crate) struct SearchIntegrationsArgs {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServiceDescribeArgs {
-    /// Integration ID from search_integrations.
-    pub(crate) integration: String,
+    /// MCP server ID from request_integration or the workspace instructions.
+    pub(crate) server: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -169,7 +169,7 @@ impl rig::tool::Tool for ServiceDescribeTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "List the MCP tool paths of an integration.".to_string()
+        "List the MCP tool paths of an MCP server.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -182,15 +182,13 @@ impl rig::tool::Tool for ServiceDescribeTool {
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
-        if args.integration.trim().is_empty() || args.integration.contains('/') {
-            return Err(tool_failure("Provide one integration ID, not a tool path."));
+        if args.server.trim().is_empty() || args.server.contains('/') {
+            return Err(tool_failure("Provide one MCP server ID, not a tool path."));
         }
-        let integration = args.integration.clone();
+        let server = args.server.clone();
         execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
             cancelled_read(&cancellation, async {
-                hub.integration_tools(&integration)
-                    .await
-                    .map_err(tool_error)
+                hub.mcp_server_tools(&server).await.map_err(tool_error)
             })
             .await
         })

@@ -318,7 +318,7 @@ impl<'a> ToolDisplayInput<'a> {
                 field("query").unwrap_or("Integrations").into()
             }
             "service_describe" => input
-                .get("integration")
+                .get("server")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
                 .or_else(|| joined_paths(input))

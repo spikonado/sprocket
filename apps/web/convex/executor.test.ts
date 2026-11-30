@@ -146,7 +146,7 @@ describe('executor', () => {
 		{
 			scenario: 'integration tool discovery',
 			kind: 'service_describe',
-			payload: { integration: 'remote:work-tracker' },
+			payload: { server: 'remote:work-tracker' },
 			result: {
 				tools: [
 					{ path: 'remote:work-tracker/search', policy: 'enabled' },

@@ -115,7 +115,7 @@ fn tool_labels_and_summaries() {
         ),
         (
             "service_describe",
-            json!({"integration": "linear"}),
+            json!({"server": "linear"}),
             Some("Described Service Tools"),
             "linear",
         ),

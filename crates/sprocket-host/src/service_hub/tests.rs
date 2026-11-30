@@ -541,7 +541,7 @@ async fn discovery_reports_preference_and_connection_failures() {
             .error
             .contains("Integration preferences")
     );
-    let error = hub.integration_tools("files").await.unwrap_err();
+    let error = hub.mcp_server_tools("files").await.unwrap_err();
     assert!(format!("{error:#}").contains("Integration preferences"));
 
     let connector = host

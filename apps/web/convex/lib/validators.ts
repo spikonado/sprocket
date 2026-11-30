@@ -445,7 +445,7 @@ const vSearchConnectorsPayload = vSearchIntegrationsPayload.extend({
 });
 
 export const vServiceDescribePayload = v.object({
-	integration: v.string()
+	server: v.string()
 });
 
 const vHistoricalServiceDescribePayload = v.object({
