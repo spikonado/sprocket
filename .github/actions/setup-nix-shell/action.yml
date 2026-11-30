@@ -15,7 +15,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: nixbuild/nix-quick-install-action@v35
+    - uses: nixbuild/nix-quick-install-action@v36
 
     - name: Build shell environment
       shell: bash
