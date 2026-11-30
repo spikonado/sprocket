@@ -41,6 +41,20 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 		});
 		await ctx.db.insert('mcpServers', {
 			...server,
+			integrationId: 'notion',
+			name: 'Notion',
+			catalogId: 'notion',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
+			integrationId: 'built-in:notion',
+			auth: 'oauth',
+			status: 'connected'
+		});
+		await ctx.db.insert('mcpServers', {
+			...server,
 			integrationId: 'tracker',
 			name: 'Tracker',
 			auth: 'none',
@@ -61,7 +75,14 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 			policy: 'disabled'
 		});
 
-		for (const id of ['remote:linear', 'remote:tracker', 'remote:linear-2', 'github', 'files']) {
+		for (const id of [
+			'remote:linear',
+			'remote:tracker',
+			'remote:linear-2',
+			'remote:notion',
+			'github',
+			'files'
+		]) {
 			await ctx.db.insert('integrationPreferences', { userId, id, enabled: false });
 		}
 	});
@@ -76,17 +97,22 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 	}));
 
 	expect(
-		servers.map(({ integrationId, name, catalogId }) => ({ integrationId, name, catalogId }))
+		servers
+			.map(({ integrationId, name, catalogId }) => ({ integrationId, name, catalogId }))
+			.toSorted((a, b) => a.integrationId.localeCompare(b.integrationId))
 	).toEqual([
 		{ integrationId: 'built-in:linear', name: undefined, catalogId: undefined },
-		{ integrationId: 'custom:tracker', name: 'Tracker', catalogId: undefined },
-		{ integrationId: 'custom:linear-2', name: 'Linear 2', catalogId: undefined }
+		{ integrationId: 'built-in:notion', name: undefined, catalogId: undefined },
+		{ integrationId: 'custom:linear-2', name: 'Linear 2', catalogId: undefined },
+		{ integrationId: 'custom:notion', name: 'Notion', catalogId: undefined },
+		{ integrationId: 'custom:tracker', name: 'Tracker', catalogId: undefined }
 	]);
 	expect(policies.map(({ integrationId }) => integrationId)).toEqual(['built-in:linear']);
 	expect(preferences.map(({ id }) => id)).toEqual([
 		'built-in:linear',
 		'custom:tracker',
 		'custom:linear-2',
+		'custom:notion',
 		'built-in:github',
 		'local:files'
 	]);

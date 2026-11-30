@@ -2,7 +2,7 @@ import { Migrations } from '@convex-dev/migrations';
 import { components, internal } from '@convex/_generated/api';
 import { internalMutation } from '@convex/_generated/server';
 import type { MutationCtx } from '@convex/_generated/server';
-import type { TableNames } from '@convex/_generated/dataModel';
+import type { Doc, TableNames } from '@convex/_generated/dataModel';
 import { getUserBySubject } from '@convex/lib/auth';
 import { transcriptContext } from '@convex/lib/contextHandoff';
 import { getRunExecutionState } from '@convex/lib/runExecution';
@@ -281,6 +281,29 @@ export const backfillTreeActivity = migrations.define({
 
 const LEGACY_REMOTE_PREFIX = 'remote:';
 
+function userServers(ctx: MutationCtx, userId: string) {
+	return ctx.db
+		.query('mcpServers')
+		.withIndex('by_userId_and_integrationId', (q) => q.eq('userId', userId))
+		.collect();
+}
+
+/** Older `add` calls allowed several rows per catalog entry, so only the oldest unclaimed one becomes built-in. */
+function prefixedServerId(servers: Doc<'mcpServers'>[], server: Doc<'mcpServers'>) {
+	const builtIn = server.catalogId && `${BUILT_IN_PREFIX}${server.catalogId}`;
+
+	const taken = servers.some(
+		(other) =>
+			other._id !== server._id &&
+			(other.integrationId === builtIn ||
+				(!other.integrationId.includes(':') &&
+					other.catalogId === server.catalogId &&
+					other._creationTime < server._creationTime))
+	);
+
+	return builtIn && !taken ? builtIn : `${CUSTOM_PREFIX}${server.integrationId}`;
+}
+
 /** Runs before `prefixMcpServerIds`, which it reads unmigrated `mcpServers` rows from. */
 export const prefixIntegrationPreferences = migrations.define({
 	table: 'integrationPreferences',
@@ -295,25 +318,10 @@ export const prefixIntegrationPreferences = migrations.define({
 
 		if (id.startsWith(LEGACY_REMOTE_PREFIX)) {
 			const slug = id.slice(LEGACY_REMOTE_PREFIX.length);
-
-			const servers = await ctx.db
-				.query('mcpServers')
-				.withIndex('by_userId_and_integrationId', (q) => q.eq('userId', userId))
-				.collect();
-
+			const servers = await userServers(ctx, userId);
 			const server = servers.find(({ integrationId }) => integrationId === slug);
 
-			if (server) {
-				// Matches `prefixMcpServerIds`, which gives `built-in:` to the oldest row of each catalog entry.
-				const oldest = servers
-					.filter(({ catalogId }) => catalogId && catalogId === server.catalogId)
-					.reduce((a, b) => (b._creationTime < a._creationTime ? b : a), server);
-
-				to =
-					oldest === server && server.catalogId
-						? `${BUILT_IN_PREFIX}${server.catalogId}`
-						: `${CUSTOM_PREFIX}${slug}`;
-			}
+			if (server) to = prefixedServerId(servers, server);
 		} else {
 			const builtIn = `${BUILT_IN_PREFIX}${id}`;
 			to = builtInIntegration(builtIn) ? builtIn : `${LOCAL_PREFIX}${id}`;
@@ -339,22 +347,10 @@ export const prefixIntegrationPreferences = migrations.define({
 export const prefixMcpServerIds = migrations.define({
 	table: 'mcpServers',
 	migrateOne: async (ctx, server) => {
-		const { userId, integrationId: from, catalogId } = server;
+		const { userId, integrationId: from } = server;
 
 		if (from.includes(':')) return;
-		const builtIn = catalogId && `${BUILT_IN_PREFIX}${catalogId}`;
-
-		// Older `add` calls allowed several rows per catalog entry; later ones become custom.
-		const builtInTaken =
-			builtIn &&
-			(await ctx.db
-				.query('mcpServers')
-				.withIndex('by_userId_and_integrationId', (q) =>
-					q.eq('userId', userId).eq('integrationId', builtIn)
-				)
-				.unique());
-
-		const to = builtIn && !builtInTaken ? builtIn : `${CUSTOM_PREFIX}${from}`;
+		const to = prefixedServerId(await userServers(ctx, userId), server);
 
 		const policies = await ctx.db
 			.query('mcpToolPolicies')
@@ -372,7 +368,7 @@ export const prefixMcpServerIds = migrations.define({
 		return {
 			integrationId: to,
 			catalogId: undefined,
-			name: to === builtIn ? undefined : server.name
+			name: to.startsWith(BUILT_IN_PREFIX) ? undefined : server.name
 		};
 	}
 });
