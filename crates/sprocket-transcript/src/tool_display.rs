@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -5,6 +6,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 const ROW_SUMMARY_CHARS: usize = 300;
+const MAX_MCP_DETAIL_CHARS: usize = 16_000;
+const MAX_MCP_INLINE_STRING_CHARS: usize = 60;
+const MAX_MCP_INLINE_COMPLEX_CHARS: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +46,29 @@ pub struct CommandHighlight {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct McpToolDisplay {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub result_truncated: bool,
+}
+
+impl McpToolDisplay {
+    fn shorten(&mut self) -> bool {
+        let dropped = self.arguments.take().is_some() | self.result.take().is_some();
+        self.result_truncated = false;
+        dropped
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ToolDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -53,12 +80,15 @@ pub struct ToolDisplay {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<ToolDisplayAction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<McpToolDisplay>,
 }
 
 impl ToolDisplay {
     /// List rows drop the commands, so command rows always load details to highlight them.
     pub fn shorten(&mut self) -> bool {
         let dropped_command = !std::mem::take(&mut self.commands).is_empty();
+        let dropped_mcp = self.mcp.as_mut().is_some_and(McpToolDisplay::shorten);
         let preview: String = self
             .summary
             .split(['\r', '\n'])
@@ -67,7 +97,7 @@ impl ToolDisplay {
             .chars()
             .take(ROW_SUMMARY_CHARS)
             .collect();
-        let has_more = dropped_command || preview != self.summary;
+        let has_more = dropped_command || dropped_mcp || preview != self.summary;
         self.summary = preview;
         has_more
     }
@@ -177,8 +207,9 @@ impl<'a> ToolDisplayInput<'a> {
             }
             _ => None,
         };
+        let mcp = self.mcp_display(error.as_deref());
         ToolDisplay {
-            label: label(self.name),
+            label: self.label(),
             summary: self.summary(command),
             commands: command
                 .into_iter()
@@ -190,10 +221,27 @@ impl<'a> ToolDisplayInput<'a> {
             status,
             error,
             action,
+            mcp,
         }
     }
 
     fn failure(&self) -> (ToolStatus, Option<String>) {
+        if self.name == "service_call"
+            && self.status == ToolStatus::Completed
+            && self
+                .output
+                .and_then(|output| output.get("isError"))
+                .and_then(Value::as_bool)
+                == Some(true)
+        {
+            let message = self
+                .output
+                .and_then(mcp_call_output_text)
+                .map(|text| summarize_error(&text))
+                .filter(|text| !text.is_empty())
+                .unwrap_or_else(|| "MCP tool returned an error.".into());
+            return (ToolStatus::Failed, Some(message));
+        }
         let output_error = self.output.and_then(|output| string(output, "error"));
         let output_status = self.output.and_then(|output| string(output, "status"));
         let status = match (self.status, output_error, output_status) {
@@ -209,6 +257,120 @@ impl<'a> ToolDisplayInput<'a> {
             ToolStatus::Failed => Some(output_error.unwrap_or("Executor job failed.")),
         };
         (status, error.map(str::to_owned))
+    }
+
+    fn label(&self) -> Option<String> {
+        Some(
+            match self.name {
+                "exec_cmd" | "exec_command" | "apply_patch" | "ask_question" | "await_question"
+                | "poll_question" | "read_skill" | "scrape_url" | "web_search" | "service_call" => {
+                    return None;
+                }
+                name if is_session_command(name) => return None,
+                "spawn_subagent" => "Delegated Tasks",
+                "control_subagent" => "Controlled Subagents",
+                "poll_subagent" => "Polled Subagents",
+                "poll_pr" => "Polled PRs",
+                "list_subagents" => "Listed Subagents",
+                "list_subagent_models" => "Listed Subagent Models",
+                "list_threads" => "Listed Threads",
+                "download_threads" => "Downloaded Threads",
+                "check_docs" => "Checked Docs",
+                "bind_artifact" | "add_artifact" => "Bound Artifact",
+                "create_artifact" => "Created Artifact",
+                "edit_artifact" | "update_artifact" => "Updated Artifact",
+                "list_artifacts" => "Listed Artifacts",
+                "save_artifact" => "Saved Artifact",
+                "delete_artifact" => "Deleted Artifact",
+                "get_workspace_instructions" => "Read Instructions",
+                "card_checkout" => "Card Checkout",
+                "poll_checkout" => "Checkout Approval",
+                "report_order" => "Recorded Order",
+                "parse_file" => "Parsed File",
+                "screenshot_url" => "Captured Screenshot",
+                "set_cwd" => "Changed Directory",
+                "link_prs" => "Linked PRs",
+                "lookup_parts" => "Checked Parts",
+                "service_search" | "search_connectors" | "search_integrations" => {
+                    "Searched Integrations"
+                }
+                "service_describe" if string(self.input, "server").is_some() => "Listed Tools",
+                "service_describe" | "service_tool_describe" => {
+                    let count = self
+                        .input
+                        .get("paths")
+                        .and_then(Value::as_array)
+                        .map(Vec::len)
+                        .unwrap_or(0);
+                    if count == 1 {
+                        "Read Tool Schema"
+                    } else {
+                        "Read Tool Schemas"
+                    }
+                }
+                "request_connector" | "request_integration" => "Requested Integration",
+                name => return Some(titleize(name)),
+            }
+            .into(),
+        )
+    }
+
+    fn mcp_display(&self, error: Option<&str>) -> Option<McpToolDisplay> {
+        match self.name {
+            "service_call" => {
+                let path = string(self.input, "path");
+                let (server, tool) = match path.and_then(split_tool_path) {
+                    Some((server, tool)) => (Some(server.to_owned()), Some(tool.to_owned())),
+                    None => (None, path.map(str::to_owned)),
+                };
+                let arguments = mcp_call_arguments(self.input).and_then(|args| {
+                    serde_json::to_string_pretty(&args)
+                        .ok()
+                        .map(|text| truncate_chars(&text, MAX_MCP_DETAIL_CHARS).0)
+                });
+                let (result, result_truncated) = truncate_detail(
+                    self.output
+                        .and_then(mcp_call_output_text)
+                        .filter(|text| Some(text.trim()) != error),
+                );
+                Some(McpToolDisplay {
+                    server,
+                    tool,
+                    arguments,
+                    result,
+                    result_truncated,
+                })
+            }
+            "service_describe" => {
+                if let Some(server) = string(self.input, "server") {
+                    let (result, result_truncated) =
+                        truncate_detail(mcp_server_tools_detail(server, self.output));
+                    Some(McpToolDisplay {
+                        server: Some(server.to_owned()),
+                        tool: None,
+                        arguments: None,
+                        result,
+                        result_truncated,
+                    })
+                } else {
+                    mcp_tool_describe_display(self.input, self.output)
+                }
+            }
+            "service_tool_describe" => mcp_tool_describe_display(self.input, self.output),
+            "request_connector" | "request_integration" => self
+                .input
+                .get("integration")
+                .or_else(|| self.input.get("connector"))
+                .and_then(Value::as_str)
+                .map(|server| McpToolDisplay {
+                    server: Some(server.to_owned()),
+                    tool: None,
+                    arguments: None,
+                    result: None,
+                    result_truncated: false,
+                }),
+            _ => None,
+        }
     }
 
     fn summary(&self, command: Option<&str>) -> String {
@@ -315,24 +477,50 @@ impl<'a> ToolDisplayInput<'a> {
                 .unwrap_or_else(|| "Pull requests".into()),
             "poll_pr" => pull_request(input).unwrap_or_else(|| "Pull request".into()),
             "service_search" | "search_connectors" | "search_integrations" => {
-                field("query").unwrap_or("Integrations").into()
+                let mut summary = field("query").unwrap_or("Integrations").to_owned();
+                if let Some(results) = self
+                    .output
+                    .and_then(|output| output.get("results"))
+                    .and_then(Value::as_array)
+                {
+                    let count = results.len();
+                    summary.push_str(&format!(
+                        " ({count} result{})",
+                        if count == 1 { "" } else { "s" }
+                    ));
+                }
+                summary
             }
-            "service_describe" => input
-                .get("server")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| joined_paths(input))
-                .unwrap_or_else(|| "Service tools".into()),
+            "service_describe" => {
+                if string(input, "server").is_some() {
+                    match self
+                        .output
+                        .and_then(|output| output.get("tools"))
+                        .and_then(Value::as_array)
+                    {
+                        Some(tools) => {
+                            let count = tools.len();
+                            format!("({count} tool{})", if count == 1 { "" } else { "s" })
+                        }
+                        None => String::new(),
+                    }
+                } else {
+                    mcp_tool_describe_summary(input).unwrap_or_else(|| "Tools".into())
+                }
+            }
             "service_tool_describe" => {
-                joined_paths(input).unwrap_or_else(|| "Service tools".into())
+                mcp_tool_describe_summary(input).unwrap_or_else(|| "Tools".into())
             }
-            "service_call" => field("path").unwrap_or("Service tool").into(),
-            "request_connector" | "request_integration" => input
-                .get("integration")
-                .or_else(|| input.get("connector"))
-                .and_then(|value| value.as_str().or_else(|| string(value, "name")))
-                .unwrap_or("Integration")
-                .into(),
+            "service_call" => mcp_call_arguments(input)
+                .map(|args| format_compact_args(&args))
+                .unwrap_or_default(),
+            "request_connector" | "request_integration" => {
+                match input.get("integration").or_else(|| input.get("connector")) {
+                    Some(Value::String(_)) => String::new(),
+                    Some(value) => string(value, "name").unwrap_or("Integration").into(),
+                    None => "Integration".into(),
+                }
+            }
             "web_search" => {
                 let mut summary = field("query").unwrap_or("Web search").to_owned();
                 if let Some(results) = self
@@ -375,48 +563,6 @@ impl<'a> ToolDisplayInput<'a> {
             .unwrap_or("Artifact")
             .into()
     }
-}
-
-fn label(name: &str) -> Option<String> {
-    Some(
-        match name {
-            "exec_cmd" | "exec_command" | "apply_patch" | "ask_question" | "await_question"
-            | "poll_question" | "read_skill" | "scrape_url" | "web_search" => return None,
-            name if is_session_command(name) => return None,
-            "spawn_subagent" => "Delegated Tasks",
-            "control_subagent" => "Controlled Subagents",
-            "poll_subagent" => "Polled Subagents",
-            "poll_pr" => "Polled PRs",
-            "list_subagents" => "Listed Subagents",
-            "list_subagent_models" => "Listed Subagent Models",
-            "list_threads" => "Listed Threads",
-            "download_threads" => "Downloaded Threads",
-            "check_docs" => "Checked Docs",
-            "bind_artifact" | "add_artifact" => "Bound Artifact",
-            "create_artifact" => "Created Artifact",
-            "edit_artifact" | "update_artifact" => "Updated Artifact",
-            "list_artifacts" => "Listed Artifacts",
-            "save_artifact" => "Saved Artifact",
-            "delete_artifact" => "Deleted Artifact",
-            "get_workspace_instructions" => "Read Instructions",
-            "card_checkout" => "Card Checkout",
-            "poll_checkout" => "Checkout Approval",
-            "report_order" => "Recorded Order",
-            "parse_file" => "Parsed File",
-            "screenshot_url" => "Captured Screenshot",
-            "set_cwd" => "Changed Directory",
-            "link_prs" => "Linked PRs",
-            "lookup_parts" => "Checked Parts",
-            "service_search" | "search_connectors" | "search_integrations" => {
-                "Searched Integrations"
-            }
-            "service_describe" | "service_tool_describe" => "Described Service Tools",
-            "service_call" => "Called Service Tool",
-            "request_connector" | "request_integration" => "Requested Integration",
-            name => return Some(titleize(name)),
-        }
-        .into(),
-    )
 }
 
 pub fn is_session_command(name: &str) -> bool {
@@ -464,15 +610,253 @@ fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-fn joined_paths(input: &Value) -> Option<String> {
-    let paths = input.get("paths")?.as_array()?;
+fn split_tool_path(path: &str) -> Option<(&str, &str)> {
+    let (server, tool) = path.split_once('/')?;
+    (!server.is_empty() && !tool.is_empty()).then_some((server, tool))
+}
+
+fn common_server<'a>(paths: &[&'a str]) -> Option<&'a str> {
+    let first = split_tool_path(*paths.first()?)?.0;
+    paths
+        .iter()
+        .all(|path| split_tool_path(path).map(|(server, _)| server) == Some(first))
+        .then_some(first)
+}
+
+fn strip_server_prefix<'a>(path: &'a str, server: Option<&str>) -> &'a str {
+    server
+        .and_then(|id| path.strip_prefix(id)?.strip_prefix('/'))
+        .unwrap_or(path)
+}
+
+fn mcp_tool_describe_summary(input: &Value) -> Option<String> {
+    let paths: Vec<&str> = input
+        .get("paths")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    if paths.is_empty() {
+        return None;
+    }
+    let server = common_server(&paths);
     Some(
         paths
             .iter()
-            .filter_map(Value::as_str)
+            .map(|path| strip_server_prefix(path, server))
             .collect::<Vec<_>>()
             .join(", "),
     )
+}
+
+fn mcp_tool_describe_display(input: &Value, output: Option<&Value>) -> Option<McpToolDisplay> {
+    let paths: Vec<&str> = input
+        .get("paths")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let server = common_server(&paths).map(str::to_owned);
+    let detail = output
+        .and_then(|value| value.get("tools"))
+        .and_then(Value::as_array)
+        .filter(|tools| !tools.is_empty())
+        .map(|tools| {
+            tools
+                .iter()
+                .filter_map(|tool| {
+                    let path = string(tool, "path")?;
+                    let name = strip_server_prefix(path, server.as_deref());
+                    let desc = string(tool, "description")
+                        .and_then(|text| text.lines().find(|line| !line.trim().is_empty()))
+                        .map(str::trim);
+                    Some(match desc {
+                        Some(desc) => format!("{name}: {desc}"),
+                        None => name.to_owned(),
+                    })
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .or_else(|| {
+            (paths.len() > 1).then(|| {
+                paths
+                    .iter()
+                    .map(|path| strip_server_prefix(path, server.as_deref()))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+        })
+        .filter(|text| !text.is_empty());
+    let (result, result_truncated) = truncate_detail(detail);
+    if server.is_none() && result.is_none() {
+        return None;
+    }
+    Some(McpToolDisplay {
+        server,
+        tool: None,
+        arguments: None,
+        result,
+        result_truncated,
+    })
+}
+
+fn mcp_server_tools_detail(server: &str, output: Option<&Value>) -> Option<String> {
+    let tools = output?.get("tools")?.as_array()?;
+    let lines: Vec<&str> = tools
+        .iter()
+        .filter_map(|tool| string(tool, "path"))
+        .map(|path| strip_server_prefix(path, Some(server)))
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+fn decode_maybe_json(value: &Value) -> Cow<'_, Value> {
+    if let Value::String(text) = value
+        && let Ok(parsed) = serde_json::from_str::<Value>(text)
+    {
+        return Cow::Owned(parsed);
+    }
+    Cow::Borrowed(value)
+}
+
+fn mcp_call_arguments(input: &Value) -> Option<Value> {
+    let value = decode_maybe_json(input.get("arguments")?).into_owned();
+    match &value {
+        Value::Null => None,
+        Value::Object(map) if map.is_empty() => None,
+        _ => Some(value),
+    }
+}
+
+fn format_compact_args(value: &Value) -> String {
+    match value {
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, val)| format!("{key}={}", format_compact_value(val)))
+            .collect::<Vec<_>>()
+            .join(", "),
+        other => format_compact_value(other),
+    }
+}
+
+fn format_compact_value(value: &Value) -> String {
+    match value {
+        Value::String(text) => {
+            let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let (trimmed, truncated) = truncate_chars(&collapsed, MAX_MCP_INLINE_STRING_CHARS);
+            if truncated {
+                format!("\"{trimmed}…\"")
+            } else {
+                format!("\"{trimmed}\"")
+            }
+        }
+        Value::Number(_) | Value::Bool(_) | Value::Null => value.to_string(),
+        Value::Array(items) => {
+            let compact = value.to_string();
+            if compact.chars().count() <= MAX_MCP_INLINE_COMPLEX_CHARS {
+                compact
+            } else {
+                let count = items.len();
+                format!("[{count} item{}]", if count == 1 { "" } else { "s" })
+            }
+        }
+        Value::Object(map) => {
+            let compact = value.to_string();
+            if compact.chars().count() <= MAX_MCP_INLINE_COMPLEX_CHARS {
+                compact
+            } else {
+                let count = map.len();
+                format!("{{{count} field{}}}", if count == 1 { "" } else { "s" })
+            }
+        }
+    }
+}
+
+fn mcp_call_output_text(output: &Value) -> Option<String> {
+    if let Some(structured) = output.get("structuredContent") {
+        let decoded = decode_maybe_json(structured);
+        if !decoded.is_null() {
+            return serde_json::to_string_pretty(decoded.as_ref()).ok();
+        }
+    }
+    let content = decode_maybe_json(output.get("content")?);
+    let blocks = match content.as_ref() {
+        Value::Array(items) => items
+            .iter()
+            .filter_map(format_mcp_content_item)
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>(),
+        Value::String(text) if !text.trim().is_empty() => vec![format_maybe_json_text(text)],
+        _ => return None,
+    };
+    (!blocks.is_empty()).then(|| blocks.join("\n\n"))
+}
+
+fn format_mcp_content_item(item: &Value) -> Option<String> {
+    match string(item, "type") {
+        Some("text") => string(item, "text")
+            .filter(|text| !text.trim().is_empty())
+            .map(format_maybe_json_text),
+        Some("image") => Some(match string(item, "mimeType") {
+            Some(mime) => format!("[image: {mime}]"),
+            None => "[image]".into(),
+        }),
+        Some("audio") => Some(match string(item, "mimeType") {
+            Some(mime) => format!("[audio: {mime}]"),
+            None => "[audio]".into(),
+        }),
+        Some("resource" | "resource_link") => {
+            let uri = item
+                .get("resource")
+                .and_then(|resource| string(resource, "uri"))
+                .or_else(|| string(item, "uri"));
+            Some(match uri {
+                Some(uri) => format!("[resource: {uri}]"),
+                None => "[resource]".into(),
+            })
+        }
+        _ => serde_json::to_string_pretty(item).ok(),
+    }
+}
+
+fn format_maybe_json_text(text: &str) -> String {
+    let trimmed = text.trim();
+    if (trimmed.starts_with('{') || trimmed.starts_with('['))
+        && let Ok(parsed) = serde_json::from_str::<Value>(trimmed)
+        && let Ok(pretty) = serde_json::to_string_pretty(&parsed)
+    {
+        return pretty;
+    }
+    text.to_owned()
+}
+
+fn summarize_error(text: &str) -> String {
+    let first_line = text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or(text)
+        .trim();
+    let (trimmed, truncated) = truncate_chars(first_line, ROW_SUMMARY_CHARS);
+    if truncated {
+        format!("{trimmed}…")
+    } else {
+        trimmed
+    }
+}
+
+fn truncate_detail(text: Option<String>) -> (Option<String>, bool) {
+    text.map(|text| {
+        let (trimmed, truncated) = truncate_chars(&text, MAX_MCP_DETAIL_CHARS);
+        (Some(trimmed), truncated)
+    })
+    .unwrap_or((None, false))
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {
+    match text.char_indices().nth(max_chars) {
+        Some((end, _)) => (text[..end].to_owned(), true),
+        None => (text.to_owned(), false),
+    }
 }
 
 fn titleize(name: &str) -> String {

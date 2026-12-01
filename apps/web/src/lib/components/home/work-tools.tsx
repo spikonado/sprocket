@@ -1,9 +1,12 @@
+import { ChevronRight } from 'lucide-react';
 import { createElement, memo, use, useEffect, useLayoutEffect, useState } from 'react';
 import { isCommandToolKind } from '@convex/lib/commandToolKinds';
 import { fileLinkTarget, MarkdownFileLinksContext } from '$lib/chat/markdown-file-links';
+import { resolveMcpServer } from '$lib/chat/mcp-display';
 import { toolKindIcon } from '$lib/chat/tool-icons';
 import { useTranscriptExpanded, type TranscriptStore } from '$lib/home/transcript-store';
 import { useTranscriptRunRow } from '$lib/home/transcript-run';
+import type { McpToolDisplay } from '$lib/types/sprocket';
 import HighlightedCommand from './highlighted-command';
 import SaveCardButton from './save-card-button';
 
@@ -18,11 +21,70 @@ const EXPANDING_TOOLS = new Set([
 	'control_subagent',
 	'poll_subagent',
 	'poll_pr',
-	'apply_patch'
+	'apply_patch',
+	'service_call',
+	'service_describe',
+	'service_tool_describe'
 ]);
 
 function expands(name: string) {
 	return isCommandToolKind(name) || EXPANDING_TOOLS.has(name);
+}
+
+function ToolRowIcon({ name, iconUrl }: { name: string; iconUrl?: string }) {
+	const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+	if (iconUrl && failedUrl !== iconUrl) {
+		return (
+			<img
+				src={iconUrl}
+				alt=""
+				className="mt-1 size-3.5 shrink-0 rounded-[3px] object-contain"
+				loading="lazy"
+				referrerPolicy="no-referrer"
+				onError={() => setFailedUrl(iconUrl)}
+			/>
+		);
+	}
+
+	return createElement(toolKindIcon(name), {
+		className: 'mt-1 size-3.5 shrink-0',
+		'aria-hidden': true
+	});
+}
+
+function McpToolDetail({ name, mcp }: { name: string; mcp: McpToolDisplay }) {
+	const resultLabel =
+		name === 'service_describe' || name === 'service_tool_describe' ? 'Tools' : 'Result';
+
+	return (
+		<div
+			data-work-detail
+			className="border-border/70 bg-muted/40 ml-5 overflow-hidden rounded-md border text-xs"
+		>
+			{mcp.arguments ? (
+				<div className="px-2.5 py-2">
+					<div className="text-muted-foreground mb-1 text-[11px] font-medium">Arguments</div>
+					<pre className="text-foreground max-h-64 overflow-auto font-mono leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
+						{mcp.arguments}
+					</pre>
+				</div>
+			) : null}
+			{mcp.result ? (
+				<div className={`px-2.5 py-2 ${mcp.arguments ? 'border-border/60 border-t' : ''}`}>
+					<div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-[11px] font-medium">
+						<span>{resultLabel}</span>
+						{mcp.resultTruncated ? (
+							<span className="text-muted-foreground/70 font-normal">(truncated)</span>
+						) : null}
+					</div>
+					<pre className="text-foreground max-h-80 overflow-auto font-mono leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
+						{mcp.result}
+					</pre>
+				</div>
+			) : null}
+		</div>
+	);
 }
 
 const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
@@ -71,13 +133,20 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 			? fileLinkTarget(row.action.path, fileLinks.roots)
 			: null;
 
-	const hasDetail = expanded || row.hasMore || truncated || summary.includes('\n');
+	const mcp = row.mcp;
+	const mcpServer = mcp?.server ? resolveMcpServer(mcp.server) : null;
+	const hasMcpDetail = Boolean(mcp?.arguments || mcp?.result);
 
-	let commandEnd = 0;
+	const hasDetail = mcp
+		? expanded || row.hasMore || hasMcpDetail
+		: expanded || row.hasMore || truncated || summary.includes('\n');
 
-	const detail = row.commands?.map(({ start, text }, index) => {
-		const prefix = summary.slice(commandEnd, start);
-		commandEnd = start + text.length;
+	const commands = row.commands;
+
+	const detail = commands?.map(({ start, text }, index) => {
+		const prev = index > 0 ? commands[index - 1] : undefined;
+		const previousEnd = prev ? prev.start + prev.text.length : 0;
+		const prefix = summary.slice(previousEnd, start);
 
 		return (
 			<span key={index}>
@@ -86,6 +155,9 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 			</span>
 		);
 	});
+
+	const lastCommand = commands?.at(-1);
+	const commandEnd = lastCommand ? lastCommand.start + lastCommand.text.length : 0;
 
 	let onClick: (() => void) | undefined;
 
@@ -96,27 +168,77 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 	}
 
 	const title =
-		!expandable && (truncated || row.hasMore) ? `${summary}${row.hasMore ? '…' : ''}` : undefined;
+		!onClick && (truncated || row.hasMore) ? `${summary}${row.hasMore ? '…' : ''}` : undefined;
+
+	const isServiceCall = row.name === 'service_call' && mcp !== undefined;
+	const isListedTools = row.label === 'Listed Tools';
+	const isMcpWithServer = !isServiceCall && mcpServer !== null;
 
 	const content = (
 		<>
-			{createElement(toolKindIcon(row.name), {
-				className: 'mt-1 size-3.5 shrink-0',
-				'aria-hidden': true
-			})}
-			{row.label ? (
-				<span className="shrink-0">
-					{row.label}
-					{summary ? ':' : ''}
-				</span>
-			) : null}
-			<span ref={setSummaryElement} className="min-w-0 truncate">
-				{summary}
-			</span>
+			<ToolRowIcon name={row.name} iconUrl={mcpServer?.iconUrl} />
+			{isServiceCall ? (
+				<>
+					{mcpServer ? (
+						<span className="text-foreground/85 shrink-0 font-medium">{mcpServer.name}</span>
+					) : null}
+					{mcpServer && mcp.tool ? (
+						<span className="text-muted-foreground/50 shrink-0" aria-hidden="true">
+							·
+						</span>
+					) : null}
+					{mcp.tool ? (
+						<span className="text-foreground/90 shrink-0 font-mono text-[12px]">{mcp.tool}</span>
+					) : null}
+					{summary ? (
+						<span ref={setSummaryElement} className="min-w-0 truncate">
+							{summary}
+						</span>
+					) : null}
+				</>
+			) : isMcpWithServer ? (
+				<>
+					{row.label ? <span className="shrink-0">{row.label}:</span> : null}
+					<span className="text-foreground/85 shrink-0 font-medium">{mcpServer.name}</span>
+					{!isListedTools && summary ? (
+						<span className="text-muted-foreground/50 shrink-0" aria-hidden="true">
+							·
+						</span>
+					) : null}
+					{summary ? (
+						<span
+							ref={setSummaryElement}
+							className={
+								isListedTools ? 'min-w-0 truncate' : 'min-w-0 truncate font-mono text-[12px]'
+							}
+						>
+							{summary}
+						</span>
+					) : null}
+				</>
+			) : (
+				<>
+					{row.label ? (
+						<span className="shrink-0">
+							{row.label}
+							{summary ? ':' : ''}
+						</span>
+					) : null}
+					<span ref={setSummaryElement} className="min-w-0 truncate">
+						{summary}
+					</span>
+				</>
+			)}
 			{statusClass ? (
 				<span className={`shrink-0 ${statusClass}`}>
 					({row.status === 'cancelled' ? 'stopped' : row.status})
 				</span>
+			) : null}
+			{mcp && expandable && hasDetail ? (
+				<ChevronRight
+					className={`text-muted-foreground/60 mt-1 size-3.5 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
+					aria-hidden="true"
+				/>
 			) : null}
 		</>
 	);
@@ -160,7 +282,9 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 					{content}
 				</div>
 			)}
-			{showsDetail ? (
+			{showsDetail && mcp && hasMcpDetail ? (
+				<McpToolDetail name={row.name} mcp={mcp} />
+			) : showsDetail && !mcp ? (
 				<p
 					data-work-detail
 					className="bg-muted/50 text-foreground ml-5 max-h-80 overflow-y-auto rounded-md px-2 py-1.5 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap"

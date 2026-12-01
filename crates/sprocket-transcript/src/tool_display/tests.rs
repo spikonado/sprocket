@@ -116,26 +116,26 @@ fn tool_labels_and_summaries() {
         (
             "service_describe",
             json!({"server": "linear"}),
-            Some("Described Service Tools"),
-            "linear",
+            Some("Listed Tools"),
+            "",
         ),
         (
             "service_tool_describe",
             json!({"paths": ["linear/search", "linear/create_issue"]}),
-            Some("Described Service Tools"),
-            "linear/search, linear/create_issue",
+            Some("Read Tool Schemas"),
+            "search, create_issue",
         ),
         (
             "service_describe",
             json!({"paths": ["linear/search", "linear/create_issue"]}),
-            Some("Described Service Tools"),
-            "linear/search, linear/create_issue",
+            Some("Read Tool Schemas"),
+            "search, create_issue",
         ),
         (
             "request_integration",
             json!({"integration": "github"}),
             Some("Requested Integration"),
-            "github",
+            "",
         ),
         (
             "request_integration",
@@ -147,7 +147,7 @@ fn tool_labels_and_summaries() {
             "request_connector",
             json!({"connector": "github"}),
             Some("Requested Integration"),
-            "github",
+            "",
         ),
         (
             "request_connector",
@@ -425,4 +425,138 @@ fn row_summary_is_one_line_and_unicode_safe() {
         assert_eq!(row.summary, preview);
         assert_eq!(actual_has_more, has_more);
     }
+}
+
+#[test]
+fn mcp_tool_calls_expose_server_tool_arguments_and_results() {
+    let full = display(
+        "service_call",
+        json!({
+            "path": "built-in:posthog/query-run",
+            "arguments": { "limit": 10, "query": "SELECT count()\nFROM events" }
+        }),
+        Some(json!({
+            "content": [{ "type": "text", "text": "{\"rows\":[[42]]}" }],
+            "isError": false
+        })),
+    );
+    assert_eq!(full.label, None);
+    assert_eq!(
+        full.summary,
+        "limit=10, query=\"SELECT count() FROM events\""
+    );
+    assert_eq!(full.status, ToolStatus::Completed);
+    assert_eq!(full.error, None);
+    let mcp = full.mcp.as_ref().expect("mcp display");
+    assert_eq!(mcp.server.as_deref(), Some("built-in:posthog"));
+    assert_eq!(mcp.tool.as_deref(), Some("query-run"));
+    assert!(
+        mcp.arguments
+            .as_deref()
+            .unwrap()
+            .contains("\"query\": \"SELECT count()\\nFROM events\"")
+    );
+    assert_eq!(
+        mcp.result.as_deref(),
+        Some("{\n  \"rows\": [\n    [\n      42\n    ]\n  ]\n}")
+    );
+    assert!(!mcp.result_truncated);
+
+    let (preview, has_more) = shortened(full);
+    assert!(has_more);
+    let preview_mcp = preview.mcp.as_ref().expect("preview mcp");
+    assert_eq!(preview_mcp.server.as_deref(), Some("built-in:posthog"));
+    assert_eq!(preview_mcp.tool.as_deref(), Some("query-run"));
+    assert_eq!(preview_mcp.arguments, None);
+    assert_eq!(preview_mcp.result, None);
+}
+
+#[test]
+fn mcp_tool_call_handles_stringified_payloads_and_is_error() {
+    let error_call = display(
+        "service_call",
+        json!({
+            "path": "built-in:linear/get_issue",
+            "arguments": "{\"id\":\"ENG-999\"}"
+        }),
+        Some(json!({
+            "content": "[{\"type\":\"text\",\"text\":\"Issue ENG-999 not found\"}]",
+            "isError": true
+        })),
+    );
+    assert_eq!(error_call.status, ToolStatus::Failed);
+    assert_eq!(error_call.error.as_deref(), Some("Issue ENG-999 not found"));
+    assert_eq!(error_call.summary, "id=\"ENG-999\"");
+    // Short single-line error is not duplicated into result.
+    assert_eq!(error_call.mcp.as_ref().unwrap().result, None);
+
+    let structured = display(
+        "service_call",
+        json!({ "path": "custom:local:cad/export", "arguments": {} }),
+        Some(json!({ "structuredContent": "{\"saved\":true}" })),
+    );
+    assert_eq!(structured.summary, "");
+    assert_eq!(structured.mcp.as_ref().unwrap().arguments, None);
+    assert_eq!(
+        structured.mcp.as_ref().unwrap().result.as_deref(),
+        Some("{\n  \"saved\": true\n}")
+    );
+}
+
+#[test]
+fn mcp_discovery_and_request_tools_include_server_and_counts() {
+    let described = display(
+        "service_describe",
+        json!({ "server": "built-in:posthog" }),
+        Some(json!({
+            "tools": [
+                { "path": "built-in:posthog/query-run", "policy": "enabled" },
+                { "path": "built-in:posthog/events-list", "policy": "ask" }
+            ]
+        })),
+    );
+    assert_eq!(described.label.as_deref(), Some("Listed Tools"));
+    assert_eq!(described.summary, "(2 tools)");
+    assert_eq!(
+        described.mcp.as_ref().unwrap().server.as_deref(),
+        Some("built-in:posthog")
+    );
+    assert_eq!(
+        described.mcp.as_ref().unwrap().result.as_deref(),
+        Some("query-run\nevents-list")
+    );
+
+    let schema = display(
+        "service_tool_describe",
+        json!({ "paths": ["built-in:posthog/query-run"] }),
+        Some(json!({
+            "tools": [{
+                "path": "built-in:posthog/query-run",
+                "description": "Run a HogQL query\nSecond line"
+            }]
+        })),
+    );
+    assert_eq!(schema.label.as_deref(), Some("Read Tool Schema"));
+    assert_eq!(schema.summary, "query-run");
+    assert_eq!(
+        schema.mcp.as_ref().unwrap().result.as_deref(),
+        Some("query-run: Run a HogQL query")
+    );
+
+    let request = display(
+        "request_integration",
+        json!({ "integration": "built-in:posthog" }),
+        None,
+    );
+    assert_eq!(
+        request.mcp.as_ref().unwrap().server.as_deref(),
+        Some("built-in:posthog")
+    );
+
+    let search = display(
+        "search_integrations",
+        json!({ "query": "analytics" }),
+        Some(json!({ "results": [{}, {}] })),
+    );
+    assert_eq!(search.summary, "analytics (2 results)");
 }

@@ -86,6 +86,14 @@ export type TranscriptScopeRequest = {
 	threadId: Id<'threadRecords'>;
 };
 
+export type McpToolDisplay = {
+	server?: string;
+	tool?: string;
+	arguments?: string;
+	result?: string;
+	resultTruncated?: boolean;
+};
+
 export type TranscriptRow = { id: string; runId: string } & (
 	| { kind: 'prompt'; text: string; attachments: MessageAttachment[] }
 	| { kind: 'text'; text: string; running: boolean }
@@ -104,6 +112,7 @@ export type TranscriptRow = { id: string; runId: string } & (
 				| { kind: 'openFile'; path: string }
 				| { kind: 'openUrl'; url: string }
 				| { kind: 'saveCard' };
+			mcp?: McpToolDisplay;
 	  }
 );
 

@@ -209,6 +209,15 @@ const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind
 				z.object({ kind: z.literal('openUrl'), url: z.string() }),
 				z.object({ kind: z.literal('saveCard') })
 			])
+			.optional(),
+		mcp: z
+			.object({
+				server: z.string().optional(),
+				tool: z.string().optional(),
+				arguments: z.string().optional(),
+				result: z.string().optional(),
+				resultTruncated: z.boolean().optional()
+			})
 			.optional()
 	})
 ]);
