@@ -130,7 +130,7 @@ async fn register_file(
                 .map_err(tool_error)?
                 .map(|binding| binding.local_path)
                 .unwrap_or_else(|| file.local_path.clone());
-            let binding = bindings.reserve(path);
+            let binding = bindings.reserve(path).map_err(tool_error)?;
             if binding.content_hash.is_empty() {
                 binding.content_hash = content_hash(&file.content);
             }

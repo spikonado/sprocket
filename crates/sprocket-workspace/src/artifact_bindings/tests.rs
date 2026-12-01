@@ -13,7 +13,7 @@ fn cancelled_download_finishes_file_and_baseline_before_unlocking() {
             ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
         std::fs::write(dir.path().join("notes.md"), "old").unwrap();
         let mut guard = store.lock().await.unwrap();
-        let mut binding = guard.reserve("notes.md".into()).clone();
+        let mut binding = guard.reserve("notes.md".into()).unwrap().clone();
         binding.artifact_id = Some("artifact".into());
         binding.content_hash = content_hash("old");
         binding.synced_revision = Some(1);
@@ -29,7 +29,9 @@ fn cancelled_download_finishes_file_and_baseline_before_unlocking() {
         ready.await.unwrap();
         binding.content_hash = content_hash("downloaded");
         binding.synced_revision = Some(2);
-        let mut download = Box::pin(guard.replace_content(binding.clone(), "downloaded"));
+        let mut relative = binding.clone();
+        relative.local_path = "notes.md".into();
+        let mut download = Box::pin(guard.replace_content(relative, "downloaded"));
         assert!(
             std::future::poll_fn(|cx| {
                 std::task::Poll::Ready(std::future::Future::poll(download.as_mut(), cx))
@@ -59,10 +61,14 @@ async fn deletion_removes_local_files_and_bindings_and_allows_readding() {
         .await
         .unwrap();
     let mut guard = store.lock().await.unwrap();
-    let binding = guard.reserve("notes.md".into());
+    let binding = guard.reserve("notes.md".into()).unwrap();
     binding.artifact_id = Some("deleted".into());
     let old_registration = binding.registration_id.clone();
-    let pending_registration = guard.reserve("pending.md".into()).registration_id.clone();
+    let pending_registration = guard
+        .reserve("pending.md".into())
+        .unwrap()
+        .registration_id
+        .clone();
     guard.persist().await.unwrap();
     guard.delete_artifact(dir.path(), "deleted").await.unwrap();
     guard.delete_artifact(dir.path(), "deleted").await.unwrap();
@@ -76,7 +82,7 @@ async fn deletion_removes_local_files_and_bindings_and_allows_readding() {
             .any(|binding| binding.registration_id == pending_registration)
     );
     assert_ne!(
-        guard.reserve("notes.md".into()).registration_id,
+        guard.reserve("notes.md".into()).unwrap().registration_id,
         old_registration
     );
     assert!(!dir.path().join("notes.md").exists());
@@ -94,7 +100,7 @@ async fn deletion_handles_absolute_paths_and_already_missing_files() {
         ("absolute", path.to_str().unwrap()),
         ("missing", "missing.md"),
     ] {
-        guard.reserve(path.into()).artifact_id = Some(id.into());
+        guard.reserve(path.into()).unwrap().artifact_id = Some(id.into());
     }
     guard.persist().await.unwrap();
     guard.delete_artifact(dir.path(), "absolute").await.unwrap();
@@ -112,7 +118,7 @@ async fn deletion_failure_keeps_the_binding_and_does_not_remove_directories() {
     std::fs::write(path.join("keep.md"), "source").unwrap();
     let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
     let mut guard = store.lock().await.unwrap();
-    guard.reserve("notes.md".into()).artifact_id = Some("artifact".into());
+    guard.reserve("notes.md".into()).unwrap().artifact_id = Some("artifact".into());
     guard.persist().await.unwrap();
     assert!(guard.delete_artifact(dir.path(), "artifact").await.is_err());
     assert_eq!(
@@ -139,18 +145,42 @@ async fn deletion_unlinks_a_registered_symlink_without_deleting_its_target() {
     std::os::unix::fs::symlink("target.md", &link).unwrap();
     let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
     let mut guard = store.lock().await.unwrap();
-    guard.reserve("notes.md".into()).artifact_id = Some("artifact".into());
+    guard.reserve("notes.md".into()).unwrap().artifact_id = Some("artifact".into());
     guard.persist().await.unwrap();
     drop(guard);
     let reopened =
         ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
     let mut guard = reopened.lock().await.unwrap();
+    let mut binding = guard.get("artifact").unwrap().clone();
+    binding.local_path = "notes.md".into();
+    binding.content_hash = content_hash("downloaded");
+    binding.synced_revision = Some(2);
+    guard.replace_content(binding, "downloaded").await.unwrap();
     guard.delete_artifact(dir.path(), "artifact").await.unwrap();
     assert!(std::fs::symlink_metadata(link).is_err());
     assert_eq!(
         std::fs::read_to_string(dir.path().join("target.md")).unwrap(),
-        "source"
+        "downloaded"
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn reservation_reports_non_utf8_resolved_paths_as_errors() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join(std::ffi::OsString::from_vec(vec![0xff]));
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("notes.md"), "source").unwrap();
+    std::os::unix::fs::symlink(&target, dir.path().join("link")).unwrap();
+    let file = crate::read_artifact_file(dir.path(), "link/notes.md")
+        .await
+        .unwrap();
+    let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
+    let mut guard = store.lock().await.unwrap();
+    let error = guard.reserve(file.local_path).unwrap_err();
+    assert!(error.to_string().contains("UTF-8"));
 }
 
 #[cfg(unix)]
@@ -168,7 +198,7 @@ async fn binding_paths_resolve_symlink_parents_before_dot_dot_for_existing_and_m
         }
         std::fs::write(dir.path().join(name), "unrelated").unwrap();
         let path = format!("link/../{name}");
-        let mut binding = guard.reserve(path.clone()).clone();
+        let mut binding = guard.reserve(path.clone()).unwrap().clone();
         binding.artifact_id = Some(name.into());
         binding.local_path = path.clone();
         guard.bind(binding).unwrap();
@@ -314,7 +344,7 @@ async fn bindings_survive_restart_share_workspaces_and_isolate_accounts() {
     let dir = tempfile::tempdir().unwrap();
     let store = ArtifactBindings::new(dir.path(), "deployment", "alice", Path::new("/ws"));
     let mut guard = store.lock().await.unwrap();
-    let entry = guard.reserve("notes.md".into());
+    let entry = guard.reserve("notes.md".into()).unwrap();
     entry.artifact_id = Some("artifact".into());
     entry.content_hash = content_hash("hello");
     guard.persist().await.unwrap();
@@ -387,7 +417,7 @@ async fn equivalent_paths_cannot_bind_different_artifacts() {
     let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
     save_new_file(dir.path(), "doc.md", "hello").await.unwrap();
     let mut guard = store.lock().await.unwrap();
-    let mut binding = guard.reserve("doc.md".into()).clone();
+    let mut binding = guard.reserve("doc.md".into()).unwrap().clone();
     binding.artifact_id = Some("first".into());
     guard.bind(binding.clone()).unwrap();
     binding.artifact_id = Some("second".into());
@@ -550,7 +580,8 @@ async fn concurrent_workspaces_keep_each_others_updates() {
         );
         tasks.spawn(async move {
             let mut guard = store.lock().await.unwrap();
-            guard.reserve("notes.md".into()).artifact_id = Some(format!("artifact-{index}"));
+            guard.reserve("notes.md".into()).unwrap().artifact_id =
+                Some(format!("artifact-{index}"));
             guard.persist().await.unwrap();
         });
     }
@@ -569,7 +600,7 @@ async fn missing_file_untracks_without_remembering_the_old_destination() {
         .await
         .unwrap();
     let mut guard = store.lock().await.unwrap();
-    guard.reserve("notes.md".into()).artifact_id = Some("artifact".into());
+    guard.reserve("notes.md".into()).unwrap().artifact_id = Some("artifact".into());
     guard.persist().await.unwrap();
     assert!(!guard.remove_missing_files().await.unwrap());
     std::fs::remove_file(dir.path().join("notes.md")).unwrap();
@@ -581,7 +612,10 @@ async fn missing_file_untracks_without_remembering_the_old_destination() {
         .await
         .unwrap();
     let mut guard = store.lock().await.unwrap();
-    guard.reserve(path.to_str().unwrap().into()).artifact_id = Some("artifact".into());
+    guard
+        .reserve(path.to_str().unwrap().into())
+        .unwrap()
+        .artifact_id = Some("artifact".into());
     guard.persist().await.unwrap();
     assert_eq!(Path::new(&guard.get("artifact").unwrap().local_path), path);
     assert!(!dir.path().join("notes.md").exists());
@@ -596,7 +630,7 @@ async fn inaccessible_paths_remain_tracked_while_missing_files_are_removed() {
     let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
     let mut guard = store.lock().await.unwrap();
     for name in ["missing.md", "loop.md", "healthy.md"] {
-        guard.reserve(name.into()).artifact_id = Some(name.into());
+        guard.reserve(name.into()).unwrap().artifact_id = Some(name.into());
     }
     guard.persist().await.unwrap();
     assert!(guard.remove_missing_files().await.unwrap());

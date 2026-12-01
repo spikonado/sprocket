@@ -35,7 +35,7 @@ async fn committed_registration_survives_readback_failure() {
         directory.path(),
     );
     let mut bindings = store.lock().await.unwrap();
-    let reservation = bindings.reserve("doc.md".into());
+    let reservation = bindings.reserve("doc.md".into()).unwrap();
     reservation.content_hash = content_hash("original");
     let mut binding = reservation.clone();
     bindings.persist().await.unwrap();
@@ -62,7 +62,7 @@ async fn registration_readback_confirms_matching_bytes_or_preserves_retry_baseli
             directory.path(),
         );
         let mut bindings = store.lock().await.unwrap();
-        let reservation = bindings.reserve("doc.md".into());
+        let reservation = bindings.reserve("doc.md".into()).unwrap();
         reservation.content_hash = content_hash("original");
         let mut binding = reservation.clone();
         bindings.persist().await.unwrap();

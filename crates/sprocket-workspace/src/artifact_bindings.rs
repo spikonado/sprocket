@@ -211,7 +211,7 @@ impl BindingGuard {
         binding: ArtifactBinding,
         content: &str,
     ) -> anyhow::Result<()> {
-        let destination = canonical_path(Path::new(&binding.local_path));
+        let destination = canonical_path(&self.workspace.join(&binding.local_path));
         let content = content.to_owned();
         self.bind(binding)?;
         let bindings = self.bindings.clone();
@@ -355,9 +355,8 @@ impl BindingGuard {
         self.persist().await
     }
 
-    pub fn reserve(&mut self, path: String) -> &mut ArtifactBinding {
-        let path = canonical_binding_path(&self.workspace, &path)
-            .expect("reserved artifact path was validated");
+    pub fn reserve(&mut self, path: String) -> anyhow::Result<&mut ArtifactBinding> {
+        let path = canonical_binding_path(&self.workspace, &path)?;
         let index = self
             .bindings
             .iter()
@@ -373,7 +372,7 @@ impl BindingGuard {
                 });
                 self.bindings.len() - 1
             });
-        &mut self.bindings[index]
+        Ok(&mut self.bindings[index])
     }
 
     pub fn bind(&mut self, mut binding: ArtifactBinding) -> anyhow::Result<()> {
