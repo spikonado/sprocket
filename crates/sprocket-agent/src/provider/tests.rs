@@ -460,6 +460,7 @@ fn native_items_strip_duplicates_and_restore_on_replay() {
         &anthropic_call_native,
         &chat_call_native,
     ];
+    assert_eq!(message.content.len(), expected.len());
     for (content, native) in message.content.iter().zip(expected) {
         assert_eq!(content.native_item(), Some(native));
     }
