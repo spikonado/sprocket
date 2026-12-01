@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,11 +34,100 @@ const SKILLS = {
 	}
 };
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const INTEGRATION_SKILLS = [
+	{
+		integration: 'github',
+		name: 'gh',
+		upstream: 'cli/cli/trunk/skills/gh/SKILL.md'
+	},
+	{
+		integration: 'supabase',
+		name: 'supabase',
+		upstream: 'supabase/agent-skills/main/skills/supabase/SKILL.md'
+	},
+	{
+		integration: 'supabase',
+		name: 'supabase-postgres-best-practices',
+		upstream: 'supabase/agent-skills/main/skills/supabase-postgres-best-practices/SKILL.md'
+	},
+	{
+		integration: 'stripe',
+		name: 'stripe-best-practices',
+		upstream: 'stripe/ai/main/skills/stripe-best-practices/SKILL.md'
+	},
+	{
+		integration: 'railway',
+		name: 'use-railway',
+		upstream: 'railwayapp/railway-skills/main/plugins/railway/skills/use-railway/SKILL.md'
+	},
+	{
+		integration: 'huggingface',
+		name: 'hf-cli',
+		upstream: 'huggingface/skills/main/skills/hf-cli/SKILL.md'
+	},
+	{
+		integration: 'sentry',
+		name: 'sentry-debug-issue',
+		upstream: 'getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/SKILL.md'
+	},
+	{
+		integration: 'sentry',
+		name: 'sentry-instrument',
+		upstream: 'getsentry/sentry-for-ai/main/src/skills/sentry-instrument/SKILL.md'
+	},
+	{
+		integration: 'sentry',
+		name: 'sentry-create-alert',
+		upstream: 'getsentry/sentry-for-ai/main/src/skills/sentry-create-alert/SKILL.md'
+	},
+	{
+		integration: 'neon',
+		name: 'neon',
+		upstream: 'neondatabase/agent-skills/main/skills/neon/SKILL.md'
+	},
+	{
+		integration: 'neon',
+		name: 'neon-postgres',
+		upstream: 'neondatabase/agent-skills/main/skills/neon-postgres/SKILL.md'
+	},
+	{
+		integration: 'resend',
+		name: 'resend',
+		upstream: 'resend/resend-skills/main/skills/resend/SKILL.md'
+	},
+	{
+		integration: 'resend',
+		name: 'email-best-practices',
+		upstream: 'resend/resend-skills/main/skills/email-best-practices/SKILL.md'
+	},
+	{
+		integration: 'sanity',
+		name: 'sanity-best-practices',
+		upstream: 'sanity-io/agent-toolkit/main/skills/sanity-best-practices/SKILL.md'
+	},
+	{
+		integration: 'clerk',
+		name: 'clerk',
+		upstream: 'clerk/skills/main/skills/clerk/SKILL.md'
+	},
+	{
+		integration: 'circleci',
+		name: 'circleci-builds',
+		upstream: 'CircleCI-Public/skills/main/plugins/circleci/skills/builds/SKILL.md'
+	},
+	{
+		integration: 'circleci',
+		name: 'circleci-config',
+		upstream: 'CircleCI-Public/skills/main/plugins/circleci/skills/config/SKILL.md'
+	}
+];
 
-for (const [name, { upstream, tool = name, description }] of Object.entries(SKILLS)) {
-	if (!upstream.includes('{version}') && !process.argv.includes('--include-unversioned')) {
-		continue;
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const includeUnversioned = process.argv.includes('--include-unversioned');
+
+async function syncSkill({ name, upstream, tool = name, description, destination }) {
+	if (!upstream.includes('{version}') && !includeUnversioned) {
+		return;
 	}
 
 	let source = upstream;
@@ -58,12 +147,48 @@ for (const [name, { upstream, tool = name, description }] of Object.entries(SKIL
 		throw new Error(`Download failed for ${url}: ${response.status}`);
 	}
 
-	await writeFile(
-		join(root, 'crates/sprocket-workspace/skills', name, 'SKILL.md'),
-		`---\nname: ${name}\ndescription: ${description}\n---\n` +
-			// Built-in skills ship as one file, so links to sibling files must point at upstream.
-			(await response.text())
-				.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
-				.replaceAll('](references/', `](${url.replace(/\/SKILL\.md$/, '')}/references/`)
-	);
+	const baseUrl = url.replace(/\/SKILL\.md$/, '');
+	const raw = await response.text();
+	let content;
+
+	if (description) {
+		content =
+			`---\nname: ${name}\ndescription: ${description}\n---\n` +
+			raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+	} else {
+		const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+
+		if (!match) {
+			throw new Error(`Missing frontmatter in ${url}`);
+		}
+
+		const frontmatter = /^name:.*$/m.test(match[1])
+			? match[1].replace(/^name:.*$/m, `name: ${name}`)
+			: `name: ${name}\n${match[1]}`;
+
+		content = `---\n${frontmatter}\n---\n${raw.slice(match[0].length)}`;
+	}
+
+	// Built-in skills ship as one file, so links to sibling files must point at upstream.
+	content = content
+		.replaceAll('](references/', `](${baseUrl}/references/`)
+		.replaceAll('](./references/', `](${baseUrl}/references/`);
+
+	await mkdir(dirname(destination), { recursive: true });
+	await writeFile(destination, content);
+}
+
+for (const [name, entry] of Object.entries(SKILLS)) {
+	await syncSkill({
+		name,
+		...entry,
+		destination: join(root, 'crates/sprocket-workspace/skills', name, 'SKILL.md')
+	});
+}
+
+for (const entry of INTEGRATION_SKILLS) {
+	await syncSkill({
+		...entry,
+		destination: join(root, 'integrations', entry.integration, 'skills', entry.name, 'SKILL.md')
+	});
 }

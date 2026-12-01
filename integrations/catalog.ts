@@ -173,11 +173,11 @@ export function integrationEnabled(
 }
 
 export function installsSoftware({ installer }: Pick<IntegrationPackage, 'installer'>) {
-	return (
-		installer === kicad.installer ||
-		installer === vercel.installer ||
-		installer === solidcraft.installer
-	);
+	return Boolean(installer && installer !== github.installer);
+}
+
+export function hasRemoteMcp({ components }: Pick<IntegrationPackage, 'components'>) {
+	return components.some((component) => component.type === 'mcp' && 'url' in component);
 }
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>

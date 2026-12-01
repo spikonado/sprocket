@@ -122,7 +122,8 @@ export function McpConnectorPanel({
 	onConnected,
 	catalog,
 	loading = false,
-	enablement
+	enablement,
+	softwareAction
 }: {
 	userId: string;
 	localApi: McpApi | null;
@@ -133,6 +134,7 @@ export function McpConnectorPanel({
 	catalog?: RemoteMcpIntegration;
 	loading?: boolean;
 	enablement?: ReactNode;
+	softwareAction?: ReactNode;
 }) {
 	useOnConnected(remote?.status === 'connected', onConnected);
 	const needsAuth = remote?.status === 'needs_auth';
@@ -162,6 +164,7 @@ export function McpConnectorPanel({
 			actions={
 				<>
 					{enablement}
+					{softwareAction}
 					{oauth.button}
 					{!notConnected && (
 						<McpRemoveButton
@@ -255,7 +258,8 @@ export function CatalogConnectorSetup({
 	entry,
 	onConnected,
 	onRemoved,
-	enablement
+	enablement,
+	softwareAction
 }: {
 	userId: string;
 	localApi: McpApi | null;
@@ -263,6 +267,7 @@ export function CatalogConnectorSetup({
 	onConnected?: () => void;
 	onRemoved?: () => void;
 	enablement?: ReactNode;
+	softwareAction?: ReactNode;
 }) {
 	const servers = useQuery(api.mcpServers.listMine, {});
 	const remote = servers?.find((server) => server.integrationId === entry.integrationId);
@@ -286,6 +291,7 @@ export function CatalogConnectorSetup({
 			onRemoved={onRemoved}
 			loading={servers === undefined}
 			enablement={enablement}
+			softwareAction={softwareAction}
 		/>
 	);
 }
@@ -782,7 +788,8 @@ export function RemoteConnectorSetup({
 	integrationId,
 	onConnected,
 	onRemoved,
-	enablement
+	enablement,
+	softwareAction
 }: {
 	userId: string;
 	localApi: McpApi | null;
@@ -790,6 +797,7 @@ export function RemoteConnectorSetup({
 	onConnected?: () => void;
 	onRemoved?: () => void;
 	enablement?: ReactNode;
+	softwareAction?: ReactNode;
 }) {
 	const servers = useQuery(api.mcpServers.listMine, {});
 	const remote = servers?.find((server) => server.integrationId === integrationId);
@@ -814,6 +822,7 @@ export function RemoteConnectorSetup({
 			onConnected={onConnected}
 			onRemoved={onRemoved}
 			enablement={enablement}
+			softwareAction={softwareAction}
 		/>
 	);
 }

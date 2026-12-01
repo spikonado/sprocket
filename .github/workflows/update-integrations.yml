@@ -39,14 +39,23 @@ jobs:
           paths=()
           body='Automated weekly update.'
           # One upstream outage shouldn't hold back the other integration.
-          if bun integrations/vercel/update-release.mjs; then
-            if [[ -n "$(git status --porcelain -- integrations/vercel/releases.json)" ]]; then
-              changes+=("Vercel CLI to $(jq -r .version integrations/vercel/releases.json)")
-              paths+=(integrations/vercel/releases.json)
+          for entry in \
+            "vercel:Vercel CLI" \
+            "supabase:Supabase CLI" \
+            "fly:Fly CLI" \
+            "railway:Railway CLI" \
+            "stripe:Stripe CLI"; do
+            id="${entry%%:*}"
+            label="${entry#*:}"
+            if bun "integrations/$id/update-release.mjs"; then
+              if [[ -n "$(git status --porcelain -- "integrations/$id/releases.json")" ]]; then
+                changes+=("$label to $(jq -r .version "integrations/$id/releases.json")")
+                paths+=("integrations/$id/releases.json")
+              fi
+            else
+              failed+=("$label")
             fi
-          else
-            failed+=(Vercel)
-          fi
+          done
           if bun integrations/kicad/update-release.mjs; then
             if [[ -n "$(git status --porcelain -- integrations/kicad/releases.json integrations/kicad/requirements.txt)" ]]; then
               version="v$(jq -r .version integrations/kicad/releases.json)"

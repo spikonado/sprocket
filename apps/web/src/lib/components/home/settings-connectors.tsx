@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
 	builtInId,
+	hasRemoteMcp,
 	integrationCatalog,
 	integrationEnabled,
 	installsSoftware,
@@ -58,9 +59,13 @@ type Selection =
 	| { type: 'remote'; integrationId: string }
 	| { type: 'catalog'; entry: RemoteMcpIntegration };
 
-const localPackages = integrationCatalog.filter((entry) => entry.installer);
+const localPackages = integrationCatalog.filter((entry) => entry.installer && !hasRemoteMcp(entry));
 
-function selectionId(selection: Selection | null, servers: RemoteMcpServer[] | undefined) {
+function selectionId(
+	selection: Selection | null,
+	servers: RemoteMcpServer[] | undefined,
+	bundle: IntegrationBundleStatus | undefined
+) {
 	switch (selection?.type) {
 		case 'builtin':
 			return builtInId(selection.entry);
@@ -69,7 +74,8 @@ function selectionId(selection: Selection | null, servers: RemoteMcpServer[] | u
 		case 'remote':
 			return selection.integrationId;
 		case 'catalog':
-			return servers?.some((server) => server.integrationId === selection.entry.integrationId)
+			return servers?.some((server) => server.integrationId === selection.entry.integrationId) ||
+				(bundle !== undefined && bundle.state !== 'notInstalled')
 				? selection.entry.integrationId
 				: null;
 
@@ -97,11 +103,13 @@ export default function SettingsConnectors({
 	};
 
 	const bundle =
-		selection?.type === 'builtin'
+		selection?.type === 'builtin' || selection?.type === 'catalog'
 			? bundles?.find((entry) => entry.id === selection.entry.id)
-			: undefined;
+			: selection?.type === 'remote'
+				? bundles?.find((entry) => builtInId(entry) === selection.integrationId)
+				: undefined;
 
-	const preferenceId = selectionId(selection, mcp.remote);
+	const preferenceId = selectionId(selection, mcp.remote, bundle);
 
 	return (
 		<section className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -239,11 +247,26 @@ function ConnectorList({
 		(integration) => !addedLocal.includes(integration) && matches(integration.entry)
 	);
 
+	const addedHybrid = remoteMcpCatalog.flatMap((entry) => {
+		if (!installsSoftware(entry) || addedIntegrationIds.has(entry.integrationId)) return [];
+
+		const bundle = bundles?.find((candidate) => candidate.id === entry.id);
+
+		if (!bundle || bundle.state === 'notInstalled') return [];
+
+		return [{ entry, bundle, enabled: integrationEnabled(preferences, entry.integrationId) }];
+	});
+
+	const addedHybridIds = new Set(addedHybrid.map(({ entry }) => entry.integrationId));
+
 	const availableRemote =
 		mcp.remote === undefined
 			? []
 			: remoteMcpCatalog.filter(
-					(entry) => !addedIntegrationIds.has(entry.integrationId) && matches(entry)
+					(entry) =>
+						!addedIntegrationIds.has(entry.integrationId) &&
+						!addedHybridIds.has(entry.integrationId) &&
+						matches(entry)
 				);
 
 	const available = [
@@ -289,6 +312,32 @@ function ConnectorList({
 								</>
 							}
 							onOpen={() => onSelect({ type: 'builtin', entry })}
+						/>
+					))}
+					{addedHybrid.map(({ entry, bundle, enabled }) => (
+						<ConnectorRow
+							key={entry.integrationId}
+							logo={integrationLogo(entry)}
+							name={entry.name}
+							detail={entry.description}
+							actions={
+								<>
+									<AccountEnablement
+										id={entry.integrationId}
+										name={entry.name}
+										enabled={enabled}
+										loading={preferences === undefined}
+									/>
+									<IntegrationSoftwareAction
+										userId={userId}
+										localApi={localApi}
+										entry={entry}
+										bundle={bundle}
+										onChange={onChange}
+									/>
+								</>
+							}
+							onOpen={() => onSelect({ type: 'catalog', entry })}
 						/>
 					))}
 					{mcp.local?.map((connector) => (
@@ -458,6 +507,24 @@ function ConnectorDetail({
 	onRemoved: () => void;
 	enablement: ReactNode;
 }) {
+	const catalogEntry =
+		selection.type === 'catalog'
+			? selection.entry
+			: selection.type === 'remote'
+				? remoteMcpIntegration(selection.integrationId)
+				: undefined;
+
+	const softwareAction =
+		catalogEntry && installsSoftware(catalogEntry) ? (
+			<IntegrationSoftwareAction
+				userId={userId}
+				localApi={localApi}
+				entry={catalogEntry}
+				bundle={bundle}
+				onChange={onChange}
+			/>
+		) : null;
+
 	switch (selection.type) {
 		case 'local':
 			return (
@@ -477,6 +544,7 @@ function ConnectorDetail({
 					integrationId={selection.integrationId}
 					onRemoved={onRemoved}
 					enablement={enablement}
+					softwareAction={softwareAction}
 				/>
 			);
 		case 'catalog':
@@ -487,6 +555,7 @@ function ConnectorDetail({
 					entry={selection.entry}
 					enablement={enablement}
 					onRemoved={onRemoved}
+					softwareAction={softwareAction}
 				/>
 			);
 		case 'custom':

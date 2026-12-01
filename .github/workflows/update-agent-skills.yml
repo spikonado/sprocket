@@ -44,8 +44,10 @@ jobs:
           npx -y skills update -p -y
           bun fmt skills-lock.json .agents/skills
 
-      - name: Update bundled frontend-design and ui-sdk skills
-        run: node tools/sync-skills.mjs --include-unversioned
+      - name: Update bundled workspace and integration skills
+        run: |
+          node tools/sync-skills.mjs --include-unversioned
+          bun fmt integrations/*/skills/*/SKILL.md
 
       - name: Create or update pull request
         env:
@@ -60,7 +62,8 @@ jobs:
             case "$path" in
               skills-lock.json | .agents/skills/* | \
               crates/sprocket-workspace/skills/frontend-design/SKILL.md | \
-              crates/sprocket-workspace/skills/ui-sdk/SKILL.md) ;;
+              crates/sprocket-workspace/skills/ui-sdk/SKILL.md | \
+              integrations/*/skills/*/SKILL.md) ;;
               *)
                 echo "::error::Skills update changed unexpected path: $path"
                 exit 1
@@ -75,7 +78,8 @@ jobs:
           git switch -c "$BRANCH_NAME"
           git add skills-lock.json .agents/skills \
             crates/sprocket-workspace/skills/frontend-design/SKILL.md \
-            crates/sprocket-workspace/skills/ui-sdk/SKILL.md
+            crates/sprocket-workspace/skills/ui-sdk/SKILL.md \
+            'integrations/*/skills/*/SKILL.md'
           git commit -m "$title" \
             -m "Co-authored-by: usesprocket[bot] <306702232+usesprocket[bot]@users.noreply.github.com>"
 

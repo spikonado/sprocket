@@ -4,5 +4,8 @@
 	"description": "Work with Sanity projects and content.",
 	"keywords": ["sanity", "projects", "content", "cms", "guidance"],
 	"iconUrl": "https://mcp.sanity.io/icons/sanity-black.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.sanity.io/" }]
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.sanity.io/" },
+		{ "type": "skill", "name": "sanity-best-practices" }
+	]
 }

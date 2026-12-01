@@ -1,0 +1,35 @@
+{
+	"version": "5.77.1",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://github.com/railwayapp/cli/releases/download/v5.77.1/railway-v5.77.1-aarch64-apple-darwin.tar.gz",
+			"bytes": 7835869,
+			"sha256": "9642a22824e26bb28b482f2a7867503df87d2595044533b441ebf6bb23950c26"
+		},
+		"darwin-x64": {
+			"url": "https://github.com/railwayapp/cli/releases/download/v5.77.1/railway-v5.77.1-x86_64-apple-darwin.tar.gz",
+			"bytes": 8487891,
+			"sha256": "41b05f16d5d320a68f1b55bb3f8d2cd15f44724d5ffba933e874eb1b1a5631d8"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/railwayapp/cli/releases/download/v5.77.1/railway-v5.77.1-aarch64-unknown-linux-musl.tar.gz",
+			"bytes": 10667919,
+			"sha256": "5f91f7c21d407cf944f80d8655198f3280beae3829f61159e5e7b40ad1523783"
+		},
+		"linux-x64": {
+			"url": "https://github.com/railwayapp/cli/releases/download/v5.77.1/railway-v5.77.1-x86_64-unknown-linux-musl.tar.gz",
+			"bytes": 9474512,
+			"sha256": "6fdd7cc755a430c42eb742b698dfc6d8985f415af55ad8424a96a596cf7032c6"
+		},
+		"win32-arm64": {
+			"url": "https://github.com/railwayapp/cli/releases/download/v5.77.1/railway-v5.77.1-aarch64-pc-windows-msvc.zip",
+			"bytes": 7751638,
+			"sha256": "93790c8d100354b15244a43de16b1dcd562d65daa71cdd5525a1322590196d4b"
+		},
+		"win32-x64": {
+			"url": "https://github.com/railwayapp/cli/releases/download/v5.77.1/railway-v5.77.1-x86_64-pc-windows-msvc.zip",
+			"bytes": 8163720,
+			"sha256": "2f85738e1af22196ca6280603a4f69f267b2d6a5bca1a9d4fbafaf43cda68462"
+		}
+	}
+}

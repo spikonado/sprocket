@@ -7,6 +7,7 @@ pub mod chatgpt_credentials;
 mod checkout_pulls;
 pub mod claude_code_cli;
 mod cli_install;
+pub mod cli_integration;
 pub mod command_sessions;
 pub mod convex_clients;
 mod desktop_install;
@@ -49,6 +50,7 @@ mod watch_registry;
 mod work_sync;
 pub mod workspace_search;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -61,6 +63,7 @@ use crate::artifact_watch::ArtifactWatchers;
 use crate::browser::BrowserManager;
 use crate::chatgpt_credentials::ChatGptService;
 use crate::claude_code_cli::ClaudeCodeCli;
+use crate::cli_integration::CliIntegration;
 use crate::command_sessions::ThreadCommandSessions;
 use crate::convex_clients::ConvexClients;
 use crate::github_integration::GitHubIntegration;
@@ -131,6 +134,7 @@ pub struct Host {
     pub browsers: Arc<BrowserManager>,
     pub kicad: Arc<KiCadIntegration>,
     pub solidcraft: Arc<SolidCraftIntegration>,
+    pub cli_integrations: BTreeMap<&'static str, Arc<CliIntegration>>,
     pub kicad_scenes: Arc<KiCadScenes>,
     pub mcp: Arc<McpStore>,
     pub claude_code_cli: Arc<ClaudeCodeCli>,
@@ -206,6 +210,7 @@ impl Host {
             browsers: BrowserManager::new(data_dir.to_path_buf())?,
             kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
             solidcraft: Arc::new(SolidCraftIntegration::new(data_dir)?),
+            cli_integrations: cli_integration::load_all(data_dir)?,
             kicad_scenes: Arc::default(),
             mcp: Arc::new(McpStore::new(data_dir, sealed_file::os_key_store())),
             claude_code: sprocket_agent::ClaudeCode::new(
@@ -251,7 +256,9 @@ impl Host {
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),
                     self.vercel.bin_dir(),
-                ],
+                ]
+                .into_iter()
+                .chain(self.cli_integrations.values().map(|cli| cli.bin_dir())),
             ),
             [self.bun.bin_dir(), node_install::path_dir(&self.node)]
                 .into_iter()
@@ -297,7 +304,15 @@ impl Host {
             .collect();
         for command in integration::bundles()
             .iter()
-            .filter(|bundle| ready_integrations.contains(&bundle.integration_id))
+            .filter(|bundle| {
+                ready_integrations.contains(&bundle.integration_id)
+                    && (!bundle.has_remote_mcp()
+                        || bundle.installer.as_deref().is_some_and(|installer| {
+                            self.cli_integrations
+                                .get(installer)
+                                .is_some_and(|cli| cli.is_available())
+                        }))
+            })
             .flat_map(|bundle| bundle.cli_commands())
         {
             if !clis.iter().any(|cli| cli == command) {
