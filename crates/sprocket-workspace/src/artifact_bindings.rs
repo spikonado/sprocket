@@ -206,22 +206,20 @@ impl ArtifactBindings {
 }
 
 impl BindingGuard {
-    pub async fn write_content(&self, path: &str, content: &str) -> anyhow::Result<()> {
-        let destination = canonical_path(Path::new(path));
+    pub async fn replace_content(
+        &mut self,
+        binding: ArtifactBinding,
+        content: &str,
+    ) -> anyhow::Result<()> {
+        let destination = canonical_path(Path::new(&binding.local_path));
         let content = content.to_owned();
+        self.bind(binding)?;
+        let bindings = self.bindings.clone();
+        let directory = self.directory.clone();
+        // Finish both writes under the lock even if sign-out cancels the caller.
         self.spawn_locked(move || {
-            use std::io::Write;
-            let parent = destination
-                .parent()
-                .context("Artifact path has no parent")?;
-            let mut file = tempfile::NamedTempFile::new_in(parent)?;
-            if let Ok(metadata) = std::fs::metadata(&destination) {
-                file.as_file().set_permissions(metadata.permissions())?;
-            }
-            file.write_all(content.as_bytes())?;
-            file.as_file().sync_all()?;
-            file.persist(&destination)?;
-            sync_directory(parent)
+            write_content(&destination, &content)?;
+            persist_bindings(&directory, &bindings)
         })
         .await
     }
@@ -299,7 +297,10 @@ impl BindingGuard {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     missing.insert(binding.registration_id.clone());
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => tracing::warn!(
+                    path = binding.local_path,
+                    "Cannot inspect artifact file: {error}"
+                ),
             }
         }
         self.bindings
@@ -448,6 +449,21 @@ fn persist_bindings(directory: &Path, bindings: &[ArtifactBinding]) -> anyhow::R
     Ok(())
 }
 
+fn write_content(destination: &Path, content: &str) -> anyhow::Result<()> {
+    use std::io::Write;
+    let parent = destination
+        .parent()
+        .context("Artifact path has no parent")?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    if let Ok(metadata) = std::fs::metadata(destination) {
+        file.as_file().set_permissions(metadata.permissions())?;
+    }
+    file.write_all(content.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(destination)?;
+    sync_directory(parent)
+}
+
 fn sync_directory(directory: &Path) -> anyhow::Result<()> {
     #[cfg(unix)]
     std::fs::File::open(directory)?.sync_all()?;
@@ -461,14 +477,19 @@ fn canonical_path(path: &Path) -> PathBuf {
     if let Ok(canonical) = absolute.canonicalize() {
         return canonical;
     }
-    let normalized = crate::paths::normalize_path(&absolute).unwrap_or(absolute);
-    crate::paths::canonicalize_with_missing_tail(&normalized).unwrap_or(normalized)
+    let resolved = crate::paths::canonicalize_with_missing_tail(&absolute).unwrap_or(absolute);
+    crate::paths::normalize_path(&resolved).unwrap_or(resolved)
 }
 
 fn canonical_binding_path(workspace: &Path, path: &str) -> anyhow::Result<String> {
     normalize_destination(path)?;
     let absolute = std::path::absolute(workspace.join(path))?;
-    Ok(crate::paths::normalize_path(&absolute)?
+    let parent = absolute.parent().context("Artifact path has no parent")?;
+    let name = absolute
+        .file_name()
+        .context("Artifact path must name a file")?;
+    Ok(canonical_path(parent)
+        .join(name)
         .to_str()
         .context("Artifact path must be UTF-8.")?
         .to_owned())

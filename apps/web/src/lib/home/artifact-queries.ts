@@ -127,6 +127,13 @@ export function useArtifactContents(
 			session.requests.delete(key);
 		}
 
+		setContents((current) => {
+			if (current?.session !== session) return null;
+			const values = new Map([...current.values].filter(([key]) => shown.has(key)));
+
+			return values.size === current.values.size ? current : { session, values };
+		});
+
 		for (const key of shown) {
 			if (!session.requests.has(key)) load(key);
 		}

@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_workspace::artifact_bindings::{
-    ArtifactBinding, content_hash, normalize_destination, save_new_file,
+    ArtifactBinding, BindingGuard, content_hash, normalize_destination, save_new_file,
 };
 use sprocket_workspace::{MAX_ARTIFACT_BYTES, WorkspaceCancellation, read_artifact_file};
 
@@ -197,14 +197,35 @@ async fn register_file(
         .ok_or_else(|| tool_error(anyhow::anyhow!("Artifact response has no ID")))?
         .to_string();
     binding.artifact_id = Some(artifact_id.clone());
-    let published = get_artifact(context, &artifact_id).await?;
-    binding.synced_revision = (published.content == file.content).then_some(published.revision);
-    bindings.bind(binding).map_err(tool_error)?;
-    bindings.persist().await.map_err(tool_error)?;
+    persist_registered_artifact(
+        &mut bindings,
+        binding,
+        &file.content,
+        get_artifact(context, &artifact_id),
+    )
+    .await?;
     drop(bindings);
     let mut output = bound_artifact(context, &artifact_id, &file.local_path);
     add_wiring_issues(context, &cancellation, &file.local_path, &mut output).await;
     Ok(output)
+}
+
+async fn persist_registered_artifact(
+    bindings: &mut BindingGuard,
+    mut binding: ArtifactBinding,
+    content: &str,
+    readback: impl std::future::Future<Output = Result<StoredArtifact, ToolExecutionError>>,
+) -> Result<(), ToolExecutionError> {
+    bindings.bind(binding.clone()).map_err(tool_error)?;
+    bindings.persist().await.map_err(tool_error)?;
+    let published = readback.await?;
+    if published.content == content {
+        binding.content_hash = content_hash(content);
+        binding.synced_revision = Some(published.revision);
+        bindings.bind(binding).map_err(tool_error)?;
+        bindings.persist().await.map_err(tool_error)?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]

@@ -23,6 +23,7 @@ const MAX_TITLE_LENGTH = MAX_FILE_NAME_LENGTH;
 export const MAX_ARTIFACT_CONTENT_BYTES = 500_000;
 
 const MAX_PAGE_BYTES_READ = 1_000_000;
+const MAX_METADATA_BATCH_SIZE = 8;
 
 const vArtifactMutationResult = v.object({ artifactId: v.id('artifacts') });
 
@@ -411,7 +412,13 @@ export const listArtifactMetadata = query({
 			.withIndex('by_userId_and_repositoryKey_and_scope', (q) =>
 				q.eq('userId', userId).eq('repositoryKey', repositoryKey)
 			)
-			.paginate(args.paginationOpts);
+			.paginate({
+				...args.paginationOpts,
+				maximumBytesRead: Math.min(
+					args.paginationOpts.maximumBytesRead ?? MAX_PAGE_BYTES_READ,
+					MAX_PAGE_BYTES_READ
+				)
+			});
 
 		return { ...result, page: result.page.map(({ _id, title }) => ({ _id, title })) };
 	}
@@ -422,10 +429,13 @@ export const getArtifactMetadataByIds = query({
 	returns: v.array(vArtifactMetadata),
 	handler: async (ctx, args) => {
 		const userId = await getUserId(ctx);
+		const artifactIds = [...new Set(args.artifactIds)];
 
-		const artifacts = await Promise.all(
-			[...new Set(args.artifactIds)].map((id) => ctx.db.get('artifacts', id))
-		);
+		if (artifactIds.length > MAX_METADATA_BATCH_SIZE) {
+			throw new Error(`Cannot request more than ${MAX_METADATA_BATCH_SIZE} artifacts at once.`);
+		}
+
+		const artifacts = await Promise.all(artifactIds.map((id) => ctx.db.get('artifacts', id)));
 
 		return artifacts
 			.filter(

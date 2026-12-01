@@ -158,6 +158,8 @@ Older `artifacts` rows carry `type`, so the schema keeps it optional. `migration
 
 Production deploys before running migrations, so `artifacts.content`, `scope` and `sourcePath` remain optional during the transition. Reads fall back to inline content until `migrations:splitArtifactContents` copies it to `artifactContents` and removes all four retired fields, including `type`, without changing artifact IDs or revisions. New writes use the split tables transactionally. Once production migration status reports completion, remove the inline-content read fallback, optional retired fields, field-clearing writes and split migration. The legacy scope-suffixed index currently serves user/repository prefix queries; replacing it requires deploying its replacement before removing it. Artifact API and registry compatibility have separate released-client gates above.
 
+Backend rollback must retain split-table reads and the transitional schema, or first restore legacy inline fields from `artifactContents`. Released-client compatibility does not make the previous backend schema safe to redeploy after split writes begin.
+
 ### Machine-wide artifact bindings
 
 Older data directories keep workspace-specific `artifact-bindings/<identity-hash>/bindings.json` files. The machine-wide registry imports the current workspace and paths in `project-attachments.json` under both registry locks, makes paths absolute, and removes each imported registry only after persisting the replacement. Duplicate artifact bindings keep the existing machine-wide path and leave all files untouched. Keep this importer until supported data directories no longer contain workspace-specific registries; legacy entries without a synced revision use their content hash as the initial baseline.

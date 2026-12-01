@@ -1,5 +1,56 @@
 use super::*;
 
+#[test]
+fn cancelled_download_finishes_file_and_baseline_before_unlocking() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let store =
+            ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
+        std::fs::write(dir.path().join("notes.md"), "old").unwrap();
+        let mut guard = store.lock().await.unwrap();
+        let mut binding = guard.reserve("notes.md".into()).clone();
+        binding.artifact_id = Some("artifact".into());
+        binding.content_hash = content_hash("old");
+        binding.synced_revision = Some(1);
+        guard.bind(binding.clone()).unwrap();
+        guard.persist().await.unwrap();
+
+        let (release, wait) = std::sync::mpsc::channel();
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            started.send(()).unwrap();
+            wait.recv().unwrap();
+        });
+        ready.await.unwrap();
+        binding.content_hash = content_hash("downloaded");
+        binding.synced_revision = Some(2);
+        let mut download = Box::pin(guard.replace_content(binding.clone(), "downloaded"));
+        assert!(
+            std::future::poll_fn(|cx| {
+                std::task::Poll::Ready(std::future::Future::poll(download.as_mut(), cx))
+            })
+            .await
+            .is_pending()
+        );
+        drop(download);
+        drop(guard);
+        release.send(()).unwrap();
+        blocker.await.unwrap();
+
+        let recovered = store.snapshot().await.unwrap();
+        assert_eq!(recovered, [binding]);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("notes.md")).unwrap(),
+            "downloaded"
+        );
+    });
+}
+
 #[tokio::test]
 async fn deletion_removes_local_files_and_bindings_and_allows_readding() {
     let dir = tempfile::tempdir().unwrap();
@@ -89,11 +140,91 @@ async fn deletion_unlinks_a_registered_symlink_without_deleting_its_target() {
     let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
     let mut guard = store.lock().await.unwrap();
     guard.reserve("notes.md".into()).artifact_id = Some("artifact".into());
+    guard.persist().await.unwrap();
+    drop(guard);
+    let reopened =
+        ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
+    let mut guard = reopened.lock().await.unwrap();
     guard.delete_artifact(dir.path(), "artifact").await.unwrap();
     assert!(std::fs::symlink_metadata(link).is_err());
     assert_eq!(
         std::fs::read_to_string(dir.path().join("target.md")).unwrap(),
         "source"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn binding_paths_resolve_symlink_parents_before_dot_dot_for_existing_and_missing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir(outside.path().join("sub")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("sub"), dir.path().join("link")).unwrap();
+    let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
+    let mut guard = store.lock().await.unwrap();
+    for name in ["existing.md", "missing.md"] {
+        if name == "existing.md" {
+            std::fs::write(outside.path().join(name), "artifact").unwrap();
+        }
+        std::fs::write(dir.path().join(name), "unrelated").unwrap();
+        let path = format!("link/../{name}");
+        let mut binding = guard.reserve(path.clone()).clone();
+        binding.artifact_id = Some(name.into());
+        binding.local_path = path.clone();
+        guard.bind(binding).unwrap();
+        guard.persist().await.unwrap();
+        assert_eq!(
+            Path::new(&guard.get(name).unwrap().local_path),
+            outside.path().canonicalize().unwrap().join(name)
+        );
+        assert_eq!(
+            guard
+                .at_path(dir.path(), &path)
+                .await
+                .unwrap()
+                .unwrap()
+                .artifact_id
+                .as_deref(),
+            Some(name)
+        );
+        guard.delete_artifact(dir.path(), name).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(name)).unwrap(),
+            "unrelated"
+        );
+        assert!(!outside.path().join(name).exists());
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn migration_deletes_the_file_named_by_a_symlink_parent_and_dot_dot() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir(outside.path().join("sub")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("sub"), dir.path().join("link")).unwrap();
+    std::fs::write(outside.path().join("notes.md"), "artifact").unwrap();
+    std::fs::write(dir.path().join("notes.md"), "unrelated").unwrap();
+    let root = dir.path().join("artifact-bindings");
+    write_legacy_registry(
+        &root,
+        "deployment",
+        "alice",
+        dir.path(),
+        serde_json::json!([
+            {"registration_id": "legacy", "artifact_id": "artifact",
+             "local_path": "link/../notes.md", "content_hash": "baseline"}
+        ]),
+    );
+    let store = ArtifactBindings::new(&root, "deployment", "alice", dir.path());
+    drop(store.lock().await.unwrap());
+    let reopened = ArtifactBindings::new(&root, "deployment", "alice", dir.path());
+    let mut guard = reopened.lock().await.unwrap();
+    guard.delete_artifact(dir.path(), "artifact").await.unwrap();
+    assert!(!outside.path().join("notes.md").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("notes.md")).unwrap(),
+        "unrelated"
     );
 }
 
@@ -174,7 +305,7 @@ async fn colliding_bindings_load_without_merging_files() {
     assert_eq!(guard.bindings.len(), 1);
     assert_eq!(
         Path::new(&guard.get("second").unwrap().local_path),
-        dir.path().join("second.md")
+        dir.path().join("second.md").canonicalize().unwrap()
     );
 }
 
@@ -350,7 +481,10 @@ async fn migration_imports_known_workspaces_without_replacing_an_existing_bindin
     let mut guard = store.lock().await.unwrap();
     assert_eq!(guard.bindings.len(), 2);
     let binding = guard.get("artifact").unwrap();
-    assert_eq!(Path::new(&binding.local_path), first.join("notes.md"));
+    assert_eq!(
+        Path::new(&binding.local_path),
+        first.join("notes.md").canonicalize().unwrap()
+    );
     assert_eq!(binding.content_hash, "first-baseline");
     assert_eq!(binding.synced_revision, None);
     assert_eq!(binding.status, ArtifactBindingStatus::Active);
@@ -368,7 +502,7 @@ async fn migration_imports_known_workspaces_without_replacing_an_existing_bindin
     assert_eq!(guard.get("artifact").unwrap().synced_revision, Some(42));
     assert_eq!(
         Path::new(&guard.get("artifact").unwrap().local_path),
-        second.join("notes.md")
+        second.join("notes.md").canonicalize().unwrap()
     );
     assert_eq!(
         std::fs::read_to_string(first.join("notes.md")).unwrap(),
@@ -451,4 +585,28 @@ async fn missing_file_untracks_without_remembering_the_old_destination() {
     guard.persist().await.unwrap();
     assert_eq!(Path::new(&guard.get("artifact").unwrap().local_path), path);
     assert!(!dir.path().join("notes.md").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn inaccessible_paths_remain_tracked_while_missing_files_are_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink("loop.md", dir.path().join("loop.md")).unwrap();
+    std::fs::write(dir.path().join("healthy.md"), "healthy").unwrap();
+    let store = ArtifactBindings::new(&dir.path().join("data"), "deployment", "alice", dir.path());
+    let mut guard = store.lock().await.unwrap();
+    for name in ["missing.md", "loop.md", "healthy.md"] {
+        guard.reserve(name.into()).artifact_id = Some(name.into());
+    }
+    guard.persist().await.unwrap();
+    assert!(guard.remove_missing_files().await.unwrap());
+    drop(guard);
+    let guard = store.lock().await.unwrap();
+    assert_eq!(guard.bindings.len(), 2);
+    assert!(guard.get("loop.md").is_some());
+    assert!(guard.get("healthy.md").is_some());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("healthy.md")).unwrap(),
+        "healthy"
+    );
 }

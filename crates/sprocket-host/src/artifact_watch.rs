@@ -21,7 +21,7 @@ use crate::native_auth::NativeAuthManager;
 use crate::transcript_client::UserConvexClient;
 
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(10);
-const SUBSCRIPTION_BATCH: usize = 64;
+const SUBSCRIPTION_BATCH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,8 +125,8 @@ impl ArtifactWatchers {
     async fn run(&self) {
         let mut changes = self.native_auth.subscribe_changes();
         loop {
-            let session = self.native_auth.browser_session(false).await;
             changes.borrow_and_update();
+            let session = self.native_auth.browser_session(false).await;
             match session {
                 Ok(Some(session)) => {
                     tokio::select! {
@@ -291,7 +291,9 @@ impl ArtifactWatchers {
         };
         let local_path = if let Some(mut binding) = existing {
             guard.validate_destination(Path::new("/"), &binding).await?;
-            reconcile_download(&mut guard, &mut binding, &remote).await?;
+            if reconcile_download(&mut guard, &mut binding, &remote).await? {
+                self.publish(user_id, repository_key, vec![artifact_id.into()]);
+            }
             remote.content = read_artifact_file(Path::new("/"), &binding.local_path)
                 .await?
                 .content;
@@ -313,9 +315,7 @@ impl ArtifactWatchers {
                 status: ArtifactBindingStatus::Active,
             };
             guard.validate_destination(Path::new("/"), &binding).await?;
-            guard.write_content(&path, &remote.content).await?;
-            guard.bind(binding)?;
-            guard.persist().await?;
+            guard.replace_content(binding, &remote.content).await?;
             path
         };
         Ok(Some(LocalArtifact { remote, local_path }))
@@ -390,7 +390,7 @@ impl ArtifactWatchers {
             for binding in live {
                 if let Some(artifact) = binding.artifact_id.as_ref().and_then(|id| metadata.get(id))
                 {
-                    match sync_binding(&client, &store, artifact).await {
+                    match sync_binding(&client, &store, artifact, &binding).await {
                         Ok(true) => self.publish(
                             user_id,
                             &artifact.repository_key,
@@ -434,10 +434,10 @@ impl ArtifactWatchSession {
                 .await?;
             let client = self.watchers.convex.client_for(&self.user_id).await?;
             let store = self.watchers.bindings(&self.user_id, Path::new("/"));
-            let ids: Vec<_> = live_bindings(&store)
-                .await?
-                .into_iter()
-                .filter_map(|binding| binding.artifact_id)
+            let live = live_bindings(&store).await?;
+            let ids: Vec<_> = live
+                .iter()
+                .filter_map(|binding| binding.artifact_id.clone())
                 .collect();
             for batch in ids.chunks(SUBSCRIPTION_BATCH) {
                 let artifacts: Vec<ArtifactMetadata> = timeout(
@@ -449,7 +449,13 @@ impl ArtifactWatchSession {
                     artifact.repository_key == self.repository_key
                         && artifact.user_id == self.user_id
                 }) {
-                    if sync_binding(&client, &store, &artifact).await? {
+                    let Some(binding) = live
+                        .iter()
+                        .find(|binding| binding.artifact_id.as_deref() == Some(&artifact.id))
+                    else {
+                        continue;
+                    };
+                    if sync_binding(&client, &store, &artifact, binding).await? {
                         self.watchers.publish(
                             &self.user_id,
                             &self.repository_key,
@@ -514,7 +520,16 @@ async fn sync_binding(
     client: &UserConvexClient,
     store: &ArtifactBindings,
     metadata: &ArtifactMetadata,
+    snapshot: &ArtifactBinding,
 ) -> anyhow::Result<bool> {
+    if snapshot
+        .synced_revision
+        .is_some_and(|revision| revision >= metadata.revision)
+        && let Ok(file) = read_artifact_file(Path::new("/"), &snapshot.local_path).await
+        && content_hash(&file.content) == snapshot.content_hash
+    {
+        return Ok(false);
+    }
     let mut guard = store.lock().await?;
     let Some(mut binding) = guard
         .get(&metadata.id)
@@ -615,13 +630,11 @@ async fn replace_from_cloud(
     binding: &mut ArtifactBinding,
     remote: &RemoteArtifact,
 ) -> anyhow::Result<()> {
-    guard
-        .write_content(&binding.local_path, &remote.content)
-        .await?;
     binding.content_hash = content_hash(&remote.content);
     binding.synced_revision = Some(remote.revision);
-    guard.bind(binding.clone())?;
-    guard.persist().await
+    guard
+        .replace_content(binding.clone(), &remote.content)
+        .await
 }
 
 fn is_missing_file(error: &anyhow::Error) -> bool {

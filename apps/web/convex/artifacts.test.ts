@@ -168,6 +168,41 @@ describe('cloud artifacts', () => {
 		);
 	});
 
+	it('bounds metadata lookups while legacy artifacts still contain content', async () => {
+		const { t, asUser, repositoryKey } = await seedActiveRun();
+
+		const artifactIds = await t.run(async (ctx) => {
+			const ids = [];
+
+			for (let i = 0; i < 9; i++) {
+				ids.push(
+					await ctx.db.insert('artifacts', {
+						userId: 'user_alice',
+						repositoryKey,
+						registrationId: `legacy-${i}`,
+						title: `Legacy ${i}`,
+						content: 'x'.repeat(500_000),
+						revision: 1,
+						updatedAt: 1
+					})
+				);
+			}
+
+			return ids;
+		});
+
+		const batch = artifactIds.slice(0, 8);
+
+		const metadata = await asUser.query(api.artifacts.getArtifactMetadataByIds, {
+			artifactIds: [...batch, ...batch]
+		});
+
+		expect(metadata.map(({ _id }) => _id)).toEqual(batch);
+		await expect(
+			asUser.query(api.artifacts.getArtifactMetadataByIds, { artifactIds })
+		).rejects.toThrow('Cannot request more than 8 artifacts at once.');
+	});
+
 	it('accepts and ignores released source paths without changing revisions', async () => {
 		const { asUser, repositoryKey, auth } = await seedActiveRun();
 
@@ -607,7 +642,7 @@ describe('cloud artifacts', () => {
 		).rejects.toThrow(/no longer active/i);
 	});
 
-	it('pages more than 16 MB of content', async () => {
+	it.each(['split', 'inline'] as const)('pages more than 16 MB of %s content', async (storage) => {
 		const { t, asUser, repositoryKey } = await seedActiveRun();
 
 		for (let i = 0; i < 36; i++) {
@@ -617,14 +652,17 @@ describe('cloud artifacts', () => {
 					repositoryKey,
 					registrationId: `registration-${i}`,
 					title: `Notes ${i}`,
+					content: storage === 'inline' ? 'x'.repeat(500_000) : undefined,
 					revision: 1,
 					updatedAt: 1
 				});
 
-				await ctx.db.insert('artifactContents', {
-					artifactId,
-					content: 'x'.repeat(500_000)
-				});
+				if (storage === 'split') {
+					await ctx.db.insert('artifactContents', {
+						artifactId,
+						content: 'x'.repeat(500_000)
+					});
+				}
 			});
 		}
 
@@ -647,12 +685,26 @@ describe('cloud artifacts', () => {
 		expect(count).toBe(36);
 		expect(pages).toBeGreaterThan(4);
 
-		const metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
+		let metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
 			repositoryKey,
 			paginationOpts: { numItems: 50, cursor: null }
 		});
 
-		expect(metadata.page).toHaveLength(36);
-		expect(metadata.isDone).toBe(true);
-	}, 15_000);
+		if (storage === 'inline') expect(metadata.isDone).toBe(false);
+		else expect(metadata.isDone).toBe(true);
+		const titles = metadata.page.map(({ title }) => title);
+
+		while (!metadata.isDone) {
+			const cursor = metadata.continueCursor;
+			metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
+				repositoryKey,
+				paginationOpts: { numItems: 50, cursor }
+			});
+			titles.push(...metadata.page.map(({ title }) => title));
+
+			if (!metadata.isDone) expect(metadata.continueCursor).not.toBe(cursor);
+		}
+
+		expect(new Set(titles).size).toBe(36);
+	});
 });

@@ -166,11 +166,11 @@ async fn notifications_are_isolated_by_account_and_repository() {
     let mut other_project = watchers.open("alice", "other", "/first").await;
     watchers.publish("alice", "repo", vec!["artifact".into()]);
     assert_eq!(
-        first.receiver().recv().await.unwrap().artifact_ids,
+        first.receiver().try_recv().unwrap().artifact_ids,
         ["artifact"]
     );
     assert_eq!(
-        other_worktree.receiver().recv().await.unwrap().artifact_ids,
+        other_worktree.receiver().try_recv().unwrap().artifact_ids,
         ["artifact"]
     );
     assert!(other_account.receiver().try_recv().is_err());
