@@ -15,6 +15,7 @@ use sprocket_transcript::{
 
 const LEGACY_REASONING_ISSUER: &str = "openai";
 const ANTHROPIC_MESSAGES_API: &str = "anthropic.messages";
+const OPENAI_RESPONSES_API: &str = "openai.responses";
 
 pub(crate) fn without_reasoning_traces(history: Vec<Message>) -> Vec<Message> {
     history
@@ -483,15 +484,18 @@ fn completion_item_to_history(
             Some(AgentHistoryContent::ToolCall {
                 // Omitted turns lose their origin, so a native item here would be
                 // replayed as the current provider's legacy history.
-                native_item: (!omit_reasoning).then(|| {
+                native_item: if omit_reasoning {
+                    None
+                } else {
                     tool_call_native_item(
                         metadata,
+                        origin,
                         item_id.unwrap_or(call_id),
                         call_id,
                         name,
                         &arguments,
                     )
-                }),
+                },
                 call_id: call_id.to_string(),
                 name: name.to_string(),
                 arguments,
@@ -604,17 +608,23 @@ fn legacy_anthropic_thinking(text: &str, signature: Option<&str>) -> Option<serd
 
 fn tool_call_native_item(
     metadata: Option<&serde_json::Value>,
+    origin: Option<&Origin>,
     item_id: &str,
     call_id: &str,
     name: &str,
     arguments: &serde_json::Value,
-) -> serde_json::Value {
+) -> Option<serde_json::Value> {
     if let Some(native) = metadata.and_then(|metadata| metadata.get("rigNative")) {
         let mut native = native.clone();
-        if native.get("arguments").is_none() {
+        if native.get("type").and_then(serde_json::Value::as_str) == Some("function_call")
+            && native.get("arguments").is_none()
+        {
             native["arguments"] = serde_json::json!(arguments.to_string());
         }
-        return native;
+        return Some(native);
+    }
+    if origin.is_some_and(|origin| origin.api.as_str() != OPENAI_RESPONSES_API) {
+        return None;
     }
     let mut native = serde_json::json!({
         "type": "function_call", "id": item_id, "call_id": call_id,
@@ -623,7 +633,7 @@ fn tool_call_native_item(
     if let Some(metadata) = metadata {
         legacy_tool_call_fields(&mut native, metadata);
     }
-    native
+    Some(native)
 }
 
 fn legacy_tool_call_fields(native: &mut serde_json::Value, metadata: &serde_json::Value) {

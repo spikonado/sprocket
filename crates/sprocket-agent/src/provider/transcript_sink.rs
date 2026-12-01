@@ -379,6 +379,7 @@ pub(super) fn apply_completed_tool_call(
         // spelling when it differs; replaying other bytes breaks prompt caching.
         let canonical = call.function.arguments_value().to_string();
         if let Some(item) = item.as_object_mut()
+            && item.get("type").and_then(serde_json::Value::as_str) == Some("function_call")
             && item.get("arguments").and_then(serde_json::Value::as_str) == Some(&canonical)
         {
             item.remove("arguments");

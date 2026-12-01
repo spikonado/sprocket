@@ -74,6 +74,16 @@ fn redacts_reply_text_and_tool_input_but_keeps_reasoning() {
             "input": { "cmd": [text] },
             "providerMetadata": { "rigNative": { "type": "function_call", "arguments": text } },
         }),
+        json!({
+            "type": "tool-call",
+            "input": { "cmd": [text] },
+            "providerMetadata": {
+                "rigNative": {
+                    "functionCall": { "id": "call_g1", "name": "exec_cmd", "args": { "cmd": [text] } },
+                    "thoughtSignature": "c2ln",
+                }
+            },
+        }),
     ];
     items.iter_mut().for_each(redact_completion_item);
     let redacted = "use [redacted:openai-key]";
@@ -86,6 +96,16 @@ fn redacts_reply_text_and_tool_input_but_keeps_reasoning() {
                 "type": "tool-call",
                 "input": { "cmd": [redacted] },
                 "providerMetadata": { "rigNative": { "type": "function_call" } },
+            }),
+            json!({
+                "type": "tool-call",
+                "input": { "cmd": [redacted] },
+                "providerMetadata": {
+                    "rigNative": {
+                        "functionCall": { "id": "call_g1", "name": "exec_cmd", "args": { "cmd": [redacted] } },
+                        "thoughtSignature": "c2ln",
+                    }
+                },
             }),
         ]
     );

@@ -1128,3 +1128,72 @@ fn strips_reasoning_opaque_items_native_data_and_origin() {
     assert_eq!(call.function.arguments["cmd"], "pwd");
     assert!(call.native.is_none());
 }
+
+#[test]
+fn tool_call_native_item_only_restores_arguments_for_openai_function_calls() {
+    let gemini_native = serde_json::json!({
+        "functionCall": { "id": "call_g1", "name": "exec_cmd", "args": { "cmd": "pwd" } },
+        "thoughtSignature": "c2ln"
+    });
+    let gemini = reloaded_assistant(serde_json::json!({
+        "type": "tool-call",
+        "callId": "call_g1",
+        "name": "exec_cmd",
+        "input": { "cmd": "pwd" },
+        "providerMetadata": {
+            "origin": Origin::new("gemini.generate_content", "gcp.gemini", "gemini-4-neon"),
+            "rigNative": gemini_native,
+        }
+    }));
+    assert_eq!(gemini.content[0].native_item(), Some(&gemini_native));
+
+    let anthropic_native = serde_json::json!({
+        "type": "tool_use",
+        "id": "toolu_1",
+        "name": "exec_cmd",
+        "input": { "cmd": "pwd" }
+    });
+    let anthropic = reloaded_assistant(serde_json::json!({
+        "type": "tool-call",
+        "callId": "toolu_1",
+        "name": "exec_cmd",
+        "input": { "cmd": "pwd" },
+        "providerMetadata": {
+            "origin": anthropic_origin(),
+            "rigNative": anthropic_native,
+        }
+    }));
+    assert_eq!(anthropic.content[0].native_item(), Some(&anthropic_native));
+
+    let openai = reloaded_assistant(serde_json::json!({
+        "type": "tool-call",
+        "callId": "call_o1",
+        "name": "exec_cmd",
+        "input": { "cmd": "pwd" },
+        "providerMetadata": {
+            "origin": Origin::new("openai.responses", "openai", "gpt-6"),
+            "rigNative": {
+                "type": "function_call",
+                "id": "fc_1",
+                "call_id": "call_o1",
+                "name": "exec_cmd",
+                "status": "completed"
+            }
+        }
+    }));
+    assert_eq!(
+        openai.content[0].native_item().unwrap()["arguments"],
+        r#"{"cmd":"pwd"}"#
+    );
+
+    let gemini_without_native = reloaded_assistant(serde_json::json!({
+        "type": "tool-call",
+        "callId": "call_g2",
+        "name": "exec_cmd",
+        "input": { "cmd": "pwd" },
+        "providerMetadata": {
+            "origin": Origin::new("gemini.generate_content", "gcp.gemini", "gemini-4-neon")
+        }
+    }));
+    assert!(gemini_without_native.content[0].native_item().is_none());
+}

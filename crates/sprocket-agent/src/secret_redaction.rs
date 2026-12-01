@@ -135,14 +135,15 @@ pub(crate) fn redact_completion_item(item: &mut Value) {
             };
             let original = input.clone();
             redact_json(input);
-            // The native item keeps the model's spelling of the arguments when it differs from
-            // the canonical JSON. Replay rebuilds them from `input` once they are gone.
-            if *input != original
-                && let Some(native) = item
-                    .pointer_mut("/providerMetadata/rigNative")
-                    .and_then(Value::as_object_mut)
+            if *input == original {
+                return;
+            }
+            let redacted = input.clone();
+            if let Some(native) = item
+                .pointer_mut("/providerMetadata/rigNative")
+                .and_then(Value::as_object_mut)
             {
-                native.remove("arguments");
+                redact_native_tool_call(native, redacted);
             }
         }
         _ => {
@@ -150,6 +151,23 @@ pub(crate) fn redact_completion_item(item: &mut Value) {
                 *text = redact_secrets(text);
             }
         }
+    }
+}
+
+fn redact_native_tool_call(native: &mut serde_json::Map<String, Value>, input: Value) {
+    if native.get("type").and_then(Value::as_str) == Some("function_call") {
+        // Replay rebuilds Responses API arguments from `input` once they are removed.
+        native.remove("arguments");
+    } else if let Some(args) = native
+        .get_mut("functionCall")
+        .and_then(Value::as_object_mut)
+        .and_then(|fc| fc.get_mut("args"))
+    {
+        *args = input;
+    } else if native.get("type").and_then(Value::as_str) == Some("tool_use")
+        && let Some(slot) = native.get_mut("input")
+    {
+        *slot = input;
     }
 }
 
