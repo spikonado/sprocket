@@ -63,7 +63,9 @@ pub fn resolve_settings(
             reasoning
         }
         None => saved
-            .filter(|saved| model.matches_id(&saved.model))
+            .filter(|saved| {
+                find(&saved.model).is_some_and(|saved_model| saved_model.id == model.id)
+            })
             .map(|saved| &saved.reasoning)
             .filter(|reasoning| model.reasoning_efforts.contains(reasoning))
             .unwrap_or(&model.default_reasoning_effort),

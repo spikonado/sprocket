@@ -92,10 +92,6 @@ pub struct CatalogModel {
 }
 
 impl CatalogModel {
-    pub fn matches_id(&self, model_id: &str) -> bool {
-        self.id == model_id || self.aliases.iter().any(|alias| alias == model_id)
-    }
-
     pub fn supports_fast(&self) -> bool {
         lists_fast_tier(&self.service_tiers)
     }

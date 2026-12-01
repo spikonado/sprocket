@@ -26,12 +26,17 @@ export function buildModelTabs(
 	models: readonly CatalogModel[],
 	featuredModelIds?: readonly string[]
 ): ModelTab[] {
-	const featured =
-		featuredModelIds?.flatMap((id) => {
-			const match = findCatalogModel(models, id);
+	const seenFeatured = new Set<string>();
+	const featured: CatalogModel[] = [];
 
-			return match ? [match] : [];
-		}) ?? [];
+	for (const id of featuredModelIds ?? []) {
+		const match = findCatalogModel(models, id);
+
+		if (match && !seenFeatured.has(match.id)) {
+			seenFeatured.add(match.id);
+			featured.push(match);
+		}
+	}
 
 	const tabs: ModelTab[] = [
 		{
