@@ -76,12 +76,12 @@ describe('gateway model catalog', () => {
 		const payload = {
 			sprocket: {
 				...catalogPayload.sprocket,
-				featuredModelIds: ['anthropic/claude-opus-5-5', 'google/gemini-4-neon'],
+				featuredModelIds: ['claude-opus-5-5', 'gemini-4-neon'],
 				models: [
 					{
 						...catalogPayload.sprocket.models[0],
-						id: 'anthropic/claude-opus-5-5',
-						aliases: ['opus-5.5', 'claude-opus-5.5'],
+						id: 'claude-opus-5-5',
+						aliases: ['opus-5.5', 'claude-opus-5.5', 'anthropic/claude-opus-5-5'],
 						label: 'Claude Opus 5.5',
 						provider: 'anthropic',
 						usageWeights: {
@@ -94,8 +94,8 @@ describe('gateway model catalog', () => {
 					},
 					{
 						...catalogPayload.sprocket.models[0],
-						id: 'google/gemini-4-neon',
-						aliases: ['gemini-4-neon'],
+						id: 'gemini-4-neon',
+						aliases: ['google/gemini-4-neon'],
 						label: 'Gemini 4 Neon',
 						provider: 'google',
 						serviceTiers: ['standard'],
@@ -111,11 +111,12 @@ describe('gateway model catalog', () => {
 		);
 
 		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
-		expect(catalog.featuredModelIds).toEqual(['anthropic/claude-opus-5-5', 'google/gemini-4-neon']);
-		expect(resolveCatalogModel(catalog, 'opus-5.5')).toBe('anthropic/claude-opus-5-5');
-		expect(resolveCatalogModel(catalog, 'claude-opus-5.5')).toBe('anthropic/claude-opus-5-5');
+		expect(catalog.featuredModelIds).toEqual(['claude-opus-5-5', 'gemini-4-neon']);
+		expect(resolveCatalogModel(catalog, 'opus-5.5')).toBe('claude-opus-5-5');
+		expect(resolveCatalogModel(catalog, 'claude-opus-5.5')).toBe('claude-opus-5-5');
+		expect(resolveCatalogModel(catalog, 'anthropic/claude-opus-5-5')).toBe('claude-opus-5-5');
 		expect(getCatalogModel(catalog, 'opus-5.5')?.fastMultiplier).toBe(2);
 		expect(getCatalogModel(catalog, 'opus-5.5')?.byokOnly).toBe(false);
-		expect(getCatalogModel(catalog, 'gemini-4-neon')?.byokOnly).toBe(true);
+		expect(getCatalogModel(catalog, 'google/gemini-4-neon')?.byokOnly).toBe(true);
 	});
 });

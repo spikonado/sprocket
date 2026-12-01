@@ -16,11 +16,8 @@ fn providers_address_catalog_models_by_their_own_ids() {
         ("google-vertex", "claude-opus-5-5@default".to_string()),
     ]
     .into();
-    let id = |provider: CompletionProvider| provider.model_id("anthropic/claude-opus-5-5", &route);
-    assert_eq!(
-        id(CompletionProvider::Spikonado),
-        Some("anthropic/claude-opus-5-5")
-    );
+    let id = |provider: CompletionProvider| provider.model_id("opus-5.5", &route);
+    assert_eq!(id(CompletionProvider::Spikonado), Some("opus-5.5"));
     assert_eq!(id(CompletionProvider::Claude), Some("claude-opus-5-5"));
     assert_eq!(id(CompletionProvider::Anthropic), Some("claude-opus-5-5"));
     assert_eq!(
@@ -43,21 +40,10 @@ fn providers_address_catalog_models_by_their_own_ids() {
     }))
     .unwrap();
     assert_eq!(
-        CompletionProvider::Muse.model_id("meta/muse-wonder-full-1.0", &meta),
+        CompletionProvider::Muse.model_id("muse-wonder-full-1.0", &meta),
         Some("muse-wonder-full-1.0")
     );
     assert!(!CompletionProvider::Spikonado.serves(&meta));
-
-    let openai: ModelRoute =
-        serde_json::from_value(serde_json::json!({"provider": "openai"})).unwrap();
-    assert_eq!(
-        CompletionProvider::Openai.model_id("openai/gpt-6.2-astra", &openai),
-        Some("gpt-6.2-astra")
-    );
-    assert_eq!(
-        CompletionProvider::Chatgpt.model_id("openai/gpt-6.2-astra", &openai),
-        Some("gpt-6.2-astra")
-    );
 }
 
 #[test]
