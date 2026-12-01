@@ -173,6 +173,7 @@ export default function AppUpdate({
 
 	async function updateSprocket(startedRevision: number) {
 		if (!updateState || !sprocketLabel) return;
+		reportedUpdateRef.current = null;
 
 		const updates = window.sprocketDesktopBridge?.updates;
 
