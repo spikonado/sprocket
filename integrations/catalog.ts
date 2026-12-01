@@ -4,7 +4,6 @@ import atlassian from './atlassian/integration.json' with { type: 'json' };
 import canva from './canva/integration.json' with { type: 'json' };
 import circleci from './circleci/integration.json' with { type: 'json' };
 import clerk from './clerk/integration.json' with { type: 'json' };
-import cloudflare from './cloudflare/integration.json' with { type: 'json' };
 import composio from './composio/integration.json' with { type: 'json' };
 import contextDev from './context-dev/integration.json' with { type: 'json' };
 import digitalocean from './digitalocean/integration.json' with { type: 'json' };
@@ -69,7 +68,6 @@ export const integrationCatalog = [
 	canva,
 	circleci,
 	clerk,
-	cloudflare,
 	composio,
 	contextDev,
 	digitalocean,
