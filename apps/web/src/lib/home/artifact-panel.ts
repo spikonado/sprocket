@@ -17,9 +17,7 @@ import {
 	type SplitDirection
 } from '$lib/chat/side-panel';
 import { useStore, type Store } from '$lib/store';
-import type { ArtifactsWatchRequest, LocalApi, WorkspaceFileTarget } from '$lib/types/sprocket';
-
-type ArtifactLocalApi = Pick<LocalApi, 'watchArtifactSync'>;
+import type { ArtifactsWatchRequest, WorkspaceFileTarget } from '$lib/types/sprocket';
 
 export type SidePanelTabPatch = Partial<Omit<SidePanelTab, 'id' | 'view'>> & {
 	view?: SidePanelContentView | null;
@@ -156,20 +154,6 @@ export class ArtifactPanel implements Store<number> {
 		this.#snapshots.delete(this.#layoutKey);
 		this.#layoutKey = `thread:${threadId}`;
 		this.#emit();
-	}
-
-	/** Keeps the local server syncing bound artifact files to Convex while the project is open. */
-	watchSync(localApi: ArtifactLocalApi | null, scope: ArtifactsWatchRequest | null) {
-		if (!localApi || !scope?.workspacePath) return;
-		const ac = new AbortController();
-
-		void localApi.watchArtifactSync(scope, {
-			signal: ac.signal,
-			onEvent: () => {},
-			onError: () => {}
-		});
-
-		return () => ac.abort();
 	}
 
 	reset() {

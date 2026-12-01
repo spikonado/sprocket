@@ -281,9 +281,10 @@ test('run backfills completion tool invocation IDs by item index and preserves l
 	vi.useRealTimers();
 });
 
-test('run removes stored artifact types', async () => {
+test('run splits legacy artifact content without changing identity or overwriting an intervening edit', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();
+	const asUser = t.withIdentity({ subject: 'user_alice' });
 
 	const artifactId = await t.run((ctx) =>
 		ctx.db.insert('artifacts', {
@@ -293,18 +294,63 @@ test('run removes stored artifact types', async () => {
 			registrationId: 'registration',
 			content: '<p>hi</p>',
 			type: 'html',
+			sourcePath: 'docs/page.html',
 			title: 'page.html',
 			revision: 1,
 			updatedAt: 1
 		})
 	);
 
+	const editedId = await t.run((ctx) =>
+		ctx.db.insert('artifacts', {
+			userId: 'user_alice',
+			scope: 'project',
+			repositoryKey: 'alpha',
+			registrationId: 'edited',
+			content: 'before deploy',
+			title: 'edited.md',
+			revision: 4,
+			updatedAt: 1
+		})
+	);
+
+	expect(
+		await asUser.query(api.artifacts.getArtifact, { artifactId, repositoryKey: 'alpha' })
+	).toMatchObject({ content: '<p>hi</p>', revision: 1 });
+	expect(
+		await asUser.mutation(api.artifacts.syncArtifact, {
+			artifactId: editedId,
+			repositoryKey: 'alpha',
+			expectedRevision: 4,
+			content: 'edited after deploy'
+		})
+	).toBe(true);
+
 	await t.mutation(internal.migrations.run, {});
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 
 	const artifact = await t.run((ctx) => ctx.db.get('artifacts', artifactId));
 	expect(artifact).not.toHaveProperty('type');
-	expect(artifact?.title).toBe('page.html');
+	expect(artifact).not.toHaveProperty('content');
+	expect(artifact).not.toHaveProperty('scope');
+	expect(artifact).not.toHaveProperty('sourcePath');
+	expect(artifact).toMatchObject({
+		title: 'page.html',
+		revision: 1,
+		registrationId: 'registration'
+	});
+	expect(
+		await asUser.query(api.artifacts.getArtifact, { artifactId, repositoryKey: 'alpha' })
+	).toMatchObject({ content: '<p>hi</p>', revision: 1, type: 'html' });
+	expect(
+		await asUser.query(api.artifacts.getArtifact, { artifactId: editedId, repositoryKey: 'alpha' })
+	).toMatchObject({ content: 'edited after deploy', revision: 5 });
+	await t.mutation(internal.migrations.splitArtifactContents, {
+		cursor: null,
+		oneBatchOnly: true,
+		dryRun: false
+	});
+	expect(await t.run((ctx) => ctx.db.query('artifactContents').collect())).toHaveLength(2);
 	vi.useRealTimers();
 });
 

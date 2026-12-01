@@ -43,7 +43,7 @@ it('leaves the artifact open when opening an image exits native fullscreen', asy
 	expect(onClose).toHaveBeenCalledOnce();
 });
 
-it('resolves images beside the cloud source path and closes the image before the fullscreen artifact', async () => {
+it('resolves images beside the local file and closes the image before the fullscreen artifact', async () => {
 	const onClose = vi.fn();
 
 	const { getByRole, queryByRole } = render(
@@ -52,7 +52,7 @@ it('resolves images beside the cloud source path and closes the image before the
 			content={{
 				status: 'ready',
 				content: '![Board](./board.png)',
-				sourcePath: 'hardware/assembly.md'
+				localPath: '/tmp/hardware/assembly.md'
 			}}
 			workspacePath="/tmp/project"
 			fullscreenRequest={Promise.resolve(false)}
@@ -64,7 +64,7 @@ it('resolves images beside the cloud source path and closes the image before the
 	const url = new URL(trigger.getAttribute('src') ?? '', 'http://localhost');
 
 	expect(url.searchParams.get('workspacePath')).toBe('/tmp/project');
-	expect(url.searchParams.get('path')).toBe('hardware/./board.png');
+	expect(url.searchParams.get('path')).toBe('/tmp/hardware/./board.png');
 	await waitFor(() => expect(document.activeElement).toBe(getByRole('dialog')));
 	fireEvent.click(trigger);
 

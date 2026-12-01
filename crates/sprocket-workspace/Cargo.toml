@@ -22,10 +22,10 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["full"] }
 tokio-util.workspace = true
+tracing.workspace = true
 uuid.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-tracing.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [build-dependencies]

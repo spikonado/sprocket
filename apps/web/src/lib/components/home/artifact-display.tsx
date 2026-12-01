@@ -53,7 +53,7 @@ export default function ArtifactDisplay({
 	}
 
 	function renderBody(
-		{ content: value, sourcePath }: Extract<ArtifactContent, { status: 'ready' }>,
+		{ content: value, localPath }: Extract<ArtifactContent, { status: 'ready' }>,
 		frameClass: string
 	) {
 		const source = (
@@ -88,7 +88,7 @@ export default function ArtifactDisplay({
 							className="text-foreground text-sm"
 							imageScope={{
 								workspacePath,
-								documentPath: sourcePath
+								documentPath: localPath
 							}}
 						/>
 					</div>

@@ -42,6 +42,12 @@ Released hosts call `commands:get` to decide whether to upload each local comman
 
 Released agents send `contentType` to `artifacts:addArtifact` and `artifacts:editArtifact`, which accept and ignore it. Released agents read `type` from `artifacts:getArtifactForRun`, and released servers read it from `artifacts:listArtifacts`, so `artifacts.ts` derives it from the title. Released agents also start `add_artifact` and `edit_artifact` jobs, so `vCurrentExecutorJobKind` keeps both kinds. Once those clients age out, remove the argument and the derived `type` from the artifact functions, and move both kinds to `vStoredExecutorJobKind`. Stored jobs of both kinds stay readable, see the permanent list.
 
+### Artifact document and registry APIs
+
+Released agents send `sourcePath` to `artifacts:addArtifact` and `artifacts:editArtifact`, which accept and ignore it. Released clients read full documents from `artifacts:getArtifact`, `getArtifactForRun` and `listArtifacts`; these join metadata with `artifactContents` and derive `scope: 'project'`. Remove the ignored argument and derived scope once those clients age out. Joined content remains needed by current native clients.
+
+Released hosts subscribe to `artifacts:getArtifactState` and require increasing revisions, including on deletion. Released hosts and agents also compare the registry revision across `listArtifacts` and `listArtifactsForRun` pages. Keep `artifactRegistries` and its transactional updates until those clients age out. Current UI queries read metadata directly. Once registry clients age out, remove `getArtifactState`, the registry page revisions and registry writes, run `migrations:clearArtifactRegistries` on production, then remove the empty table, helper and cleanup migration. Do not run that cleanup while released registry subscribers are supported.
+
 ### Prompts recorded at run creation
 
 Released agents omit `deferPrompt` from `agentRuntime.createGatewayRun` and `subagents:createOrSend`, so their runs record the prompt at creation and return it as `promptPart`. They also read `prompt` from `subagents:recoverSubmission`, send `beforePrompt: true` to `saveContextHandoff` and `omitReasoningReplay` (which places the handoff cutoff before the recorded prompt), and send `prompt` and `storageIds` to `finalizeFailedStart`, which ignores them. Once those agents age out, make `deferPrompt` the only path and remove `promptPart`, the `recoverSubmission` prompt, `beforePrompt`, and the ignored arguments.
@@ -147,6 +153,16 @@ Tool parts written by the August 2026 transcript migration, with `migrated-tool:
 ### Stored artifact types
 
 Older `artifacts` rows carry `type`, so the schema keeps it optional. `migrations:removeArtifactTypes` deletes it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove `type` from the schema and remove the migration.
+
+### Split artifact content
+
+Production deploys before running migrations, so `artifacts.content`, `scope` and `sourcePath` remain optional during the transition. Reads fall back to inline content until `migrations:splitArtifactContents` copies it to `artifactContents` and removes all four retired fields, including `type`, without changing artifact IDs or revisions. New writes use the split tables transactionally. Once production migration status reports completion, remove the inline-content read fallback, optional retired fields, field-clearing writes and split migration. The legacy scope-suffixed index currently serves user/repository prefix queries; replacing it requires deploying its replacement before removing it. Artifact API and registry compatibility have separate released-client gates above.
+
+Backend rollback must retain split-table reads and the transitional schema, or first restore legacy inline fields from `artifactContents`. Released-client compatibility does not make the previous backend schema safe to redeploy after split writes begin.
+
+### Machine-wide artifact bindings
+
+Older data directories keep workspace-specific `artifact-bindings/<identity-hash>/bindings.json` files. The machine-wide registry imports the current workspace and paths in `project-attachments.json` under both registry locks, makes paths absolute, and removes each imported registry only after persisting the replacement. Duplicate artifact bindings keep the existing machine-wide path and leave all files untouched. Keep this importer until supported data directories no longer contain workspace-specific registries; legacy entries without a synced revision use their content hash as the initial baseline.
 
 ### Completion call invocation IDs
 

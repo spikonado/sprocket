@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use anyhow::Context;
 use convex::Value;
-use serde::Deserialize;
 use sprocket_convex::{
     AuthTokenFetcher, Client as ConvexClient, Subscription, decode_labeled_function_result,
 };
@@ -62,48 +61,6 @@ impl UserConvexClient {
 
     pub(crate) fn into_rpc_client(self) -> ConvexClient {
         self.client
-    }
-
-    pub async fn subscribe_artifact_state(
-        &self,
-        repository_key: &str,
-    ) -> anyhow::Result<Subscription> {
-        self.client
-            .subscribe(
-                "artifacts:getArtifactState",
-                artifacts_list_args(repository_key),
-            )
-            .await
-    }
-
-    pub async fn list_artifacts(&self, repository_key: &str) -> anyhow::Result<ArtifactSnapshot> {
-        let mut args = artifacts_list_args(repository_key);
-        let mut artifacts = Vec::new();
-        let mut revision = None;
-        loop {
-            let page: ArtifactPage = tokio::time::timeout(
-                Duration::from_secs(10),
-                self.query("artifacts:listArtifacts", args.clone()),
-            )
-            .await
-            .map_err(|_| anyhow::anyhow!("artifact page timed out"))??;
-            if revision.is_some_and(|revision| revision != page.revision) {
-                anyhow::bail!("Artifact registry changed during paging; retrying.");
-            }
-            revision = Some(page.revision);
-            artifacts.extend(page.page);
-            if page.is_done {
-                return Ok(ArtifactSnapshot {
-                    artifacts,
-                    revision: page.revision,
-                });
-            }
-            let cursor = Value::String(page.continue_cursor);
-            if args.get("cursor") == Some(&cursor) {
-                anyhow::bail!("Artifact page cursor did not advance");
-            }
-            args.insert("cursor".to_string(), cursor);
-        }
     }
 
     pub async fn sync_artifact(
@@ -184,21 +141,6 @@ pub(crate) fn thread_id_args(thread_id: &str) -> BTreeMap<String, Value> {
     let mut args = BTreeMap::new();
     args.insert("threadId".to_string(), thread_id.to_string().into());
     args
-}
-
-pub struct ArtifactSnapshot {
-    pub artifacts: Vec<crate::artifact_watch::RemoteArtifact>,
-    pub revision: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ArtifactPage {
-    page: Vec<crate::artifact_watch::RemoteArtifact>,
-    is_done: bool,
-    continue_cursor: String,
-    #[serde(deserialize_with = "sprocket_convex::deserialize_convex_u64")]
-    revision: u64,
 }
 
 fn artifacts_list_args(repository_key: &str) -> BTreeMap<String, Value> {

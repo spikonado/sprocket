@@ -36,6 +36,7 @@ import type * as lib_access from "../lib/access.js";
 import type * as lib_agentErrors from "../lib/agentErrors.js";
 import type * as lib_agentQuestions from "../lib/agentQuestions.js";
 import type * as lib_analytics from "../lib/analytics.js";
+import type * as lib_artifactContents from "../lib/artifactContents.js";
 import type * as lib_artifactRegistry from "../lib/artifactRegistry.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_billingWindows from "../lib/billingWindows.js";
@@ -157,6 +158,7 @@ declare const fullApi: ApiFromModules<{
   "lib/agentErrors": typeof lib_agentErrors;
   "lib/agentQuestions": typeof lib_agentQuestions;
   "lib/analytics": typeof lib_analytics;
+  "lib/artifactContents": typeof lib_artifactContents;
   "lib/artifactRegistry": typeof lib_artifactRegistry;
   "lib/auth": typeof lib_auth;
   "lib/billingWindows": typeof lib_billingWindows;

@@ -416,6 +416,7 @@ impl Host {
             }
         });
         HostTasks {
+            artifact_sync: self.artifact_watchers.start(),
             recovery: run_recovery::spawn(self.clone()),
             checkout_pulls: checkout_pulls::spawn(self.clone()),
             host: self.clone(),
@@ -426,6 +427,7 @@ impl Host {
 }
 
 pub struct HostTasks {
+    artifact_sync: JoinHandle<()>,
     host: Host,
     transcript_cleanup: JoinHandle<()>,
     command_cleanup: JoinHandle<()>,
@@ -437,6 +439,7 @@ impl HostTasks {
     pub async fn shutdown(self) {
         let host = self.host;
         for task in [
+            self.artifact_sync,
             self.transcript_cleanup,
             self.recovery,
             self.command_cleanup,

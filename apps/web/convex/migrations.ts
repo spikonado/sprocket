@@ -4,6 +4,11 @@ import { internalMutation } from '@convex/_generated/server';
 import type { MutationCtx } from '@convex/_generated/server';
 import type { Doc, TableNames } from '@convex/_generated/dataModel';
 import { getUserBySubject } from '@convex/lib/auth';
+import {
+	artifactContent,
+	retiredArtifactFields,
+	writeArtifactContent
+} from '@convex/lib/artifactContents';
 import { transcriptContext } from '@convex/lib/contextHandoff';
 import { getRunExecutionState } from '@convex/lib/runExecution';
 import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
@@ -91,12 +96,27 @@ export const backfillCompletionToolInvocationIds = migrations.define({
 
 export const removeArtifactTypes = migrations.define({
 	table: 'artifacts',
+	batchSize: 8,
 	migrateOne: (_ctx, artifact) => {
 		if (artifact.type === undefined) return;
 
 		return { type: undefined };
 	}
 });
+
+export const splitArtifactContents = migrations.define({
+	table: 'artifacts',
+	batchSize: 8,
+	migrateOne: async (ctx, artifact) => {
+		const content = await artifactContent(ctx, artifact);
+		await writeArtifactContent(ctx, artifact, content);
+
+		return retiredArtifactFields;
+	}
+});
+
+// Run only after released registry subscribers have aged out and their API shim is removed.
+export const clearArtifactRegistries = deleteEveryRow('artifactRegistries');
 
 export const moveTranscriptContext = migrations.define({
 	table: 'threadRecords',
@@ -402,6 +422,7 @@ export const run = migrations.runner([
 	internal.migrations.backfillToolInvocationIds,
 	internal.migrations.backfillCompletionToolInvocationIds,
 	internal.migrations.removeArtifactTypes,
+	internal.migrations.splitArtifactContents,
 	internal.migrations.moveTranscriptContext,
 	internal.migrations.dropQuestionAnsweredAt,
 	internal.migrations.migrateSubscriptionRows,

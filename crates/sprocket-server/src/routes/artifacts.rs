@@ -16,7 +16,7 @@ use crate::AppState;
 use crate::routes::api_error::ApiError;
 use crate::routes::events::Authorized;
 use crate::routes::session::{AuthorizedJson, UserScoped};
-use sprocket_host::artifact_watch::{ArtifactWatchEvent, is_native_account_revoked};
+use sprocket_host::artifact_watch::{ArtifactWatchEvent, LocalArtifact, is_native_account_revoked};
 
 const AUTHORIZE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -25,15 +25,15 @@ const AUTHORIZE_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) struct ArtifactWatchRequest {
     user_id: String,
     repository_key: String,
-    workspace_path: String,
+    workspace_path: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ArtifactDeleteRequest {
+struct ArtifactRequest {
     user_id: String,
     repository_key: String,
-    workspace_path: String,
+    workspace_path: Option<String>,
     artifact_id: String,
 }
 
@@ -43,66 +43,81 @@ impl UserScoped for ArtifactWatchRequest {
     }
 }
 
-impl UserScoped for ArtifactDeleteRequest {
+impl UserScoped for ArtifactRequest {
     fn user_id(&self) -> &str {
         &self.user_id
     }
 }
 
 pub fn routes() -> axum::Router<AppState> {
-    axum::Router::new().route("/artifacts/delete", post(delete_handler))
+    axum::Router::new()
+        .route("/artifacts/open", post(open_handler))
+        .route("/artifacts/delete", post(delete_handler))
+}
+
+async fn open_handler(
+    State(state): State<AppState>,
+    AuthorizedJson(payload): AuthorizedJson<ArtifactRequest>,
+) -> Result<Json<Option<LocalArtifact>>, ApiError> {
+    let repository_key = payload.repository_key.trim();
+    let artifact_id = payload.artifact_id.trim();
+    if repository_key.is_empty() || artifact_id.is_empty() {
+        return Err(ApiError::bad_request(anyhow!(
+            "repositoryKey and artifactId are required"
+        )));
+    }
+    let artifact = timeout(
+        AUTHORIZE_TIMEOUT,
+        state
+            .host
+            .artifact_watchers
+            .open_artifact(&payload.user_id, repository_key, artifact_id),
+    )
+    .await
+    .map_err(|_| ApiError::bad_request(anyhow!("artifact open timed out")))?
+    .map_err(cloud_error)?;
+    Ok(Json(artifact))
 }
 
 async fn delete_handler(
     State(state): State<AppState>,
-    AuthorizedJson(payload): AuthorizedJson<ArtifactDeleteRequest>,
+    AuthorizedJson(payload): AuthorizedJson<ArtifactRequest>,
 ) -> Result<Json<()>, ApiError> {
     let repository_key = payload.repository_key.trim();
-    let workspace_path = payload.workspace_path.trim();
     let artifact_id = payload.artifact_id.trim();
-    if repository_key.is_empty() || workspace_path.is_empty() || artifact_id.is_empty() {
+    if repository_key.is_empty() || artifact_id.is_empty() {
         return Err(ApiError::bad_request(anyhow!(
-            "repositoryKey, workspacePath, and artifactId are required"
+            "repositoryKey and artifactId are required"
         )));
     }
-    let attachment = state
+    let workspace = std::path::Path::new(payload.workspace_path.as_deref().unwrap_or(""));
+    let store = state
         .host
-        .project_attachments
-        .require_matching_workspace(workspace_path, repository_key)
-        .await
-        .map_err(ApiError::bad_request)?;
-    let store = state.host.artifact_watchers.bindings(
-        &payload.user_id,
-        std::path::Path::new(&attachment.workspace_path),
-    );
+        .artifact_watchers
+        .bindings(&payload.user_id, workspace);
     let mut bindings = store.lock().await.map_err(ApiError::internal)?;
-    bindings
-        .delete_artifact(
-            std::path::Path::new(&attachment.workspace_path),
-            artifact_id,
-        )
-        .await
-        .map_err(ApiError::internal)?;
     let args = BTreeMap::from([
         ("repositoryKey".into(), Value::String(repository_key.into())),
         ("artifactId".into(), Value::String(artifact_id.into())),
     ]);
-    let result = timeout(AUTHORIZE_TIMEOUT, async {
+    timeout(AUTHORIZE_TIMEOUT, async {
         let client = state.host.convex_client_for(&payload.user_id).await?;
         client
             .mutate::<serde_json::Value>("artifacts:deleteArtifact", args)
             .await
     })
-    .await;
-    drop(bindings);
-    match result {
-        Ok(Ok(_)) => Ok(Json(())),
-        Ok(Err(error)) if is_native_account_revoked(&error) => Err(ApiError::unauthorized(error)),
-        Ok(Err(error)) => Err(ApiError::bad_request(error)),
-        Err(_) => Err(ApiError::bad_request(anyhow!(
-            "artifact deletion timed out"
-        ))),
-    }
+    .await
+    .map_err(|_| ApiError::bad_request(anyhow!("artifact deletion timed out")))?
+    .map_err(cloud_error)?;
+    bindings
+        .mark_pending_deletion(artifact_id)
+        .await
+        .map_err(ApiError::internal)?;
+    bindings
+        .delete_artifact(workspace, artifact_id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(()))
 }
 
 pub(crate) async fn watch_events(
@@ -111,23 +126,23 @@ pub(crate) async fn watch_events(
 ) -> Result<BoxStream<'static, ArtifactWatchEvent>, ApiError> {
     let payload = request.into_inner();
     let repository_key = payload.repository_key.trim();
-    let workspace_path = payload.workspace_path.trim();
-    if repository_key.is_empty() || workspace_path.is_empty() {
-        return Err(ApiError::bad_request(anyhow!(
-            "repositoryKey and workspacePath are required"
-        )));
+    if repository_key.is_empty() {
+        return Err(ApiError::bad_request(anyhow!("repositoryKey is required")));
     }
-    let attachment = state
+    state
         .host
-        .project_attachments
-        .require_matching_workspace(workspace_path, repository_key)
+        .native_auth
+        .require_user(&payload.user_id)
         .await
-        .map_err(ApiError::bad_request)?;
-    authorize_watch_project(state, &payload.user_id, repository_key).await?;
+        .map_err(cloud_error)?;
     let session = state
         .host
         .artifact_watchers
-        .open(&payload.user_id, repository_key, &attachment.workspace_path)
+        .open(
+            &payload.user_id,
+            repository_key,
+            payload.workspace_path.as_deref().unwrap_or(""),
+        )
         .await;
     let stream = unfold(
         (true, session.latest_event(), session),
@@ -157,30 +172,11 @@ pub(crate) async fn watch_events(
     Ok(stream.boxed())
 }
 
-async fn authorize_watch_project(
-    state: &AppState,
-    user_id: &str,
-    repository_key: &str,
-) -> Result<(), ApiError> {
-    let mut args = BTreeMap::new();
-    args.insert(
-        "repositoryKey".to_string(),
-        Value::String(repository_key.to_string()),
-    );
-    let query = timeout(AUTHORIZE_TIMEOUT, async {
-        let client = state.host.convex_client_for(user_id).await?;
-        client
-            .query::<serde_json::Value>("artifacts:getArtifactState", args)
-            .await
-    })
-    .await;
-    match query {
-        Ok(Ok(_)) => Ok(()),
-        Ok(Err(error)) if is_native_account_revoked(&error) => Err(ApiError::unauthorized(error)),
-        Ok(Err(error)) => Err(ApiError::bad_request(error)),
-        Err(_) => Err(ApiError::bad_request(anyhow!(
-            "artifact authorization timed out"
-        ))),
+fn cloud_error(error: anyhow::Error) -> ApiError {
+    if is_native_account_revoked(&error) {
+        ApiError::unauthorized(error)
+    } else {
+        ApiError::bad_request(error)
     }
 }
 

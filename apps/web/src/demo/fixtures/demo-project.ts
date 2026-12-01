@@ -61,7 +61,7 @@ export function demoProject({
 
 				if (content === undefined) throw new Error(`Artifact ${key} has no file at ${path}.`);
 
-				return [key, { status: 'ready', content, sourcePath: path }];
+				return [key, { status: 'ready', content, localPath: path }];
 			})
 		),
 		threads

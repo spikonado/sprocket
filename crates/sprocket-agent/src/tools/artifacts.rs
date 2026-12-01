@@ -1,11 +1,11 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 use rig::tool::ToolExecutionError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_workspace::artifact_bindings::{
-    ArtifactBinding, content_hash, normalize_destination, save_new_file,
+    ArtifactBinding, BindingGuard, content_hash, normalize_destination, save_new_file,
 };
 use sprocket_workspace::{MAX_ARTIFACT_BYTES, WorkspaceCancellation, read_artifact_file};
 
@@ -104,32 +104,6 @@ fn artifact_summary(
     summary
 }
 
-fn artifact_source_path(workspace_root: &Path, local_path: &str) -> Option<String> {
-    let mut normalized = PathBuf::new();
-    for component in workspace_root.join(local_path).components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            _ => normalized.push(component.as_os_str()),
-        }
-    }
-    let relative = normalized.strip_prefix(workspace_root).ok()?;
-    let mut segments = Vec::new();
-    for component in relative.components() {
-        let Component::Normal(segment) = component else {
-            return None;
-        };
-        let segment = segment.to_str()?;
-        if segment.contains(['\\', ':', '\0']) {
-            return None;
-        }
-        segments.push(segment);
-    }
-    (!segments.is_empty()).then(|| segments.join("/"))
-}
-
 async fn register_file(
     context: &AgentToolContext,
     cancellation: WorkspaceCancellation,
@@ -156,7 +130,7 @@ async fn register_file(
                 .map_err(tool_error)?
                 .map(|binding| binding.local_path)
                 .unwrap_or_else(|| file.local_path.clone());
-            let binding = bindings.reserve(path);
+            let binding = bindings.reserve(path).map_err(tool_error)?;
             if binding.content_hash.is_empty() {
                 binding.content_hash = content_hash(&file.content);
             }
@@ -198,6 +172,8 @@ async fn register_file(
         } else {
             baseline
         },
+        synced_revision: None,
+        status: Default::default(),
     };
     bindings
         .validate_destination(&context.workspace_root, &binding)
@@ -208,11 +184,6 @@ async fn register_file(
     }
     fields["content"] = json!(file.content);
     fields["title"] = json!(file.title);
-    if let Some(source_path) = artifact_source_path(&context.workspace_root, &file.local_path) {
-        fields["sourcePath"] = json!(source_path);
-    } else if existing.is_some() {
-        fields["sourcePath"] = serde_json::Value::Null;
-    }
     let mutation_args = mutation_args_from_payload(&context.run_id, &context.claim_id, &fields)?;
     let result = run_convex_tool_mutation(
         &context.runtime,
@@ -226,12 +197,35 @@ async fn register_file(
         .ok_or_else(|| tool_error(anyhow::anyhow!("Artifact response has no ID")))?
         .to_string();
     binding.artifact_id = Some(artifact_id.clone());
-    bindings.bind(binding).map_err(tool_error)?;
-    bindings.persist().await.map_err(tool_error)?;
+    persist_registered_artifact(
+        &mut bindings,
+        binding,
+        &file.content,
+        get_artifact(context, &artifact_id),
+    )
+    .await?;
     drop(bindings);
     let mut output = bound_artifact(context, &artifact_id, &file.local_path);
     add_wiring_issues(context, &cancellation, &file.local_path, &mut output).await;
     Ok(output)
+}
+
+async fn persist_registered_artifact(
+    bindings: &mut BindingGuard,
+    mut binding: ArtifactBinding,
+    content: &str,
+    readback: impl std::future::Future<Output = Result<StoredArtifact, ToolExecutionError>>,
+) -> Result<(), ToolExecutionError> {
+    bindings.bind(binding.clone()).map_err(tool_error)?;
+    bindings.persist().await.map_err(tool_error)?;
+    let published = readback.await?;
+    if published.content == content {
+        binding.content_hash = content_hash(content);
+        binding.synced_revision = Some(published.revision);
+        bindings.bind(binding).map_err(tool_error)?;
+        bindings.persist().await.map_err(tool_error)?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -328,6 +322,8 @@ impl rig::tool::Tool for SaveArtifactTool {
                 artifact_id: Some(artifact.id.clone()),
                 local_path: normalize_destination(&path).map_err(tool_error)?,
                 content_hash: content_hash(&artifact.content),
+                synced_revision: Some(artifact.revision),
+                status: Default::default(),
             };
             bindings
                 .validate_destination(&self.0.workspace_root, &binding)
@@ -440,11 +436,7 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 _ = cancellation.cancelled() => return Err(cancelled_error()),
                 result = self.0.artifact_bindings.lock() => result.map_err(tool_error)?,
             };
-            bindings
-                .delete_artifact(&self.0.workspace_root, &args.artifact_id)
-                .await
-                .map_err(tool_error)?;
-            tokio::time::timeout(
+            let result = tokio::time::timeout(
                 std::time::Duration::from_secs(10),
                 run_convex_tool_mutation(
                     &self.0.runtime,
@@ -454,7 +446,16 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 ),
             )
             .await
-            .map_err(|error| tool_error(error.into()))?
+            .map_err(|error| tool_error(error.into()))??;
+            bindings
+                .mark_pending_deletion(&args.artifact_id)
+                .await
+                .map_err(tool_error)?;
+            bindings
+                .delete_artifact(&self.0.workspace_root, &args.artifact_id)
+                .await
+                .map_err(tool_error)?;
+            Ok(result)
         })
         .await
     }

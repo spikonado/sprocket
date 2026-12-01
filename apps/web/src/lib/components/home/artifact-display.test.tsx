@@ -1,31 +1,34 @@
 import { act, render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { api } from '@convex/_generated/api';
 import ArtifactDisplay from './artifact-display';
-import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
 import { useArtifactContents } from '$lib/home/artifact-queries';
+import type { LocalApi } from '$lib/types/sprocket';
 
-it('uses the live cloud source path for relative images in the artifact panel', () => {
-	const artifact = {
-		_id: fixtureId<'artifacts'>('notes'),
-		_creationTime: 1,
+it('uses the local file path outside the workspace for relative images in the artifact panel', async () => {
+	let artifact = {
+		_id: 'notes',
 		userId: 'user',
-		scope: 'project',
 		repositoryKey: 'project',
-		registrationId: 'registration',
-		type: 'markdown',
 		title: 'notes.md',
 		content: '![Board](./board.png)',
-		sourcePath: 'docs/notes.md',
+		localPath: '/tmp/docs/notes.md',
 		revision: 1,
 		updatedAt: 1
-	} as const;
+	};
 
-	const client = new ConvexTestClient();
-	client.registerQuery(api.artifacts.getArtifact, artifact);
+	let synced: Parameters<LocalApi['watchArtifactSync']>[1]['onEvent'] | undefined;
+
+	const localApi: Pick<LocalApi, 'openArtifact' | 'watchArtifactSync'> = {
+		openArtifact: async () => artifact,
+		watchArtifactSync: (_request, { onEvent }) => {
+			synced = onEvent;
+
+			return new Promise<void>(() => {});
+		}
+	};
 
 	function Panel() {
-		const contents = useArtifactContents('project', [artifact._id]);
+		const contents = useArtifactContents(localApi, 'user', 'project', [artifact._id]);
 
 		return (
 			<ArtifactDisplay
@@ -37,11 +40,8 @@ it('uses the live cloud source path for relative images in the artifact panel', 
 		);
 	}
 
-	render(
-		<ConvexTestProvider client={client}>
-			<Panel />
-		</ConvexTestProvider>
-	);
+	render(<Panel />);
+	await screen.findByRole('button', { name: 'View Board' });
 
 	const imageUrl = () =>
 		new URL(
@@ -50,14 +50,11 @@ it('uses the live cloud source path for relative images in the artifact panel', 
 		);
 
 	expect(imageUrl().searchParams.get('workspacePath')).toBe('/tmp/project');
-	expect(imageUrl().searchParams.get('path')).toBe('docs/./board.png');
+	expect(imageUrl().searchParams.get('path')).toBe('/tmp/docs/./board.png');
 
-	act(() => {
-		client.registerQuery(api.artifacts.getArtifact, {
-			...artifact,
-			sourcePath: 'hardware/notes.md',
-			revision: 2
-		});
+	await act(async () => {
+		artifact = { ...artifact, localPath: '/tmp/hardware/notes.md', revision: 2 };
+		synced?.({ artifactIds: [artifact._id] });
 	});
-	expect(imageUrl().searchParams.get('path')).toBe('hardware/./board.png');
+	expect(imageUrl().searchParams.get('path')).toBe('/tmp/hardware/./board.png');
 });

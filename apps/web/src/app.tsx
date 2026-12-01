@@ -327,7 +327,6 @@ export default function App({
 	}, [retryPending, convexAuth.isAuthenticated, convexAuth.isLoading, sawAuthLoadingDuringRetry]);
 
 	const getMyProviderConfiguration = useAction(api.providerCredentials.getMyConfiguration);
-	const deleteArtifactRecord = useMutation(api.artifacts.deleteArtifact);
 	const renameThreadRecord = useMutation(api.threads.rename);
 	const regenerateThreadTitleRecord = useAction(api.threadTitles.regenerate);
 	const settleThreadRecord = useMutation(api.threads.settle);
@@ -546,6 +545,8 @@ export default function App({
 	const artifactList = useArtifactList(artifactRepositoryKey);
 
 	const artifactContents = useArtifactContents(
+		localApi,
+		signedInUserId,
 		artifactRepositoryKey,
 		artifactPanel.shownArtifactKeys.filter((key) =>
 			artifactList.artifacts.some((artifact) => artifact.key === key)
@@ -827,44 +828,24 @@ export default function App({
 			signedInUserId && currentRepositoryKey
 				? {
 						userId: signedInUserId,
-						repositoryKey: currentRepositoryKey,
-						workspacePath: currentWorkspacePath ?? ''
+						repositoryKey: currentRepositoryKey
 					}
 				: null;
 
 		artifactPanel.selectScope(scope, currentThreadId);
-	}, [artifactPanel, signedInUserId, currentRepositoryKey, currentWorkspacePath, currentThreadId]);
-
-	useEffect(() => {
-		const scope =
-			signedInUserId && currentRepositoryKey
-				? {
-						userId: signedInUserId,
-						repositoryKey: currentRepositoryKey,
-						workspacePath: currentWorkspacePath ?? ''
-					}
-				: null;
-
-		return artifactPanel.watchSync(localApi, scope);
-	}, [artifactPanel, signedInUserId, currentRepositoryKey, currentWorkspacePath, localApi]);
+	}, [artifactPanel, signedInUserId, currentRepositoryKey, currentThreadId]);
 
 	const deleteArtifact =
 		currentRepositoryKey && convexAuth.isAuthenticated
 			? async (artifactId: string) => {
-					if (localApi && signedInUserId && currentWorkspacePath) {
-						await localApi.deleteArtifact({
-							userId: signedInUserId,
-							repositoryKey: currentRepositoryKey,
-							workspacePath: currentWorkspacePath,
-							artifactId
-						});
-
-						return;
+					if (!localApi || !signedInUserId) {
+						throw new Error(localServerRequiredMessage);
 					}
 
-					await deleteArtifactRecord({
-						artifactId: convexId<'artifacts'>().parse(artifactId),
-						repositoryKey: currentRepositoryKey
+					await localApi.deleteArtifact({
+						userId: signedInUserId,
+						repositoryKey: currentRepositoryKey,
+						artifactId
 					});
 				}
 			: undefined;

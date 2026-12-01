@@ -1,13 +1,9 @@
-import { useEffect, useMemo } from 'react';
-import {
-	usePaginatedQuery_experimental as usePaginatedQueryResult,
-	useQueries
-} from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { usePaginatedQuery_experimental as usePaginatedQueryResult } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { artifactPreviewType } from '$lib/chat/artifact-preview';
 import type { ArtifactContent, ArtifactEntry } from '$lib/chat/artifacts';
-import { convexId } from '$lib/convex-id';
+import type { LocalApi } from '$lib/types/sprocket';
 
 const ARTIFACT_PAGE_SIZE = 50;
 
@@ -51,39 +47,113 @@ export function useArtifactList(repositoryKey: string | null): ArtifactList {
 }
 
 export function useArtifactContents(
+	localApi: Pick<LocalApi, 'openArtifact' | 'watchArtifactSync'> | null,
+	userId: string | null,
 	repositoryKey: string | null,
 	keys: readonly string[]
 ): ReadonlyMap<string, ArtifactContent> {
 	const keysKey = keys.join('\0');
 
-	const queries = useMemo(
-		() =>
-			repositoryKey === null || keysKey === ''
-				? {}
-				: Object.fromEntries(
-						keysKey.split('\0').map((key) => [
-							key,
-							{
-								query: api.artifacts.getArtifact,
-								args: { artifactId: convexId<'artifacts'>().parse(key), repositoryKey }
-							}
-						])
-					),
-		[repositoryKey, keysKey]
+	const session = useMemo(
+		() => ({
+			api: localApi,
+			scope: userId && repositoryKey ? { userId, repositoryKey } : null,
+			requests: new Map<string, AbortController>()
+		}),
+		[localApi, userId, repositoryKey]
 	);
 
-	const raw = useQueries(queries);
+	const [contents, setContents] = useState<{
+		session: typeof session;
+		values: ReadonlyMap<string, ArtifactContent>;
+	} | null>(null);
+
+	const load = useEffectEvent((key: string) => {
+		if (!session.api || !session.scope) return;
+		session.requests.get(key)?.abort();
+		const controller = new AbortController();
+		session.requests.set(key, controller);
+
+		function update(content: ArtifactContent) {
+			if (controller.signal.aborted) return;
+			setContents((current) => ({
+				session,
+				values: new Map(current?.session === session ? current.values : []).set(key, content)
+			}));
+		}
+
+		void session.api.openArtifact({ ...session.scope, artifactId: key }, controller.signal).then(
+			(artifact) =>
+				update(
+					artifact
+						? { status: 'ready', content: artifact.content, localPath: artifact.localPath }
+						: { status: 'error', error: 'Artifact not found.' }
+				),
+			(error) =>
+				update({ status: 'error', error: error instanceof Error ? error.message : String(error) })
+		);
+	});
+
+	useEffect(() => {
+		if (!session.api || !session.scope) return;
+		const controller = new AbortController();
+
+		void session.api.watchArtifactSync(session.scope, {
+			signal: controller.signal,
+			onEvent: ({ artifactIds }) => {
+				if (controller.signal.aborted) return;
+
+				for (const key of artifactIds.length ? artifactIds : session.requests.keys()) {
+					if (session.requests.has(key)) load(key);
+				}
+			},
+			onError: () => {}
+		});
+
+		return () => {
+			controller.abort();
+
+			for (const request of session.requests.values()) request.abort();
+			session.requests.clear();
+		};
+	}, [session]);
+
+	useEffect(() => {
+		const shown = new Set(keysKey ? keysKey.split('\0') : []);
+
+		for (const [key, request] of session.requests) {
+			if (shown.has(key)) continue;
+			request.abort();
+			session.requests.delete(key);
+		}
+
+		setContents((current) => {
+			if (current?.session !== session) return null;
+			const values = new Map([...current.values].filter(([key]) => shown.has(key)));
+
+			return values.size === current.values.size ? current : { session, values };
+		});
+
+		for (const key of shown) {
+			if (!session.requests.has(key)) load(key);
+		}
+	}, [session, keysKey]);
 
 	return new Map(
 		keys.map((key): [string, ArtifactContent] => {
-			const result: FunctionReturnType<typeof api.artifacts.getArtifact> | Error | undefined =
-				raw[key];
+			if (!session.api || !session.scope) {
+				return [
+					key,
+					{ status: 'error', error: 'Connect to a running Sprocket server to open artifacts.' }
+				];
+			}
 
-			if (result instanceof Error) return [key, { status: 'error', error: result.message }];
-
-			if (!result) return [key, { status: 'loading' }];
-
-			return [key, { status: 'ready', content: result.content, sourcePath: result.sourcePath }];
+			return [
+				key,
+				contents?.session === session
+					? (contents.values.get(key) ?? { status: 'loading' })
+					: { status: 'loading' }
+			];
 		})
 	);
 }

@@ -206,8 +206,7 @@ export default function DemoApp({
 		artifactPanel.selectScope(
 			{
 				userId: state.userId,
-				repositoryKey: project.repositoryKey,
-				workspacePath: project.workspacePath
+				repositoryKey: project.repositoryKey
 			},
 			currentThreadId
 		);

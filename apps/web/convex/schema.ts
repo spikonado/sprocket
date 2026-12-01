@@ -477,10 +477,10 @@ export default defineSchema({
 	}).index('by_userId_and_repositoryKey', ['userId', 'repositoryKey']),
 	artifacts: defineTable({
 		userId: v.string(),
-		scope: v.literal('project'),
+		scope: v.optional(v.literal('project')),
 		repositoryKey: v.string(),
 		registrationId: v.string(),
-		content: v.string(),
+		content: v.optional(v.string()),
 		sourcePath: v.optional(v.string()),
 		type: v.optional(vLegacyArtifactType),
 		title: v.string(),
@@ -489,6 +489,10 @@ export default defineSchema({
 	})
 		.index('by_userId_and_registrationId', ['userId', 'registrationId'])
 		.index('by_userId_and_repositoryKey_and_scope', ['userId', 'repositoryKey', 'scope']),
+	artifactContents: defineTable({
+		artifactId: v.id('artifacts'),
+		content: v.string()
+	}).index('by_artifactId', ['artifactId']),
 	mandates: defineTable(v.any()),
 	mandateCharges: defineTable(v.any()),
 	agentcardUsers: defineTable({
