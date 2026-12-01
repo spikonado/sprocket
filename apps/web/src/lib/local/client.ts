@@ -645,7 +645,7 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				});
 			} catch (error) {
 				if (error instanceof DOMException && error.name === 'TimeoutError') {
-					throw new Error('The local server did not start the agent in time. Try again.', {
+					throw new Error('Sprocket did not start the agent in time. Send your message again.', {
 						cause: error
 					});
 				}

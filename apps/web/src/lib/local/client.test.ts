@@ -565,7 +565,7 @@ describe('agent launch', () => {
 				submissionId: 'submission-1',
 				workspacePath: '/work'
 			})
-		).rejects.toThrow('The local server did not start the agent in time. Try again.');
+		).rejects.toThrow('Sprocket did not start the agent in time. Send your message again.');
 	});
 });
 

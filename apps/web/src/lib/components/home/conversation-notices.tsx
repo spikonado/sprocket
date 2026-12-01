@@ -5,6 +5,11 @@ import { CATALOG_UNAVAILABLE_MESSAGE } from '$lib/chat/model-catalog';
 
 type Props = {
 	error: string | null;
+	authError?: {
+		message: string;
+		retrying: boolean;
+		onRetry: () => void;
+	} | null;
 	runError: string | null;
 	reconnecting: boolean;
 	syncing: boolean;
@@ -15,6 +20,7 @@ type Props = {
 
 export default function ConversationNotices({
 	error,
+	authError = null,
 	runError,
 	reconnecting,
 	syncing,
@@ -24,6 +30,15 @@ export default function ConversationNotices({
 }: Props) {
 	return (
 		<>
+			{authError ? (
+				<ComposerNotice
+					title="Session unavailable"
+					tone="error"
+					action={<RetryButton retrying={authError.retrying} onRetry={authError.onRetry} />}
+				>
+					{authError.message}
+				</ComposerNotice>
+			) : null}
 			{error ? (
 				<ComposerNotice title="Something went wrong" tone="error">
 					<ErrorMessage message={error} />
@@ -45,21 +60,20 @@ export default function ConversationNotices({
 				<ComposerNotice
 					title="Models unavailable"
 					tone="error"
-					action={
-						<Button
-							variant="outline"
-							className="h-8 px-3"
-							disabled={catalogLoading}
-							onclick={onRetryCatalog}
-						>
-							{catalogLoading ? 'Retrying…' : 'Retry'}
-						</Button>
-					}
+					action={<RetryButton retrying={catalogLoading} onRetry={onRetryCatalog} />}
 				>
 					{CATALOG_UNAVAILABLE_MESSAGE}
 				</ComposerNotice>
 			) : null}
 		</>
+	);
+}
+
+function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
+	return (
+		<Button variant="outline" className="h-8 px-3" disabled={retrying} onclick={onRetry}>
+			{retrying ? 'Retrying…' : 'Retry'}
+		</Button>
 	);
 }
 

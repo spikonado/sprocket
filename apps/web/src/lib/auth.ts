@@ -79,7 +79,9 @@ const DESKTOP_LOGIN_TIMEOUT_MS = 5 * 60 * 1_000;
 
 const DESKTOP_LOGIN_REQUEST_TIMEOUT_MS = 15_000;
 
-const TRANSIENT_AUTH_ERROR = 'Native sign-in is temporarily unavailable. Try again.';
+const TRANSIENT_AUTH_ERROR = "Couldn't reach the sign-in service right now.";
+
+const SESSION_REFRESH_ERROR = "Couldn't refresh your session.";
 
 const AUTH_RETRY_INITIAL_DELAY_MS = 1_000;
 
@@ -437,7 +439,7 @@ export async function initializeAuth(
 			isWaitingForBrowserSignIn: false,
 			browserSignInUrl: null,
 			nativeSession: current.nativeSession === 'loading' ? 'unavailable' : current.nativeSession,
-			error: error instanceof Error ? error.message : 'Failed to initialize authentication.'
+			error: error instanceof Error ? error.message : "Couldn't check your sign-in status."
 		}));
 	}
 }
@@ -589,7 +591,7 @@ async function clearNativeSession() {
 
 	if (!response.ok) {
 		throw new Error(
-			await errorMessageFromFailedResponse(response, 'Failed to clear native session.')
+			await errorMessageFromFailedResponse(response, "Couldn't sign out of your Sprocket session.")
 		);
 	}
 }
@@ -602,7 +604,7 @@ async function clearBrowserSession() {
 
 	if (!response.ok) {
 		throw new Error(
-			await errorMessageFromFailedResponse(response, 'Failed to clear browser session.')
+			await errorMessageFromFailedResponse(response, "Couldn't sign out of your browser session.")
 		);
 	}
 }
@@ -704,14 +706,14 @@ async function fetchNativeSessionToken(forceRefreshToken: boolean): Promise<Nati
 	if (!response.ok) {
 		return {
 			kind: 'error',
-			error: await errorMessageFromFailedResponse(response, 'Failed to read the native session.')
+			error: await errorMessageFromFailedResponse(response, "Couldn't read your Sprocket session.")
 		};
 	}
 
 	const parsed = nativeSessionTokenSchema.safeParse(await response.json().catch(() => undefined));
 
 	if (!parsed.success) {
-		return { kind: 'error', error: 'Local server returned an invalid native session.' };
+		return { kind: 'error', error: 'Sprocket returned an invalid session response.' };
 	}
 
 	if (parsed.data === null) {
@@ -750,7 +752,7 @@ async function startDesktopLogin(
 		});
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'TimeoutError') {
-			throw new Error('The local server took too long to start sign-in. Try again.', {
+			throw new Error('Sign-in took too long to start.', {
 				cause: error
 			});
 		}
@@ -759,15 +761,13 @@ async function startDesktopLogin(
 	}
 
 	if (!response.ok) {
-		throw new Error(
-			await errorMessageFromFailedResponse(response, 'Failed to start desktop sign-in.')
-		);
+		throw new Error(await errorMessageFromFailedResponse(response, "Couldn't start sign-in."));
 	}
 
 	const payload = desktopLoginStartSchema.safeParse(await response.json());
 
 	if (!payload.success) {
-		throw new Error('Local server returned an invalid desktop sign-in URL.');
+		throw new Error("Couldn't start sign-in because the sign-in link was invalid.");
 	}
 
 	attempt.loginId = payload.data.loginId;
@@ -835,13 +835,13 @@ async function pollDesktopLoginResult(
 
 	while (!signal.aborted) {
 		if (Date.now() - startedAt > DESKTOP_LOGIN_TIMEOUT_MS) {
-			throw new Error('Sign-in timed out. Try again.');
+			throw new Error('Sign-in timed out before completing.');
 		}
 
 		const result = await fetchDesktopLoginResult(loginId, signal);
 
 		if (result?.status === 'failed') {
-			throw new Error(result.error || 'Desktop sign-in failed.');
+			throw new Error(result.error || 'Sign-in failed.');
 		}
 
 		if (result?.status === 'authenticated') {
@@ -870,7 +870,7 @@ async function authenticateWithMachineBrowser(flow: AuthFlow) {
 	const bridge = getDesktopBridge();
 
 	if (!isMachineApp()) {
-		throw new Error('Machine browser sign-in is unavailable.');
+		throw new Error('Browser sign-in is unavailable.');
 	}
 
 	abandonDesktopSignIn();
@@ -1022,7 +1022,7 @@ function applyNativeLoginOutcome(outcome: NativeTokenOutcome, fallbackUser: Auth
 		case 'signedOut':
 			authState.set(
 				signedOutState({
-					error: 'Native sign-in finished without a session. Try again.'
+					error: "Sign-in didn't finish. Sign in again."
 				})
 			);
 
@@ -1148,7 +1148,9 @@ export async function signOut() {
 					await clearNativeSession();
 				}
 			} catch (error) {
-				errors.push(error instanceof Error ? error.message : 'Failed to clear native session.');
+				errors.push(
+					error instanceof Error ? error.message : "Couldn't sign out of your Sprocket session."
+				);
 			}
 		} else {
 			const client = await getAuthClient();
@@ -1265,7 +1267,9 @@ export async function getConvexAccessToken(options: { forceRefreshToken: boolean
 			authState.update((current) => ({
 				...current,
 				error:
-					error instanceof Error ? error.message : 'Session refresh is temporarily unavailable.'
+					error instanceof Error
+						? error.message
+						: "Couldn't refresh your Sprocket session right now."
 			}));
 		}
 
@@ -1373,27 +1377,33 @@ export function advanceConvexAuthRetryPending(args: {
 	return { clearPending: false, sawLoadingDuringRetry: false };
 }
 
+async function refreshSession(generation: number) {
+	if (isMachineApp()) {
+		await establishLocalSession();
+
+		if (generation !== authGeneration) return false;
+	}
+
+	const token = await getAccessToken({ forceRefreshToken: true });
+
+	if (generation !== authGeneration) return false;
+
+	if (!token) {
+		throw new Error('Your session has expired. Sign in again.');
+	}
+
+	reinstallConvexAuth();
+
+	return true;
+}
+
 export async function retryConvexAuthentication() {
 	const generation = authGeneration;
 	authState.update((current) => ({ ...current, isLoading: true, error: null }));
 	convexAuthRetryPending.set(true);
 
 	try {
-		if (isMachineApp()) {
-			await establishLocalSession();
-
-			if (generation !== authGeneration) return;
-		}
-
-		const token = await getAccessToken({ forceRefreshToken: true });
-
-		if (generation !== authGeneration) return;
-
-		if (!token) {
-			throw new Error('Your session has expired. Sign in again.');
-		}
-
-		reinstallConvexAuth();
+		if (!(await refreshSession(generation))) return;
 		authState.update((current) => ({ ...current, isLoading: false, error: null }));
 	} catch (error) {
 		if (generation !== authGeneration) return;
@@ -1401,7 +1411,22 @@ export async function retryConvexAuthentication() {
 		authState.update((current) => ({
 			...current,
 			isLoading: false,
-			error: error instanceof Error ? error.message : 'Failed to refresh authentication.'
+			error: error instanceof Error ? error.message : SESSION_REFRESH_ERROR
+		}));
+	}
+}
+
+export async function retrySessionRefresh() {
+	const generation = authGeneration;
+
+	try {
+		if (!(await refreshSession(generation))) return;
+		authState.update((current) => ({ ...current, error: null }));
+	} catch (error) {
+		if (generation !== authGeneration) return;
+		authState.update((current) => ({
+			...current,
+			error: error instanceof Error ? error.message : SESSION_REFRESH_ERROR
 		}));
 	}
 }
