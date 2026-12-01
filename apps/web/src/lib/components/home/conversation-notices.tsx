@@ -26,11 +26,13 @@ export default function ConversationNotices({
 		<>
 			{error ? (
 				<ComposerNotice title="Something went wrong" tone="error">
-					{error}
+					<ErrorMessage message={error} />
 				</ComposerNotice>
 			) : null}
 			{runError && runError !== error ? (
-				<ComposerNotice title="Run couldn't continue">{runError}</ComposerNotice>
+				<ComposerNotice title="Run couldn't continue">
+					<ErrorMessage message={runError} />
+				</ComposerNotice>
 			) : null}
 			{reconnecting ? (
 				<ComposerNotice title="Reconnecting" tone="status">
@@ -56,6 +58,27 @@ export default function ConversationNotices({
 				>
 					{CATALOG_UNAVAILABLE_MESSAGE}
 				</ComposerNotice>
+			) : null}
+		</>
+	);
+}
+
+function ErrorMessage({ message }: { message: string }) {
+	return (
+		<>
+			{message}
+			{/usage limit|rate limit|at capacity/i.test(message) ? (
+				<>
+					{' '}
+					<a
+						href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+						target="_blank"
+						rel="noreferrer"
+						className="underline underline-offset-2"
+					>
+						Learn more
+					</a>
+				</>
 			) : null}
 		</>
 	);
