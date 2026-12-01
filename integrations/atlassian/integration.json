@@ -1,7 +1,8 @@
 {
 	"id": "atlassian",
 	"name": "Atlassian Rovo",
-	"description": "Connect to Atlassian Jira, Confluence, Loom, and more to search, create, and manage your work.",
+	"description": "Find and manage work across Atlassian apps.",
+	"keywords": ["atlassian", "rovo", "jira", "confluence", "loom", "search", "project management"],
 	"iconUrl": "https://www.atlassian.com/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.atlassian.com/v2/mcp" }]
 }

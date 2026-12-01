@@ -1,7 +1,8 @@
 {
 	"id": "sentry",
 	"name": "Sentry",
-	"description": "MCP server for Sentry - error monitoring, issue tracking, and debugging for AI assistants",
+	"description": "Investigate Sentry errors and debug issues.",
+	"keywords": ["sentry", "error monitoring", "issue tracking", "debugging"],
 	"iconUrl": "https://mcp.sentry.dev/sentry-icon.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.sentry.dev/mcp" }]
 }

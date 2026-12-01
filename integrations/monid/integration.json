@@ -1,7 +1,15 @@
 {
 	"id": "monid",
 	"name": "Monid",
-	"description": "Discover, inspect, and run thousands of data tools from one balance, paid per call.",
+	"description": "Find and run pay-per-call data tools.",
+	"keywords": [
+		"monid",
+		"data tools",
+		"tool discovery",
+		"tool inspection",
+		"pay per call",
+		"shared balance"
+	],
 	"iconUrl": "https://monid.ai/favicon.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.monid.ai/v1" }]
 }

@@ -1,7 +1,8 @@
 {
 	"id": "huggingface",
 	"name": "Hugging Face",
-	"description": "Connect to Hugging Face Hub and thousands of Gradio AI Applications",
+	"description": "Explore Hugging Face Hub and run Gradio apps.",
+	"keywords": ["hugging face", "hub", "gradio", "ai applications", "models", "datasets"],
 	"iconUrl": "https://huggingface.co/front/assets/huggingface_logo-noborder.svg",
 	"components": [{ "type": "mcp", "url": "https://huggingface.co/mcp?login" }]
 }

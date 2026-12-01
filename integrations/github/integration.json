@@ -1,7 +1,16 @@
 {
 	"id": "github",
 	"name": "GitHub",
-	"description": "Manage repositories, issues, pull requests, and GitHub Actions.",
+	"description": "Manage GitHub code, issues, and pull requests.",
+	"keywords": [
+		"github",
+		"repositories",
+		"issues",
+		"pull requests",
+		"github actions",
+		"ci/cd",
+		"gh"
+	],
 	"components": [{ "type": "cli", "command": "gh" }],
 	"installer": "github"
 }

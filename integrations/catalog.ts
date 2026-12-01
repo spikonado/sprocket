@@ -55,6 +55,7 @@ export type IntegrationPackage = {
 	id: string;
 	name: string;
 	description: string;
+	keywords: string[];
 	iconUrl?: string;
 	components: IntegrationComponent[];
 	installer?: string;
@@ -112,6 +113,13 @@ export const integrationCatalog = [
 export const BUILT_IN_PREFIX = 'built-in:';
 export const CUSTOM_PREFIX = 'custom:';
 export const CUSTOM_LOCAL_PREFIX = `${CUSTOM_PREFIX}local:`;
+
+export function matchesIntegration(entry: IntegrationPackage, keywords: string[]) {
+	const text =
+		`${entry.id} ${entry.name} ${entry.description} ${entry.keywords.join(' ')}`.toLowerCase();
+
+	return keywords.every((keyword) => text.includes(keyword));
+}
 
 export const MAX_INTEGRATION_ID_LENGTH = 40;
 

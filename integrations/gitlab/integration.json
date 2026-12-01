@@ -1,7 +1,8 @@
 {
 	"id": "gitlab",
 	"name": "GitLab",
-	"description": "Official GitLab MCP Server",
+	"description": "Manage GitLab projects, issues, and merge requests.",
+	"keywords": ["gitlab", "projects", "issues", "merge requests", "repositories"],
 	"iconUrl": "https://about.gitlab.com/images/ico/favicon-192x192.png",
 	"components": [{ "type": "mcp", "url": "https://gitlab.com/api/v4/mcp" }]
 }

@@ -1,7 +1,8 @@
 {
 	"id": "newrelic",
 	"name": "New Relic",
-	"description": "Access New Relic observability data through MCP - query metrics, logs, traces, entities, and more",
+	"description": "Query New Relic metrics, logs, and traces.",
+	"keywords": ["new relic", "observability", "metrics", "logs", "traces", "entities"],
 	"iconUrl": "https://newrelic.com/themes/custom/erno/assets/images/metadata/apple-touch-icon.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.newrelic.com/mcp" }]
 }

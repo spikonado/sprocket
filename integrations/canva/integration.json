@@ -1,7 +1,8 @@
 {
 	"id": "canva",
 	"name": "Canva",
-	"description": "Create, search, edit, and export designs and assets from Canva.",
+	"description": "Create, edit, and export Canva designs.",
+	"keywords": ["canva", "designs", "assets", "search", "editing", "export"],
 	"iconUrl": "https://static.canva.com/static/images/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.canva.com/mcp" }]
 }

@@ -63,11 +63,16 @@ it('shows how each host signs in', async () => {
 	mount();
 
 	expect(await screen.findByText('Signed in as octocat · gh login')).toBeTruthy();
-	expect(screen.getByText('2.81.0')).toBeTruthy();
 	expect(screen.getByText('Not signed in')).toBeTruthy();
 	expect(screen.getByText('Signed in as robot · environment token')).toBeTruthy();
 	expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1);
 	expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(1);
+});
+
+it('shows a CLI installation failure as an alert', async () => {
+	mount({ ...signedIn, install: { state: 'failed', error: 'Could not install GitHub CLI.' } });
+
+	expect((await screen.findByRole('alert')).textContent).toBe('Could not install GitHub CLI.');
 });
 
 it('turns GitHub on, signs in to a host with a device code, and refreshes once it finishes', async () => {

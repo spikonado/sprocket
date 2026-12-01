@@ -1,7 +1,8 @@
 {
 	"id": "context-dev",
 	"name": "Context.dev",
-	"description": "Search, scrape, and crawl the web, and look up brand, company, and news data.",
+	"description": "Research the web, companies, brands, and news.",
+	"keywords": ["context.dev", "web search", "scraping", "crawling", "brands", "companies", "news"],
 	"iconUrl": "https://www.context.dev/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.context.dev/mcp" }]
 }

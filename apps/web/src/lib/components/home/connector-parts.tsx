@@ -1,7 +1,5 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import { RefreshCw } from 'lucide-react';
 import { cn } from '$lib/utils';
-import type { ToolInstall } from '$lib/types/sprocket';
 import { SwitchTrack } from './preference-toggle';
 import { caughtMessage } from './use-connectors';
 
@@ -157,46 +155,6 @@ export function PanelSection({ title, children }: { title: string; children: Rea
 			{children}
 		</section>
 	);
-}
-
-export function cliFooter({
-	name,
-	install,
-	version,
-	checking,
-	busy,
-	onRefresh
-}: {
-	name: string;
-	install: ToolInstall | undefined;
-	version: string | null;
-	checking: boolean;
-	busy: boolean;
-	onRefresh: () => void;
-}): PanelFooter {
-	return {
-		info:
-			install?.state === 'failed' ? (
-				<span className="text-destructive" title={install.error}>
-					{install.error}
-				</span>
-			) : (
-				<>
-					{name} {version && <span className="font-mono">{version}</span>}
-				</>
-			),
-		actions: (
-			<button
-				type="button"
-				className={rowSecondaryButtonClass}
-				disabled={checking || busy || install?.state === 'installing'}
-				onClick={onRefresh}
-			>
-				<RefreshCw className={cn('size-3', checking && 'animate-spin')} aria-hidden="true" />
-				Check again
-			</button>
-		)
-	};
 }
 
 export function Switch({

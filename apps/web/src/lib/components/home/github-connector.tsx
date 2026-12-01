@@ -1,12 +1,12 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
+import github from '../../../../../../integrations/github/integration.json';
 import { cn } from '$lib/utils';
 import type { GitHubHostStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
 	PanelSection,
 	Switch,
-	cliFooter,
 	inputClass,
 	primaryButtonClass,
 	rowPrimaryButtonClass,
@@ -19,8 +19,6 @@ import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
 export type GitHubApi = SignInApi &
 	Pick<LocalApi, 'fetchGitHubStatus' | 'updateGitHubSettings' | 'signOutGitHub'>;
-
-const description = 'Lets the agent link pull requests and follow their checks';
 
 const sourceLabels: Record<NonNullable<GitHubHostStatus['source']>, string> = {
 	environment: 'environment token',
@@ -40,7 +38,7 @@ export default function GitHubConnector({
 }) {
 	const fetchStatus = useCallback(() => localApi.fetchGitHubStatus(userId), [localApi, userId]);
 
-	const { status, setStatus, loadError, checking, reload } = usePolledStatus(
+	const { status, setStatus, loadError, reload } = usePolledStatus(
 		fetchStatus,
 		pollWhileInstalling,
 		"Couldn't check GitHub on this computer."
@@ -63,17 +61,11 @@ export default function GitHubConnector({
 		<ConnectorPanel
 			logo={<GitHubMark />}
 			name="GitHub"
-			description={description}
+			description={github.description}
 			actions={actions}
-			error={error ?? loadError}
-			footer={cliFooter({
-				name: 'GitHub CLI',
-				install: status?.install,
-				version: status?.cliVersion ?? null,
-				checking,
-				busy,
-				onRefresh: () => void reload()
-			})}
+			error={
+				error ?? loadError ?? (status?.install.state === 'failed' ? status.install.error : null)
+			}
 		>
 			{status && (
 				<PanelSection title="Accounts">

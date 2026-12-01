@@ -34,6 +34,15 @@ function mount(status: VercelStatus) {
 	return api;
 }
 
+it('shows a CLI installation failure as an alert', async () => {
+	mount({
+		...vercel({ state: 'signedOut' }),
+		install: { state: 'failed', error: 'Could not install Vercel CLI.' }
+	});
+
+	expect((await screen.findByRole('alert')).textContent).toBe('Could not install Vercel CLI.');
+});
+
 it('shows the sign-in failure once the device flow fails', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 

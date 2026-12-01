@@ -31,6 +31,7 @@ pub struct Bundle {
     pub integration_id: String,
     pub name: String,
     pub description: String,
+    pub keywords: Vec<String>,
     pub components: Vec<Component>,
     pub installer: Option<String>,
 }
