@@ -52,6 +52,17 @@ impl Bundle {
             .then(|| self.integration_id.clone())
     }
 
+    pub fn has_local_mcp(&self) -> bool {
+        self.components.iter().any(|component| {
+            matches!(
+                component,
+                Component::Mcp {
+                    transport: McpComponent::Local { .. }
+                }
+            )
+        })
+    }
+
     pub fn local_mcp_server(&self) -> Option<McpServer> {
         self.components.iter().find_map(|component| {
             let Component::Mcp {
@@ -111,7 +122,7 @@ pub fn bundles() -> &'static [Bundle] {
             .map(|json| {
                 let mut bundle: Bundle =
                     serde_json::from_str(json).expect("reviewed integration manifest");
-                let prefix = if bundle.local_mcp_server().is_some() {
+                let prefix = if bundle.has_local_mcp() {
                     BUILT_IN_LOCAL_PREFIX
                 } else {
                     BUILT_IN_PREFIX

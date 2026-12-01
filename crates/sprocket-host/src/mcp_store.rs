@@ -166,10 +166,7 @@ impl McpStore {
     pub fn set_policy(&self, id: &str, tool: &str, policy: ToolPolicy) -> anyhow::Result<()> {
         let _guard = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_servers()?;
-        if crate::integration::built_in(id)
-            .and_then(crate::integration::Bundle::local_mcp_server)
-            .is_some()
-        {
+        if crate::integration::built_in(id).is_some_and(crate::integration::Bundle::has_local_mcp) {
             file.built_in_policies
                 .entry(id.to_owned())
                 .or_default()
