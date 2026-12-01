@@ -31,7 +31,7 @@ fn spikonado_errors_show_the_gateway_message() {
     ] {
         for body in [
             serde_json::json!({"error": details}),
-            serde_json::json!({"type": details["type"], "code": details["code"], "message": details["message"]}),
+            serde_json::json!({"type": "error", "code": details["code"].as_str().or(details["type"].as_str()), "message": details["message"]}),
             serde_json::json!({"type": "error", "code": details["code"], "error": details}),
             serde_json::json!({"response": {"error": details}}),
         ] {
