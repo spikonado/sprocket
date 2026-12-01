@@ -50,8 +50,15 @@ fn is_truncation(error: &PromptError) -> bool {
     }
 }
 
-fn is_gateway_stream_timeout(error: &PromptError) -> bool {
+fn is_stream_timeout(error: &PromptError) -> bool {
     provider_error_code(error).as_deref() == Some(GATEWAY_STREAM_TIMEOUT_CODE)
+        || match error {
+            PromptError::Provider(error) => {
+                error.kind() == ErrorKind::Timeout && error.is_retryable()
+            }
+            PromptError::Report(report) => report.kind == ErrorKind::Timeout && report.retryable,
+            _ => false,
+        }
 }
 
 /// Rate limits are left to provider fallback, which can serve the turn sooner.
@@ -137,7 +144,7 @@ impl StreamRecovery {
         &mut self,
         error: &PromptError,
     ) -> Option<(Vec<Message>, Message, Duration)> {
-        let timed_out = is_gateway_stream_timeout(error);
+        let timed_out = is_stream_timeout(error);
         let recoverable = timed_out || is_truncation(error) || is_transient_server_failure(error);
         if !recoverable || self.recoveries >= MAX_STREAM_RECOVERIES {
             return None;
