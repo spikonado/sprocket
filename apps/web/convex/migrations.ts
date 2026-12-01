@@ -20,8 +20,7 @@ import {
 	CUSTOM_PREFIX,
 	CUSTOM_LOCAL_PREFIX,
 	builtInId,
-	integrationCatalog,
-	remoteMcpCatalog,
+	builtInIntegration,
 	remoteMcpIntegration
 } from '../../../integrations/catalog';
 
@@ -332,7 +331,7 @@ function prefixedServerId(servers: Doc<'mcpServers'>[], server: Doc<'mcpServers'
 			other._creationTime < server._creationTime
 	);
 
-	const builtIn = remoteMcpCatalog.find((entry) => entry.id === server.catalogId)?.integrationId;
+	const builtIn = server.catalogId && builtInId({ id: server.catalogId });
 
 	if (builtIn && remoteMcpIntegration(builtIn) && !olderShare && !taken.has(builtIn)) {
 		return builtIn;
@@ -409,12 +408,12 @@ export const prefixIntegrationPreferences = migrations.define({
 			return;
 		}
 
-		const builtIn = integrationCatalog.find((entry) => entry.id === id);
+		const builtIn = builtInId({ id });
 		await movePreference(
 			ctx,
 			userId,
 			id,
-			builtIn ? builtInId(builtIn) : `${CUSTOM_LOCAL_PREFIX}${id}`
+			builtInIntegration(builtIn) ? builtIn : `${CUSTOM_LOCAL_PREFIX}${id}`
 		);
 	}
 });
