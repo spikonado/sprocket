@@ -4,7 +4,6 @@ import atlassian from './atlassian/integration.json' with { type: 'json' };
 import canva from './canva/integration.json' with { type: 'json' };
 import circleci from './circleci/integration.json' with { type: 'json' };
 import clerk from './clerk/integration.json' with { type: 'json' };
-import cloudflare from './cloudflare/integration.json' with { type: 'json' };
 import composio from './composio/integration.json' with { type: 'json' };
 import contextDev from './context-dev/integration.json' with { type: 'json' };
 import digitalocean from './digitalocean/integration.json' with { type: 'json' };
@@ -12,7 +11,6 @@ import elevenlabs from './elevenlabs/integration.json' with { type: 'json' };
 import exa from './exa/integration.json' with { type: 'json' };
 import executor from './executor/integration.json' with { type: 'json' };
 import firecrawl from './firecrawl/integration.json' with { type: 'json' };
-import fireflies from './fireflies/integration.json' with { type: 'json' };
 import fly from './fly/integration.json' with { type: 'json' };
 import github from './github/integration.json' with { type: 'json' };
 import gitlab from './gitlab/integration.json' with { type: 'json' };
@@ -20,7 +18,6 @@ import huggingface from './huggingface/integration.json' with { type: 'json' };
 import kicad from './kicad/integration.json' with { type: 'json' };
 import linear from './linear/integration.json' with { type: 'json' };
 import make from './make/integration.json' with { type: 'json' };
-import microsoftLearn from './microsoft-learn/integration.json' with { type: 'json' };
 import mintlify from './mintlify/integration.json' with { type: 'json' };
 import monday from './monday/integration.json' with { type: 'json' };
 import monid from './monid/integration.json' with { type: 'json' };
@@ -38,7 +35,6 @@ import solidcraft from './solidcraft/integration.json' with { type: 'json' };
 import statsig from './statsig/integration.json' with { type: 'json' };
 import stripe from './stripe/integration.json' with { type: 'json' };
 import supabase from './supabase/integration.json' with { type: 'json' };
-import todoist from './todoist/integration.json' with { type: 'json' };
 import treg from './treg/integration.json' with { type: 'json' };
 import vercel from './vercel/integration.json' with { type: 'json' };
 import webflow from './webflow/integration.json' with { type: 'json' };
@@ -55,6 +51,7 @@ export type IntegrationPackage = {
 	id: string;
 	name: string;
 	description: string;
+	keywords: string[];
 	iconUrl?: string;
 	components: IntegrationComponent[];
 	installer?: string;
@@ -68,7 +65,6 @@ export const integrationCatalog = [
 	canva,
 	circleci,
 	clerk,
-	cloudflare,
 	composio,
 	contextDev,
 	digitalocean,
@@ -76,7 +72,6 @@ export const integrationCatalog = [
 	exa,
 	executor,
 	firecrawl,
-	fireflies,
 	fly,
 	github,
 	gitlab,
@@ -84,7 +79,6 @@ export const integrationCatalog = [
 	kicad,
 	linear,
 	make,
-	microsoftLearn,
 	mintlify,
 	monday,
 	monid,
@@ -102,7 +96,6 @@ export const integrationCatalog = [
 	statsig,
 	stripe,
 	supabase,
-	todoist,
 	treg,
 	vercel,
 	webflow,
@@ -112,6 +105,13 @@ export const integrationCatalog = [
 export const BUILT_IN_PREFIX = 'built-in:';
 export const CUSTOM_PREFIX = 'custom:';
 export const CUSTOM_LOCAL_PREFIX = `${CUSTOM_PREFIX}local:`;
+
+export function matchesIntegration(entry: IntegrationPackage, keywords: string[]) {
+	const text =
+		`${entry.id} ${entry.name} ${entry.description} ${entry.keywords.join(' ')}`.toLowerCase();
+
+	return keywords.every((keyword) => text.includes(keyword));
+}
 
 export const MAX_INTEGRATION_ID_LENGTH = 40;
 

@@ -1,7 +1,8 @@
 {
 	"id": "postman",
 	"name": "Postman",
-	"description": "Give your AI agents trusted access to the full Postman platform.",
+	"description": "Manage and test APIs with Postman.",
+	"keywords": ["postman", "apis", "api testing", "collections", "workspaces"],
 	"iconUrl": "https://raw.githubusercontent.com/postmanlabs/postman-mcp-server/main/icon.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.postman.com/mcp" }]
 }

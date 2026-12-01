@@ -1,8 +1,8 @@
 import { useCallback, type ReactNode } from 'react';
+import vercel from '../../../../../../integrations/vercel/integration.json';
 import type { LocalApi, VercelStatus } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
-	cliFooter,
 	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction,
@@ -12,8 +12,6 @@ import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sig
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
 export type VercelApi = SignInApi & Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel'>;
-
-const description = 'Lets the agent deploy your projects';
 
 export default function VercelConnector({
 	userId,
@@ -28,7 +26,7 @@ export default function VercelConnector({
 }) {
 	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
 
-	const { status, setStatus, loadError, checking, reload } = usePolledStatus(
+	const { status, setStatus, loadError, reload } = usePolledStatus(
 		fetchStatus,
 		pollWhileInstalling,
 		"Couldn't check Vercel on this computer."
@@ -73,22 +71,16 @@ export default function VercelConnector({
 		<ConnectorPanel
 			logo={<VercelMark />}
 			name="Vercel"
-			description={account ? accountDetail(account) : description}
+			description={account ? accountDetail(account) : vercel.description}
 			actions={
 				<>
 					{actions}
 					{action}
 				</>
 			}
-			error={error ?? loadError}
-			footer={cliFooter({
-				name: 'Vercel CLI',
-				install: status?.install,
-				version: status?.version ?? null,
-				checking,
-				busy,
-				onRefresh: () => void reload()
-			})}
+			error={
+				error ?? loadError ?? (status?.install.state === 'failed' ? status.install.error : null)
+			}
 		>
 			{signIn.status.state !== 'idle' && (
 				<div className="-mt-3 px-5 pb-5">

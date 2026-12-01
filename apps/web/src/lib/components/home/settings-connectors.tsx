@@ -7,6 +7,7 @@ import {
 	integrationCatalog,
 	integrationEnabled,
 	installsSoftware,
+	matchesIntegration,
 	remoteMcpCatalog,
 	remoteMcpIntegration,
 	type IntegrationPackage,
@@ -29,6 +30,7 @@ import {
 	ConnectorRow,
 	Switch,
 	inputClass,
+	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction
 } from './connector-parts';
@@ -220,11 +222,7 @@ function ConnectorList({
 	const [query, setQuery] = useState('');
 	const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
 
-	const matches = (entry: IntegrationPackage) => {
-		const text = `${entry.id} ${entry.name} ${entry.description}`.toLowerCase();
-
-		return keywords.every((keyword) => text.includes(keyword));
-	};
+	const matches = (entry: IntegrationPackage) => matchesIntegration(entry, keywords);
 
 	const addedIntegrationIds = new Set(mcp.remote?.map((server) => server.integrationId));
 
@@ -342,7 +340,7 @@ function ConnectorList({
 										{server.status === 'needs_auth' ? (
 											<button
 												type="button"
-												className={secondaryButtonClass}
+												className={primaryButtonClass}
 												onClick={() => onSelect({ type: 'remote', integrationId: id })}
 											>
 												Connect
@@ -409,7 +407,7 @@ function ConnectorList({
 								) : (
 									<button
 										type="button"
-										className={secondaryButtonClass}
+										className={primaryButtonClass}
 										onClick={() => onSelect(selection)}
 									>
 										Connect

@@ -4,11 +4,33 @@ import { test } from 'node:test';
 import {
 	builtInIntegration,
 	integrationCatalog,
+	matchesIntegration,
 	parseIntegrationId,
 	remoteMcpIntegration
 } from '../../integrations/catalog.ts';
 
 const packages = new URL('../../integrations/', import.meta.url);
+
+test('integration search discovers capabilities kept in keywords alongside descriptions', () => {
+	for (const [id, keywords] of [
+		['atlassian', ['jira']],
+		['fly', ['managed', 'postgres']],
+		['kicad', ['drc']],
+		['solidcraft', ['cad', 'geometry']],
+		['composio', ['ai', 'agents', 'tool-calling']],
+		['elevenlabs', ['generate', 'speech']]
+	] as const) {
+		const matches = integrationCatalog.filter((entry) => matchesIntegration(entry, [...keywords]));
+		assert.ok(
+			matches.some((entry) => entry.id === id),
+			`${id}: ${keywords.join(' ')}`
+		);
+	}
+
+	const atlassian = integrationCatalog.find((entry) => entry.id === 'atlassian');
+	assert.ok(atlassian);
+	assert.equal(matchesIntegration(atlassian, ['jira', 'work']), true);
+});
 
 test('reviewed packages are all cataloged with sorted unique ids and HTTPS endpoints', async () => {
 	const directories = (await readdir(packages, { withFileTypes: true }))

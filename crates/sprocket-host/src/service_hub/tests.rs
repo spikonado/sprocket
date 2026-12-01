@@ -375,7 +375,7 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
         id: "built-in:kicad".into(),
         enabled: false,
     }];
-    let hits = hub.installed_hits(&["kicad".into()], &preferences).await;
+    let hits = hub.installed_hits(&["drc".into()], &preferences).await;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].1.integration, "built-in:kicad");
     assert_eq!(hits[0].1.status, IntegrationStatus::NotConnected);

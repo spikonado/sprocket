@@ -1,7 +1,8 @@
 {
 	"id": "make",
 	"name": "Make",
-	"description": "Build, run and debug Make automation scenarios.",
+	"description": "Build and debug Make automations.",
+	"keywords": ["make", "automation", "scenarios", "workflows", "run", "debugging"],
 	"iconUrl": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441756d01907cfc9bc0_favicon-32x32.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.make.com/v2" }]
 }

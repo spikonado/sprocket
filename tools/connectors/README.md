@@ -1,7 +1,9 @@
 # Integration catalog
 
 Each reviewed integration lives in `integrations/<id>/integration.json`, which holds its name,
-description, optional icon, and components. Its kebab-case `id` matches the directory name. A remote
+description, search keywords, optional icon, and components. Keep descriptions to one short line
+about what the agent can do for the user. Put extra capabilities and product aliases in `keywords`.
+Its kebab-case `id` matches the directory name. A remote
 MCP component has an HTTPS Streamable HTTP `url`, and its server ID is the integration's ID. Manifest
 IDs are bare. Built-in integrations use `built-in:<id>`, or `built-in:local:<id>` when they include
 a local MCP server. Users' remote MCP servers use `custom:<id>`, and their machine-local MCP servers

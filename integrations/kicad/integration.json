@@ -1,7 +1,16 @@
 {
 	"id": "kicad",
 	"name": "KiCad",
-	"description": "Create schematics and PCB layouts, run ERC and DRC, and export manufacturing files.",
+	"description": "Design and check PCBs for manufacturing.",
+	"keywords": [
+		"kicad",
+		"schematics",
+		"pcb layouts",
+		"erc",
+		"drc",
+		"manufacturing files",
+		"electronics"
+	],
 	"components": [
 		{ "type": "cli", "command": "kicad-cli" },
 		{ "type": "cli", "command": "kicad-python" },

@@ -631,11 +631,6 @@ it.each([
 		await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
 	}
 
-	if (id === 'built-in:vercel') {
-		fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
-		await screen.findByRole('button', { name: 'Sign in' });
-	}
-
 	fireEvent.click(screen.getByRole('button', { name: 'Enable for your account' }));
 	expect(await screen.findByText('Account unavailable.')).toBeTruthy();
 	expect(onAnswer).not.toHaveBeenCalled();
@@ -644,12 +639,6 @@ it.each([
 	await act(async () => convex.registerQuery(api.integrations.listMine, [{ id, enabled: true }]));
 	expect(onAnswer).not.toHaveBeenCalled();
 	await act(async () => saved.resolve());
-
-	if (id === 'built-in:vercel') {
-		expect(onAnswer).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-		await screen.findByRole('button', { name: 'Sign out' });
-	}
 
 	await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('connected'));
 });

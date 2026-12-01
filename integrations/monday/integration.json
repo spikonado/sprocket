@@ -1,7 +1,8 @@
 {
 	"id": "monday",
 	"name": "monday.com",
-	"description": "MCP server for monday.com integration.",
+	"description": "Manage monday.com boards and work items.",
+	"keywords": ["monday.com", "boards", "work items", "project management"],
 	"iconUrl": "https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.monday.com/mcp" }]
 }

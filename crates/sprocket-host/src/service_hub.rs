@@ -498,6 +498,7 @@ impl RunServiceHub {
                 &bundle.description,
             ];
             fields.extend(bundle.cli_commands());
+            fields.extend(bundle.keywords.iter().map(String::as_str));
             let score = keyword_score(keywords, &fields);
             if score == 0 {
                 return None;
@@ -815,7 +816,11 @@ fn remote_hits(
     configured
         .chain(not_added)
         .filter_map(|(id, name, description, status)| {
-            let score = keyword_score(keywords, &[id, name, description]);
+            let mut fields = vec![id, name, description];
+            if let Some(bundle) = integration::built_in(id) {
+                fields.extend(bundle.keywords.iter().map(String::as_str));
+            }
+            let score = keyword_score(keywords, &fields);
             (score > 0).then(|| {
                 (
                     score,

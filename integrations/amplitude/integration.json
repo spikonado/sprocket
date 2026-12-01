@@ -1,7 +1,8 @@
 {
 	"id": "amplitude",
 	"name": "Amplitude",
-	"description": "Search, access, and get insights on your Amplitude data",
+	"description": "Analyze Amplitude data for product insights.",
+	"keywords": ["amplitude", "analytics", "product insights", "data search"],
 	"iconUrl": "https://amplitude.com/nextjs-public/favicon/apple-touch-icon.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.amplitude.com/mcp" }]
 }

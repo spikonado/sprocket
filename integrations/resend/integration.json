@@ -1,7 +1,17 @@
 {
 	"id": "resend",
 	"name": "Resend",
-	"description": "Send and receive emails, and manage contacts, broadcasts, templates, domains, and webhooks.",
+	"description": "Send emails and manage mailing campaigns.",
+	"keywords": [
+		"resend",
+		"send email",
+		"receive email",
+		"contacts",
+		"broadcasts",
+		"templates",
+		"domains",
+		"webhooks"
+	],
 	"iconUrl": "https://mcp.resend.com/icon.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.resend.com/mcp" }]
 }

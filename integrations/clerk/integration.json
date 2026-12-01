@@ -1,7 +1,16 @@
 {
 	"id": "clerk",
 	"name": "Clerk",
-	"description": "Manage Clerk applications, users, and production domains, and get Clerk SDK code snippets.",
+	"description": "Manage Clerk users, apps, and domains.",
+	"keywords": [
+		"clerk",
+		"authentication",
+		"applications",
+		"users",
+		"production domains",
+		"sdk",
+		"code snippets"
+	],
 	"iconUrl": "https://img.clerk.com/static/clerk.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.clerk.com/mcp" }]
 }

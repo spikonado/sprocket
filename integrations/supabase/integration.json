@@ -1,7 +1,8 @@
 {
 	"id": "supabase",
 	"name": "Supabase",
-	"description": "MCP server for interacting with the Supabase platform",
+	"description": "Manage Supabase projects and databases.",
+	"keywords": ["supabase", "projects", "databases", "postgres", "backend"],
 	"iconUrl": "https://raw.githubusercontent.com/supabase/supabase/master/apps/www/public/favicon/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.supabase.com/mcp" }]
 }

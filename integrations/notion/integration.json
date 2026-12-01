@@ -1,7 +1,8 @@
 {
 	"id": "notion",
 	"name": "Notion",
-	"description": "Official Notion MCP server",
+	"description": "Search and update Notion pages and databases.",
+	"keywords": ["notion", "pages", "databases", "search", "workspace"],
 	"iconUrl": "https://www.notion.so/images/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.notion.com/mcp" }]
 }

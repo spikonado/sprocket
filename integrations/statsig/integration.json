@@ -1,7 +1,8 @@
 {
 	"id": "statsig",
 	"name": "Statsig",
-	"description": "MCP server for Statsig API - interact with Statsig's feature flags, experiments, and analytics",
+	"description": "Manage Statsig feature flags and experiments.",
+	"keywords": ["statsig", "feature flags", "experiments", "analytics", "api"],
 	"iconUrl": "https://www.statsig.com/images/favicons/favicon.svg",
 	"components": [{ "type": "mcp", "url": "https://api.statsig.com/v1/mcp" }]
 }

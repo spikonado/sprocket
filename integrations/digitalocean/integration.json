@@ -1,7 +1,16 @@
 {
 	"id": "digitalocean",
 	"name": "DigitalOcean",
-	"description": "Build, deploy, manage, and troubleshoot applications and infrastructure on DigitalOcean.",
+	"description": "Deploy and troubleshoot DigitalOcean apps and infrastructure.",
+	"keywords": [
+		"digitalocean",
+		"build",
+		"deployments",
+		"applications",
+		"infrastructure",
+		"cloud hosting",
+		"troubleshooting"
+	],
 	"iconUrl": "https://www.digitalocean.com/_do-www-marketing/a2470431/_next/static/media/favicon.91372345.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.digitalocean.com/mcp" }]
 }

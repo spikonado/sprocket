@@ -1,11 +1,15 @@
 [
 	"1102tools",
+	"cloudflare",
+	"fireflies",
 	"github",
 	"githubcopilot",
 	"hasdata",
+	"microsoft",
 	"ngrok",
 	"saifs",
 	"smithery",
+	"todoist",
 	"trycloudflare",
 	"vercel"
 ]

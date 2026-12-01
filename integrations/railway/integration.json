@@ -1,7 +1,8 @@
 {
 	"id": "railway",
 	"name": "Railway",
-	"description": "Develop, manage, and debug Railway projects, services, and deployments from within agents.",
+	"description": "Manage and debug Railway deployments.",
+	"keywords": ["railway", "projects", "services", "deployments", "development", "debugging"],
 	"iconUrl": "https://railway.com/apple-touch-icon.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.railway.com/" }]
 }

@@ -1,7 +1,14 @@
 {
 	"id": "executor",
 	"name": "Executor",
-	"description": "Call the apps and accounts you connect in Executor through one endpoint, without exposing credentials.",
+	"description": "Use connected apps without exposing credentials.",
+	"keywords": [
+		"executor",
+		"app integrations",
+		"connected accounts",
+		"credential protection",
+		"single endpoint"
+	],
 	"iconUrl": "https://executor.sh/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.executor.sh/mcp" }]
 }

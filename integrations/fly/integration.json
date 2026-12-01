@@ -1,7 +1,8 @@
 {
 	"id": "fly",
 	"name": "Fly.io",
-	"description": "Manage Fly.io apps, Machines, volumes, secrets, Managed Postgres, and Sprites with OAuth.",
+	"description": "Manage Fly.io apps and cloud resources.",
+	"keywords": ["fly.io", "machines", "volumes", "secrets", "managed postgres", "sprites", "oauth"],
 	"iconUrl": "https://fly.io/phx/ui/images/favicon/apple-touch-icon-3e4c9ce127b5cd6f5516638d4bbf1dd5.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.fly.io/" }]
 }
