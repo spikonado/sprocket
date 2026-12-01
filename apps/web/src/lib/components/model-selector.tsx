@@ -1,20 +1,25 @@
-import { Check, ChevronDown, ChevronRight, Zap } from 'lucide-react';
+import { Check, ChevronDown, Zap } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
 	type CatalogModel,
+	findCatalogModel,
 	reasoningEffortLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
-import ModelReasoningOptions from './model-reasoning-options';
 import MobileModelSelector from './mobile-model-selector';
 import { useMobileSelector } from './ui/use-mobile-selector';
-import ProviderLogo, { providerLabel } from './provider-logo';
-import ProviderTabs, { groupModelsByProvider } from './provider-tabs';
+import ProviderLogo from './provider-logo';
+import ProviderTabs, {
+	buildModelTabs,
+	fastModeDescription,
+	type ModelTabId
+} from './provider-tabs';
 import { listenOpenMenuDismiss } from './ui/menu-dismiss';
 import { cn } from '$lib/utils';
 
 export default function ModelSelector({
 	models,
+	featuredModelIds,
 	modelId,
 	reasoningEffort,
 	fastMode,
@@ -23,6 +28,7 @@ export default function ModelSelector({
 	onFastModeChange
 }: {
 	models: readonly CatalogModel[];
+	featuredModelIds?: readonly string[];
 	modelId: string;
 	reasoningEffort: string;
 	fastMode: boolean;
@@ -32,34 +38,22 @@ export default function ModelSelector({
 }) {
 	const [isOpen, setIsOpen] = useState(false);
 	const mobile = useMobileSelector();
-	const [previewId, setPreviewId] = useState<string | null>(null);
-	const [activeProvider, setActiveProvider] = useState<string | null>(null);
+	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
 	const [position, setPosition] = useState({ left: 0, bottom: 0, maxHeight: 0 });
-	const [reasoningTop, setReasoningTop] = useState(0);
 	const panelId = useId();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const modelButtons = useRef(new Map<string, HTMLButtonElement>());
-	const reasoningRef = useRef<HTMLDivElement>(null);
-	const touchPreviewRef = useRef(false);
-	const selectedModel = models.find((model) => model.id === modelId);
-	const fastModeAvailable = selectedModel?.supportsFastMode;
-	const groups = groupModelsByProvider(models);
-
-	const group =
-		groups.find(
-			(candidate) => candidate.provider === (activeProvider ?? selectedModel?.provider)
-		) ?? groups[0];
-
-	const groupModels = group?.models ?? [];
-
-	const previewModel = models.find((model) => model.id === previewId);
+	const selectedModel = findCatalogModel(models, modelId);
+	const fastModeAvailable = Boolean(selectedModel?.supportsFastMode);
+	const showReasoning = Boolean(selectedModel && showsReasoningControl(selectedModel));
+	const tabs = buildModelTabs(models, featuredModelIds);
+	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
+	const tabModels = activeTab?.models ?? [];
 
 	const summary = [
-		selectedModel && showsReasoningControl(selectedModel)
-			? reasoningEffortLabel(reasoningEffort)
-			: null,
+		showReasoning ? reasoningEffortLabel(reasoningEffort) : null,
 		fastModeAvailable && fastMode ? 'Fast' : null
 	]
 		.filter(Boolean)
@@ -67,18 +61,17 @@ export default function ModelSelector({
 
 	function closeMenu() {
 		setIsOpen(false);
-		setPreviewId(null);
-		setActiveProvider(null);
+		setActiveTabId('featured');
 	}
 
 	function selectModel(model: CatalogModel, effort = model.defaultReasoningEffort) {
 		onSelect(model.id, effort);
-		closeMenu();
-		triggerRef.current?.focus();
+
+		if (!model.supportsFastMode && fastMode) onFastModeChange?.(false);
 	}
 
 	function focusModel(index: number) {
-		const model = groupModels[(index + groupModels.length) % groupModels.length];
+		const model = tabModels[(index + tabModels.length) % tabModels.length];
 
 		if (model) modelButtons.current.get(model.id)?.focus();
 	}
@@ -96,26 +89,6 @@ export default function ModelSelector({
 				bottom: window.innerHeight - trigger.top + 12,
 				maxHeight: Math.max(0, trigger.top - 20)
 			});
-			const row = previewId ? modelButtons.current.get(previewId)?.getBoundingClientRect() : null;
-			const options = reasoningRef.current;
-			const defaultOption = options?.querySelector<HTMLButtonElement>('[data-default-reasoning]');
-
-			if (!row || !options || !defaultOption) return;
-			const menuTop = trigger.top - 12 - menu.height;
-
-			const alignedTop =
-				row.top -
-				menu.top +
-				row.height / 2 -
-				defaultOption.offsetTop -
-				defaultOption.offsetHeight / 2;
-
-			setReasoningTop(
-				Math.max(
-					8 - menuTop,
-					Math.min(alignedTop, window.innerHeight - menuTop - options.offsetHeight - 8)
-				)
-			);
 		}
 
 		updatePosition();
@@ -126,11 +99,16 @@ export default function ModelSelector({
 			window.removeEventListener('resize', updatePosition);
 			window.removeEventListener('scroll', updatePosition, true);
 		};
-	}, [isOpen, mobile, previewId, fastModeAvailable, position.maxHeight]);
+	}, [isOpen, mobile]);
+
+	const selectedModelId = selectedModel?.id;
 
 	useEffect(() => {
 		if (!isOpen || mobile) return;
-		(modelButtons.current.get(modelId) ?? modelButtons.current.values().next().value)?.focus();
+		(
+			(selectedModelId ? modelButtons.current.get(selectedModelId) : undefined) ??
+			modelButtons.current.values().next().value
+		)?.focus();
 
 		return listenOpenMenuDismiss({
 			getRoot: () => rootRef.current,
@@ -140,7 +118,7 @@ export default function ModelSelector({
 				triggerRef.current?.focus();
 			}
 		});
-	}, [isOpen, mobile, modelId]);
+	}, [isOpen, mobile, selectedModelId]);
 
 	useEffect(() => {
 		if (disabled) closeMenu();
@@ -177,14 +155,17 @@ export default function ModelSelector({
 			{isOpen && mobile ? (
 				<MobileModelSelector
 					models={models}
+					featuredModelIds={featuredModelIds}
 					modelId={modelId}
 					reasoningEffort={reasoningEffort}
 					fastMode={fastMode}
 					onDismiss={closeMenu}
 					returnFocusRef={triggerRef}
 					onApply={(model, effort, fast) => {
-						selectModel(model, effort);
+						onSelect(model.id, effort);
 						onFastModeChange?.(fast);
+						closeMenu();
+						triggerRef.current?.focus();
 					}}
 				/>
 			) : isOpen ? (
@@ -192,127 +173,119 @@ export default function ModelSelector({
 					ref={menuRef}
 					role="dialog"
 					aria-label="Model"
-					className="fixed z-50 flex w-[min(22.5rem,calc(100vw-1rem))] flex-col gap-1 overflow-y-auto sm:block sm:w-[34.25rem] sm:overflow-visible"
-					style={position}
+					className="bg-popover/96 fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-[18px] border border-[var(--hairline)] shadow-[var(--composer-shadow)] backdrop-blur-xl"
+					style={{ left: position.left, bottom: position.bottom, maxHeight: position.maxHeight }}
 				>
+					<div className="shrink-0 border-b border-[var(--hairline)] px-2 pt-2 pb-1.5">
+						<ProviderTabs
+							tabs={tabs}
+							activeTab={activeTab?.id ?? 'featured'}
+							panelId={panelId}
+							onChange={setActiveTabId}
+						/>
+					</div>
 					<div
-						className="bg-popover/96 flex min-h-0 shrink-0 flex-col overflow-hidden rounded-[18px] border border-[var(--hairline)] p-2 shadow-[var(--composer-shadow)] backdrop-blur-xl sm:w-[22.5rem]"
-						style={{ maxHeight: position.maxHeight }}
+						role="tabpanel"
+						id={panelId}
+						aria-label={`${activeTab?.label ?? 'Featured'} models`}
+						className="max-h-[15rem] min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5"
 					>
-						<div className="flex min-h-0 gap-2">
-							<div
-								className="shrink-0 overflow-y-auto border-r border-[var(--hairline)] pr-2"
-								onKeyDown={(event) => {
-									if (event.key !== 'ArrowRight') return;
-									event.preventDefault();
-									focusModel(
-										Math.max(
-											0,
-											groupModels.findIndex((model) => model.id === modelId)
-										)
-									);
-								}}
-							>
-								<ProviderTabs
-									groups={groups}
-									panelId={panelId}
-									provider={group?.provider ?? ''}
-									orientation="vertical"
-									onChange={(provider) => {
-										setActiveProvider(provider);
-										setPreviewId(null);
+						{tabModels.map((model, index) => {
+							const active = selectedModel?.id === model.id;
+
+							return (
+								<button
+									key={model.id}
+									ref={(button) => {
+										if (button) modelButtons.current.set(model.id, button);
+										else modelButtons.current.delete(model.id);
 									}}
-								/>
-							</div>
-							<div
-								role="tabpanel"
-								id={panelId}
-								aria-label={`${providerLabel(group?.provider ?? '')} models`}
-								className="min-h-0 min-w-0 flex-1 space-y-0.5 overflow-y-auto"
-							>
-								{groupModels.map((model, index) => (
-									<button
-										key={model.id}
-										ref={(button) => {
-											if (button) modelButtons.current.set(model.id, button);
-											else modelButtons.current.delete(model.id);
-										}}
-										type="button"
-										aria-label={model.label}
-										data-ph-capture-attribute-action="select_model"
-										data-ph-capture-attribute-model={model.id}
-										aria-pressed={model.id === modelId}
-										aria-haspopup={showsReasoningControl(model) ? 'true' : undefined}
-										className={cn(
-											'text-foreground focus-visible:ring-ring/60 hover:bg-hover-fill flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2',
-											model.id === previewId && 'bg-hover-fill'
-										)}
-										onMouseEnter={() => setPreviewId(model.id)}
-										onFocus={() => setPreviewId(model.id)}
-										onPointerDown={(event) => {
-											touchPreviewRef.current =
-												event.pointerType === 'touch' &&
-												showsReasoningControl(model) &&
-												previewId !== model.id;
-										}}
-										onClick={() => {
-											if (touchPreviewRef.current) {
-												touchPreviewRef.current = false;
-												setPreviewId(model.id);
+									type="button"
+									aria-label={model.label}
+									data-ph-capture-attribute-action="select_model"
+									data-ph-capture-attribute-model={model.id}
+									aria-pressed={active}
+									className={cn(
+										'text-foreground focus-visible:ring-ring/60 hover:bg-hover-fill flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] outline-none focus-visible:ring-2',
+										active && 'bg-hover-fill'
+									)}
+									onClick={() => selectModel(model)}
+									onKeyDown={(event) => {
+										if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+											event.preventDefault();
+											focusModel(index + (event.key === 'ArrowDown' ? 1 : -1));
+										}
+									}}
+								>
+									<ProviderLogo provider={model.provider} className="size-4 shrink-0" />
+									<span className={cn('min-w-0 flex-1 truncate', active && 'font-medium')}>
+										{model.label}
+									</span>
+									{model.byokOnly ? (
+										<span className="bg-hover-fill-strong text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[10.5px] leading-4 font-medium">
+											BYOK
+										</span>
+									) : null}
+									{model.usagePolicy === 'unlimited' ? (
+										<span className="bg-accent/15 text-accent-strong shrink-0 rounded-full px-2 py-0.5 text-[10.5px] leading-4 font-medium">
+											Unlimited
+										</span>
+									) : null}
+									{active ? <Check className="text-accent-strong size-3.5 shrink-0" /> : null}
+								</button>
+							);
+						})}
+					</div>
+					{selectedModel && (showReasoning || fastModeAvailable) ? (
+						<div className="bg-surface/60 shrink-0 space-y-2.5 border-t border-[var(--hairline)] px-3 py-2.5">
+							{showReasoning ? (
+								<div role="group" aria-label={`Reasoning for ${selectedModel.label}`}>
+									<div className="bg-hover-fill flex gap-0.5 rounded-[10px] p-0.5">
+										{selectedModel.reasoningEfforts.map((effort) => {
+											const active = effort === reasoningEffort;
 
-												return;
-											}
-
-											selectModel(model);
-										}}
-										onKeyDown={(event) => {
-											if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-												event.preventDefault();
-												focusModel(index + (event.key === 'ArrowDown' ? 1 : -1));
-											} else if (event.key === 'ArrowLeft') {
-												event.preventDefault();
-												rootRef.current
-													?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-													?.focus();
-											} else if (event.key === 'ArrowRight' && showsReasoningControl(model)) {
-												event.preventDefault();
-												reasoningRef.current
-													?.querySelector<HTMLButtonElement>('[data-default-reasoning]')
-													?.focus();
-											}
-										}}
-									>
-										<span className="min-w-0 flex-1 truncate">{model.label}</span>
-										{model.id === modelId ? (
-											<Check className="text-accent-strong size-3.5 shrink-0" />
-										) : null}
-										{showsReasoningControl(model) ? (
-											<ChevronRight className="text-muted-foreground size-3 shrink-0" />
-										) : null}
-									</button>
-								))}
-							</div>
-						</div>
-						{fastModeAvailable ? (
-							<div
-								role="group"
-								aria-label="Speed"
-								className="shrink-0 border-t border-[var(--hairline)] pt-1"
-							>
+											return (
+												<button
+													key={effort}
+													type="button"
+													aria-label={reasoningEffortLabel(effort)}
+													aria-pressed={active}
+													className={cn(
+														'focus-visible:ring-ring/60 flex-1 rounded-[8px] px-1.5 py-1.5 text-center text-xs font-medium transition outline-none focus-visible:ring-2',
+														active
+															? 'bg-card text-foreground shadow-xs'
+															: 'text-muted-foreground hover:text-foreground'
+													)}
+													onClick={() => selectModel(selectedModel, effort)}
+												>
+													{reasoningEffortLabel(effort)}
+												</button>
+											);
+										})}
+									</div>
+								</div>
+							) : null}
+							{fastModeAvailable ? (
 								<button
 									type="button"
 									role="switch"
-									className="focus-visible:ring-ring/60 text-foreground hover:bg-hover-fill flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2"
+									aria-label="Fast mode"
+									className="focus-visible:ring-ring/60 text-foreground flex w-full items-center gap-2.5 rounded-lg p-0.5 text-left outline-none focus-visible:ring-2"
 									aria-checked={fastMode}
 									data-ph-capture-attribute-action="toggle_fast_mode"
 									onClick={() => onFastModeChange?.(!fastMode)}
 								>
 									<Zap className="size-3.5 shrink-0 text-amber-400" />
-									<span>Fast</span>
+									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+										<span className="text-[13px] leading-tight font-medium">Fast mode</span>
+										<span className="text-muted-foreground text-[11.5px] leading-tight">
+											{fastModeDescription(selectedModel)}
+										</span>
+									</span>
 									<span
 										className={cn(
 											'relative ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full transition',
-											fastMode ? 'bg-foreground' : 'bg-hover-fill-strong'
+											fastMode ? 'bg-accent-strong' : 'bg-hover-fill-strong'
 										)}
 										aria-hidden="true"
 									>
@@ -324,28 +297,7 @@ export default function ModelSelector({
 										/>
 									</span>
 								</button>
-							</div>
-						) : null}
-					</div>
-					{previewModel && showsReasoningControl(previewModel) ? (
-						<div
-							ref={reasoningRef}
-							role="group"
-							aria-label={`Reasoning for ${previewModel.label}`}
-							className="bg-popover/96 max-h-[50dvh] shrink-0 overflow-y-auto rounded-[18px] border border-[var(--hairline)] p-2 shadow-[var(--composer-shadow)] backdrop-blur-xl sm:absolute sm:right-0 sm:w-46"
-							style={{ top: reasoningTop }}
-							onKeyDown={(event) => {
-								if (event.key === 'ArrowLeft') {
-									event.preventDefault();
-									modelButtons.current.get(previewModel.id)?.focus();
-								}
-							}}
-						>
-							<ModelReasoningOptions
-								model={previewModel}
-								reasoningEffort={previewModel.id === modelId ? reasoningEffort : ''}
-								onSelect={(effort) => selectModel(previewModel, effort)}
-							/>
+							) : null}
 						</div>
 					) : null}
 				</div>

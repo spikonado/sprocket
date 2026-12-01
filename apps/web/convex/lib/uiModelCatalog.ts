@@ -13,6 +13,7 @@ export type DirectApiPricing = {
 
 export type CatalogModel = {
 	id: string;
+	aliases?: readonly string[];
 	label: string;
 	provider: string;
 	supportsImages: boolean;
@@ -21,6 +22,8 @@ export type CatalogModel = {
 	reasoningEfforts: readonly string[];
 	defaultReasoningEffort: string;
 	supportsFastMode: boolean;
+	fastMultiplier?: number;
+	byokOnly?: boolean;
 	usagePolicy?: UsagePolicy;
 	directApiPricing?: DirectApiPricing | null;
 };
@@ -28,6 +31,7 @@ export type CatalogModel = {
 export type ModelCatalog = {
 	defaultModelId: string;
 	defaultReasoningEffort: string;
+	featuredModelIds?: readonly string[];
 	models: readonly CatalogModel[];
 	protocolVersion?: number;
 	catalogVersion?: string;

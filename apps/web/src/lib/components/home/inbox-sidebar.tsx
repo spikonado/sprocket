@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { findCatalogModel } from '$lib/chat/model-catalog';
 import {
 	Check,
 	ChevronDown,
@@ -91,7 +92,7 @@ type InboxSidebarProps = {
 	signedInUserId: string | null;
 	localApi: IntegrationUpdatesApi | null;
 	projects: Project[];
-	models: readonly Pick<CatalogModel, 'id' | 'label' | 'provider'>[];
+	models: readonly Pick<CatalogModel, 'id' | 'aliases' | 'label' | 'provider'>[];
 	selectedProjects: string[];
 	currentThreadId: Id<'threadRecords'> | null;
 	settledOpen?: boolean;
@@ -233,7 +234,7 @@ export default function InboxSidebar({
 	}
 
 	function threadModel(thread: Thread) {
-		return models.find((model) => model.id === thread.selectedModel);
+		return findCatalogModel(models, thread.selectedModel);
 	}
 
 	function closeProjectMenu() {

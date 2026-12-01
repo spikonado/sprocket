@@ -10,6 +10,7 @@ fn catalog_payload() -> GatewayModelsResponse {
             "models": [
                 {
                     "id": "vision-model",
+                    "aliases": ["legacy-vision"],
                     "label": "Vision Model",
                     "provider": "openai",
                     "reasoningEfforts": ["medium", "high"],
@@ -85,6 +86,10 @@ fn reports_selected_model_metadata_from_one_payload() {
     assert_eq!(long_context.route.vendor, "other");
     assert_eq!(long_context.context_budget.context_window_tokens, 1_000_000);
     assert_eq!(long_context.usage_pricing, UsagePricing::default());
+
+    let alias =
+        select_catalog_model(&catalog_payload().sprocket, "legacy-vision").expect("alias model");
+    assert_eq!(alias.label, "Vision Model");
 }
 
 #[test]

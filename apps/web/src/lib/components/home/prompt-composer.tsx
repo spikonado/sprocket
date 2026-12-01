@@ -739,6 +739,7 @@ export default function PromptComposer({
 												<ModelSelector
 													modelId={selectedModel}
 													models={modelCatalog.models}
+													featuredModelIds={modelCatalog.featuredModelIds}
 													reasoningEffort={selectedReasoningEffort}
 													fastMode={fastMode}
 													disabled={composerLocked || answeringQuestion}

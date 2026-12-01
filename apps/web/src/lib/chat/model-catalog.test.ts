@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { fetchGatewayModelCatalog, resolveCatalogModel } from './model-catalog';
+import { fetchGatewayModelCatalog, getCatalogModel, resolveCatalogModel } from './model-catalog';
 
 const catalogPayload = {
 	sprocket: {
@@ -70,5 +70,53 @@ describe('gateway model catalog', () => {
 
 		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
 		expect(catalog.models[0].supportsFastMode).toBe(false);
+	});
+
+	it('parses featuredModelIds, aliases, BYOK-only status, and fastMultiplier', async () => {
+		const payload = {
+			sprocket: {
+				...catalogPayload.sprocket,
+				featuredModelIds: ['claude-opus-5-5', 'gemini-4-neon'],
+				models: [
+					{
+						...catalogPayload.sprocket.models[0],
+						id: 'claude-opus-5-5',
+						aliases: ['opus-5.5', 'claude-opus-5.5', 'anthropic/claude-opus-5-5'],
+						label: 'Claude Opus 5.5',
+						provider: 'anthropic',
+						usageWeights: {
+							input: 4_000,
+							cacheRead: 200,
+							cacheWrite: 8_000,
+							output: 20_000,
+							fastMultiplier: 2
+						}
+					},
+					{
+						...catalogPayload.sprocket.models[0],
+						id: 'gemini-4-neon',
+						aliases: ['google/gemini-4-neon'],
+						label: 'Gemini 4 Neon',
+						provider: 'google',
+						serviceTiers: ['standard'],
+						usageWeights: null
+					}
+				]
+			}
+		};
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json(payload))
+		);
+
+		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
+		expect(catalog.featuredModelIds).toEqual(['claude-opus-5-5', 'gemini-4-neon']);
+		expect(resolveCatalogModel(catalog, 'opus-5.5')).toBe('claude-opus-5-5');
+		expect(resolveCatalogModel(catalog, 'claude-opus-5.5')).toBe('claude-opus-5-5');
+		expect(resolveCatalogModel(catalog, 'anthropic/claude-opus-5-5')).toBe('claude-opus-5-5');
+		expect(getCatalogModel(catalog, 'opus-5.5')?.fastMultiplier).toBe(2);
+		expect(getCatalogModel(catalog, 'opus-5.5')?.byokOnly).toBe(false);
+		expect(getCatalogModel(catalog, 'google/gemini-4-neon')?.byokOnly).toBe(true);
 	});
 });
