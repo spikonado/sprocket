@@ -519,6 +519,10 @@ fn text_native_item(text: &str, metadata: &serde_json::Value) -> Option<serde_js
                 part["text"] = serde_json::json!(text);
             }
         }
+    } else if let Some(object) = native.as_object_mut()
+        && !object.contains_key("text")
+    {
+        object.insert("text".to_string(), serde_json::json!(text));
     }
     Some(native)
 }
@@ -558,6 +562,11 @@ fn reasoning_history(
             && native.get("thinking").is_none()
         {
             native["thinking"] = serde_json::json!(summary);
+        } else if !summary.is_empty()
+            && native.get("thought").and_then(serde_json::Value::as_bool) == Some(true)
+            && native.get("text").is_none()
+        {
+            native["text"] = serde_json::json!(summary);
         }
         return Some(AgentHistoryContent::Reasoning {
             summary: summary.to_string(),
@@ -616,10 +625,38 @@ fn tool_call_native_item(
 ) -> Option<serde_json::Value> {
     if let Some(native) = metadata.and_then(|metadata| metadata.get("rigNative")) {
         let mut native = native.clone();
-        if native.get("type").and_then(serde_json::Value::as_str) == Some("function_call")
-            && native.get("arguments").is_none()
-        {
-            native["arguments"] = serde_json::json!(arguments.to_string());
+        match native.get("type").and_then(serde_json::Value::as_str) {
+            Some("function_call") => {
+                if native.get("arguments").is_none() {
+                    native["arguments"] = serde_json::json!(arguments.to_string());
+                }
+            }
+            Some("tool_use") => {
+                if native.get("input").is_none() {
+                    native["input"] = arguments.clone();
+                }
+            }
+            Some("function") => {
+                if let Some(function) = native
+                    .get_mut("function")
+                    .and_then(serde_json::Value::as_object_mut)
+                    && function.get("arguments").is_none()
+                {
+                    function.insert(
+                        "arguments".to_string(),
+                        serde_json::json!(arguments.to_string()),
+                    );
+                }
+            }
+            _ => {
+                if let Some(fc) = native
+                    .get_mut("functionCall")
+                    .and_then(serde_json::Value::as_object_mut)
+                    && fc.get("args").is_none()
+                {
+                    fc.insert("args".to_string(), arguments.clone());
+                }
+            }
         }
         return Some(native);
     }

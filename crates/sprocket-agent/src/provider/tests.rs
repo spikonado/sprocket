@@ -303,6 +303,169 @@ fn edited_calls_reload_the_edited_fields_without_stale_native_data() {
 }
 
 #[test]
+fn native_items_strip_duplicates_and_restore_on_replay() {
+    use crate::reasoning::apply_completed_reasoning;
+    use rig::message::{AssistantContent, Reasoning, Text, ToolCall, ToolFunction};
+    use serde_json::json;
+
+    let input = json!({
+        "path": "built-in:local:solidcraft/batch",
+        "arguments": { "commands": [{ "params": { "edges": [[28.0, 51.0, 4.5]] } }] }
+    });
+    let text_with_native = |text: &str, native: &serde_json::Value| {
+        let AssistantContent::Text(item) =
+            AssistantContent::Text(Text::from(text)).with_native(native.clone())
+        else {
+            unreachable!();
+        };
+        item
+    };
+    let call_with_native = |id: &str, native: &serde_json::Value| {
+        let AssistantContent::ToolCall(item) = AssistantContent::ToolCall(ToolCall::from_wire(
+            id,
+            ToolFunction::new("service_call".try_into().unwrap(), input.clone()),
+        ))
+        .with_native(native.clone()) else {
+            unreachable!();
+        };
+        item
+    };
+
+    let gemini_reasoning_native = json!({
+        "text": "Plan the shell",
+        "thought": true,
+        "thoughtSignature": "c2ln"
+    });
+    let AssistantContent::Reasoning(gemini_reasoning) =
+        AssistantContent::Reasoning(Reasoning::new("Plan the shell"))
+            .with_native(gemini_reasoning_native.clone())
+    else {
+        unreachable!();
+    };
+    let gemini_text_native = json!({ "text": "Creating shell", "thoughtSignature": "dGV4dA==" });
+    let gemini_call_native = json!({
+        "functionCall": { "id": "call_g1", "name": "service_call", "args": input },
+        "thoughtSignature": "Y2FsbA=="
+    });
+    let anthropic_text_native = json!({ "type": "text", "text": "Done", "citations": [] });
+    let anthropic_call_native = json!({
+        "type": "tool_use",
+        "id": "toolu_1",
+        "name": "service_call",
+        "input": input
+    });
+    let chat_call_native = json!({
+        "type": "function",
+        "id": "call_c1",
+        "function": { "name": "service_call", "arguments": input.to_string() }
+    });
+
+    let mut parts = LiveAssistantParts::default();
+    let mut metadata = HashMap::new();
+    apply_completed_reasoning(
+        &mut parts,
+        &mut metadata,
+        "stream",
+        "r:0",
+        &gemini_reasoning,
+    );
+    apply_completed_text(
+        &mut parts,
+        &mut metadata,
+        "stream",
+        0,
+        &text_with_native("Creating shell", &gemini_text_native),
+    );
+    apply_completed_tool_call(
+        &mut parts,
+        &mut metadata,
+        "stream",
+        Some("stream:tool:0".into()),
+        call_with_native("call_g1", &gemini_call_native),
+    );
+    apply_completed_text(
+        &mut parts,
+        &mut metadata,
+        "stream",
+        1,
+        &text_with_native("Done", &anthropic_text_native),
+    );
+    apply_completed_tool_call(
+        &mut parts,
+        &mut metadata,
+        "stream",
+        Some("stream:tool:1".into()),
+        call_with_native("toolu_1", &anthropic_call_native),
+    );
+    apply_completed_tool_call(
+        &mut parts,
+        &mut metadata,
+        "stream",
+        Some("stream:tool:2".into()),
+        call_with_native("call_c1", &chat_call_native),
+    );
+
+    let durable = durable_items_json(&parts.parts, &metadata);
+    assert!(
+        durable[0]["providerMetadata"]["rigNative"]
+            .get("text")
+            .is_none()
+    );
+    assert!(
+        durable[1]["providerMetadata"]["rigNative"]
+            .get("text")
+            .is_none()
+    );
+    assert!(
+        durable[2]["providerMetadata"]["rigNative"]["functionCall"]
+            .get("args")
+            .is_none()
+    );
+    assert!(
+        durable[3]["providerMetadata"]["rigNative"]
+            .get("text")
+            .is_none()
+    );
+    assert!(
+        durable[4]["providerMetadata"]["rigNative"]
+            .get("input")
+            .is_none()
+    );
+    assert!(
+        durable[5]["providerMetadata"]["rigNative"]["function"]
+            .get("arguments")
+            .is_none()
+    );
+
+    let part = serde_json::from_value(json!({
+        "number": 0, "sourceKey": "completion", "kind": "completion", "runId": "run",
+        "completion": {"streamId": "stream", "items": durable}
+    }))
+    .unwrap();
+    let messages =
+        crate::types::deserialize_agent_history(crate::history::agent_history_from_parts(
+            &sprocket_transcript::TranscriptState::default(),
+            &[part],
+            None,
+        ))
+        .unwrap();
+    let rig::message::Message::Assistant(message) = &messages[0] else {
+        unreachable!();
+    };
+    let expected = [
+        &gemini_reasoning_native,
+        &gemini_text_native,
+        &gemini_call_native,
+        &anthropic_text_native,
+        &anthropic_call_native,
+        &chat_call_native,
+    ];
+    for (content, native) in message.content.iter().zip(expected) {
+        assert_eq!(content.native_item(), Some(native));
+    }
+}
+
+#[test]
 fn classifies_superseded_completion_without_treating_it_as_failure() {
     assert_eq!(
         classify_provider_error(&coded_convex_error("COMPLETION_STREAM_SUPERSEDED")),

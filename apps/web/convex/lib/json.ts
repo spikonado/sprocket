@@ -16,21 +16,5 @@ export function isJsonObject<T>(value: T): value is Extract<T, JsonObject> {
 	return value !== null && value !== undefined && !Array.isArray(value) && Object(value) === value;
 }
 
-const vJsonPrimitive = v.union(v.string(), v.number(), v.boolean(), v.null());
-
-/** Convex validators cannot be recursive, so JSON is unrolled to a fixed depth. */
-const JSON_VALIDATOR_DEPTH = 8;
-
-function jsonValidator(depth: number): Validator<JsonValue, 'required', string> {
-	if (depth === 0) {
-		return vJsonPrimitive;
-	}
-
-	return v.union(
-		vJsonPrimitive,
-		v.array(jsonValidator(depth - 1)),
-		v.record(v.string(), jsonValidator(depth - 1))
-	);
-}
-
-export const vJsonValue = jsonValidator(JSON_VALIDATOR_DEPTH);
+/** Convex validators cannot be recursive; an unrolled union rejects deeply nested tool payloads. */
+export const vJsonValue: Validator<JsonValue, 'required', string> = v.any();
