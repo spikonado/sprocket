@@ -25,6 +25,7 @@ use rmcp::transport::{IntoTransport, StreamableHttpClientTransport};
 use rmcp::{ClientHandler, RoleClient};
 use serde_json::Value;
 use sprocket_agent::services::{JsonObject, loopback_http_url, mcp_http_url};
+use tokio_util::task::AbortOnDropHandle;
 
 use crate::Host;
 use crate::mcp_store::{McpServer, McpTransport};
@@ -142,15 +143,19 @@ impl McpClient {
         T: IntoTransport<RoleClient, E, A>,
         E: std::error::Error + Send + Sync + 'static,
     {
-        let service = Handler
-            .serve_with_lifecycle(
-                transport,
-                ClientLifecycleMode::Auto {
-                    preferred_versions: vec![ProtocolVersion::V_2026_07_28],
-                    legacy_version: Some(ProtocolVersion::V_2025_11_25),
-                },
-            )
-            .await?;
+        // Poll the large handshake outside the agent's nested tool-call frames.
+        let service = AbortOnDropHandle::new(tokio::spawn(async move {
+            Handler
+                .serve_with_lifecycle(
+                    transport,
+                    ClientLifecycleMode::Auto {
+                        preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+                        legacy_version: Some(ProtocolVersion::V_2025_11_25),
+                    },
+                )
+                .await
+        }))
+        .await??;
         service
             .set_response_cache_config(
                 ClientCacheConfig::default().with_default_ttl(Duration::from_secs(600)),
