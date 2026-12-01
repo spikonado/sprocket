@@ -12,18 +12,21 @@ export type CatalogModelId = CatalogModel['id'];
 
 export { CATALOG_UNAVAILABLE_MESSAGE };
 
-export function matchesCatalogModel(
-	model: Pick<CatalogModel, 'id' | 'aliases'>,
+export function findCatalogModel<T extends Pick<CatalogModel, 'id' | 'aliases'>>(
+	models: readonly T[],
 	modelId: string
-): boolean {
-	return model.id === modelId || Boolean(model.aliases?.includes(modelId));
+): T | undefined {
+	return (
+		models.find((model) => model.id === modelId) ??
+		models.find((model) => model.aliases?.includes(modelId))
+	);
 }
 
 export function getCatalogModel(
 	catalog: ModelCatalog | undefined,
 	modelId: CatalogModelId
 ): CatalogModel | undefined {
-	return catalog?.models.find((model) => matchesCatalogModel(model, modelId));
+	return catalog ? findCatalogModel(catalog.models, modelId) : undefined;
 }
 
 export function showsReasoningControl(model: CatalogModel): boolean {

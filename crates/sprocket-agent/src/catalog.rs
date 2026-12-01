@@ -93,7 +93,7 @@ pub struct CatalogModel {
 
 impl CatalogModel {
     pub fn matches_id(&self, model_id: &str) -> bool {
-        matches_model_id(&self.id, &self.aliases, model_id)
+        self.id == model_id || self.aliases.iter().any(|alias| alias == model_id)
     }
 
     pub fn supports_fast(&self) -> bool {
@@ -101,14 +101,30 @@ impl CatalogModel {
     }
 }
 
-impl GatewayCatalogModel {
-    fn matches_id(&self, model_id: &str) -> bool {
-        matches_model_id(&self.id, &self.aliases, model_id)
+impl ModelCatalog {
+    pub fn find_model(&self, model_id: &str) -> Option<&CatalogModel> {
+        self.models
+            .iter()
+            .find(|model| model.id == model_id)
+            .or_else(|| {
+                self.models
+                    .iter()
+                    .find(|model| model.aliases.iter().any(|alias| alias == model_id))
+            })
     }
 }
 
-fn matches_model_id(id: &str, aliases: &[String], model_id: &str) -> bool {
-    id == model_id || aliases.iter().any(|alias| alias == model_id)
+impl GatewaySprocketCatalog {
+    fn find_model(&self, model_id: &str) -> Option<&GatewayCatalogModel> {
+        self.models
+            .iter()
+            .find(|model| model.id == model_id)
+            .or_else(|| {
+                self.models
+                    .iter()
+                    .find(|model| model.aliases.iter().any(|alias| alias == model_id))
+            })
+    }
 }
 
 fn lists_fast_tier(service_tiers: &[String]) -> bool {
@@ -190,9 +206,7 @@ fn select_catalog_model(
     model_id: &str,
 ) -> anyhow::Result<CatalogModelCapabilities> {
     let model = catalog
-        .models
-        .iter()
-        .find(|model| model.matches_id(model_id))
+        .find_model(model_id)
         .ok_or_else(|| anyhow!("model {model_id} is not in the AI gateway catalog"))?;
     Ok(CatalogModelCapabilities {
         label: model.label.clone(),
@@ -243,11 +257,7 @@ fn select_handoff_model(
     target_provider: CompletionProvider,
     target_vendor: &str,
 ) -> anyhow::Result<Option<(ProviderHandoff, CatalogModelCapabilities)>> {
-    let replaced_by_fallback = if let Some(model) = catalog
-        .models
-        .iter()
-        .find(|model| model.matches_id(&handoff.selected_model))
-    {
+    let replaced_by_fallback = if let Some(model) = catalog.find_model(&handoff.selected_model) {
         handoff.selected_model = model.id.clone();
         false
     } else {

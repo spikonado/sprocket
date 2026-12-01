@@ -2,7 +2,7 @@ import { Check, ChevronDown, Zap } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
 	type CatalogModel,
-	matchesCatalogModel,
+	findCatalogModel,
 	reasoningEffortLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
@@ -45,7 +45,7 @@ export default function ModelSelector({
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const modelButtons = useRef(new Map<string, HTMLButtonElement>());
-	const selectedModel = models.find((model) => matchesCatalogModel(model, modelId));
+	const selectedModel = findCatalogModel(models, modelId);
 	const fastModeAvailable = Boolean(selectedModel?.supportsFastMode);
 	const showReasoning = Boolean(selectedModel && showsReasoningControl(selectedModel));
 	const tabs = buildModelTabs(models, featuredModelIds);
@@ -191,7 +191,7 @@ export default function ModelSelector({
 						className="max-h-[15rem] min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5"
 					>
 						{tabModels.map((model, index) => {
-							const active = matchesCatalogModel(model, modelId);
+							const active = selectedModel?.id === model.id;
 
 							return (
 								<button

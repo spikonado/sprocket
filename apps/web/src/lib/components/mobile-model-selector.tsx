@@ -2,7 +2,7 @@ import { Check, Zap } from 'lucide-react';
 import { useId, useState, type RefObject } from 'react';
 import {
 	type CatalogModel,
-	matchesCatalogModel,
+	findCatalogModel,
 	reasoningEffortLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
@@ -39,7 +39,7 @@ export default function MobileModelSelector({
 	const [draftFast, setDraftFast] = useState(fastMode);
 	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
 	const panelId = useId();
-	const model = models.find((candidate) => matchesCatalogModel(candidate, draftId)) ?? models[0];
+	const model = findCatalogModel(models, draftId) ?? models[0];
 	const fastAvailable = model?.supportsFastMode;
 	const tabs = buildModelTabs(models, featuredModelIds);
 	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];

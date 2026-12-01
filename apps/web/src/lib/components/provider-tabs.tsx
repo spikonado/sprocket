@@ -1,5 +1,5 @@
 import { Ellipsis, Star } from 'lucide-react';
-import { matchesCatalogModel, type CatalogModel } from '$lib/chat/model-catalog';
+import { findCatalogModel, type CatalogModel } from '$lib/chat/model-catalog';
 import ProviderLogo, { providerLabel } from './provider-logo';
 import { cn } from '$lib/utils';
 
@@ -28,7 +28,7 @@ export function buildModelTabs(
 ): ModelTab[] {
 	const featured =
 		featuredModelIds?.flatMap((id) => {
-			const match = models.find((model) => matchesCatalogModel(model, id));
+			const match = findCatalogModel(models, id);
 
 			return match ? [match] : [];
 		}) ?? [];

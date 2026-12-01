@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { matchesCatalogModel } from '$lib/chat/model-catalog';
+import { findCatalogModel } from '$lib/chat/model-catalog';
 import {
 	Check,
 	ChevronDown,
@@ -234,7 +234,7 @@ export default function InboxSidebar({
 	}
 
 	function threadModel(thread: Thread) {
-		return models.find((model) => matchesCatalogModel(model, thread.selectedModel));
+		return findCatalogModel(models, thread.selectedModel);
 	}
 
 	function closeProjectMenu() {
