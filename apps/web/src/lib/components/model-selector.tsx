@@ -240,12 +240,6 @@ export default function ModelSelector({
 						<div className="bg-surface/60 shrink-0 space-y-2.5 border-t border-[var(--hairline)] px-3 py-2.5">
 							{showReasoning ? (
 								<div role="group" aria-label={`Reasoning for ${selectedModel.label}`}>
-									<div className="text-muted-foreground mb-1.5 flex items-center justify-between gap-2 text-[11px]">
-										<span className="truncate">Reasoning · {selectedModel.label}</span>
-										<span className="shrink-0">
-											Default: {reasoningEffortLabel(selectedModel.defaultReasoningEffort)}
-										</span>
-									</div>
 									<div className="bg-hover-fill flex gap-0.5 rounded-[10px] p-0.5">
 										{selectedModel.reasoningEfforts.map((effort) => {
 											const active = effort === reasoningEffort;

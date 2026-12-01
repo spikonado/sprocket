@@ -122,12 +122,6 @@ export default function MobileModelSelector({
 					aria-label={`Reasoning for ${model.label}`}
 					className="border-t border-[var(--hairline)] px-1 py-4"
 				>
-					<div className="mb-3 flex items-center justify-between gap-3">
-						<h3 className="text-sm font-semibold">Reasoning · {model.label}</h3>
-						<span className="text-muted-foreground text-xs">
-							Default: {reasoningEffortLabel(model.defaultReasoningEffort)}
-						</span>
-					</div>
 					<div className="grid grid-cols-3 gap-2">
 						{model.reasoningEfforts.map((effort) => (
 							<button

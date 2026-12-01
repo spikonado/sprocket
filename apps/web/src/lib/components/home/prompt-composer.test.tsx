@@ -682,7 +682,6 @@ describe('PromptComposer mobile selectors', () => {
 
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		const sheet = screen.getByRole('dialog', { name: 'Model settings' });
-		expect(within(sheet).getByText('Default: Medium')).toBeTruthy();
 		await click(within(sheet).getByRole('button', { name: 'Low' }));
 		await click(within(sheet).getByRole('switch', { name: 'Fast mode' }));
 		expect(props.onSelectedModelChange).not.toHaveBeenCalled();
@@ -702,7 +701,6 @@ describe('PromptComposer mobile selectors', () => {
 
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		await click(screen.getByRole('button', { name: 'Model Two' }));
-		expect(screen.getByText('Default: High')).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
 		expect(screen.queryByRole('switch')).toBeNull();
 		await click(screen.getByRole('button', { name: 'Close model settings' }));
@@ -786,7 +784,6 @@ describe('PromptComposer model selection', () => {
 		expect(trigger.textContent).toBe('Model Two · High');
 		const settings = within(menu).getByRole('group', { name: 'Reasoning for Model Two' });
 		expect(within(settings).getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
-		expect(within(settings).getByText('Default: High')).toBeTruthy();
 		await pressKey(document, { key: 'Escape' });
 		expect(trigger.getAttribute('aria-expanded')).toBe('false');
 		expect(document.activeElement).toBe(trigger);
@@ -802,7 +799,6 @@ describe('PromptComposer model selection', () => {
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		const settings = screen.getByRole('group', { name: 'Reasoning for Model One' });
 		expect(within(settings).getByRole('button', { name: 'Low', pressed: true })).toBeTruthy();
-		expect(within(settings).getByText('Default: Medium')).toBeTruthy();
 		await click(within(settings).getByRole('button', { name: 'Medium', pressed: false }));
 		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
 			'Model One · Medium'
