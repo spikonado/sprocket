@@ -33,6 +33,8 @@ export function integrationLogo(entry: IntegrationPackage) {
 			return <VercelMark />;
 		case 'kicad':
 			return <img src={`${import.meta.env.BASE_URL}kicad.svg`} alt="" />;
+		case 'solidcraft':
+			return <img src={`${import.meta.env.BASE_URL}solidcraft.svg`} alt="" />;
 		default:
 			return <McpLogo iconUrl={entry.iconUrl} />;
 	}
