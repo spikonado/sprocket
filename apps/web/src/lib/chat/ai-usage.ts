@@ -1,5 +1,6 @@
 import type { DirectApiPricing, ModelCatalog } from '@convex/lib/uiModelCatalog';
 import type { CompletionProvider, TokenCounts, TokenUsageTotals } from '@convex/lib/validators';
+import { getCatalogModel } from '$lib/chat/model-catalog';
 import { completionProviderLabels } from '$lib/chat/providers';
 
 export type TokenBreakdown = {
@@ -86,7 +87,7 @@ export function apiCostByType(
 	row: TokenUsageTotals,
 	catalog: ModelCatalog | undefined
 ): TokenTypeAmounts | null {
-	const pricing = catalog?.models.find((model) => model.id === row.model)?.directApiPricing;
+	const pricing = getCatalogModel(catalog, row.model)?.directApiPricing;
 
 	if (!pricing) return null;
 
@@ -177,7 +178,7 @@ export function usageByModel(
 
 			return {
 				key,
-				label: catalog?.models.find((model) => model.id === first.model)?.label ?? first.model,
+				label: getCatalogModel(catalog, first.model)?.label ?? first.model,
 				providerLabel: completionProviderLabels[first.provider],
 				rows: group,
 				breakdown: breakdownOf(group),

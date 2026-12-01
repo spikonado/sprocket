@@ -24,7 +24,7 @@ pub fn resolve_settings(
     saved: Option<&ModelSettings>,
     overrides: &SettingsOverrides,
 ) -> anyhow::Result<ModelSettings> {
-    let find = |id: &str| catalog.models.iter().find(|model| model.id == id);
+    let find = |id: &str| catalog.models.iter().find(|model| model.matches_id(id));
     let saved_provider = saved.map(|saved| saved.provider);
     let saved = saved.filter(|saved| find(&saved.model).is_some());
     let model_id = overrides
@@ -63,7 +63,7 @@ pub fn resolve_settings(
             reasoning
         }
         None => saved
-            .filter(|saved| saved.model == model.id)
+            .filter(|saved| model.matches_id(&saved.model))
             .map(|saved| &saved.reasoning)
             .filter(|reasoning| model.reasoning_efforts.contains(reasoning))
             .unwrap_or(&model.default_reasoning_effort),

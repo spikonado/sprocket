@@ -52,6 +52,8 @@ struct GatewaySprocketCatalog {
 #[serde(rename_all = "camelCase")]
 struct GatewayCatalogModel {
     id: String,
+    #[serde(default)]
+    aliases: Vec<String>,
     label: String,
     #[serde(flatten)]
     route: ModelRoute,
@@ -79,6 +81,8 @@ pub struct ModelCatalog {
 #[serde(rename_all = "camelCase")]
 pub struct CatalogModel {
     pub id: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
     pub label: String,
     #[serde(flatten)]
     pub route: ModelRoute,
@@ -88,9 +92,23 @@ pub struct CatalogModel {
 }
 
 impl CatalogModel {
+    pub fn matches_id(&self, model_id: &str) -> bool {
+        matches_model_id(&self.id, &self.aliases, model_id)
+    }
+
     pub fn supports_fast(&self) -> bool {
         lists_fast_tier(&self.service_tiers)
     }
+}
+
+impl GatewayCatalogModel {
+    fn matches_id(&self, model_id: &str) -> bool {
+        matches_model_id(&self.id, &self.aliases, model_id)
+    }
+}
+
+fn matches_model_id(id: &str, aliases: &[String], model_id: &str) -> bool {
+    id == model_id || aliases.iter().any(|alias| alias == model_id)
 }
 
 fn lists_fast_tier(service_tiers: &[String]) -> bool {
@@ -156,6 +174,7 @@ pub async fn model_catalog(gateway_url: &str) -> anyhow::Result<ModelCatalog> {
             .into_iter()
             .map(|model| CatalogModel {
                 id: model.id,
+                aliases: model.aliases,
                 label: model.label,
                 route: model.route,
                 reasoning_efforts: model.reasoning_efforts,
@@ -173,7 +192,7 @@ fn select_catalog_model(
     let model = catalog
         .models
         .iter()
-        .find(|model| model.id == model_id)
+        .find(|model| model.matches_id(model_id))
         .ok_or_else(|| anyhow!("model {model_id} is not in the AI gateway catalog"))?;
     Ok(CatalogModelCapabilities {
         label: model.label.clone(),
@@ -224,11 +243,14 @@ fn select_handoff_model(
     target_provider: CompletionProvider,
     target_vendor: &str,
 ) -> anyhow::Result<Option<(ProviderHandoff, CatalogModelCapabilities)>> {
-    let replaced_by_fallback = !catalog
+    let replaced_by_fallback = if let Some(model) = catalog
         .models
         .iter()
-        .any(|model| model.id == handoff.selected_model);
-    if replaced_by_fallback {
+        .find(|model| model.matches_id(&handoff.selected_model))
+    {
+        handoff.selected_model = model.id.clone();
+        false
+    } else {
         let eligible =
             |model: &&GatewayCatalogModel| handoff.completion_provider.serves(&model.route);
         let model = catalog
@@ -244,7 +266,8 @@ fn select_handoff_model(
         if !model.reasoning_efforts.contains(&handoff.reasoning_effort) {
             handoff.reasoning_effort = model.default_reasoning_effort.clone();
         }
-    }
+        true
+    };
     let capabilities = select_catalog_model(catalog, &handoff.selected_model)?;
     handoff.fast_mode &= capabilities.supports_fast;
     Ok((replaced_by_fallback

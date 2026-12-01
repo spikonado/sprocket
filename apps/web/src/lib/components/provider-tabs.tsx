@@ -1,85 +1,119 @@
-import type { CatalogModel } from '$lib/chat/model-catalog';
+import { matchesCatalogModel, type CatalogModel } from '$lib/chat/model-catalog';
 import ProviderLogo, { providerLabel } from './provider-logo';
 import { cn } from '$lib/utils';
 
-export type ProviderGroup = { provider: string; models: CatalogModel[] };
+export type ModelTabId = 'featured' | 'google' | 'anthropic' | 'openai' | 'more';
 
-const labelCollator = new Intl.Collator('en', { sensitivity: 'base' });
+export type ModelTab = {
+	id: ModelTabId;
+	label: string;
+	logoProvider?: string;
+	models: CatalogModel[];
+};
 
-export function groupModelsByProvider(models: readonly CatalogModel[]): ProviderGroup[] {
-	const groups = new Map<string, CatalogModel[]>();
+const PRIMARY_PROVIDERS = ['google', 'anthropic', 'openai'] as const;
 
-	for (const model of models) {
-		const group = groups.get(model.provider);
+const PRIMARY_PROVIDER_SET = new Set<string>(PRIMARY_PROVIDERS);
 
-		if (group) group.push(model);
-		else groups.set(model.provider, [model]);
+export function fastModeDescription(model: CatalogModel): string {
+	return model.fastMultiplier && model.fastMultiplier > 1
+		? `Faster speeds at ${model.fastMultiplier}x the cost`
+		: 'Faster response speeds';
+}
+
+export function buildModelTabs(
+	models: readonly CatalogModel[],
+	featuredModelIds?: readonly string[]
+): ModelTab[] {
+	const featured =
+		featuredModelIds?.flatMap((id) => {
+			const match = models.find((model) => matchesCatalogModel(model, id));
+
+			return match ? [match] : [];
+		}) ?? [];
+
+	const tabs: ModelTab[] = [
+		{
+			id: 'featured',
+			label: 'Featured',
+			models: featured.length > 0 ? featured : [...models]
+		}
+	];
+
+	for (const id of PRIMARY_PROVIDERS) {
+		const providerModels = models.filter((model) => model.provider === id);
+
+		if (providerModels.length > 0) {
+			tabs.push({ id, label: providerLabel(id), logoProvider: id, models: providerModels });
+		}
 	}
 
-	return [...groups]
-		.map(([provider, models]) => ({ provider, models }))
-		.sort((a, b) => labelCollator.compare(providerLabel(a.provider), providerLabel(b.provider)));
+	const moreModels = models.filter((model) => !PRIMARY_PROVIDER_SET.has(model.provider));
+
+	if (moreModels.length > 0) {
+		tabs.push({ id: 'more', label: 'More', models: moreModels });
+	}
+
+	return tabs;
 }
 
 export default function ProviderTabs({
-	groups,
-	provider,
+	tabs,
+	activeTab,
 	panelId,
-	orientation,
 	onChange,
 	className
 }: {
-	groups: readonly ProviderGroup[];
-	provider: string;
+	tabs: readonly ModelTab[];
+	activeTab: ModelTabId;
 	panelId: string;
-	orientation: 'horizontal' | 'vertical';
-	onChange: (provider: string) => void;
+	onChange: (tab: ModelTabId) => void;
 	className?: string;
 }) {
-	const [previous, next] =
-		orientation === 'vertical' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
-
 	return (
 		<div
 			role="tablist"
-			aria-label="Providers"
-			aria-orientation={orientation}
-			className={cn('flex gap-1', orientation === 'vertical' && 'flex-col', className)}
+			aria-label="Model categories"
+			aria-orientation="horizontal"
+			className={cn('flex items-center gap-1 overflow-x-auto', className)}
 			onKeyDown={(event) => {
-				if (event.key !== previous && event.key !== next) return;
+				if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 				event.preventDefault();
-				const index = groups.findIndex((group) => group.provider === provider);
-				const targetIndex = (index + (event.key === next ? 1 : -1) + groups.length) % groups.length;
-				const target = groups[targetIndex];
+				const index = tabs.findIndex((tab) => tab.id === activeTab);
+
+				const targetIndex =
+					(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+
+				const target = tabs[targetIndex];
 
 				if (!target) return;
-				onChange(target.provider);
+				onChange(target.id);
 				const tab = event.currentTarget.children[targetIndex];
 
 				if (tab instanceof HTMLElement) tab.focus();
 			}}
 		>
-			{groups.map((group) => (
+			{tabs.map((tab) => (
 				<button
-					key={group.provider}
+					key={tab.id}
 					type="button"
 					role="tab"
+					aria-label={tab.label}
 					aria-controls={panelId}
-					aria-label={providerLabel(group.provider)}
-					title={providerLabel(group.provider)}
-					aria-selected={group.provider === provider}
-					tabIndex={group.provider === provider ? 0 : -1}
+					aria-selected={tab.id === activeTab}
+					tabIndex={tab.id === activeTab ? 0 : -1}
 					className={cn(
-						'focus-visible:ring-ring/60 flex shrink-0 items-center justify-center rounded-xl outline-none focus-visible:ring-2',
-						orientation === 'vertical' ? 'size-9' : 'size-11',
-						group.provider === provider ? 'bg-hover-fill-strong' : 'hover:bg-hover-fill'
+						'focus-visible:ring-ring/60 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition outline-none focus-visible:ring-2',
+						tab.id === activeTab
+							? 'bg-hover-fill-strong text-foreground'
+							: 'text-muted-foreground hover:bg-hover-fill hover:text-foreground'
 					)}
-					onClick={() => onChange(group.provider)}
+					onClick={() => onChange(tab.id)}
 				>
-					<ProviderLogo
-						provider={group.provider}
-						className={orientation === 'vertical' ? 'size-4' : 'size-5'}
-					/>
+					{tab.logoProvider ? (
+						<ProviderLogo provider={tab.logoProvider} className="size-3 shrink-0" />
+					) : null}
+					<span>{tab.label}</span>
 				</button>
 			))}
 		</div>

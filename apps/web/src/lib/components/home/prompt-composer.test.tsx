@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import type { ModelCatalog } from '$lib/chat/model-catalog';
 import PromptComposerTestHarness from './prompt-composer-test-harness';
 import type { PromptComposerProps } from './prompt-composer';
@@ -711,7 +711,7 @@ describe('PromptComposer mobile selectors', () => {
 		expect(screen.getByRole('button', { name: 'Model One', pressed: true })).toBeTruthy();
 	});
 
-	it('shows reasoning only under the draft model provider', async () => {
+	it('switches tabs and keeps draft reasoning controls visible', async () => {
 		const { props } = renderComposer({
 			modelCatalog: {
 				...modelCatalog,
@@ -724,8 +724,7 @@ describe('PromptComposer mobile selectors', () => {
 
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		await click(screen.getByRole('tab', { name: 'Anthropic' }));
-		expect(screen.queryByRole('group', { name: 'Reasoning for Model One' })).toBeNull();
-		expect(screen.queryByRole('switch')).toBeNull();
+		expect(screen.getByRole('group', { name: 'Reasoning for Model One' })).toBeTruthy();
 		await click(screen.getByRole('button', { name: 'Model Two' }));
 		expect(screen.getByRole('group', { name: 'Reasoning for Model Two' })).toBeTruthy();
 		await click(screen.getByRole('button', { name: 'Done' }));
@@ -767,7 +766,7 @@ describe('PromptComposer model selection', () => {
 		expect(onSelectedReasoningEffortChange).toHaveBeenCalledWith('high');
 	});
 
-	it('previews a hovered model and selects its reasoning without changing models on hover', async () => {
+	it('selects models and reasoning inline and dismisses on Escape or outside click', async () => {
 		const onSelectedModelChange = vi.fn();
 		const onSelectedReasoningEffortChange = vi.fn();
 		renderComposer({
@@ -781,17 +780,13 @@ describe('PromptComposer model selection', () => {
 		expect(trigger.textContent).toBe('Model One · Medium');
 		await click(trigger);
 		const menu = screen.getByRole('dialog', { name: 'Model' });
-		const modelTwo = within(menu).getByRole('button', { name: 'Model Two' });
-		fireEvent.mouseEnter(modelTwo);
-		expect(onSelectedModelChange).not.toHaveBeenCalled();
-		expect(trigger.textContent).toBe('Model One · Medium');
-		const settings = within(menu).getByRole('group', { name: 'Reasoning for Model Two' });
-		await click(within(settings).getByRole('button', { name: 'High (default)' }));
+		await click(within(menu).getByRole('button', { name: 'Model Two' }));
 		expect(onSelectedModelChange).toHaveBeenCalledWith('model-two');
 		expect(onSelectedReasoningEffortChange).toHaveBeenCalledWith('high');
 		expect(trigger.textContent).toBe('Model Two · High');
-		expect(trigger.getAttribute('aria-expanded')).toBe('false');
-		await click(trigger);
+		const settings = within(menu).getByRole('group', { name: 'Reasoning for Model Two' });
+		expect(within(settings).getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
+		expect(within(settings).getByText('Default: High')).toBeTruthy();
 		await pressKey(document, { key: 'Escape' });
 		expect(trigger.getAttribute('aria-expanded')).toBe('false');
 		expect(document.activeElement).toBe(trigger);
@@ -802,53 +797,26 @@ describe('PromptComposer model selection', () => {
 		expect(trigger.getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it('offers a selectable default alongside the other reasoning choices', async () => {
+	it('offers inline segmented reasoning choices for the selected model', async () => {
 		renderComposer({ modelCatalog, selectedModel: 'model-one', selectedReasoningEffort: 'low' });
 		await click(screen.getByRole('button', { name: 'Select model' }));
-		const model = screen.getByRole('button', { name: 'Model One' });
-		fireEvent.mouseEnter(model);
 		const settings = screen.getByRole('group', { name: 'Reasoning for Model One' });
 		expect(within(settings).getByRole('button', { name: 'Low', pressed: true })).toBeTruthy();
-		expect(within(settings).getByText('Default')).toBeTruthy();
-		await click(within(settings).getByRole('button', { name: 'Medium (default)', pressed: false }));
+		expect(within(settings).getByText('Default: Medium')).toBeTruthy();
+		await click(within(settings).getByRole('button', { name: 'Medium', pressed: false }));
 		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
 			'Model One · Medium'
 		);
 	});
 
-	it('navigates from model rows to reasoning with the keyboard', async () => {
+	it('navigates model rows with arrow keys', async () => {
 		renderComposer({ modelCatalog, selectedModel: 'model-one', selectedReasoningEffort: 'medium' });
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Model One' }));
 		await pressKey(document.activeElement!, { key: 'ArrowDown' });
 		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Model Two' }));
-		await pressKey(document.activeElement!, { key: 'ArrowRight' });
-		const high = screen.getByRole('button', { name: /^High/ });
-		expect(document.activeElement).toBe(high);
-		await pressKey(high, { key: 'ArrowLeft' });
-		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Model Two' }));
 		await pressKey(document.activeElement!, { key: 'ArrowUp' });
-		await pressKey(document.activeElement!, { key: 'ArrowRight' });
-		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Medium (default)' }));
-		await pressKey(document.activeElement!, { key: 'ArrowDown' });
-		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Low' }));
-	});
-
-	it('opens reasoning on touch before selecting a model and effort', async () => {
-		renderComposer({ modelCatalog, selectedModel: 'model-one', selectedReasoningEffort: 'medium' });
-		await click(screen.getByRole('button', { name: 'Select model' }));
-		const model = screen.getByRole('button', { name: 'Model Two' });
-		const touch = new Event('pointerdown', { bubbles: true });
-		Object.defineProperty(touch, 'pointerType', { value: 'touch' });
-		fireEvent(model, touch);
-		await click(model);
-		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
-			'Model One · Medium'
-		);
-		await click(screen.getByRole('button', { name: /^High/ }));
-		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
-			'Model Two · High'
-		);
+		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Model One' }));
 	});
 
 	it('focuses the selected model on open and selects a model with its default reasoning', async () => {
@@ -860,6 +828,7 @@ describe('PromptComposer model selection', () => {
 		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
 			'Model Two · High'
 		);
+		await pressKey(document, { key: 'Escape' });
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		const reopenedMenu = screen.getByRole('dialog', { name: 'Model' });
 		expect(document.activeElement).toBe(
@@ -867,11 +836,29 @@ describe('PromptComposer model selection', () => {
 		);
 	});
 
-	it('groups models behind provider tabs', async () => {
+	it('orders Featured, Google, Anthropic, OpenAI, and More tabs with BYOK badges', async () => {
 		renderComposer({
 			modelCatalog: {
 				...modelCatalog,
-				models: [modelCatalog.models[0], { ...modelCatalog.models[1], provider: 'anthropic' }]
+				featuredModelIds: ['model-two'],
+				models: [
+					{ ...modelCatalog.models[0], provider: 'openai' },
+					{ ...modelCatalog.models[1], provider: 'anthropic' },
+					{
+						...modelCatalog.models[1],
+						id: 'model-google',
+						label: 'Gemini 4 Neon',
+						provider: 'google',
+						byokOnly: true
+					},
+					{
+						...modelCatalog.models[1],
+						id: 'model-meta',
+						label: 'Muse Wonder Full',
+						provider: 'meta',
+						byokOnly: true
+					}
+				]
 			},
 			selectedModel: 'model-one',
 			selectedReasoningEffort: 'medium'
@@ -879,17 +866,21 @@ describe('PromptComposer model selection', () => {
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		const menu = screen.getByRole('dialog', { name: 'Model' });
 		const tabs = within(menu).getAllByRole('tab');
-		expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Anthropic', 'Spikonado']);
-		expect(within(menu).getByRole('tab', { name: 'Spikonado', selected: true })).toBeTruthy();
-		expect(within(menu).queryByRole('button', { name: 'Model Two' })).toBeNull();
-		await pressKey(document.activeElement!, { key: 'ArrowLeft' });
-		await pressKey(document.activeElement!, { key: 'ArrowDown' });
-		expect(document.activeElement).toBe(within(menu).getByRole('tab', { name: 'Anthropic' }));
-		await pressKey(document.activeElement!, { key: 'ArrowRight' });
-		await click(within(menu).getByRole('button', { name: 'Model Two' }));
-		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
-			'Model Two · High'
-		);
+		expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual([
+			'Featured',
+			'Google',
+			'Anthropic',
+			'OpenAI',
+			'More'
+		]);
+		expect(within(menu).getByRole('tab', { name: 'Featured', selected: true })).toBeTruthy();
+		expect(within(menu).getByRole('button', { name: 'Model Two' })).toBeTruthy();
+		expect(within(menu).queryByRole('button', { name: 'Model One' })).toBeNull();
+		await click(within(menu).getByRole('tab', { name: 'Google' }));
+		expect(within(menu).getByRole('button', { name: 'Gemini 4 Neon' })).toBeTruthy();
+		expect(within(menu).getByText('BYOK')).toBeTruthy();
+		await click(within(menu).getByRole('tab', { name: 'More' }));
+		expect(within(menu).getByRole('button', { name: 'Muse Wonder Full' })).toBeTruthy();
 	});
 
 	it.each([true, false])(
@@ -903,7 +894,8 @@ describe('PromptComposer model selection', () => {
 							...modelCatalog.models[0],
 							reasoningEfforts: ['none'],
 							defaultReasoningEffort: 'none',
-							supportsFastMode
+							supportsFastMode,
+							fastMultiplier: 2
 						}
 					]
 				},
@@ -917,8 +909,8 @@ describe('PromptComposer model selection', () => {
 			expect(within(menu).getAllByRole('button')).toHaveLength(1);
 
 			if (supportsFastMode) {
-				fireEvent.mouseEnter(within(menu).getByRole('button', { name: 'Model One' }));
-				await click(within(menu).getByRole('switch', { name: 'Fast' }));
+				expect(within(menu).getByText('Faster speeds at 2x the cost')).toBeTruthy();
+				await click(within(menu).getByRole('switch', { name: 'Fast mode' }));
 				expect(trigger.textContent).toBe('Model One · Fast');
 			} else {
 				expect(within(menu).getByRole('button', { name: 'Model One', pressed: true })).toBeTruthy();
@@ -939,32 +931,12 @@ describe('PromptComposer Fast mode', () => {
 
 		const trigger = screen.getByRole('button', { name: 'Select model' });
 		await click(trigger);
-		fireEvent.mouseEnter(screen.getByRole('button', { name: 'Model One' }));
-		const toggle = screen.getByRole('switch', { name: 'Fast' });
-		const models = screen.getByRole('tabpanel', { name: 'Spikonado models' });
-		expect(models.parentElement?.nextElementSibling).toBe(toggle.parentElement);
+		const toggle = screen.getByRole('switch', { name: 'Fast mode' });
 		expect(toggle.getAttribute('aria-checked')).toBe('false');
 		await click(toggle);
 		expect(onFastModeChange).toHaveBeenCalledWith(true);
 		expect(toggle.getAttribute('aria-checked')).toBe('true');
 		expect(trigger.textContent).toBe('Model One · Medium · Fast');
-	});
-
-	it('toggles speed without selecting the hovered model', async () => {
-		const onSelectedModelChange = vi.fn();
-		renderComposer({
-			modelCatalog,
-			selectedModel: 'model-one',
-			selectedReasoningEffort: 'medium',
-			onSelectedModelChange
-		});
-		await click(screen.getByRole('button', { name: 'Select model' }));
-		fireEvent.mouseEnter(screen.getByRole('button', { name: 'Model Two' }));
-		await click(screen.getByRole('switch', { name: 'Fast' }));
-		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
-			'Model One · Medium · Fast'
-		);
-		expect(onSelectedModelChange).not.toHaveBeenCalled();
 	});
 
 	it('turns Fast off only when the model does not support it', async () => {

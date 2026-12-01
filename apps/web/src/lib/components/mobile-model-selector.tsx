@@ -2,16 +2,22 @@ import { Check, Zap } from 'lucide-react';
 import { useId, useState, type RefObject } from 'react';
 import {
 	type CatalogModel,
+	matchesCatalogModel,
 	reasoningEffortLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
-import { providerLabel } from './provider-logo';
-import ProviderTabs, { groupModelsByProvider } from './provider-tabs';
+import ProviderLogo from './provider-logo';
+import ProviderTabs, {
+	buildModelTabs,
+	fastModeDescription,
+	type ModelTabId
+} from './provider-tabs';
 import MobileSelectorSheet from './ui/mobile-selector-sheet';
 import { cn } from '$lib/utils';
 
 export default function MobileModelSelector({
 	models,
+	featuredModelIds,
 	modelId,
 	reasoningEffort,
 	fastMode,
@@ -20,6 +26,7 @@ export default function MobileModelSelector({
 	returnFocusRef
 }: {
 	models: readonly CatalogModel[];
+	featuredModelIds?: readonly string[];
 	modelId: string;
 	reasoningEffort: string;
 	fastMode: boolean;
@@ -30,13 +37,12 @@ export default function MobileModelSelector({
 	const [draftId, setDraftId] = useState(modelId);
 	const [draftEffort, setDraftEffort] = useState(reasoningEffort);
 	const [draftFast, setDraftFast] = useState(fastMode);
+	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
 	const panelId = useId();
-	const model = models.find((candidate) => candidate.id === draftId) ?? models[0];
+	const model = models.find((candidate) => matchesCatalogModel(candidate, draftId)) ?? models[0];
 	const fastAvailable = model?.supportsFastMode;
-	const groups = groupModelsByProvider(models);
-	const [activeProvider, setActiveProvider] = useState(model?.provider);
-	const group = groups.find((candidate) => candidate.provider === activeProvider) ?? groups[0];
-	const modelShown = model?.provider === group?.provider;
+	const tabs = buildModelTabs(models, featuredModelIds);
+	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
 
 	return (
 		<MobileSelectorSheet
@@ -60,51 +66,64 @@ export default function MobileModelSelector({
 			}
 		>
 			<ProviderTabs
-				groups={groups}
+				tabs={tabs}
+				activeTab={activeTab?.id ?? 'featured'}
 				panelId={panelId}
-				provider={group?.provider ?? ''}
-				orientation="horizontal"
-				onChange={setActiveProvider}
-				className="overflow-x-auto pb-2"
+				onChange={setActiveTabId}
+				className="pb-2"
 			/>
 			<div
 				role="tabpanel"
 				id={panelId}
-				aria-label={`${providerLabel(group?.provider ?? '')} models`}
+				aria-label={`${activeTab?.label ?? 'Featured'} models`}
 				className="space-y-1 pb-4"
 			>
-				{group?.models.map((candidate) => (
-					<button
-						key={candidate.id}
-						type="button"
-						aria-pressed={candidate.id === model?.id}
-						className={cn(
-							'focus-visible:ring-ring flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left outline-none focus-visible:ring-2',
-							candidate.id === model?.id ? 'bg-hover-fill' : 'hover:bg-hover-fill'
-						)}
-						onClick={() => {
-							if (candidate.id === model?.id) return;
-							setDraftId(candidate.id);
-							setDraftEffort(candidate.defaultReasoningEffort);
+				{activeTab?.models.map((candidate) => {
+					const active = candidate.id === model?.id;
 
-							if (!candidate.supportsFastMode) setDraftFast(false);
-						}}
-					>
-						<span className="min-w-0 flex-1 text-[15px] leading-5">{candidate.label}</span>
-						{candidate.id === model?.id ? (
-							<Check className="text-accent-strong size-5 shrink-0" />
-						) : null}
-					</button>
-				))}
+					return (
+						<button
+							key={candidate.id}
+							type="button"
+							aria-label={candidate.label}
+							aria-pressed={active}
+							className={cn(
+								'focus-visible:ring-ring flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left outline-none focus-visible:ring-2',
+								active ? 'bg-hover-fill' : 'hover:bg-hover-fill'
+							)}
+							onClick={() => {
+								if (active) return;
+								setDraftId(candidate.id);
+								setDraftEffort(candidate.defaultReasoningEffort);
+
+								if (!candidate.supportsFastMode) setDraftFast(false);
+							}}
+						>
+							<ProviderLogo provider={candidate.provider} className="size-4 shrink-0" />
+							<span className="min-w-0 flex-1 text-[15px] leading-5">{candidate.label}</span>
+							{candidate.byokOnly ? (
+								<span className="bg-hover-fill-strong text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium">
+									BYOK
+								</span>
+							) : null}
+							{candidate.usagePolicy === 'unlimited' ? (
+								<span className="bg-accent/15 text-accent-strong shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium">
+									Unlimited
+								</span>
+							) : null}
+							{active ? <Check className="text-accent-strong size-5 shrink-0" /> : null}
+						</button>
+					);
+				})}
 			</div>
-			{model && modelShown && showsReasoningControl(model) ? (
+			{model && showsReasoningControl(model) ? (
 				<div
 					role="group"
 					aria-label={`Reasoning for ${model.label}`}
 					className="border-t border-[var(--hairline)] px-1 py-4"
 				>
 					<div className="mb-3 flex items-center justify-between gap-3">
-						<h3 className="text-sm font-semibold">Reasoning</h3>
+						<h3 className="text-sm font-semibold">Reasoning · {model.label}</h3>
 						<span className="text-muted-foreground text-xs">
 							Default: {reasoningEffortLabel(model.defaultReasoningEffort)}
 						</span>
@@ -130,7 +149,7 @@ export default function MobileModelSelector({
 					</div>
 				</div>
 			) : null}
-			{fastAvailable && modelShown ? (
+			{model && fastAvailable ? (
 				<button
 					type="button"
 					role="switch"
@@ -141,7 +160,10 @@ export default function MobileModelSelector({
 					onClick={() => setDraftFast(!draftFast)}
 				>
 					<Zap className="size-5 shrink-0 text-amber-500" />
-					<span className="flex-1 text-sm font-semibold">Fast mode</span>
+					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span className="text-sm font-semibold">Fast mode</span>
+						<span className="text-muted-foreground text-xs">{fastModeDescription(model)}</span>
+					</span>
 					<span
 						className={cn(
 							'inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5',

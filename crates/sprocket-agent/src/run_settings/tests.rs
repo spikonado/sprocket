@@ -5,7 +5,7 @@ fn catalog() -> ModelCatalog {
     let mut catalog: ModelCatalog = serde_json::from_value(serde_json::json!({
         "defaultModelId": "default",
         "models": [
-            {"id": "default", "label": "Default", "provider": "anthropic", "reasoningEfforts": ["medium", "high"], "defaultReasoningEffort": "high", "serviceTiers": ["standard", "fast"]},
+            {"id": "default", "aliases": ["legacy-default"], "label": "Default", "provider": "anthropic", "reasoningEfforts": ["medium", "high"], "defaultReasoningEffort": "high", "serviceTiers": ["standard", "fast"]},
             {"id": "pro", "label": "Pro", "provider": "anthropic", "reasoningEfforts": ["max"], "defaultReasoningEffort": "max", "serviceTiers": ["standard"]},
             {"id": "gpt", "label": "GPT", "provider": "openai", "reasoningEfforts": ["low", "xhigh"], "defaultReasoningEffort": "xhigh", "serviceTiers": ["standard", "fast"]}
         ]
@@ -95,6 +95,13 @@ fn follow_ups_keep_saved_settings() {
         let resolved = resolve(&[Anthropic, Spikonado], Some(settings.clone()), overrides).unwrap();
         assert_eq!(resolved, settings);
     }
+
+    let legacy = saved("legacy-default", "medium", true);
+    let resolved = resolve(&[Spikonado], Some(legacy), SettingsOverrides::default()).unwrap();
+    assert_eq!(resolved, saved("default", "medium", true));
+
+    let explicit_alias = resolve(&[Spikonado], None, model("legacy-default")).unwrap();
+    assert_eq!(explicit_alias.model, "default");
 }
 
 #[test]

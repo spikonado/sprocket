@@ -66,8 +66,14 @@ impl CompletionProvider {
     pub(crate) fn model_id<'a>(self, model: &'a str, route: &'a ModelRoute) -> Option<&'a str> {
         let models_dev_provider = match self {
             Self::Spikonado => return route.served_by_gateway.then_some(model),
-            Self::Openai | Self::Chatgpt => return (route.vendor == "openai").then_some(model),
-            Self::Muse => return (route.vendor == "meta").then_some(model),
+            Self::Openai | Self::Chatgpt => {
+                return (route.vendor == "openai")
+                    .then(|| model.strip_prefix("openai/").unwrap_or(model));
+            }
+            Self::Muse => {
+                return (route.vendor == "meta")
+                    .then(|| model.strip_prefix("meta/").unwrap_or(model));
+            }
             Self::Claude | Self::Anthropic => "anthropic",
             Self::Vercel => "vercel",
             Self::Openrouter => "openrouter",

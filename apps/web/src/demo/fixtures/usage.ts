@@ -1,6 +1,7 @@
 import { emptyCounts } from '@convex/lib/tokenUsage';
 import type { ModelCatalog } from '@convex/lib/uiModelCatalog';
 import type { TokenUsageTotals } from '@convex/lib/validators';
+import { getCatalogModel } from '$lib/chat/model-catalog';
 import type { TranscriptFixture } from './types';
 
 /** Plausible, deterministic token counts for a recorded run: one model call per tool plus the reply. */
@@ -22,7 +23,7 @@ export function runUsage(
 
 	const inputTokens = calls * (16_000 + 1_200 * calls);
 	const outputTokens = Math.round(replyChars / 4) + 260 * calls;
-	const pricing = catalog?.models.find((model) => model.id === modelId)?.directApiPricing;
+	const pricing = getCatalogModel(catalog, modelId)?.directApiPricing;
 
 	return {
 		provider: 'spikonado',

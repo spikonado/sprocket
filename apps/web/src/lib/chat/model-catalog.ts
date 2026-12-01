@@ -12,11 +12,18 @@ export type CatalogModelId = CatalogModel['id'];
 
 export { CATALOG_UNAVAILABLE_MESSAGE };
 
+export function matchesCatalogModel(
+	model: Pick<CatalogModel, 'id' | 'aliases'>,
+	modelId: string
+): boolean {
+	return model.id === modelId || Boolean(model.aliases?.includes(modelId));
+}
+
 export function getCatalogModel(
-	catalog: ModelCatalog,
+	catalog: ModelCatalog | undefined,
 	modelId: CatalogModelId
 ): CatalogModel | undefined {
-	return catalog.models.find((model) => model.id === modelId);
+	return catalog?.models.find((model) => matchesCatalogModel(model, modelId));
 }
 
 export function showsReasoningControl(model: CatalogModel): boolean {
@@ -27,7 +34,9 @@ export function resolveCatalogModel(
 	catalog: ModelCatalog,
 	modelId: CatalogModelId | undefined
 ): CatalogModelId {
-	return modelId && getCatalogModel(catalog, modelId) ? modelId : catalog.defaultModelId;
+	const match = modelId ? getCatalogModel(catalog, modelId) : undefined;
+
+	return match ? match.id : catalog.defaultModelId;
 }
 
 export function reasoningEffortLabel(effort: string): string {
@@ -66,6 +75,7 @@ const directApiPricingSchema = z.object({
 
 const gatewayModelSchema = z.looseObject({
 	id: z.string().min(1),
+	aliases: z.array(z.string().min(1)).optional(),
 	label: z.string().min(1),
 	provider: z.string().min(1),
 	supportsImages: z.boolean(),
@@ -74,6 +84,7 @@ const gatewayModelSchema = z.looseObject({
 	reasoningEfforts: z.array(z.string()).min(1),
 	defaultReasoningEffort: z.string().min(1),
 	serviceTiers: z.array(z.string()).min(1),
+	usageWeights: z.looseObject({ fastMultiplier: multiplier.optional() }).nullable().optional(),
 	usagePolicy: z.literal('unlimited').optional(),
 	directApiPricing: directApiPricingSchema.nullable().catch(null)
 });
@@ -85,6 +96,7 @@ const gatewayModelsResponseSchema = z.object({
 		defaultModelId: z.string().min(1),
 		defaultReasoningEffort: z.string().min(1),
 		defaultServiceTier: z.string().min(1),
+		featuredModelIds: z.array(z.string().min(1)).optional(),
 		models: z.array(gatewayModelSchema).min(1)
 	})
 });
@@ -105,9 +117,11 @@ function catalogFromGatewayPayload(
 		catalogVersion: sprocket.catalogVersion,
 		defaultModelId: sprocket.defaultModelId,
 		defaultReasoningEffort: sprocket.defaultReasoningEffort,
+		featuredModelIds: sprocket.featuredModelIds,
 		models: sprocket.models
 			.map((model) => ({
 				id: model.id,
+				aliases: model.aliases,
 				label: model.label,
 				provider: model.provider,
 				supportsImages: model.supportsImages,
@@ -116,6 +130,9 @@ function catalogFromGatewayPayload(
 				reasoningEfforts: model.reasoningEfforts,
 				defaultReasoningEffort: model.defaultReasoningEffort,
 				supportsFastMode: model.serviceTiers.includes('fast'),
+				fastMultiplier:
+					model.usageWeights?.fastMultiplier ?? model.directApiPricing?.fastMultiplier,
+				byokOnly: model.usageWeights === null,
 				usagePolicy: model.usagePolicy,
 				directApiPricing: model.directApiPricing
 			}))
