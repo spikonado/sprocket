@@ -244,7 +244,7 @@ impl HttpClientExt for SiwcHttpClient {
                 .inner
                 .execute(request)
                 .await
-                .map_err(http_client::Error::transient)?;
+                .map_err(rig::rig_reqwest::from_reqwest)?;
             if !response.status().is_success() {
                 return Err(inference_error(response, &token).await);
             }

@@ -50,15 +50,17 @@ fn is_truncation(error: &PromptError) -> bool {
     }
 }
 
+fn is_retryable_kind(error: &PromptError, kind: ErrorKind) -> bool {
+    match error {
+        PromptError::Provider(error) => error.kind() == kind && error.is_retryable(),
+        PromptError::Report(report) => report.kind == kind && report.retryable,
+        _ => false,
+    }
+}
+
 fn is_stream_timeout(error: &PromptError) -> bool {
     provider_error_code(error).as_deref() == Some(GATEWAY_STREAM_TIMEOUT_CODE)
-        || match error {
-            PromptError::Provider(error) => {
-                error.kind() == ErrorKind::Timeout && error.is_retryable()
-            }
-            PromptError::Report(report) => report.kind == ErrorKind::Timeout && report.retryable,
-            _ => false,
-        }
+        || is_retryable_kind(error, ErrorKind::Timeout)
 }
 
 /// Rate limits are left to provider fallback, which can serve the turn sooner.
@@ -145,7 +147,10 @@ impl StreamRecovery {
         error: &PromptError,
     ) -> Option<(Vec<Message>, Message, Duration)> {
         let timed_out = is_stream_timeout(error);
-        let recoverable = timed_out || is_truncation(error) || is_transient_server_failure(error);
+        let recoverable = timed_out
+            || is_truncation(error)
+            || is_retryable_kind(error, ErrorKind::Http)
+            || is_transient_server_failure(error);
         if !recoverable || self.recoveries >= MAX_STREAM_RECOVERIES {
             return None;
         }
