@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use anyhow::anyhow;
 use rig::ProviderError;
 use rig::completion::{PromptError, Usage};
@@ -5,7 +7,7 @@ use rig::message::{AssistantContent, ToolName};
 use serde_json::json;
 
 use super::{
-    HandoffOutcome, ModelCall, PendingHandoff, changed_defaults, handoff_properties,
+    HandoffOutcome, ModelCall, PendingHandoff, RunTotals, changed_defaults, handoff_properties,
     is_sprocket_fixable, model_call_properties, tools_called,
 };
 use crate::chatgpt::ChatGptNotConnected;
@@ -39,6 +41,9 @@ fn model_call_properties_describe_the_call() {
     let call = ModelCall {
         provider: CompletionProvider::Spikonado,
         model: "gpt-5",
+        turn: Some(2),
+        reasoning_effort: "high",
+        fast_mode: true,
         usage: Some(&usage),
         cost_usd: Some(0.25),
         finish_reason: None,
@@ -47,14 +52,20 @@ fn model_call_properties_describe_the_call() {
         provider_fallback: false,
     };
 
-    let properties = model_call_properties(&call, None);
+    let started = Instant::now();
+    let first_token = started + Duration::from_millis(250);
+    let properties = model_call_properties(&call, Some(started), Some(first_token));
 
     assert_eq!(properties["provider"], "spikonado");
+    assert_eq!(properties["turn"], 2);
+    assert_eq!(properties["reasoning_effort"], "high");
+    assert_eq!(properties["fast_mode"], true);
     assert_eq!(properties["input_tokens"], 120);
     assert_eq!(properties["output_tokens"], 30);
     assert_eq!(properties["cost_usd"], 0.25);
     assert_eq!(properties["context_handoff"], true);
     assert_eq!(properties["is_error"], false);
+    assert_eq!(properties["time_to_first_token_seconds"], 0.25);
 
     let failed = ModelCall {
         usage: None,
@@ -62,10 +73,11 @@ fn model_call_properties_describe_the_call() {
         error: Some("connection reset".to_string()),
         ..call
     };
-    let properties = model_call_properties(&failed, None);
+    let properties = model_call_properties(&failed, None, None);
 
     assert_eq!(properties["is_error"], true);
     assert_eq!(properties["error"], "connection reset");
+    assert!(!properties.contains_key("time_to_first_token_seconds"));
 }
 
 #[test]
@@ -82,6 +94,9 @@ fn handoff_properties_total_the_writing_calls() {
     let call = |cost_usd| ModelCall {
         provider: source.provider,
         model: &source.model,
+        turn: Some(1),
+        reasoning_effort: "medium",
+        fast_mode: false,
         usage: Some(&usage),
         cost_usd,
         finish_reason: None,
@@ -166,4 +181,37 @@ fn only_sprocket_failures_are_reportable() {
             anyhow!("Agent stream ended without a final response."),
         ),
     ])));
+}
+
+#[test]
+fn run_totals_summarize_priced_and_unpriced_calls() {
+    let source = UsageSource {
+        provider: CompletionProvider::Spikonado,
+        model: "gpt-5".to_string(),
+        fast: false,
+        pricing: UsagePricing::default(),
+    };
+    let usage = source
+        .call_usage(
+            Usage::new()
+                .input_tokens(100)
+                .output_tokens(40)
+                .cached_input_tokens(25),
+        )
+        .unwrap();
+    let mut totals = RunTotals::default();
+    totals.record_call(Some(&usage), Some(0.12));
+    totals.record_call(Some(&usage), Some(0.08));
+    totals.tool_calls = 3;
+
+    let summary = totals.summary();
+    assert_eq!(summary.turns, 2);
+    assert_eq!(summary.tool_calls, 3);
+    assert_eq!(summary.input_tokens, 200);
+    assert_eq!(summary.output_tokens, 80);
+    assert_eq!(summary.cache_read_tokens, 50);
+    assert!((summary.cost_usd.unwrap() - 0.20).abs() < 1e-9);
+
+    totals.record_call(None, None);
+    assert_eq!(totals.summary().cost_usd, None);
 }

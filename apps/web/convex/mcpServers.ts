@@ -12,6 +12,7 @@ import {
 } from '@convex/_generated/server';
 import { internal } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
+import { posthog } from '@convex/lib/analytics';
 import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
 import {
@@ -190,6 +191,15 @@ export const insertServer = internalMutation({
 		}
 
 		await ctx.db.insert('mcpServers', args);
+
+		await posthog.capture(ctx, {
+			distinctId: args.userId,
+			event: 'integration_connected',
+			properties: {
+				integration_id: args.integrationId,
+				kind: 'mcp_server'
+			}
+		});
 
 		return null;
 	}

@@ -195,7 +195,8 @@ describe('launchAgentRun', () => {
 			submissionId: 'submission-1',
 			reasoningEffort: 'medium',
 			fastMode: false,
-			workspacePath: '/workspaces/workspace-1'
+			workspacePath: '/workspaces/workspace-1',
+			client: 'web'
 		});
 		expect(onStarted).toHaveBeenCalledWith('run-1', 'thread-1');
 	});
@@ -223,7 +224,8 @@ describe('launchAgentRun', () => {
 			reasoningEffort: 'medium',
 			fastMode: false,
 			workspacePath: '/workspaces/workspace-1',
-			continuationOfRunId: 'run-1'
+			continuationOfRunId: 'run-1',
+			client: 'web'
 		});
 	});
 

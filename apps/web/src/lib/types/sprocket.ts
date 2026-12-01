@@ -53,6 +53,7 @@ export type AgentRunRequest = {
 	fastMode: boolean;
 	workspacePath: string;
 	continuationOfRunId?: Id<'runs'>;
+	client?: 'desktop' | 'web' | 'cli';
 	posthogSessionId?: string;
 };
 

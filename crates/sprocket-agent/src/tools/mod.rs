@@ -230,6 +230,7 @@ pub(crate) fn agent_tools(
         service_hub: request.service_hub.clone(),
         skills: request.skills.clone(),
         can_ask_user: request.allow_interaction,
+        client: request.client.clone(),
         posthog_session_id: request.posthog_session_id.clone(),
     };
     AgentToolSet {

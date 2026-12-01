@@ -7,6 +7,7 @@ import { vProviderOrderEntry } from '@convex/lib/providerOrder';
 import {
 	vAgentQuestionDetail,
 	vAgentQuestionStatus,
+	vAnalyticsClient,
 	vAskQuestionAnswer,
 	vAskQuestionOption,
 	vCompletionProvider,
@@ -341,6 +342,7 @@ export default defineSchema({
 		fastMode: v.boolean(),
 		pendingPrompt: v.optional(vTranscriptPromptBody),
 		agentVersion: v.optional(v.string()),
+		client: v.optional(vAnalyticsClient),
 		completedAt: v.optional(v.number()),
 		lastError: v.optional(v.string()),
 		failureKind: v.optional(vStoredRunFailureKind),

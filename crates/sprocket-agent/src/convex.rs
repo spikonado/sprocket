@@ -309,6 +309,9 @@ impl RuntimeClient {
             "agentVersion".to_string(),
             sprocket_workspace::SPROCKET_VERSION.to_string().into(),
         );
+        if let Some(client) = &request.client {
+            args.insert("client".to_string(), client.clone().into());
+        }
         args.insert(
             "machineId".to_string(),
             request.installation_id.clone().into(),
@@ -670,11 +673,12 @@ impl RuntimeClient {
         claim_id: &str,
         status: RunStatus,
         error: Option<&anyhow::Error>,
+        analytics_summary: Option<&crate::analytics::RunAnalyticsSummary>,
     ) -> anyhow::Result<bool> {
         let mut args = self.run_args(run_id);
         args.insert("expectedClaimId".to_string(), claim_id.to_string().into());
         let last_error = error.map(ToString::to_string);
-        self.finalize_executor_run(args, status, last_error.as_deref())
+        self.finalize_executor_run(args, status, last_error.as_deref(), analytics_summary)
             .await
     }
 
@@ -689,7 +693,8 @@ impl RuntimeClient {
             "expectedStatus".to_string(),
             RunStatus::Queued.as_str().into(),
         );
-        self.finalize_executor_run(args, status, last_error).await
+        self.finalize_executor_run(args, status, last_error, None)
+            .await
     }
 
     async fn finalize_executor_run(
@@ -697,10 +702,38 @@ impl RuntimeClient {
         mut args: BTreeMap<String, Value>,
         status: RunStatus,
         last_error: Option<&str>,
+        analytics_summary: Option<&crate::analytics::RunAnalyticsSummary>,
     ) -> anyhow::Result<bool> {
         args.insert("status".to_string(), status.as_str().into());
         if let Some(last_error) = last_error {
             args.insert("lastError".to_string(), last_error.to_string().into());
+        }
+        if let Some(summary) = analytics_summary {
+            let mut object = BTreeMap::new();
+            object.insert(
+                "turns".to_string(),
+                Value::Float64(f64::from(summary.turns)),
+            );
+            object.insert(
+                "toolCalls".to_string(),
+                Value::Float64(f64::from(summary.tool_calls)),
+            );
+            if let Some(cost_usd) = summary.cost_usd {
+                object.insert("costUsd".to_string(), Value::Float64(cost_usd));
+            }
+            object.insert(
+                "inputTokens".to_string(),
+                Value::Float64(summary.input_tokens as f64),
+            );
+            object.insert(
+                "outputTokens".to_string(),
+                Value::Float64(summary.output_tokens as f64),
+            );
+            object.insert(
+                "cacheReadTokens".to_string(),
+                Value::Float64(summary.cache_read_tokens as f64),
+            );
+            args.insert("analyticsSummary".to_string(), Value::Object(object));
         }
         self.finalize_mutation("agentRuntime:finalizeExecutorRun", args)
             .await

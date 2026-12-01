@@ -9621,6 +9621,7 @@ dependencies = [
  "keyring",
  "libc",
  "open",
+ "posthog-rs",
  "reqwest 0.13.5",
  "serde",
  "serde_json",

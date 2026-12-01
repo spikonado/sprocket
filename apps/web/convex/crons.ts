@@ -22,13 +22,6 @@ crons.interval(
 crons.interval('sync Dodo prices onto tiers', { minutes: 30 }, internal.dodo.syncPrices, {});
 
 crons.daily(
-	'send daily usage to PostHog',
-	{ hourUTC: 0, minuteUTC: 15 },
-	internal.analytics.sendDailyUsage,
-	{}
-);
-
-crons.daily(
 	'delete threads idle for 180 days',
 	{ hourUTC: 3, minuteUTC: 40 },
 	internal.retention.sweep,

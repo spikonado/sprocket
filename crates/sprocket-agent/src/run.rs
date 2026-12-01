@@ -236,9 +236,10 @@ async fn finalize_run(
     claim_id: &str,
     status: RunStatus,
     error: Option<&anyhow::Error>,
+    analytics_summary: Option<&crate::analytics::RunAnalyticsSummary>,
 ) -> anyhow::Result<()> {
     let accepted = runtime
-        .finalize_run(run_id, claim_id, status, error)
+        .finalize_run(run_id, claim_id, status, error, analytics_summary)
         .await
         .map_err(|error| anyhow!("failed to finalize {status} run: {error}"))?;
     if !accepted {
@@ -254,15 +255,32 @@ async fn finalize_provider_result(
     run_id: &str,
     claim_id: &str,
     provider_result: AgentProviderResult,
+    analytics_summary: Option<&crate::analytics::RunAnalyticsSummary>,
 ) -> anyhow::Result<()> {
     match provider_result {
         AgentProviderResult::Completed => {
             tracing::info!("model completed {}", run_id);
-            finalize_run(runtime, run_id, claim_id, RunStatus::Completed, None).await
+            finalize_run(
+                runtime,
+                run_id,
+                claim_id,
+                RunStatus::Completed,
+                None,
+                analytics_summary,
+            )
+            .await
         }
         AgentProviderResult::Cancelled => {
             tracing::info!("run cancelled {}", run_id);
-            finalize_run(runtime, run_id, claim_id, RunStatus::Cancelled, None).await
+            finalize_run(
+                runtime,
+                run_id,
+                claim_id,
+                RunStatus::Cancelled,
+                None,
+                analytics_summary,
+            )
+            .await
         }
         AgentProviderResult::Superseded { error } => {
             tracing::info!("provider attempt superseded {}: {error}", run_id);
@@ -277,7 +295,16 @@ async fn finalize_provider_result(
         AgentProviderResult::Failed { error } => {
             tracing::warn!("model failed {run_id}: {error}");
 
-            match finalize_run(runtime, run_id, claim_id, RunStatus::Failed, Some(&error)).await {
+            match finalize_run(
+                runtime,
+                run_id,
+                claim_id,
+                RunStatus::Failed,
+                Some(&error),
+                analytics_summary,
+            )
+            .await
+            {
                 Ok(()) => Err(error),
                 Err(finalization_error) => Err(anyhow!(
                     "model failed: {error}; additionally failed to finalize run: {finalization_error}"
@@ -292,7 +319,7 @@ async fn acknowledge_stop(
     run_id: &str,
     claim_id: &str,
 ) -> anyhow::Result<()> {
-    match finalize_run(runtime, run_id, claim_id, RunStatus::Cancelled, None).await {
+    match finalize_run(runtime, run_id, claim_id, RunStatus::Cancelled, None, None).await {
         Ok(()) => Ok(()),
         Err(error) => {
             tracing::warn!("stop acknowledgement for run {run_id}: {error}");
@@ -960,10 +987,11 @@ pub async fn run_agent(
     }
     let mut prior_messages = prior_history.messages;
     prior_messages.extend(new_workspace_context.iter().map(HiddenPrompt::message));
+    let client = request.client.clone();
     let posthog_session_id = request.posthog_session_id.clone();
 
     match run_with_claim_lease(&runtime, &run_id, &claim_id, lease, async {
-        let provider_result = provider
+        let outcome = provider
             .run(
                 runtime.clone(),
                 AgentProviderRequest {
@@ -1006,12 +1034,13 @@ pub async fn run_agent(
                     subagent_launcher: request.subagent_launcher.clone(),
                     service_hub: request.service_hub.clone(),
                     transcript_store: request.transcript_store.clone(),
+                    client: client.clone(),
                     posthog_session_id: posthog_session_id.clone(),
                 },
             )
             .await;
 
-        if let AgentProviderResult::Failed { error } = &provider_result {
+        if let AgentProviderResult::Failed { error } = &outcome.result {
             crate::analytics::capture_run_failure(
                 error,
                 &context.run.user_id,
@@ -1020,7 +1049,14 @@ pub async fn run_agent(
             )
             .await;
         }
-        finalize_provider_result(&runtime, &run_id, &claim_id, provider_result).await
+        finalize_provider_result(
+            &runtime,
+            &run_id,
+            &claim_id,
+            outcome.result,
+            outcome.analytics_summary.as_ref(),
+        )
+        .await
     })
     .await
     {

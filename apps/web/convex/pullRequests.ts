@@ -3,6 +3,7 @@ import { mutation } from '@convex/_generated/server';
 import type { Id } from '@convex/_generated/dataModel';
 import { getOwnedThreadRecord } from '@convex/lib/access';
 import { agentError, toAgentToolConvexError } from '@convex/lib/agentErrors';
+import { posthog } from '@convex/lib/analytics';
 import { getExecutionRun, getUserId } from '@convex/lib/auth';
 import { ownsActiveRunClaim } from '@convex/lib/runLease';
 import { settleRoot } from '@convex/lib/threadHierarchy';
@@ -34,6 +35,7 @@ export const link = mutation({
 
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 			const byKey = new Map<string, LinkedPullRequest>();
+			const existingCount = thread.pullRequests?.length ?? 0;
 
 			for (const pr of [...(thread.pullRequests ?? []), ...args.pullRequests]) {
 				byKey.set(pullRequestKey(pr), pr);
@@ -46,6 +48,19 @@ export const link = mutation({
 			}
 
 			await ctx.db.patch('threadRecords', thread._id, { pullRequests });
+
+			const newlyLinked = pullRequests.length - existingCount;
+
+			if (newlyLinked > 0) {
+				await posthog.capture(ctx, {
+					distinctId: run.userId,
+					event: 'pr_linked',
+					properties: {
+						thread_id: thread._id,
+						count: newlyLinked
+					}
+				});
+			}
 
 			return null;
 		} catch (error) {

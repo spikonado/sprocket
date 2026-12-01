@@ -3,6 +3,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from '@convex/_gener
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 import { v } from 'convex/values';
 import { getOwnedThreadRecord } from '@convex/lib/access';
+import { posthog } from '@convex/lib/analytics';
 import { getExecutionRun, getUserId } from '@convex/lib/auth';
 import {
 	artifactContent,
@@ -265,6 +266,17 @@ export const addArtifact = mutation({
 			const artifactId = await ctx.db.insert('artifacts', record);
 			await ctx.db.insert('artifactContents', { artifactId, content: args.content });
 			await bumpRegistry(ctx, run.userId, repositoryKey);
+
+			const extension = /\.([^.]+)$/.exec(title)?.[1]?.toLowerCase() ?? 'other';
+			await posthog.capture(ctx, {
+				distinctId: run.userId,
+				event: 'artifact_created',
+				properties: {
+					artifact_id: artifactId,
+					thread_id: run.threadId,
+					format: extension
+				}
+			});
 
 			return { artifactId };
 		} catch (error) {

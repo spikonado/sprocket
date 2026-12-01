@@ -9,6 +9,7 @@ import {
 } from '@convex/_generated/server';
 import { v, type Infer } from 'convex/values';
 import { getOwnedThreadRecord } from '@convex/lib/access';
+import { posthog } from '@convex/lib/analytics';
 import {
 	type AgentQuestionDetail,
 	finalizeQuestionOptions,
@@ -264,6 +265,18 @@ export async function answerPendingQuestion(
 		ctx.db.patch('agentQuestions', question._id, questionPatch)
 	);
 
+	if (run) {
+		await posthog.capture(ctx, {
+			distinctId: run.userId,
+			event: 'agent_question_resolved',
+			properties: {
+				thread_id: args.threadId,
+				run_id: question.runId,
+				outcome: 'answered'
+			}
+		});
+	}
+
 	return {
 		kind: 'answered',
 		question: { ...question, ...questionPatch },
@@ -308,6 +321,16 @@ export const skip = mutation({
 		await changeThreadActivity(ctx, args.threadId, () =>
 			ctx.db.patch('agentQuestions', question._id, { status: 'skipped' })
 		);
+
+		await posthog.capture(ctx, {
+			distinctId: userId,
+			event: 'agent_question_resolved',
+			properties: {
+				thread_id: args.threadId,
+				run_id: question.runId,
+				outcome: 'skipped'
+			}
+		});
 
 		return { continuation: await questionContinuation(ctx, question) };
 	}
