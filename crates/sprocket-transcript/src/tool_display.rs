@@ -84,14 +84,14 @@ pub struct ToolDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<ToolDisplayAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mcp: Option<McpToolDisplay>,
+    pub mcp: Option<Box<McpToolDisplay>>,
 }
 
 impl ToolDisplay {
     /// List rows drop the commands, so command rows always load details to highlight them.
     pub fn shorten(&mut self) -> bool {
         let dropped_command = !std::mem::take(&mut self.commands).is_empty();
-        let dropped_mcp = self.mcp.as_mut().is_some_and(McpToolDisplay::shorten);
+        let dropped_mcp = self.mcp.as_deref_mut().is_some_and(McpToolDisplay::shorten);
         let preview: String = self
             .summary
             .split(['\r', '\n'])
@@ -210,7 +210,7 @@ impl<'a> ToolDisplayInput<'a> {
             }
             _ => None,
         };
-        let mcp = self.mcp_display(error.as_deref());
+        let mcp = self.mcp_display(error.as_deref()).map(Box::new);
         ToolDisplay {
             label: self.label(),
             summary: self.summary(command),
@@ -627,7 +627,7 @@ fn split_tool_path(path: &str) -> Option<(&str, &str)> {
 }
 
 fn common_server<'a>(paths: &[&'a str]) -> Option<&'a str> {
-    let first = split_tool_path(*paths.first()?)?.0;
+    let first = split_tool_path(paths.first()?)?.0;
     paths
         .iter()
         .all(|path| split_tool_path(path).map(|(server, _)| server) == Some(first))
