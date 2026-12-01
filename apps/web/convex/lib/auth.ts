@@ -69,7 +69,10 @@ export async function ensureCurrentUser(ctx: GenericMutationCtx<DataModel>): Pro
 	await posthog.capture(ctx, {
 		distinctId: identity.subject,
 		event: 'user_signed_up',
-		properties: { $set: { email } }
+		properties: {
+			$set: { email, plan_tier: 'free', subscription_status: 'none' },
+			$set_once: { signed_up_at: new Date().toISOString() }
+		}
 	});
 
 	return created;

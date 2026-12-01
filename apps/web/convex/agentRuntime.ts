@@ -81,12 +81,14 @@ import {
 import {
 	isRunFinalStatus,
 	retiredMandateToolKinds,
+	vAnalyticsClient,
 	vCurrentExecutorJobKind,
 	vCurrentExecutorJobPayload,
 	vCompletionProvider,
 	vHiddenPrompt,
 	vModelCallUsage,
 	vReasoningEffort,
+	vRunAnalyticsSummary,
 	vRunFinalStatus,
 	vRunStatus,
 	vTranscriptCompletionItem,
@@ -165,6 +167,7 @@ export const insertGatewayRun = internalMutation({
 		fastMode: v.boolean(),
 		executionSecret: v.string(),
 		agentVersion: v.optional(v.string()),
+		client: v.optional(vAnalyticsClient),
 		machineId: v.optional(v.string()),
 		continuationOfRunId: v.optional(v.id('runs')),
 		automaticRecovery: v.optional(v.boolean()),
@@ -190,6 +193,7 @@ export const createGatewayRun = action({
 		fastMode: v.boolean(),
 		executionSecret: v.string(),
 		agentVersion: v.optional(v.string()),
+		client: v.optional(vAnalyticsClient),
 		machineId: v.optional(v.string()),
 		continuationOfRunId: v.optional(v.id('runs')),
 		automaticRecovery: v.optional(v.boolean()),
@@ -216,6 +220,7 @@ export const createGatewayRun = action({
 			fastMode: args.fastMode,
 			executionSecret: args.executionSecret,
 			agentVersion: args.agentVersion,
+			client: args.client,
 			machineId: args.machineId
 		};
 
@@ -1017,6 +1022,7 @@ export const finalizeExecutorRun = mutation({
 		status: vRunFinalStatus,
 		lastError: v.optional(v.string()),
 		failureKind: v.optional(v.literal('usage_limit')),
+		analyticsSummary: v.optional(vRunAnalyticsSummary),
 		executionSecret: v.string()
 	},
 	returns: vExecutorFinalizationResult,
@@ -1041,7 +1047,8 @@ export const finalizeExecutorRun = mutation({
 
 		const accepted = await finalizeRunRecord(ctx, run, {
 			status: args.status,
-			lastError: args.lastError
+			lastError: args.lastError,
+			analyticsSummary: args.analyticsSummary
 		});
 
 		return executorFinalizationResult(ctx, run, accepted);

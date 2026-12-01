@@ -11,6 +11,7 @@ import {
 	watchPackageUpdate,
 	type UpdateState
 } from '$lib/updates';
+import { captureDesktopUpdate } from '$lib/analytics';
 import ConfirmDialog from './confirm-dialog';
 import { caughtMessage, useIntegrationBundles } from './use-connectors';
 
@@ -54,6 +55,7 @@ export default function AppUpdate({
 	const [failedRequest, setFailedRequest] = useState<FailedRequest | null>(null);
 	const [busy, setBusy] = useState(false);
 	const revisionRef = useRef(0);
+	const reportedUpdateRef = useRef<string | null>(null);
 	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
@@ -144,8 +146,34 @@ export default function AppUpdate({
 		return () => watch.abort();
 	}, []);
 
+	useEffect(() => {
+		if (
+			!updateState ||
+			(updateState.status !== 'available' &&
+				updateState.status !== 'downloaded' &&
+				updateState.status !== 'installed' &&
+				updateState.status !== 'error')
+		) {
+			reportedUpdateRef.current = null;
+
+			return;
+		}
+
+		const key = `${updateState.method}:${updateState.status}:${updateState.version ?? ''}`;
+
+		if (reportedUpdateRef.current === key) return;
+		reportedUpdateRef.current = key;
+
+		captureDesktopUpdate(updateState.status, {
+			method: updateState.method,
+			targetVersion: updateState.version,
+			error: updateState.error
+		});
+	}, [updateState]);
+
 	async function updateSprocket(startedRevision: number) {
 		if (!updateState || !sprocketLabel) return;
+		reportedUpdateRef.current = null;
 
 		const updates = window.sprocketDesktopBridge?.updates;
 
@@ -183,7 +211,7 @@ export default function AppUpdate({
 		setFailedRequest(null);
 
 		try {
-			const results = await Promise.allSettled([
+			const [sprocketResult, ...bundleResults] = await Promise.allSettled([
 				restartAwaitsBundles ? undefined : updateSprocket(startedRevision),
 				...(!restartNow && userId && localApi
 					? pending.map(async (bundle) =>
@@ -192,7 +220,23 @@ export default function AppUpdate({
 					: [])
 			]);
 
-			const failure = results.find((result) => result.status === 'rejected');
+			if (sprocketResult.status === 'rejected' && updateState) {
+				const message = caughtMessage.parse(sprocketResult.reason) || String(sprocketResult.reason);
+				const key = `${updateState.method}:error:${updateState.version ?? ''}`;
+
+				if (reportedUpdateRef.current !== key) {
+					reportedUpdateRef.current = key;
+					captureDesktopUpdate('error', {
+						method: updateState.method,
+						targetVersion: updateState.version,
+						error: message
+					});
+				}
+			}
+
+			const failure = [sprocketResult, ...bundleResults].find(
+				(result) => result.status === 'rejected'
+			);
 
 			if (failure) throw failure.reason;
 		} catch (error) {

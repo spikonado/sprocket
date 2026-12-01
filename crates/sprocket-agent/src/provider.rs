@@ -22,7 +22,9 @@ use sprocket_workspace::{CommandSessionManager, WorkspaceSkill};
 use tokio::time::sleep;
 
 use self::transcript_sink::TranscriptSink;
-use crate::analytics::{GenerationTracker, HandoffOutcome, HandoffTrigger};
+use crate::analytics::{
+    GenerationContext, GenerationTracker, HandoffOutcome, HandoffTrigger, RunAnalyticsSummary,
+};
 use crate::anthropic;
 use crate::chatgpt::ChatGptClient;
 use crate::claude_code::ClaudeCode;
@@ -276,6 +278,7 @@ pub(crate) struct AgentProviderRequest {
     pub(crate) subagent_launcher: Option<crate::subagents::SharedSubagentLauncher>,
     pub(crate) service_hub: Option<crate::services::SharedServiceHub>,
     pub(crate) transcript_store: Option<Arc<sprocket_transcript::TranscriptStore>>,
+    pub(crate) client: Option<String>,
     pub(crate) posthog_session_id: Option<String>,
 }
 
@@ -290,6 +293,11 @@ pub(crate) enum AgentProviderResult {
     Cancelled,
     Superseded { error: anyhow::Error },
     Failed { error: anyhow::Error },
+}
+
+pub(crate) struct AgentProviderOutcome {
+    pub(crate) result: AgentProviderResult,
+    pub(crate) analytics_summary: Option<RunAnalyticsSummary>,
 }
 
 impl AgentProvider {
@@ -333,7 +341,7 @@ impl AgentProvider {
         mut self,
         runtime: RuntimeClient,
         mut request: AgentProviderRequest,
-    ) -> AgentProviderResult {
+    ) -> AgentProviderOutcome {
         self.cli_resume = resume_point(&request.prior_history);
         let mut omit_prior_reasoning = false;
         let switch = match std::mem::take(&mut request.provider_switch) {
@@ -384,22 +392,27 @@ impl AgentProvider {
                         (model, None)
                     }
                     Err(error) => {
-                        return AgentProviderResult::Failed {
-                            error: user_facing_error(error),
+                        return AgentProviderOutcome {
+                            result: AgentProviderResult::Failed {
+                                error: user_facing_error(error),
+                            },
+                            analytics_summary: None,
                         };
                     }
                 }
             }
         };
         self.cli_resume = None;
-        match run_with_completion_model(model, runtime, request, self, switch, omit_prior_reasoning)
-            .await
-        {
+        let mut outcome =
+            run_with_completion_model(model, runtime, request, self, switch, omit_prior_reasoning)
+                .await;
+        outcome.result = match outcome.result {
             AgentProviderResult::Failed { error } => AgentProviderResult::Failed {
                 error: user_facing_error(error),
             },
             result => result,
-        }
+        };
+        outcome
     }
 
     async fn handoff_model(
@@ -738,13 +751,17 @@ async fn run_with_completion_model(
     mut target: AgentProvider,
     switch: Option<ProviderSwitchHandoff>,
     omit_prior_reasoning: bool,
-) -> AgentProviderResult {
+) -> AgentProviderOutcome {
+    let without_summary = |result| AgentProviderOutcome {
+        result,
+        analytics_summary: None,
+    };
     let legacy_origin = model
         .id()
         .map(|id| rig::message::Origin::new("openai.responses", model.name(), id));
     let options = match generation_options(&request.reasoning_effort) {
         Ok(options) => options,
-        Err(error) => return AgentProviderResult::Failed { error },
+        Err(error) => return without_summary(AgentProviderResult::Failed { error }),
     };
     let fast_mode = request.fast_mode;
     let target_params = |target: &AgentProvider| {
@@ -759,7 +776,7 @@ async fn run_with_completion_model(
                 options,
                 service_tier_params(handoff.completion_provider, handoff.fast_mode),
             ),
-            Err(error) => return AgentProviderResult::Failed { error },
+            Err(error) => return without_summary(AgentProviderResult::Failed { error }),
         }
     } else {
         target_params(&target)
@@ -836,23 +853,26 @@ async fn run_with_completion_model(
     .await
     {
         Ok(sink) => sink,
-        Err(error) => return transcript_error(error),
+        Err(error) => return without_summary(transcript_error(error)),
     };
 
     let prompt_hook = AgentPromptHook::new(tool_call_tracker.clone());
     let completion_origin = CompletionOrigin::default();
-    let generation_tracker = GenerationTracker::new(
-        &request.user_id,
-        &request.run_id,
-        &request.thread_id,
-        target.completion_provider,
-        request.context_budget.clone(),
-    );
+    let generation_tracker = GenerationTracker::new(GenerationContext {
+        user_id: &request.user_id,
+        run_id: &request.run_id,
+        thread_id: &request.thread_id,
+        initial_provider: target.completion_provider,
+        context_budget: request.context_budget.clone(),
+        session_id: request.posthog_session_id.as_deref(),
+        client: request.client.as_deref(),
+        is_subagent: request.is_child,
+    });
     let mut stream_recovery = StreamRecovery::default();
     let mut recovery_delay = Duration::ZERO;
     let mut finished = match runtime.run_finished_subscription(&request.run_id).await {
         Ok(subscription) => subscription,
-        Err(error) => return AgentProviderResult::Failed { error },
+        Err(error) => return without_summary(AgentProviderResult::Failed { error }),
     };
 
     let mut history = request.prior_history;
@@ -870,8 +890,8 @@ async fn run_with_completion_model(
             .await
         {
             Ok(ClaimStatus::Active) => {}
-            Ok(ClaimStatus::Lost) => return AgentProviderResult::Cancelled,
-            Err(error) => return transcript_error(error),
+            Ok(ClaimStatus::Lost) => return without_summary(AgentProviderResult::Cancelled),
+            Err(error) => return without_summary(transcript_error(error)),
         }
         history = without_reasoning_traces(history);
     }
@@ -912,6 +932,16 @@ async fn run_with_completion_model(
                     .filter(|_| context_handoff_hook.is_writing())
                     .map(|pending| &pending.switch),
             )
+        };
+    }
+
+    macro_rules! current_reasoning_effort {
+        () => {
+            provider_switch
+                .as_ref()
+                .filter(|_| context_handoff_hook.is_writing())
+                .map(|pending| pending.switch.handoff.reasoning_effort.as_str())
+                .unwrap_or(request.reasoning_effort.as_str())
         };
     }
 
@@ -1021,6 +1051,12 @@ async fn run_with_completion_model(
                             transcript.record_origin(&origin);
                             pending_origin_turn = None;
                         }
+                        if matches!(
+                            item,
+                            Some(Ok(rig::agent::MultiTurnStreamItem::StreamAssistantItem(_)))
+                        ) {
+                            generation_tracker.mark_first_token();
+                        }
                         let calls = context_handoff_hook.completion_calls();
                         if calls != observed_calls {
                             if let Err(error) = transcript.begin_completion_call().await {
@@ -1039,6 +1075,7 @@ async fn run_with_completion_model(
                                 generation_tracker.capture(
                                     call.call_index + 1,
                                     &source,
+                                    current_reasoning_effort!(),
                                     context_handoff_hook.is_writing(),
                                     call_usage.as_ref(),
                                     call.finish_reason.as_ref(),
@@ -1199,6 +1236,7 @@ async fn run_with_completion_model(
                             Some(Err(error)) => {
                                 generation_tracker.capture_failure(
                                     &current_usage_source!(),
+                                    current_reasoning_effort!(),
                                     context_handoff_hook.is_writing(),
                                     &error,
                                 );
@@ -1292,7 +1330,10 @@ async fn run_with_completion_model(
         AgentProviderResult::Failed { error } => HandoffOutcome::Failed { error },
         _ => HandoffOutcome::Cancelled,
     });
-    result
+    AgentProviderOutcome {
+        result,
+        analytics_summary: Some(generation_tracker.summary()),
+    }
 }
 
 fn transcript_error(error: anyhow::Error) -> AgentProviderResult {

@@ -26,7 +26,76 @@ pub(crate) struct GenerationTracker {
     thread_id: String,
     initial_provider: CompletionProvider,
     context_budget: ContextBudget,
+    session_id: Option<String>,
+    client: Option<String>,
+    is_subagent: bool,
     state: Arc<Mutex<TrackerState>>,
+}
+
+pub(crate) struct GenerationContext<'a> {
+    pub(crate) user_id: &'a str,
+    pub(crate) run_id: &'a str,
+    pub(crate) thread_id: &'a str,
+    pub(crate) initial_provider: CompletionProvider,
+    pub(crate) context_budget: ContextBudget,
+    pub(crate) session_id: Option<&'a str>,
+    pub(crate) client: Option<&'a str>,
+    pub(crate) is_subagent: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RunAnalyticsSummary {
+    pub(crate) turns: u32,
+    pub(crate) tool_calls: u32,
+    pub(crate) cost_usd: Option<f64>,
+    pub(crate) input_tokens: u64,
+    pub(crate) output_tokens: u64,
+    pub(crate) cache_read_tokens: u64,
+}
+
+#[derive(Default)]
+struct RunTotals {
+    turns: u32,
+    tool_calls: u32,
+    cost_usd: f64,
+    priced_calls: u32,
+    unpriced_calls: u32,
+    input_tokens: u64,
+    output_tokens: u64,
+    cache_read_tokens: u64,
+}
+
+impl RunTotals {
+    fn record_call(&mut self, usage: Option<&ModelCallUsage>, cost_usd: Option<f64>) {
+        self.turns += 1;
+        if let Some(usage) = usage {
+            self.input_tokens = self.input_tokens.saturating_add(usage.input_tokens);
+            self.output_tokens = self.output_tokens.saturating_add(usage.output_tokens);
+            self.cache_read_tokens = self
+                .cache_read_tokens
+                .saturating_add(usage.cache_read_tokens);
+        }
+        match cost_usd {
+            Some(cost) => {
+                self.cost_usd += cost;
+                self.priced_calls += 1;
+            }
+            None => {
+                self.unpriced_calls += 1;
+            }
+        }
+    }
+
+    fn summary(&self) -> RunAnalyticsSummary {
+        RunAnalyticsSummary {
+            turns: self.turns,
+            tool_calls: self.tool_calls,
+            cost_usd: (self.priced_calls > 0 && self.unpriced_calls == 0).then_some(self.cost_usd),
+            input_tokens: self.input_tokens,
+            output_tokens: self.output_tokens,
+            cache_read_tokens: self.cache_read_tokens,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -36,10 +105,12 @@ struct TrackerState {
     parameter_defaults: HashMap<String, Map<String, Value>>,
     tools: HashMap<EffectId, PendingTool>,
     handoff: Option<PendingHandoff>,
+    totals: RunTotals,
 }
 
 struct PendingModelCall {
     started_at: Instant,
+    first_token_at: Option<Instant>,
     /// Rig streams a call's usage before the hook that sees its content, so the event waits here.
     event: Option<posthog_rs::Event>,
 }
@@ -122,6 +193,9 @@ impl Drop for PendingModelCall {
 struct ModelCall<'a> {
     provider: CompletionProvider,
     model: &'a str,
+    turn: Option<usize>,
+    reasoning_effort: &'a str,
+    fast_mode: bool,
     usage: Option<&'a ModelCallUsage>,
     cost_usd: Option<f64>,
     finish_reason: Option<&'a FinishReason>,
@@ -131,47 +205,66 @@ struct ModelCall<'a> {
 }
 
 impl GenerationTracker {
-    pub(crate) fn new(
-        user_id: &str,
-        run_id: &str,
-        thread_id: &str,
-        initial_provider: CompletionProvider,
-        context_budget: ContextBudget,
-    ) -> Self {
+    pub(crate) fn new(context: GenerationContext<'_>) -> Self {
         Self {
-            user_id: user_id.to_string(),
-            run_id: run_id.to_string(),
-            thread_id: thread_id.to_string(),
-            initial_provider,
-            context_budget,
+            user_id: context.user_id.to_string(),
+            run_id: context.run_id.to_string(),
+            thread_id: context.thread_id.to_string(),
+            initial_provider: context.initial_provider,
+            context_budget: context.context_budget,
+            session_id: context.session_id.map(str::to_string),
+            client: context.client.map(str::to_string),
+            is_subagent: context.is_subagent,
             state: Arc::default(),
         }
+    }
+
+    pub(crate) fn mark_first_token(&self) {
+        if let Ok(mut state) = self.state.lock()
+            && let Some(turn) = state.in_flight_turn
+            && let Some(pending) = state.turns.get_mut(&turn)
+        {
+            pending.first_token_at.get_or_insert_with(Instant::now);
+        }
+    }
+
+    pub(crate) fn summary(&self) -> RunAnalyticsSummary {
+        self.state
+            .lock()
+            .map(|state| state.totals.summary())
+            .unwrap_or_default()
     }
 
     pub(crate) fn capture(
         &self,
         turn: usize,
         source: &UsageSource,
+        reasoning_effort: &str,
         context_handoff: bool,
         usage: Option<&ModelCallUsage>,
         finish_reason: Option<&FinishReason>,
     ) {
         let call = ModelCall {
+            turn: Some(turn),
             usage,
             cost_usd: usage.and_then(|usage| source.cost_usd(usage)),
             finish_reason,
-            ..self.model_call(source, context_handoff)
+            ..self.model_call(source, reasoning_effort, context_handoff)
         };
         let mut state = self.state.lock().ok();
         let pending = state.as_mut().and_then(|state| {
+            state.totals.record_call(call.usage, call.cost_usd);
             if context_handoff && let Some(handoff) = &mut state.handoff {
                 handoff.record_call(&call);
             }
             state.in_flight_turn = None;
             state.turns.remove(&turn)
         });
-        let event =
-            self.model_call_event(&call, pending.as_ref().map(|pending| pending.started_at));
+        let event = self.model_call_event(
+            &call,
+            pending.as_ref().map(|pending| pending.started_at),
+            pending.as_ref().and_then(|pending| pending.first_token_at),
+        );
         match (state, pending) {
             (Some(mut state), Some(mut pending)) => {
                 pending.event = Some(event);
@@ -185,23 +278,29 @@ impl GenerationTracker {
     pub(crate) fn capture_failure(
         &self,
         source: &UsageSource,
+        reasoning_effort: &str,
         context_handoff: bool,
         error: &PromptError,
     ) {
-        let call = ModelCall {
+        let mut call = ModelCall {
             error: Some(error.to_string()),
-            ..self.model_call(source, context_handoff)
+            ..self.model_call(source, reasoning_effort, context_handoff)
         };
-        let Some(pending) = self.state.lock().ok().and_then(|mut state| {
+        let Some((turn, pending)) = self.state.lock().ok().and_then(|mut state| {
             let turn = state.in_flight_turn.take()?;
             if context_handoff && let Some(handoff) = &mut state.handoff {
                 handoff.record_call(&call);
             }
-            state.turns.remove(&turn)
+            Some((turn, state.turns.remove(&turn)?))
         }) else {
             return;
         };
-        posthog_rs::capture(self.model_call_event(&call, Some(pending.started_at)));
+        call.turn = Some(turn);
+        posthog_rs::capture(self.model_call_event(
+            &call,
+            Some(pending.started_at),
+            pending.first_token_at,
+        ));
     }
 
     pub(crate) fn start_handoff(&self, trigger: HandoffTrigger, context_tokens: u64) {
@@ -237,10 +336,18 @@ impl GenerationTracker {
         }
     }
 
-    fn model_call<'a>(&self, source: &'a UsageSource, context_handoff: bool) -> ModelCall<'a> {
+    fn model_call<'a>(
+        &self,
+        source: &'a UsageSource,
+        reasoning_effort: &'a str,
+        context_handoff: bool,
+    ) -> ModelCall<'a> {
         ModelCall {
             provider: source.provider,
             model: &source.model,
+            turn: None,
+            reasoning_effort,
+            fast_mode: source.fast,
             usage: None,
             cost_usd: None,
             finish_reason: None,
@@ -258,6 +365,13 @@ impl GenerationTracker {
         let mut event = posthog_rs::Event::new(name, self.user_id.as_str());
         let _ = event.insert_prop("run_id", &self.run_id);
         let _ = event.insert_prop("thread_id", &self.thread_id);
+        let _ = event.insert_prop("is_subagent", self.is_subagent);
+        if let Some(session_id) = &self.session_id {
+            let _ = event.insert_prop("$session_id", session_id);
+        }
+        if let Some(client) = &self.client {
+            let _ = event.insert_prop("client", client);
+        }
         for (key, value) in properties {
             let _ = event.insert_prop(key, value);
         }
@@ -268,23 +382,37 @@ impl GenerationTracker {
         &self,
         call: &ModelCall<'_>,
         started_at: Option<Instant>,
+        first_token_at: Option<Instant>,
     ) -> posthog_rs::Event {
-        self.event("model_call", model_call_properties(call, started_at))
+        self.event(
+            "model_call",
+            model_call_properties(call, started_at, first_token_at),
+        )
     }
 
     fn capture_tool_call(&self, name: &str, pending: PendingTool, event: &OutcomeEvent<'_>) {
-        let properties = [
-            ("tool", json!(name)),
-            (
-                "latency_seconds",
-                json!(pending.started_at.elapsed().as_secs_f64()),
-            ),
-            (
-                "is_error",
-                json!(event.tool_result().is_none_or(|result| result.is_error())),
-            ),
-            ("changed_defaults", json!(pending.changed_defaults)),
-        ];
+        let is_error = event.tool_result().is_none_or(|result| result.is_error());
+        let error_kind = is_error.then(|| match event.tool_result() {
+            Some(result) => result
+                .error()
+                .map(|error| error.kind().as_str())
+                .unwrap_or("other"),
+            None => "dispatch_error",
+        });
+        let mut properties = Map::new();
+        properties.insert("tool".to_string(), json!(name));
+        properties.insert(
+            "latency_seconds".to_string(),
+            json!(pending.started_at.elapsed().as_secs_f64()),
+        );
+        properties.insert("is_error".to_string(), json!(is_error));
+        if let Some(error_kind) = error_kind {
+            properties.insert("error_kind".to_string(), json!(error_kind));
+        }
+        properties.insert(
+            "changed_defaults".to_string(),
+            json!(pending.changed_defaults),
+        );
         posthog_rs::capture(self.event("tool_called", properties));
     }
 }
@@ -301,6 +429,7 @@ impl AgentHook for GenerationTracker {
                 event.turn,
                 PendingModelCall {
                     started_at: Instant::now(),
+                    first_token_at: None,
                     event: None,
                 },
             );
@@ -358,11 +487,11 @@ impl AgentHook for GenerationTracker {
 
     async fn on_outcome(&self, _context: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
         if let Some(name) = event.tool_name()
-            && let Some(pending) = self
-                .state
-                .lock()
-                .ok()
-                .and_then(|mut state| state.tools.remove(&event.id))
+            && let Some(pending) = self.state.lock().ok().and_then(|mut state| {
+                let pending = state.tools.remove(&event.id)?;
+                state.totals.tool_calls += 1;
+                Some(pending)
+            })
         {
             self.capture_tool_call(name, pending, &event);
         }
@@ -408,7 +537,11 @@ fn changed_defaults(defaults: Option<&Map<String, Value>>, args: &str) -> Vec<St
         .collect()
 }
 
-fn model_call_properties(call: &ModelCall<'_>, started_at: Option<Instant>) -> Map<String, Value> {
+fn model_call_properties(
+    call: &ModelCall<'_>,
+    started_at: Option<Instant>,
+    first_token_at: Option<Instant>,
+) -> Map<String, Value> {
     let mut properties = Map::new();
     let mut set = |key: &str, value: Value| {
         if !value.is_null() {
@@ -417,6 +550,9 @@ fn model_call_properties(call: &ModelCall<'_>, started_at: Option<Instant>) -> M
     };
     set("model", json!(call.model));
     set("provider", to_json(call.provider));
+    set("turn", json!(call.turn));
+    set("reasoning_effort", json!(call.reasoning_effort));
+    set("fast_mode", json!(call.fast_mode));
     if let Some(usage) = call.usage {
         set("input_tokens", json!(usage.input_tokens));
         set("cache_read_tokens", json!(usage.cache_read_tokens));
@@ -432,6 +568,16 @@ fn model_call_properties(call: &ModelCall<'_>, started_at: Option<Instant>) -> M
     set("context_handoff", json!(call.context_handoff));
     if let Some(started_at) = started_at {
         set("latency_seconds", json!(started_at.elapsed().as_secs_f64()));
+        if let Some(first_token_at) = first_token_at {
+            set(
+                "time_to_first_token_seconds",
+                json!(
+                    first_token_at
+                        .saturating_duration_since(started_at)
+                        .as_secs_f64()
+                ),
+            );
+        }
     }
     properties
 }

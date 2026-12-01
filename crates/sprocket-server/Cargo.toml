@@ -19,6 +19,7 @@ hex.workspace = true
 hmac.workspace = true
 keyring.workspace = true
 open.workspace = true
+posthog-rs.workspace = true
 reqwest = { workspace = true, features = ["form", "rustls", "stream"] }
 serde.workspace = true
 serde_json.workspace = true

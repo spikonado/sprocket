@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { mutation, query } from '@convex/_generated/server';
+import { posthog } from '@convex/lib/analytics';
 import { getUserId } from '@convex/lib/auth';
 import schema from '@convex/schema';
 
@@ -35,6 +36,17 @@ export const setEnabled = mutation({
 			await ctx.db.patch('integrationPreferences', preference._id, { enabled });
 		} else {
 			await ctx.db.insert('integrationPreferences', { userId, id, enabled });
+		}
+
+		if (enabled && !preference?.enabled) {
+			await posthog.capture(ctx, {
+				distinctId: userId,
+				event: 'integration_connected',
+				properties: {
+					integration_id: id,
+					kind: 'built_in'
+				}
+			});
 		}
 
 		return null;

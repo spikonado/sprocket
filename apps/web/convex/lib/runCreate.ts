@@ -31,6 +31,7 @@ import { recordPromptTranscript } from '@convex/lib/transcriptWrites';
 import { posthog } from '@convex/lib/analytics';
 import {
 	isRunFinalStatus,
+	type AnalyticsClient,
 	type CompletionProvider,
 	type vReasoningEffort
 } from '@convex/lib/validators';
@@ -50,6 +51,7 @@ export type QueuedRunRequest = {
 	fastMode: boolean;
 	executionSecret: string;
 	agentVersion?: string;
+	client?: AnalyticsClient;
 	machineId?: string;
 	continuationOfRunId?: Id<'runs'>;
 	automaticRecovery?: boolean;
@@ -188,8 +190,13 @@ export async function createQueuedRunRecord(
 			properties: {
 				thread_id: threadId,
 				parent_thread_id: args.parentThreadId ?? null,
+				is_subagent: args.parentThreadId !== undefined,
 				model: args.selectedModel,
-				provider: args.completionProvider
+				provider: args.completionProvider,
+				reasoning_effort: args.reasoningEffort,
+				fast_mode: args.fastMode,
+				client: args.client ?? null,
+				app_version: args.agentVersion ?? null
 			}
 		});
 
@@ -274,6 +281,8 @@ export async function createQueuedRunRecord(
 	};
 
 	if (args.agentVersion) runRecord.agentVersion = args.agentVersion;
+
+	if (args.client) runRecord.client = args.client;
 
 	if (machineId) runRecord.machineId = machineId;
 

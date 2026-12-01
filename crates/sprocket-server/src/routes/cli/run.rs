@@ -161,14 +161,18 @@ async fn prepare_run(
         fast: request.fast,
     };
     let settings = run_settings::resolve(&rpc, saved.as_ref(), &overrides).await?;
+    let is_new_thread = request.thread_id.is_none();
+    let mut cli_event = posthog_rs::Event::new("cli_command", user.id.as_str());
+    let _ = cli_event.insert_prop("command", "run");
+    let _ = cli_event.insert_prop("client", "cli");
+    let _ = cli_event.insert_prop("os", std::env::consts::OS);
+    let _ = cli_event.insert_prop("is_new_thread", is_new_thread);
+    posthog_rs::capture(cli_event);
     Ok(AgentLaunchRequest {
         user_id: user.id,
         submission_id: format!("cli:{}", request.client_id),
         thread_id: request.thread_id.clone(),
-        repository_key: request
-            .thread_id
-            .is_none()
-            .then_some(attachment.repository_key),
+        repository_key: is_new_thread.then_some(attachment.repository_key),
         prompt: request.prompt.clone(),
         file_ids: Vec::new(),
         selected_model: settings.model,
@@ -178,6 +182,7 @@ async fn prepare_run(
         workspace_path: attachment.workspace_path,
         continuation_of_run_id: None,
         execution_secret: None,
+        client: Some("cli".to_string()),
         posthog_session_id: None,
     })
 }

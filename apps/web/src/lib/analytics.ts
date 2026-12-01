@@ -14,7 +14,7 @@ export function initAnalytics(config: RuntimeConfig): void {
 	initialized = true;
 
 	posthog.init(key, {
-		api_host: config.env.PUBLIC_POSTHOG_HOST || 'https://eu.i.posthog.com',
+		api_host: config.env.PUBLIC_POSTHOG_HOST || 'https://kpg.spikonado.com',
 		ui_host: 'https://eu.posthog.com',
 		defaults: '2026-08-30',
 		capture_exceptions: true,
@@ -27,12 +27,22 @@ export function initAnalytics(config: RuntimeConfig): void {
 
 	syncAnalyticsUser(config);
 	authState.subscribe(() => syncAnalyticsUser(config));
+
+	if (analyticsClient() === 'desktop') {
+		posthog.capture('desktop_app_launched', {
+			app_version: config.version ?? null
+		});
+	}
+}
+
+export function analyticsClient(): 'desktop' | 'web' {
+	return typeof window !== 'undefined' && window.sprocketDesktopBridge ? 'desktop' : 'web';
 }
 
 function registerSuperProperties(config: RuntimeConfig): void {
 	posthog.register({
 		site: 'sprocket_app',
-		client: window.sprocketDesktopBridge ? 'desktop' : 'web',
+		client: analyticsClient(),
 		app_version: config.version ?? null
 	});
 }
@@ -54,4 +64,23 @@ export function captureRenderError(error: Error, componentStack: string | null |
 
 export function analyticsSessionId(): string | undefined {
 	return initialized ? posthog.get_session_id() : undefined;
+}
+
+export function captureDesktopUpdate(
+	stage: 'available' | 'downloaded' | 'installed' | 'error',
+	props: {
+		method: 'desktop' | 'package';
+		targetVersion?: string | null;
+		error?: string | null;
+	}
+): void {
+	if (!initialized) return;
+
+	const base = {
+		stage,
+		method: props.method,
+		target_version: props.targetVersion ?? null
+	};
+
+	posthog.capture('desktop_update_event', props.error ? { ...base, error: props.error } : base);
 }

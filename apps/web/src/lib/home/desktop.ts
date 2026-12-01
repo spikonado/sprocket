@@ -11,7 +11,7 @@ import type {
 import { isRunFinalStatus, type RunFailureKind } from '@convex/lib/validators';
 import type { SelectedThreadLifecyclePhase } from '@convex/lib/runCancellation';
 import { areFileIdsEqual } from '$lib/chat/attachments';
-import { analyticsSessionId } from '$lib/analytics';
+import { analyticsClient, analyticsSessionId } from '$lib/analytics';
 
 export type ProjectState = Project & {
 	localAttachmentAvailability: LocalAttachmentAvailability;
@@ -122,7 +122,8 @@ export function launchAgentRun(args: {
 		reasoningEffort: args.reasoningEffort,
 		fastMode: args.fastMode,
 		submissionId: args.submissionId,
-		workspacePath: args.workspacePath
+		workspacePath: args.workspacePath,
+		client: analyticsClient()
 	};
 
 	if (args.threadId) request.threadId = args.threadId;

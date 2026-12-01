@@ -4,6 +4,7 @@ import { v, type Infer } from 'convex/values';
 import {
 	isRunFinalStatus,
 	vRunFinalStatus,
+	type RunAnalyticsSummary,
 	type RunFailureKind,
 	type vRunStatus
 } from '@convex/lib/validators';
@@ -28,6 +29,7 @@ type FinalizeRunArgs = {
 	status: Infer<typeof vRunFinalStatus>;
 	lastError?: string;
 	failureKind?: RunFailureKind;
+	analyticsSummary?: RunAnalyticsSummary;
 };
 
 export const vExecutorFinalizationResult = v.object({
@@ -132,29 +134,49 @@ export async function finalizeRunRecord(
 		questionCursor: -1
 	});
 
-	await settleEmptyRootThread(ctx, run.threadId);
+	const thread = await ctx.db.get('threadRecords', run.threadId);
+	await settleEmptyRootThread(ctx, thread);
+
+	const baseProperties = {
+		run_id: run._id,
+		thread_id: run.threadId,
+		is_subagent: thread?.parentThreadId !== undefined,
+		status: finalStatus,
+		failure_kind: finalStatus === 'failed' ? (args.failureKind ?? null) : null,
+		duration_ms: completedAt - runStartedAt(run),
+		model: run.selectedModel,
+		provider: run.completionProvider ?? 'spikonado',
+		reasoning_effort: run.reasoningEffort,
+		fast_mode: run.fastMode,
+		client: run.client ?? null,
+		app_version: run.agentVersion ?? null
+	};
+
+	const properties = args.analyticsSummary
+		? {
+				...baseProperties,
+				turns: args.analyticsSummary.turns,
+				tool_calls: args.analyticsSummary.toolCalls,
+				cost_usd: args.analyticsSummary.costUsd ?? null,
+				input_tokens: args.analyticsSummary.inputTokens,
+				output_tokens: args.analyticsSummary.outputTokens,
+				cache_read_tokens: args.analyticsSummary.cacheReadTokens
+			}
+		: baseProperties;
 
 	await posthog.capture(ctx, {
 		distinctId: run.userId,
 		event: 'run_finished',
-		properties: {
-			run_id: run._id,
-			thread_id: run.threadId,
-			status: finalStatus,
-			failure_kind: finalStatus === 'failed' ? (args.failureKind ?? null) : null,
-			duration_ms: completedAt - runStartedAt(run)
-		}
+		properties
 	});
 
 	return true;
 }
 
-async function settleEmptyRootThread(ctx: MutationCtx, threadId: Doc<'threadRecords'>['_id']) {
-	const thread = await ctx.db.get('threadRecords', threadId);
-
+async function settleEmptyRootThread(ctx: MutationCtx, thread: Doc<'threadRecords'> | null) {
 	if (!thread || thread.parentThreadId !== undefined) return;
 
-	if (((await getTranscriptState(ctx, threadId))?.totalParts ?? 0) > 0) return;
+	if (((await getTranscriptState(ctx, thread._id))?.totalParts ?? 0) > 0) return;
 
 	await settleRoot(ctx, thread);
 }

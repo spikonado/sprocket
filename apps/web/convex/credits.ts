@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, type QueryCtx } from '@convex/_generated/server';
 import { resolveCustomerOwner } from '@convex/billingCustomers';
+import { posthog } from '@convex/lib/analytics';
 import { creditExpiresAt, grantForPayment } from '@convex/lib/credits';
 import { vCreditPackExpiry, vCreditPackTerms, vPackPrice } from '@convex/lib/pricingValidators';
 import { priceForProduct } from '@convex/pricing';
@@ -43,6 +44,18 @@ export const syncPayment = internalMutation({
 		if (existing) {
 			if (args.revoked && existing.revokedAt === undefined) {
 				await ctx.db.patch('creditGrants', existing._id, { revokedAt: Date.now() });
+				const pack = await getPackRow(ctx, args.productId);
+				await posthog.capture(ctx, {
+					distinctId: existing.userId,
+					event: 'payment_refunded',
+					properties: {
+						pack: args.productId,
+						credits: existing.units,
+						amount_usd: pack?.price ? pack.price.amountMinor / 100 : null,
+						currency: pack?.price?.currency ?? 'USD',
+						dodo_payment_id: args.paymentId
+					}
+				});
 			}
 
 			return null;
@@ -69,6 +82,21 @@ export const syncPayment = internalMutation({
 			expiresAt: creditExpiresAt(args.paidAt, args.expiresAfter),
 			revokedAt: args.revoked ? Date.now() : undefined
 		});
+
+		if (!args.revoked) {
+			const pack = await getPackRow(ctx, args.productId);
+			await posthog.capture(ctx, {
+				distinctId: userId,
+				event: 'credit_pack_purchased',
+				properties: {
+					pack: args.productId,
+					credits: args.units,
+					amount_usd: pack?.price ? pack.price.amountMinor / 100 : null,
+					currency: pack?.price?.currency ?? 'USD',
+					dodo_payment_id: args.paymentId
+				}
+			});
+		}
 
 		return null;
 	}

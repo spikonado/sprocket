@@ -1466,3 +1466,20 @@ export const tokenEndpointAuthMethods = [
 export type TokenEndpointAuthMethod = (typeof tokenEndpointAuthMethods)[number];
 
 export const vTokenEndpointAuthMethod = v.union(...literals(tokenEndpointAuthMethods));
+
+export const analyticsClients = ['desktop', 'web', 'cli'] as const;
+
+export type AnalyticsClient = (typeof analyticsClients)[number];
+
+export const vAnalyticsClient = v.union(...literals(analyticsClients));
+
+export const vRunAnalyticsSummary = v.object({
+	turns: v.number(),
+	toolCalls: v.number(),
+	costUsd: v.optional(v.number()),
+	inputTokens: v.number(),
+	outputTokens: v.number(),
+	cacheReadTokens: v.number()
+});
+
+export type RunAnalyticsSummary = Infer<typeof vRunAnalyticsSummary>;
