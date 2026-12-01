@@ -559,4 +559,30 @@ fn mcp_discovery_and_request_tools_include_server_and_counts() {
         Some(json!({ "results": [{}, {}] })),
     );
     assert_eq!(search.summary, "analytics (2 results)");
+
+    let inputless = display("service_call", Value::Null, None);
+    assert_eq!(inputless.summary, "Service tool");
+
+    let no_args = display(
+        "service_call",
+        json!({ "path": "built-in:posthog/list_projects" }),
+        None,
+    );
+    assert_eq!(no_args.summary, "");
+    assert_eq!(
+        no_args.mcp.as_ref().unwrap().tool.as_deref(),
+        Some("list_projects")
+    );
+
+    let large_args = display(
+        "service_call",
+        json!({
+            "path": "built-in:posthog/query-run",
+            "arguments": { "query": "x".repeat(20_000) }
+        }),
+        None,
+    );
+    let large_mcp = large_args.mcp.as_ref().unwrap();
+    assert!(large_mcp.arguments_truncated);
+    assert!(large_mcp.arguments.as_deref().unwrap().chars().count() < 20_000);
 }

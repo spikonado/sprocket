@@ -90,6 +90,7 @@ export type McpToolDisplay = {
 	server?: string;
 	tool?: string;
 	arguments?: string;
+	argumentsTruncated?: boolean;
 	result?: string;
 	resultTruncated?: boolean;
 };

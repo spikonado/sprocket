@@ -215,6 +215,7 @@ const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind
 				server: z.string().optional(),
 				tool: z.string().optional(),
 				arguments: z.string().optional(),
+				argumentsTruncated: z.boolean().optional(),
 				result: z.string().optional(),
 				resultTruncated: z.boolean().optional()
 			})

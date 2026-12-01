@@ -53,6 +53,8 @@ pub struct McpToolDisplay {
     pub tool: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arguments: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arguments_truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -62,6 +64,7 @@ pub struct McpToolDisplay {
 impl McpToolDisplay {
     fn shorten(&mut self) -> bool {
         let dropped = self.arguments.take().is_some() | self.result.take().is_some();
+        self.arguments_truncated = false;
         self.result_truncated = false;
         dropped
     }
@@ -323,11 +326,10 @@ impl<'a> ToolDisplayInput<'a> {
                     Some((server, tool)) => (Some(server.to_owned()), Some(tool.to_owned())),
                     None => (None, path.map(str::to_owned)),
                 };
-                let arguments = mcp_call_arguments(self.input).and_then(|args| {
-                    serde_json::to_string_pretty(&args)
-                        .ok()
-                        .map(|text| truncate_chars(&text, MAX_MCP_DETAIL_CHARS).0)
-                });
+                let (arguments, arguments_truncated) = truncate_detail(
+                    mcp_call_arguments(self.input)
+                        .and_then(|args| serde_json::to_string_pretty(&args).ok()),
+                );
                 let (result, result_truncated) = truncate_detail(
                     self.output
                         .and_then(mcp_call_output_text)
@@ -337,6 +339,7 @@ impl<'a> ToolDisplayInput<'a> {
                     server,
                     tool,
                     arguments,
+                    arguments_truncated,
                     result,
                     result_truncated,
                 })
@@ -349,6 +352,7 @@ impl<'a> ToolDisplayInput<'a> {
                         server: Some(server.to_owned()),
                         tool: None,
                         arguments: None,
+                        arguments_truncated: false,
                         result,
                         result_truncated,
                     })
@@ -366,6 +370,7 @@ impl<'a> ToolDisplayInput<'a> {
                     server: Some(server.to_owned()),
                     tool: None,
                     arguments: None,
+                    arguments_truncated: false,
                     result: None,
                     result_truncated: false,
                 }),
@@ -513,7 +518,13 @@ impl<'a> ToolDisplayInput<'a> {
             }
             "service_call" => mcp_call_arguments(input)
                 .map(|args| format_compact_args(&args))
-                .unwrap_or_default(),
+                .unwrap_or_else(|| {
+                    if field("path").is_some() {
+                        String::new()
+                    } else {
+                        "Service tool".into()
+                    }
+                }),
             "request_connector" | "request_integration" => {
                 match input.get("integration").or_else(|| input.get("connector")) {
                     Some(Value::String(_)) => String::new(),
@@ -695,6 +706,7 @@ fn mcp_tool_describe_display(input: &Value, output: Option<&Value>) -> Option<Mc
         server,
         tool: None,
         arguments: None,
+        arguments_truncated: false,
         result,
         result_truncated,
     })
