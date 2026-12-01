@@ -22,6 +22,13 @@ fn unrecoverable_errors_preserve_the_saved_input() {
         r#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#,
     ));
     assert!(recovery.resume(&rejected).is_none());
+    let mut non_retryable_timeout = ProviderError::Stalled(Duration::from_secs(300)).report();
+    non_retryable_timeout.retryable = false;
+    assert!(
+        recovery
+            .resume(&PromptError::Report(non_retryable_timeout))
+            .is_none()
+    );
     assert!(
         recovery
             .resume(&PromptError::Provider(ProviderError::Truncated))
@@ -30,15 +37,19 @@ fn unrecoverable_errors_preserve_the_saved_input() {
 }
 
 #[test]
-fn retries_one_gateway_stream_timeout_per_run() {
-    let timeout = || {
+fn retries_one_stream_timeout_per_run() {
+    let gateway_timeout = || {
         ProviderError::from_provider_body(
             r#"{"type":"response.failed","response":{"status":"failed","error":{"code":"gateway_stream_timeout","message":"Stream exceeded maximum duration before function timeout"}}}"#,
         )
     };
+    let stalled = || ProviderError::Stalled(Duration::from_secs(300));
     for error in [
-        PromptError::Provider(timeout()),
-        PromptError::Report(timeout().report()),
+        PromptError::Provider(gateway_timeout()),
+        PromptError::Report(gateway_timeout().report()),
+        PromptError::Provider(stalled()),
+        PromptError::Provider(ProviderError::Relayed(Box::new(stalled().report()))),
+        PromptError::Report(stalled().report()),
     ] {
         let mut recovery = StreamRecovery::default();
         *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
