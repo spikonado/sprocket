@@ -173,7 +173,7 @@ export default function ModelSelector({
 					ref={menuRef}
 					role="dialog"
 					aria-label="Model"
-					className="bg-popover/96 fixed z-50 flex w-[min(27rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-[18px] border border-[var(--hairline)] shadow-[var(--composer-shadow)] backdrop-blur-xl"
+					className="bg-popover/96 fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-[18px] border border-[var(--hairline)] shadow-[var(--composer-shadow)] backdrop-blur-xl"
 					style={{ left: position.left, bottom: position.bottom, maxHeight: position.maxHeight }}
 				>
 					<div className="shrink-0 border-b border-[var(--hairline)] px-2 pt-2 pb-1.5">

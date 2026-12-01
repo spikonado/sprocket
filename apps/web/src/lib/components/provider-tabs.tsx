@@ -1,3 +1,4 @@
+import { Ellipsis, Star } from 'lucide-react';
 import { matchesCatalogModel, type CatalogModel } from '$lib/chat/model-catalog';
 import ProviderLogo, { providerLabel } from './provider-logo';
 import { cn } from '$lib/utils';
@@ -75,7 +76,7 @@ export default function ProviderTabs({
 			role="tablist"
 			aria-label="Model categories"
 			aria-orientation="horizontal"
-			className={cn('flex items-center gap-1 overflow-x-auto', className)}
+			className={cn('flex items-center gap-1', className)}
 			onKeyDown={(event) => {
 				if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 				event.preventDefault();
@@ -99,11 +100,12 @@ export default function ProviderTabs({
 					type="button"
 					role="tab"
 					aria-label={tab.label}
+					title={tab.label}
 					aria-controls={panelId}
 					aria-selected={tab.id === activeTab}
 					tabIndex={tab.id === activeTab ? 0 : -1}
 					className={cn(
-						'focus-visible:ring-ring/60 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition outline-none focus-visible:ring-2',
+						'focus-visible:ring-ring/60 inline-flex h-8 flex-1 items-center justify-center rounded-lg transition outline-none focus-visible:ring-2',
 						tab.id === activeTab
 							? 'bg-hover-fill-strong text-foreground'
 							: 'text-muted-foreground hover:bg-hover-fill hover:text-foreground'
@@ -111,9 +113,12 @@ export default function ProviderTabs({
 					onClick={() => onChange(tab.id)}
 				>
 					{tab.logoProvider ? (
-						<ProviderLogo provider={tab.logoProvider} className="size-3 shrink-0" />
-					) : null}
-					<span>{tab.label}</span>
+						<ProviderLogo provider={tab.logoProvider} className="size-4 shrink-0" />
+					) : tab.id === 'featured' ? (
+						<Star className="size-4 shrink-0" aria-hidden="true" />
+					) : (
+						<Ellipsis className="size-4 shrink-0" aria-hidden="true" />
+					)}
 				</button>
 			))}
 		</div>
