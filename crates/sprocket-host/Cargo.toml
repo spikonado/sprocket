@@ -43,7 +43,7 @@ sse-stream = "0.2.6"
 tar = "0.4"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["full"] }
-tokio-util = { workspace = true, features = ["io"] }
+tokio-util = { workspace = true, features = ["io", "rt"] }
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true

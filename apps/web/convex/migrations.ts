@@ -18,7 +18,7 @@ import schema from '@convex/schema';
 import {
 	BUILT_IN_PREFIX,
 	CUSTOM_PREFIX,
-	LOCAL_PREFIX,
+	CUSTOM_LOCAL_PREFIX,
 	builtInId,
 	builtInIntegration,
 	remoteMcpIntegration
@@ -398,7 +398,7 @@ export const prefixMcpServerIds = migrations.define({
 export const prefixIntegrationPreferences = migrations.define({
 	table: 'integrationPreferences',
 	migrateOne: async (ctx, { _id, userId, id }) => {
-		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX, LOCAL_PREFIX].some((prefix) => id.startsWith(prefix))) {
+		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX].some((prefix) => id.startsWith(prefix))) {
 			return;
 		}
 
@@ -413,7 +413,7 @@ export const prefixIntegrationPreferences = migrations.define({
 			ctx,
 			userId,
 			id,
-			builtInIntegration(builtIn) ? builtIn : `${LOCAL_PREFIX}${id}`
+			builtInIntegration(builtIn) ? builtIn : `${CUSTOM_LOCAL_PREFIX}${id}`
 		);
 	}
 });

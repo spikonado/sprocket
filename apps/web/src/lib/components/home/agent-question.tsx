@@ -10,9 +10,8 @@ import {
 } from '@convex/lib/agentQuestions';
 import {
 	builtInIntegration,
-	CUSTOM_PREFIX,
 	integrationEnabled,
-	LOCAL_PREFIX,
+	parseIntegrationId,
 	remoteMcpIntegration,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
@@ -166,6 +165,7 @@ function ConnectorRequest({
 	const { connector } = detail;
 	const catalog = connector.type === 'known' ? remoteMcpIntegration(connector.id) : undefined;
 	const builtin = connector.type === 'known' ? builtInIntegration(connector.id) : undefined;
+	const identity = connector.type === 'known' ? parseIntegrationId(connector.id) : null;
 
 	const preferences = useQuery(api.integrations.listMine, {});
 	const servers = useQuery(api.mcpServers.listMine, {});
@@ -188,7 +188,7 @@ function ConnectorRequest({
 	const enabled = loaded && (!preferenceId || integrationEnabled(preferences, preferenceId));
 
 	const connected = enabled && pending === null ? onConnected : undefined;
-	const local = connector.type === 'known' && connector.id.startsWith(LOCAL_PREFIX);
+	const local = identity?.scope === 'custom' && identity.local;
 	useOnConnected(Boolean(setup) && local, connected);
 
 	const openSprocket = (
@@ -234,7 +234,7 @@ function ConnectorRequest({
 					entry={catalog}
 					onConnected={connected}
 				/>
-			) : connector.id.startsWith(CUSTOM_PREFIX) ? (
+			) : identity?.scope === 'custom' && !identity.local ? (
 				<RemoteConnectorSetup
 					userId={setup.userId}
 					localApi={setup.localApi}

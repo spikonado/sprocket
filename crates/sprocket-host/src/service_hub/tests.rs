@@ -42,7 +42,7 @@ fn local_server(id: &str, name: &str) -> McpServer {
 #[test]
 fn connection_results_resolve_actual_ids_without_guessing_slugs() {
     let custom = |value| serde_json::from_value::<IntegrationRequest>(value).unwrap();
-    let local = local_server("local:work-tracker", "Work tracker");
+    let local = local_server("custom:local:work-tracker", "Work tracker");
     let built_in = remote_server("built-in:atlassian", None, "connected");
     let mut custom_remote = remote_server("custom:work-tracker", Some("Work tracker"), "connected");
     custom_remote.url = "https://custom.example/mcp".into();
@@ -55,11 +55,15 @@ fn connection_results_resolve_actual_ids_without_guessing_slugs() {
         "name": "Work tracker", "type": "http", "url": "https://CUSTOM.example:443/mcp#setup"
     }));
     let cases = [
-        (stdio.clone(), "local:work-tracker", "local:work-tracker"),
         (
-            IntegrationRequest::Known("local:work-tracker".into()),
-            "local:work-tracker",
-            "local:work-tracker",
+            stdio.clone(),
+            "custom:local:work-tracker",
+            "custom:local:work-tracker",
+        ),
+        (
+            IntegrationRequest::Known("custom:local:work-tracker".into()),
+            "custom:local:work-tracker",
+            "custom:local:work-tracker",
         ),
         (http, "custom:work-tracker", "custom:work-tracker"),
         (
@@ -86,7 +90,7 @@ fn connection_results_resolve_actual_ids_without_guessing_slugs() {
         )
         .is_err()
     );
-    let other = local_server("local:other-tracker", "Other tracker");
+    let other = local_server("custom:local:other-tracker", "Other tracker");
     let error = find_mcp_server(&stdio, &[local, other], &remotes).unwrap_err();
     assert!(error.to_string().contains("exact integration ID"));
 }
@@ -101,7 +105,8 @@ fn built_in_server_ids_map_back_to_their_integration_rows() {
         remote_integration_id("custom:files").as_deref(),
         Some("custom:files")
     );
-    assert_eq!(remote_integration_id("local:files"), None);
+    assert_eq!(remote_integration_id("custom:local:files"), None);
+    assert_eq!(remote_integration_id("built-in:local:solidcraft"), None);
     assert_eq!(remote_integration_id("built-in:github"), None);
 }
 
@@ -154,7 +159,7 @@ async fn connection_access_requires_live_discovery_and_reports_allowed_tool_path
     let hub = RunServiceHub::new(&host, "user");
     let server = McpServer {
         connector: McpConnector {
-            id: "local:files".into(),
+            id: "custom:local:files".into(),
             name: "Files".into(),
             transport: McpTransport::Http {
                 url,
@@ -186,7 +191,7 @@ async fn connection_access_requires_live_discovery_and_reports_allowed_tool_path
     fail.store(false, Ordering::SeqCst);
     let server_id = hub.mcp_access(server, &id, &[]).await.unwrap();
     assert_eq!(lists.load(Ordering::SeqCst), 2);
-    assert_eq!(server_id, "local:files");
+    assert_eq!(server_id, "custom:local:files");
 
     let remote = remote_server("built-in:atlassian", None, "needs_auth");
     let config = remote.config();
@@ -203,7 +208,7 @@ async fn connection_access_requires_live_discovery_and_reports_allowed_tool_path
 
 #[test]
 fn unannotated_tools_need_approval_and_saved_policy_wins() {
-    let mut server = local_server("local:files", "Files");
+    let mut server = local_server("custom:local:files", "Files");
     let mut tool = Tool::new("read", "Read files", serde_json::Map::new());
     assert_eq!(effective_policy(&server, &tool), ToolPolicy::Ask);
     tool.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
@@ -224,11 +229,11 @@ fn unannotated_tools_need_approval_and_saved_policy_wins() {
     });
     let paths: HashMap<_, _> = tools.into_iter().collect();
     assert_eq!(paths.len(), 2);
-    assert_eq!(paths["local:files/dir/read"], ToolPolicy::Disabled);
+    assert_eq!(paths["custom:local:files/dir/read"], ToolPolicy::Disabled);
     assert_eq!(paths["custom:files/dir/read"], ToolPolicy::Ask);
     assert_eq!(
-        split_tool_path("custom:files/dir/read"),
-        Some(("custom:files", "dir/read"))
+        split_tool_path("custom:local:files/dir/read"),
+        Some(("custom:local:files", "dir/read"))
     );
 }
 
@@ -240,16 +245,17 @@ fn workspace_advertises_only_enabled_ready_integrations() {
     assert!(cli.contains(&kicad.description));
     assert!(cli.contains("Access: CLI `kicad-cli`"));
 
-    let local = local_server("local:files", "Local files");
-    let disabled_local = local_server("local:disabled-files", "Disabled files");
+    let local = local_server("custom:local:files", "Local files");
+    let disabled_local = local_server("custom:local:disabled-files", "Disabled files");
     let connected = remote_server("built-in:atlassian", None, "connected");
     let custom = remote_server("custom:tools", Some("Custom tools"), "connected");
     let needs_auth = remote_server("built-in:notion", None, "needs_auth");
     let disabled_remote = remote_server("built-in:linear", None, "connected");
-    let preferences = ["local:disabled-files", "built-in:linear"].map(|id| IntegrationPreference {
-        id: id.into(),
-        enabled: false,
-    });
+    let preferences =
+        ["custom:local:disabled-files", "built-in:linear"].map(|id| IntegrationPreference {
+            id: id.into(),
+            enabled: false,
+        });
 
     let (instructions, ready) = ready_integrations(
         &preferences,
@@ -261,7 +267,7 @@ fn workspace_advertises_only_enabled_ready_integrations() {
         ready,
         [
             "built-in:kicad",
-            "local:files",
+            "custom:local:files",
             "built-in:atlassian",
             "custom:tools"
         ]
@@ -269,7 +275,7 @@ fn workspace_advertises_only_enabled_ready_integrations() {
     assert_eq!(instructions.len(), 4);
     assert_eq!(
         instructions[1],
-        "Local files (ID `local:files`): Custom MCP server. Access: MCP server `local:files`."
+        "Local files (ID `custom:local:files`): Custom MCP server. Access: MCP server `custom:local:files`."
     );
     assert!(instructions[2].starts_with("Atlassian Rovo (ID `built-in:atlassian`): "));
     assert!(instructions[2].ends_with("Access: MCP server `built-in:atlassian`."));
@@ -333,29 +339,30 @@ async fn connector_requests_resolve_names_and_disabled_integrations() {
         hub.integration_name("custom:tracker").as_deref(),
         Some("Work tracker")
     );
-    for unknown in ["atlassian", "custom:other", "local:files"] {
+    for unknown in ["atlassian", "custom:other", "custom:local:files"] {
         assert_eq!(hub.integration_name(unknown), None, "{unknown}");
     }
 
-    let preferences = ["built-in:atlassian", "local:files"].map(|id| IntegrationPreference {
-        id: id.into(),
-        enabled: false,
-    });
-    for path in ["built-in:atlassian/read", "local:files/read"] {
+    let preferences =
+        ["built-in:atlassian", "custom:local:files"].map(|id| IntegrationPreference {
+            id: id.into(),
+            enabled: false,
+        });
+    for path in ["built-in:atlassian/read", "custom:local:files/read"] {
         let error = hub.resolve(path, &preferences).await.err().unwrap();
         assert!(error.to_string().contains("integration is disabled"));
     }
     assert!(hub.connections.lock().unwrap().is_empty());
 
     let error = hub
-        .resolve("local:new-files/read", &preferences)
+        .resolve("custom:local:new-files/read", &preferences)
         .await
         .err()
         .unwrap();
     assert!(
         error
             .to_string()
-            .contains("No MCP server has the ID 'local:new-files'")
+            .contains("No MCP server has the ID 'custom:local:new-files'")
     );
 }
 
@@ -374,12 +381,12 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
     assert_eq!(hits[0].1.status, IntegrationStatus::NotConnected);
     assert!(hits[0].1.description.contains("PCB"));
 
-    let server = local_server("local:files", "Files");
+    let server = local_server("custom:local:files", "Files");
     for (preferences, status) in [
         (vec![], IntegrationStatus::Connected),
         (
             vec![IntegrationPreference {
-                id: "local:files".into(),
+                id: "custom:local:files".into(),
                 enabled: false,
             }],
             IntegrationStatus::NotConnected,
@@ -391,7 +398,7 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
             &preferences,
         );
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].1.integration, "local:files");
+        assert_eq!(hits[0].1.integration, "custom:local:files");
         assert_eq!(hits[0].1.status, status);
     }
     assert!(hub.connections.lock().unwrap().is_empty());
@@ -434,7 +441,10 @@ async fn discovery_reports_preference_and_connection_failures() {
     let search = hub.search("files").await;
     assert_eq!(search.unavailable.len(), 1);
     assert!(search.unavailable[0].contains("Integration preferences"));
-    let error = hub.mcp_server_tools("local:files").await.unwrap_err();
+    let error = hub
+        .mcp_server_tools("custom:local:files")
+        .await
+        .unwrap_err();
     assert!(format!("{error:#}").contains("Integration preferences"));
 
     let connector = host
@@ -457,4 +467,26 @@ async fn discovery_reports_preference_and_connection_failures() {
         panic!("connecting to a missing MCP server succeeded");
     };
     assert!(format!("{error:#}").contains("Could not connect to MCP server 'Files'"));
+}
+
+#[tokio::test]
+async fn managed_mcp_requires_available_software_before_using_connection_cache() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = test_host(&directory);
+    let hub = RunServiceHub::new(&host, "user");
+    let id = "built-in:local:solidcraft";
+    hub.connections.lock().unwrap().insert(
+        id.into(),
+        Arc::new(tokio::sync::Mutex::new(Some(Connection::Failed {
+            error: "cached connection failure".into(),
+            at: Instant::now(),
+        }))),
+    );
+    let Err(error) = hub.server_tools(id, &[]).await else {
+        panic!("unavailable managed MCP server was accessible");
+    };
+    assert_eq!(
+        error.to_string(),
+        "SolidCraft is not ready on this computer."
+    );
 }

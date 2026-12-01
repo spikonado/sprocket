@@ -90,14 +90,14 @@ fn advertises_integration_skills_only_when_ready() {
 fn renders_ready_integrations_with_tool_usage() {
     let entries = [
         "KiCad (ID `built-in:kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string(),
-        "Files (ID `local:files`): Custom MCP server. Access: MCP server `local:files`."
+        "Files (ID `custom:local:files`): Custom MCP server. Access: MCP server `custom:local:files`."
             .to_string(),
     ];
     let [instructions, _] = context_with_integrations(
         &[],
         &[],
         &entries,
-        &["built-in:kicad".into(), "local:files".into()],
+        &["built-in:kicad".into(), "custom:local:files".into()],
     )
     .prompts(Path::new("/tmp/project"));
     let integrations = instructions

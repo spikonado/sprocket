@@ -25,6 +25,7 @@ use rmcp::transport::{IntoTransport, StreamableHttpClientTransport};
 use rmcp::{ClientHandler, RoleClient};
 use serde_json::Value;
 use sprocket_agent::services::{JsonObject, loopback_http_url, mcp_http_url};
+use tokio_util::task::AbortOnDropHandle;
 
 use crate::Host;
 use crate::mcp_store::{McpServer, McpTransport};
@@ -46,8 +47,12 @@ impl McpClient {
                     let mut environment = host.tool_environment();
                     environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
-                    let mut command =
-                        tokio::process::Command::new(resolve_command(command, &environment)?);
+                    let mut command = tokio::process::Command::new(resolve_stdio_command(
+                        host,
+                        server,
+                        command,
+                        &environment,
+                    )?);
                     command.args(args).envs(environment);
                     let (process, transport) = spawn_process(command)?;
                     Self::serve(transport, Some(process)).await
@@ -138,15 +143,19 @@ impl McpClient {
         T: IntoTransport<RoleClient, E, A>,
         E: std::error::Error + Send + Sync + 'static,
     {
-        let service = Handler
-            .serve_with_lifecycle(
-                transport,
-                ClientLifecycleMode::Auto {
-                    preferred_versions: vec![ProtocolVersion::V_2026_07_28],
-                    legacy_version: Some(ProtocolVersion::V_2025_11_25),
-                },
-            )
-            .await?;
+        // Poll the large handshake outside the agent's nested tool-call frames.
+        let service = AbortOnDropHandle::new(tokio::spawn(async move {
+            Handler
+                .serve_with_lifecycle(
+                    transport,
+                    ClientLifecycleMode::Auto {
+                        preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+                        legacy_version: Some(ProtocolVersion::V_2025_11_25),
+                    },
+                )
+                .await
+        }))
+        .await??;
         service
             .set_response_cache_config(
                 ClientCacheConfig::default().with_default_ttl(Duration::from_secs(600)),
@@ -725,6 +734,24 @@ fn environment_value(environment: &[(OsString, OsString)], name: &str) -> Option
         })
         .map(|(_, value)| value.clone())
         .or_else(|| std::env::var_os(name))
+}
+
+fn resolve_stdio_command(
+    host: &Host,
+    server: &McpServer,
+    command: &str,
+    environment: &[(OsString, OsString)],
+) -> anyhow::Result<PathBuf> {
+    if crate::integration::built_in(&server.connector.id)
+        .and_then(|bundle| bundle.installer.as_deref())
+        == Some("solidcraft")
+    {
+        return Ok(host
+            .solidcraft
+            .bin_dir()
+            .join(format!("{command}{}", std::env::consts::EXE_SUFFIX)));
+    }
+    resolve_command(command, environment)
 }
 
 fn resolve_command(command: &str, environment: &[(OsString, OsString)]) -> anyhow::Result<PathBuf> {

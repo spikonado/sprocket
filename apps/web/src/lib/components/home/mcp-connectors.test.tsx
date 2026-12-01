@@ -104,7 +104,7 @@ it.each([
 	convex.handleAction(api.mcpServers.add, addRemote);
 
 	const addLocal = vi.fn<McpApi['addMcpConnector']>(async () => ({
-		id: 'local:team-linear',
+		id: 'custom:local:team-linear',
 		name: 'Team Linear',
 		transport: { type: 'http', url, headers: ['Authorization'] }
 	}));
@@ -175,7 +175,7 @@ it('removes remote connections through Convex and local integrations from this c
 	convex.registerQuery(api.integrations.listMine, [{ id: 'built-in:linear', enabled: true }]);
 
 	const local: McpConnector = {
-		id: 'local:linear',
+		id: 'custom:local:linear',
 		name: 'Local Linear',
 		transport: { type: 'stdio', command: 'linear-mcp', args: [], env: [] }
 	};
@@ -229,7 +229,7 @@ it('removes remote connections through Convex and local integrations from this c
 	await waitFor(() => expect(yourConnectors().queryByText('Local Linear')).toBeNull());
 	expect(setEnabled.mock.calls).toEqual([
 		[{ id: 'built-in:linear', enabled: false }],
-		[{ id: 'local:linear', enabled: true }]
+		[{ id: 'custom:local:linear', enabled: true }]
 	]);
 });
 

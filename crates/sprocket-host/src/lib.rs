@@ -36,6 +36,8 @@ mod python_install;
 pub mod run_recovery;
 mod sealed_file;
 pub mod service_hub;
+#[path = "../../../integrations/solidcraft/installer.rs"]
+pub mod solidcraft_integration;
 mod subagent_launcher;
 mod tool_install;
 pub mod transcript_client;
@@ -74,6 +76,7 @@ use crate::package_update::PackageUpdateManager;
 use crate::project_attachments::{ProjectAttachmentRecord, ProjectAttachmentStore};
 use crate::python_install::PythonTools;
 use crate::run_recovery::RunRecovery;
+use crate::solidcraft_integration::SolidCraftIntegration;
 pub use crate::tool_install::ToolInstall;
 use crate::tool_install::{PinnedTool, append_path, prepend_path};
 use crate::transcript_client::UserConvexClient;
@@ -127,6 +130,7 @@ pub struct Host {
     pub package_updates: Arc<PackageUpdateManager>,
     pub browsers: Arc<BrowserManager>,
     pub kicad: Arc<KiCadIntegration>,
+    pub solidcraft: Arc<SolidCraftIntegration>,
     pub kicad_scenes: Arc<KiCadScenes>,
     pub mcp: Arc<McpStore>,
     pub claude_code_cli: Arc<ClaudeCodeCli>,
@@ -201,6 +205,7 @@ impl Host {
             package_updates,
             browsers: BrowserManager::new(data_dir.to_path_buf())?,
             kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
+            solidcraft: Arc::new(SolidCraftIntegration::new(data_dir)?),
             kicad_scenes: Arc::default(),
             mcp: Arc::new(McpStore::new(data_dir, sealed_file::os_key_store())),
             claude_code: sprocket_agent::ClaudeCode::new(
@@ -242,6 +247,7 @@ impl Host {
                 self.browsers.environment(),
                 [
                     self.kicad.bin_dir(),
+                    self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),
                     self.vercel.bin_dir(),

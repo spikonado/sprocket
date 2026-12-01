@@ -4,9 +4,11 @@ use futures::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
 
 use crate::Host;
+use crate::mcp_store::{McpConnector, McpServer, McpTransport};
 use crate::tool_install::SoftwareState;
 
 pub const BUILT_IN_PREFIX: &str = "built-in:";
+pub const BUILT_IN_LOCAL_PREFIX: &str = "built-in:local:";
 
 pub trait Installer: Send + Sync {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState>;
@@ -49,14 +51,68 @@ impl Bundle {
             .any(|component| matches!(component, Component::Mcp { .. }))
             .then(|| self.integration_id.clone())
     }
+
+    pub fn has_local_mcp(&self) -> bool {
+        self.components.iter().any(|component| {
+            matches!(
+                component,
+                Component::Mcp {
+                    transport: McpComponent::Local { .. }
+                }
+            )
+        })
+    }
+
+    pub fn local_mcp_server(&self) -> Option<McpServer> {
+        self.components.iter().find_map(|component| {
+            let Component::Mcp {
+                transport: McpComponent::Local { command, args },
+            } = component
+            else {
+                return None;
+            };
+            Some(McpServer {
+                connector: McpConnector {
+                    id: self.integration_id.clone(),
+                    name: self.name.clone(),
+                    transport: McpTransport::Stdio {
+                        command: command.clone(),
+                        args: args.clone(),
+                        env: Vec::new(),
+                    },
+                },
+                policies: Default::default(),
+            })
+        })
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Component {
-    Cli { command: String },
-    Mcp { url: String },
-    Skill { name: String },
+    Cli {
+        command: String,
+    },
+    Mcp {
+        #[serde(flatten)]
+        transport: McpComponent,
+    },
+    Skill {
+        name: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum McpComponent {
+    Remote {
+        url: String,
+    },
+    Local {
+        command: String,
+        #[serde(default)]
+        args: Vec<String>,
+    },
 }
 
 pub fn bundles() -> &'static [Bundle] {
@@ -66,7 +122,12 @@ pub fn bundles() -> &'static [Bundle] {
             .map(|json| {
                 let mut bundle: Bundle =
                     serde_json::from_str(json).expect("reviewed integration manifest");
-                bundle.integration_id = format!("{BUILT_IN_PREFIX}{}", bundle.id);
+                let prefix = if bundle.has_local_mcp() {
+                    BUILT_IN_LOCAL_PREFIX
+                } else {
+                    BUILT_IN_PREFIX
+                };
+                bundle.integration_id = format!("{prefix}{}", bundle.id);
                 bundle
             })
             .collect()
@@ -127,6 +188,7 @@ impl Host {
         match installer {
             "vercel" => Some(self.vercel.as_ref()),
             "kicad" => Some(&self.kicad),
+            "solidcraft" => Some(self.solidcraft.as_ref()),
             _ => None,
         }
     }

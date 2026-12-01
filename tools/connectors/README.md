@@ -3,8 +3,9 @@
 Each reviewed integration lives in `integrations/<id>/integration.json`, which holds its name,
 description, optional icon, and components. Its kebab-case `id` matches the directory name. A remote
 MCP component has an HTTPS Streamable HTTP `url`, and its server ID is the integration's ID. Manifest
-IDs are bare. Sprocket refers to them as `built-in:<id>`, next to users' `custom:<id>` and machine
-`local:<id>` integrations. IDs are stored with users' servers, so don't rename shipped ones.
+IDs are bare. Built-in integrations use `built-in:<id>`, or `built-in:local:<id>` when they include
+a local MCP server. Users' remote MCP servers use `custom:<id>`, and their machine-local MCP servers
+use `custom:local:<id>`. IDs are stored with users' servers, so don't rename shipped ones.
 
 Import the manifest in `integrations/catalog.ts` and add it to `integrationCatalog` in ID order.
 The web app and `suggest-connectors.ts` read that catalog, and the workspace build embeds the

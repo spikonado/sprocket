@@ -1,14 +1,18 @@
 use super::*;
 
 #[test]
-fn tool_paths_split_at_the_connector_slug() {
+fn tool_paths_split_at_the_integration_id() {
     assert_eq!(
-        split_tool_path("linear/create_issue"),
-        Some(("linear", "create_issue"))
+        split_tool_path("built-in:linear/create_issue"),
+        Some(("built-in:linear", "create_issue"))
     );
     assert_eq!(
-        split_tool_path("fs/dir/read_file"),
-        Some(("fs", "dir/read_file"))
+        split_tool_path("custom:local:fs/dir/read_file"),
+        Some(("custom:local:fs", "dir/read_file"))
+    );
+    assert_eq!(
+        split_tool_path("built-in:local:solidcraft/dir/read_file"),
+        Some(("built-in:local:solidcraft", "dir/read_file"))
     );
     for invalid in ["linear", "/create_issue", "linear/", ""] {
         assert_eq!(split_tool_path(invalid), None, "{invalid}");

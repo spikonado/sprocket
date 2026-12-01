@@ -10,7 +10,7 @@ use sprocket_agent::services::{ToolPolicy, loopback_http_url};
 use crate::profile::write_private_file;
 use crate::sealed_file::{KeyStore, SealedFile};
 
-pub const LOCAL_PREFIX: &str = "local:";
+pub const CUSTOM_LOCAL_PREFIX: &str = "custom:local:";
 const SERVERS_FILE: &str = "mcp-servers.json";
 const SECRETS_FILE: &str = "mcp-secrets";
 const MAX_NAME_CHARS: usize = 100;
@@ -18,7 +18,6 @@ const MAX_ID_CHARS: usize = 40;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct McpConnector {
-    /// `local:<id>`.
     pub id: String,
     pub name: String,
     pub transport: McpTransport,
@@ -52,6 +51,8 @@ pub enum NewMcpTransport {
 #[derive(Default, Deserialize, Serialize)]
 struct ServersFile {
     servers: Vec<McpServer>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    built_in_policies: BTreeMap<String, BTreeMap<String, ToolPolicy>>,
 }
 
 type Secrets = BTreeMap<String, BTreeMap<String, String>>;
@@ -86,7 +87,14 @@ impl McpStore {
     }
 
     pub fn get(&self, id: &str) -> anyhow::Result<McpServer> {
-        self.list()?
+        let mut file = self.read_servers()?;
+        if let Some(mut server) =
+            crate::integration::built_in(id).and_then(crate::integration::Bundle::local_mcp_server)
+        {
+            server.policies = file.built_in_policies.remove(id).unwrap_or_default();
+            return Ok(server);
+        }
+        file.servers
             .into_iter()
             .find(|server| server.connector.id == id)
             .with_context(|| format!("No MCP server has the ID '{id}'."))
@@ -96,7 +104,7 @@ impl McpStore {
         Ok(self.read_secrets()?.remove(id).unwrap_or_default())
     }
 
-    /// Adds `local:<id>`; `id` is the part after the prefix.
+    /// Adds `custom:local:<id>`; `id` is the part after the prefix.
     pub fn add(
         &self,
         id: &str,
@@ -116,7 +124,7 @@ impl McpStore {
         let (transport, secrets) = split_secrets(transport)?;
         let _guard = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_servers()?;
-        let id = format!("{LOCAL_PREFIX}{id}");
+        let id = format!("{CUSTOM_LOCAL_PREFIX}{id}");
         if file.servers.iter().any(|server| server.connector.id == id) {
             bail!("{id} is already added.");
         }
@@ -158,6 +166,13 @@ impl McpStore {
     pub fn set_policy(&self, id: &str, tool: &str, policy: ToolPolicy) -> anyhow::Result<()> {
         let _guard = self.writes.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_servers()?;
+        if crate::integration::built_in(id).is_some_and(crate::integration::Bundle::has_local_mcp) {
+            file.built_in_policies
+                .entry(id.to_owned())
+                .or_default()
+                .insert(tool.to_owned(), policy);
+            return self.write_servers(&file);
+        }
         let server = file
             .servers
             .iter_mut()
