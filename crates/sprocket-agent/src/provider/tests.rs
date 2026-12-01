@@ -8,29 +8,45 @@ use super::{ProviderErrorDisposition, RunNoLongerActive, classify_provider_error
 use sprocket_transcript::{LiveAssistantPart, LiveAssistantParts};
 
 #[test]
-fn spikonado_capacity_errors_show_the_gateway_message() {
-    let details = serde_json::json!({
-        "message": "We are currently at capacity, please try again later.",
-        "type": "server_error",
-        "param": null,
-        "code": crate::gateway::AT_CAPACITY_CODE,
-    });
-    for body in [
-        serde_json::json!({"error": details}),
-        serde_json::json!({"type": "error", "code": details["code"], "message": details["message"]}),
-        serde_json::json!({"response": {"error": details}}),
+fn spikonado_errors_show_the_gateway_message() {
+    for details in [
+        serde_json::json!({
+            "message": "We are currently at capacity, please try again later.",
+            "type": "server_error",
+            "param": null,
+            "code": crate::gateway::AT_CAPACITY_CODE,
+        }),
+        serde_json::json!({
+            "message": "The model provider is rate limited. Try again shortly.",
+            "type": "rate_limit_error",
+            "param": null,
+            "code": "rate_limit_exceeded",
+        }),
+        serde_json::json!({
+            "message": "Your Sprocket usage limit has been reached. It resets in 1h. Upgrade your plan, or switch to another provider.",
+            "type": "rate_limit_error",
+            "param": null,
+            "code": null,
+        }),
     ] {
-        let error = rig::completion::PromptError::Provider(rig::ProviderError::from_provider_body(
-            body.to_string(),
-        ));
-        let error =
-            super::user_facing_error(anyhow::Error::new(error).context("Completion failed"));
-        assert_eq!(error.to_string(), details["message"].as_str().unwrap());
-        assert!(
-            error
-                .chain()
-                .any(|cause| cause.is::<rig::completion::PromptError>())
-        );
+        for body in [
+            serde_json::json!({"error": details}),
+            serde_json::json!({"type": details["type"], "code": details["code"], "message": details["message"]}),
+            serde_json::json!({"type": "error", "code": details["code"], "error": details}),
+            serde_json::json!({"response": {"error": details}}),
+        ] {
+            let error = rig::completion::PromptError::Provider(
+                rig::ProviderError::from_provider_body(body.to_string()),
+            );
+            let error =
+                super::user_facing_error(anyhow::Error::new(error).context("Completion failed"));
+            assert_eq!(error.to_string(), details["message"].as_str().unwrap());
+            assert!(
+                error
+                    .chain()
+                    .any(|cause| cause.is::<rig::completion::PromptError>())
+            );
+        }
     }
 }
 

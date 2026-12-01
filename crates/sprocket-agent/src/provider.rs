@@ -92,13 +92,15 @@ fn incomplete_completion_error(reason: Option<&FinishReason>) -> Option<anyhow::
     }
 }
 
-/// Codes whose error message our CLI sessions or Spikonado's gateway wrote for the user.
+/// Errors with messages suitable for display without SDK diagnostics.
 const USER_FACING_CODES: &[&str] = &[
     crate::claude_code::USAGE_LIMIT_CODE,
     crate::claude_code::ERROR_CODE,
     crate::muse::USAGE_LIMIT_CODE,
     crate::muse::ERROR_CODE,
     crate::gateway::AT_CAPACITY_CODE,
+    "rate_limit_exceeded",
+    "rate_limit_error",
 ];
 
 pub(crate) fn user_facing_error(error: anyhow::Error) -> anyhow::Error {

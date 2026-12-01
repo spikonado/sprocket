@@ -669,7 +669,6 @@ async fn assert_usage_limit_message(code: &str, expected: &str) {
 #[test]
 fn other_provider_errors_keep_their_diagnostics() {
     for body in [
-        json!({"error": {"code": "rate_limit_exceeded", "message": "Retry later."}}).to_string(),
         json!({"error": {"code": "invalid_api_key", "message": "subscription_sharing_usage_limit_exceeded"}}).to_string(),
         "not JSON".to_string(),
     ] {
