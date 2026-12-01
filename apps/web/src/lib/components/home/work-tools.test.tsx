@@ -227,4 +227,72 @@ describe('tool rows', () => {
 			knownDirectory: false
 		});
 	});
+
+	it('renders MCP tool calls with resolved server name and loads arguments and result on expand', () => {
+		const preview = tool({
+			name: 'service_call',
+			label: undefined,
+			summary: 'limit=10, query="SELECT 1"',
+			hasMore: true,
+			mcp: { server: 'built-in:posthog', tool: 'query-run' }
+		});
+
+		const full = tool({
+			...preview,
+			hasMore: false,
+			mcp: {
+				server: 'built-in:posthog',
+				tool: 'query-run',
+				arguments: '{\n  "limit": 10,\n  "query": "SELECT 1"\n}',
+				result: '{\n  "rows": [[1]]\n}',
+				resultTruncated: true
+			}
+		});
+
+		const { store, props } = transcript(preview, full);
+		const view = render(<WorkTools {...props} />);
+		const button = within(view.container).getByRole('button');
+		expect(button.textContent).toContain('PostHog');
+		expect(button.textContent).toContain('query-run');
+		expect(button.textContent).toContain('limit=10, query="SELECT 1"');
+		expect(button.textContent).not.toContain('built-in:');
+
+		fireEvent.click(button);
+		expect(store.openItem).toHaveBeenCalledExactlyOnceWith(preview.id);
+		expect(view.container.textContent).toContain('Arguments');
+		expect(view.container.textContent).toContain('"query": "SELECT 1"');
+		expect(view.container.textContent).toContain('Result');
+		expect(view.container.textContent).toContain('(truncated)');
+		expect(view.container.textContent).toContain('"rows": [[1]]');
+	});
+
+	it('humanizes custom MCP server IDs and labels tool discovery rows', () => {
+		const preview = tool({
+			name: 'service_describe',
+			label: 'Listed Tools',
+			summary: '(2 tools)',
+			hasMore: true,
+			mcp: { server: 'custom:local:work-tracker' }
+		});
+
+		const full = tool({
+			...preview,
+			hasMore: false,
+			mcp: {
+				server: 'custom:local:work-tracker',
+				result: 'list_issues\ncreate_issue'
+			}
+		});
+
+		const { props } = transcript(preview, full);
+		const view = render(<WorkTools {...props} />);
+		const button = within(view.container).getByRole('button');
+		expect(button.textContent).toContain('Listed Tools:');
+		expect(button.textContent).toContain('Work Tracker');
+		expect(button.textContent).toContain('(2 tools)');
+
+		fireEvent.click(button);
+		expect(view.container.textContent).toContain('Tools');
+		expect(view.container.textContent).toContain('list_issues\ncreate_issue');
+	});
 });

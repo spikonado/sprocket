@@ -25,7 +25,6 @@ import {
 	TextSearch,
 	Trash2,
 	Wrench,
-	Unplug,
 	type LucideIcon
 } from 'lucide-react';
 
@@ -98,13 +97,13 @@ export function toolKindIcon(kind: string): LucideIcon {
 		case 'search_integrations':
 			return TextSearch;
 		case 'service_describe':
+			return ListChecks;
 		case 'service_tool_describe':
 			return BookOpen;
 		case 'service_call':
-			return Plug;
 		case 'request_connector':
 		case 'request_integration':
-			return Unplug;
+			return Plug;
 		case 'write_stdin':
 			return SquareTerminal;
 		default:
