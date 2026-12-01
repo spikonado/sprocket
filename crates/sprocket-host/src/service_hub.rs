@@ -376,6 +376,17 @@ impl RunServiceHub {
     }
 
     async fn connection(&self, server: &McpServer) -> anyhow::Result<Arc<McpClient>> {
+        if let Some(bundle) = integration::built_in(&server.connector.id)
+            && let Some(installer) = self.host.integration_installer(bundle)
+        {
+            ensure!(
+                tokio::time::timeout(CLI_STATUS_TIMEOUT, installer.ready())
+                    .await
+                    .unwrap_or(false),
+                "{} is not ready on this computer.",
+                bundle.name
+            );
+        }
         let remote = match remote_integration_id(&server.connector.id) {
             Some(integration_id) => {
                 let remote = self.remote.lock().unwrap_or_else(|e| e.into_inner());

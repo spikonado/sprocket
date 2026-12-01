@@ -468,3 +468,25 @@ async fn discovery_reports_preference_and_connection_failures() {
     };
     assert!(format!("{error:#}").contains("Could not connect to MCP server 'Files'"));
 }
+
+#[tokio::test]
+async fn managed_mcp_requires_available_software_before_using_connection_cache() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = test_host(&directory);
+    let hub = RunServiceHub::new(&host, "user");
+    let id = "built-in:local:solidcraft";
+    hub.connections.lock().unwrap().insert(
+        id.into(),
+        Arc::new(tokio::sync::Mutex::new(Some(Connection::Failed {
+            error: "cached connection failure".into(),
+            at: Instant::now(),
+        }))),
+    );
+    let Err(error) = hub.server_tools(id, &[]).await else {
+        panic!("unavailable managed MCP server was accessible");
+    };
+    assert_eq!(
+        error.to_string(),
+        "SolidCraft is not ready on this computer."
+    );
+}

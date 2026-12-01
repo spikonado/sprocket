@@ -631,3 +631,41 @@ fn command_resolution_uses_the_tool_environment_path() {
         );
     }
 }
+
+#[test]
+fn managed_stdio_command_does_not_fall_back_to_unmanaged_path() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::load(crate::HostConfig {
+        data_dir: directory.path().into(),
+        convex_deployment_url: "https://example.convex.cloud".into(),
+        native_login_callback_url: "http://localhost/auth/callback".into(),
+        browser_sessions: None,
+        temporary: true,
+    })
+    .unwrap();
+    let mut server = host.mcp.get("built-in:local:solidcraft").unwrap();
+    let McpTransport::Stdio { command, .. } = &server.connector.transport else {
+        panic!("expected stdio transport");
+    };
+    let command = command.clone();
+    let executable = format!("{command}{}", std::env::consts::EXE_SUFFIX);
+    let unmanaged = directory.path().join("unmanaged");
+    std::fs::create_dir(&unmanaged).unwrap();
+    #[cfg(unix)]
+    let original = resolve_command("sh", &[]).unwrap();
+    #[cfg(windows)]
+    let original = resolve_command("cmd.exe", &[]).unwrap();
+    std::fs::copy(original, unmanaged.join(&executable)).unwrap();
+    let environment = vec![("PATH".into(), unmanaged.clone().into_os_string())];
+    let managed = host.solidcraft.bin_dir().join(&executable);
+    assert_eq!(
+        resolve_stdio_command(&host, &server, &command, &environment).unwrap(),
+        managed
+    );
+    assert!(!managed.exists());
+    server.connector.id = "custom:local:solidcraft".into();
+    assert_eq!(
+        resolve_stdio_command(&host, &server, &command, &environment).unwrap(),
+        unmanaged.join(executable)
+    );
+}

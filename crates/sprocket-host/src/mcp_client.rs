@@ -46,8 +46,12 @@ impl McpClient {
                     let mut environment = host.tool_environment();
                     environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
-                    let mut command =
-                        tokio::process::Command::new(resolve_command(command, &environment)?);
+                    let mut command = tokio::process::Command::new(resolve_stdio_command(
+                        host,
+                        server,
+                        command,
+                        &environment,
+                    )?);
                     command.args(args).envs(environment);
                     let (process, transport) = spawn_process(command)?;
                     Self::serve(transport, Some(process)).await
@@ -725,6 +729,24 @@ fn environment_value(environment: &[(OsString, OsString)], name: &str) -> Option
         })
         .map(|(_, value)| value.clone())
         .or_else(|| std::env::var_os(name))
+}
+
+fn resolve_stdio_command(
+    host: &Host,
+    server: &McpServer,
+    command: &str,
+    environment: &[(OsString, OsString)],
+) -> anyhow::Result<PathBuf> {
+    if crate::integration::built_in(&server.connector.id)
+        .and_then(|bundle| bundle.installer.as_deref())
+        == Some("solidcraft")
+    {
+        return Ok(host
+            .solidcraft
+            .bin_dir()
+            .join(format!("{command}{}", std::env::consts::EXE_SUFFIX)));
+    }
+    resolve_command(command, environment)
 }
 
 fn resolve_command(command: &str, environment: &[(OsString, OsString)]) -> anyhow::Result<PathBuf> {
