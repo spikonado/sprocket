@@ -16,6 +16,7 @@ test('integration search discovers capabilities kept in keywords alongside descr
 		['atlassian', ['jira']],
 		['fly', ['managed', 'postgres']],
 		['kicad', ['drc']],
+		['solidcraft', ['cad', 'geometry']],
 		['composio', ['ai', 'agents', 'tool-calling']],
 		['elevenlabs', ['generate', 'speech']]
 	] as const) {

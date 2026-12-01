@@ -1,7 +1,15 @@
 {
 	"id": "solidcraft",
 	"name": "SolidCraft",
-	"description": "Create and edit parametric CAD models, inspect geometry, and export manufacturing files.",
+	"description": "Design parametric 3D models for manufacturing.",
+	"keywords": [
+		"solidcraft",
+		"cad",
+		"3d modeling",
+		"parametric design",
+		"geometry inspection",
+		"export manufacturing files"
+	],
 	"components": [
 		{ "type": "cli", "command": "solidcraft" },
 		{ "type": "cli", "command": "solidcraft-cli" },
