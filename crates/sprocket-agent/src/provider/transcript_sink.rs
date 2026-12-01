@@ -345,14 +345,20 @@ pub(super) fn apply_completed_text(
     let block = AssistantContent::Text(completed.clone());
     if let Some(native) = block.native_item() {
         let mut item = native.clone();
-        if let Some(content) = item
-            .get_mut("content")
-            .and_then(serde_json::Value::as_array_mut)
-        {
-            for part in content {
-                if let Some(part) = part.as_object_mut() {
-                    part.remove("text");
+        if let Some(object) = item.as_object_mut() {
+            if let Some(content) = object
+                .get_mut("content")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                for part in content {
+                    if let Some(part) = part.as_object_mut() {
+                        part.remove("text");
+                    }
                 }
+            } else if object.get("text").and_then(serde_json::Value::as_str)
+                == Some(completed.text.as_str())
+            {
+                object.remove("text");
             }
         }
         provider_metadata.insert(
@@ -377,12 +383,44 @@ pub(super) fn apply_completed_tool_call(
         let mut item = native.clone();
         // Replay rebuilds canonical arguments, so only keep the model's
         // spelling when it differs; replaying other bytes breaks prompt caching.
-        let canonical = call.function.arguments_value().to_string();
-        if let Some(item) = item.as_object_mut()
-            && item.get("type").and_then(serde_json::Value::as_str) == Some("function_call")
-            && item.get("arguments").and_then(serde_json::Value::as_str) == Some(&canonical)
-        {
-            item.remove("arguments");
+        let arguments = call.function.arguments_value();
+        if let Some(item) = item.as_object_mut() {
+            match item.get("type").and_then(serde_json::Value::as_str) {
+                Some("function_call") => {
+                    let canonical = arguments.to_string();
+                    if item.get("arguments").and_then(serde_json::Value::as_str) == Some(&canonical)
+                    {
+                        item.remove("arguments");
+                    }
+                }
+                Some("tool_use") => {
+                    if item.get("input") == Some(&arguments) {
+                        item.remove("input");
+                    }
+                }
+                Some("function") => {
+                    let canonical = arguments.to_string();
+                    if let Some(function) = item
+                        .get_mut("function")
+                        .and_then(serde_json::Value::as_object_mut)
+                        && function
+                            .get("arguments")
+                            .and_then(serde_json::Value::as_str)
+                            == Some(&canonical)
+                    {
+                        function.remove("arguments");
+                    }
+                }
+                _ => {
+                    if let Some(fc) = item
+                        .get_mut("functionCall")
+                        .and_then(serde_json::Value::as_object_mut)
+                        && fc.get("args") == Some(&arguments)
+                    {
+                        fc.remove("args");
+                    }
+                }
+            }
         }
         provider_metadata.insert(key, serde_json::json!({ "rigNative": item }));
     } else {

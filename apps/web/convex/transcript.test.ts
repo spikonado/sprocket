@@ -293,6 +293,83 @@ describe('numbered transcript parts', () => {
 		expect(parts.parts[1]?.work).toEqual({ ...assignments.work, toolInvocations: [] });
 	});
 
+	it('accepts completion tool calls nested deeper than 8 levels', async () => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+		const executionSecret = 'transcript-deep-secret';
+
+		const { runId } = await createQueuedRun(
+			t,
+			asUser,
+			threadId,
+			'sub-deep',
+			executionSecret,
+			'Design enclosure'
+		);
+
+		await asUser.mutation(api.agentRuntime.start, {
+			claimId: 'claim-deep',
+			runId,
+			executionSecret
+		});
+		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
+			runId,
+			claimId: 'claim-deep',
+			attemptSeq: 1,
+			executionSecret
+		});
+
+		const deepPayload = {
+			arguments: {
+				commands: [
+					{
+						command: 'solid.fillet',
+						params: { edges: [[28, 51, 4.5]] }
+					}
+				]
+			},
+			path: 'built-in:local:solidcraft/batch'
+		};
+
+		const items = [
+			{
+				type: 'tool-call' as const,
+				callId: 'call_deep',
+				toolInvocationId: 'inv-deep',
+				name: 'service_call',
+				input: deepPayload,
+				providerMetadata: {
+					rigNative: {
+						functionCall: {
+							args: deepPayload,
+							id: 'call_deep',
+							name: 'service_call'
+						}
+					}
+				},
+				startedAt: 1_000,
+				completedAt: 2_000
+			}
+		];
+
+		const sectionKey = `agent:${runId}:claim-deep:1:section:1`;
+
+		const saved = await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+			runId,
+			claimId: 'claim-deep',
+			attemptSeq: 1,
+			streamId: 'stream-deep',
+			items,
+			work: { ranges: [{ start: 0, end: 1, sectionKey }] },
+			toolInvocations: [{ callId: 'call_deep', toolInvocationId: 'inv-deep', sectionKey }],
+			executionSecret
+		});
+
+		expect(saved).toMatchObject({ number: 1 });
+		const parts = await readTranscriptRange(asUser, threadId, 1, 2);
+		expect(parts.parts[0]?.completion?.items).toEqual(items);
+	});
+
 	it('accepts encrypted-only reasoning without a work assignment', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);

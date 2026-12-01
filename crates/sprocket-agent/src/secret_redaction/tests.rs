@@ -68,7 +68,12 @@ fn redacts_reply_text_and_tool_input_but_keeps_reasoning() {
     });
     let mut items = [
         reasoning.clone(),
-        json!({ "type": "text", "id": "t", "text": text }),
+        json!({
+            "type": "text",
+            "id": "t",
+            "text": text,
+            "providerMetadata": { "rigNative": { "text": text, "thoughtSignature": "c2ln" } },
+        }),
         json!({
             "type": "tool-call",
             "input": { "cmd": [text] },
@@ -91,7 +96,12 @@ fn redacts_reply_text_and_tool_input_but_keeps_reasoning() {
         items,
         [
             reasoning,
-            json!({ "type": "text", "id": "t", "text": redacted }),
+            json!({
+                "type": "text",
+                "id": "t",
+                "text": redacted,
+                "providerMetadata": { "rigNative": { "text": redacted, "thoughtSignature": "c2ln" } },
+            }),
             json!({
                 "type": "tool-call",
                 "input": { "cmd": [redacted] },

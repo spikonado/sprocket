@@ -87,10 +87,15 @@ pub(crate) fn apply_completed_reasoning(
         }
         Some(item) => {
             let mut item = item.clone();
-            if let Some(fields) = item.as_object_mut()
-                && fields.get("thinking").and_then(JsonValue::as_str) == Some(text.as_str())
-            {
-                fields.remove("thinking");
+            if let Some(fields) = item.as_object_mut() {
+                if fields.get("thinking").and_then(JsonValue::as_str) == Some(text.as_str()) {
+                    fields.remove("thinking");
+                } else if !text.is_empty()
+                    && fields.get("thought").and_then(JsonValue::as_bool) == Some(true)
+                    && fields.get("text").and_then(JsonValue::as_str) == Some(text.as_str())
+                {
+                    fields.remove("text");
+                }
             }
             serde_json::json!({ "rigNative": item })
         }

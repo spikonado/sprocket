@@ -148,26 +148,45 @@ pub(crate) fn redact_completion_item(item: &mut Value) {
         }
         _ => {
             if let Some(Value::String(text)) = item.get_mut("text") {
-                *text = redact_secrets(text);
+                let redacted = redact_secrets(text);
+                if redacted != *text {
+                    *text = redacted.clone();
+                    if let Some(Value::String(native_text)) =
+                        item.pointer_mut("/providerMetadata/rigNative/text")
+                    {
+                        *native_text = redacted;
+                    }
+                }
             }
         }
     }
 }
 
 fn redact_native_tool_call(native: &mut serde_json::Map<String, Value>, input: Value) {
-    if native.get("type").and_then(Value::as_str) == Some("function_call") {
-        // Replay rebuilds Responses API arguments from `input` once they are removed.
-        native.remove("arguments");
-    } else if let Some(args) = native
-        .get_mut("functionCall")
-        .and_then(Value::as_object_mut)
-        .and_then(|fc| fc.get_mut("args"))
-    {
-        *args = input;
-    } else if native.get("type").and_then(Value::as_str) == Some("tool_use")
-        && let Some(slot) = native.get_mut("input")
-    {
-        *slot = input;
+    match native.get("type").and_then(Value::as_str) {
+        Some("function_call") => {
+            // Replay rebuilds stripped arguments from `input`.
+            native.remove("arguments");
+        }
+        Some("tool_use") => {
+            if let Some(slot) = native.get_mut("input") {
+                *slot = input;
+            }
+        }
+        Some("function") => {
+            if let Some(function) = native.get_mut("function").and_then(Value::as_object_mut) {
+                function.remove("arguments");
+            }
+        }
+        _ => {
+            if let Some(args) = native
+                .get_mut("functionCall")
+                .and_then(Value::as_object_mut)
+                .and_then(|fc| fc.get_mut("args"))
+            {
+                *args = input;
+            }
+        }
     }
 }
 
