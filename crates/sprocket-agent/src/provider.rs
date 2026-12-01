@@ -867,8 +867,6 @@ async fn run_with_completion_model(
         session_id: request.posthog_session_id.as_deref(),
         client: request.client.as_deref(),
         is_subagent: request.is_child,
-        reasoning_effort: &request.reasoning_effort,
-        fast_mode: request.fast_mode,
     });
     let mut stream_recovery = StreamRecovery::default();
     let mut recovery_delay = Duration::ZERO;
@@ -934,6 +932,16 @@ async fn run_with_completion_model(
                     .filter(|_| context_handoff_hook.is_writing())
                     .map(|pending| &pending.switch),
             )
+        };
+    }
+
+    macro_rules! current_reasoning_effort {
+        () => {
+            provider_switch
+                .as_ref()
+                .filter(|_| context_handoff_hook.is_writing())
+                .map(|pending| pending.switch.handoff.reasoning_effort.as_str())
+                .unwrap_or(request.reasoning_effort.as_str())
         };
     }
 
@@ -1043,18 +1051,18 @@ async fn run_with_completion_model(
                             transcript.record_origin(&origin);
                             pending_origin_turn = None;
                         }
+                        if matches!(
+                            item,
+                            Some(Ok(rig::agent::MultiTurnStreamItem::StreamAssistantItem(_)))
+                        ) {
+                            generation_tracker.mark_first_token();
+                        }
                         let calls = context_handoff_hook.completion_calls();
                         if calls != observed_calls {
                             if let Err(error) = transcript.begin_completion_call().await {
                                 break 'agent_run transcript_error(error);
                             }
                             observed_calls = calls;
-                        }
-                        if matches!(
-                            item,
-                            Some(Ok(rig::agent::MultiTurnStreamItem::StreamAssistantItem(_)))
-                        ) {
-                            generation_tracker.mark_first_token();
                         }
                         match item {
                             Some(Ok(rig::agent::MultiTurnStreamItem::StreamAssistantItem(_)))
@@ -1067,6 +1075,7 @@ async fn run_with_completion_model(
                                 generation_tracker.capture(
                                     call.call_index + 1,
                                     &source,
+                                    current_reasoning_effort!(),
                                     context_handoff_hook.is_writing(),
                                     call_usage.as_ref(),
                                     call.finish_reason.as_ref(),
@@ -1227,6 +1236,7 @@ async fn run_with_completion_model(
                             Some(Err(error)) => {
                                 generation_tracker.capture_failure(
                                     &current_usage_source!(),
+                                    current_reasoning_effort!(),
                                     context_handoff_hook.is_writing(),
                                     &error,
                                 );

@@ -145,7 +145,7 @@ export async function finalizeRunRecord(
 		failure_kind: finalStatus === 'failed' ? (args.failureKind ?? null) : null,
 		duration_ms: completedAt - runStartedAt(run),
 		model: run.selectedModel,
-		provider: run.completionProvider ?? null,
+		provider: run.completionProvider ?? 'spikonado',
 		reasoning_effort: run.reasoningEffort,
 		fast_mode: run.fastMode,
 		client: run.client ?? null,

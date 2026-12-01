@@ -154,6 +154,8 @@ export default function AppUpdate({
 				updateState.status !== 'installed' &&
 				updateState.status !== 'error')
 		) {
+			reportedUpdateRef.current = null;
+
 			return;
 		}
 

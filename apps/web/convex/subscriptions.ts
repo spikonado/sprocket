@@ -116,7 +116,9 @@ export const sync = internalMutation({
 					$set: personSet
 				}
 			});
-		} else if (changedPlan) {
+		}
+
+		if (changedPlan && !becameActive) {
 			await posthog.capture(ctx, {
 				distinctId: userId,
 				event: 'subscription_changed',
@@ -128,7 +130,9 @@ export const sync = internalMutation({
 					$set: personSet
 				}
 			});
-		} else if (cancelled) {
+		}
+
+		if (cancelled) {
 			await posthog.capture(ctx, {
 				distinctId: userId,
 				event: 'subscription_cancelled',

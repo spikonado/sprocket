@@ -29,8 +29,6 @@ pub(crate) struct GenerationTracker {
     session_id: Option<String>,
     client: Option<String>,
     is_subagent: bool,
-    reasoning_effort: String,
-    fast_mode: bool,
     state: Arc<Mutex<TrackerState>>,
 }
 
@@ -43,8 +41,6 @@ pub(crate) struct GenerationContext<'a> {
     pub(crate) session_id: Option<&'a str>,
     pub(crate) client: Option<&'a str>,
     pub(crate) is_subagent: bool,
-    pub(crate) reasoning_effort: &'a str,
-    pub(crate) fast_mode: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -219,8 +215,6 @@ impl GenerationTracker {
             session_id: context.session_id.map(str::to_string),
             client: context.client.map(str::to_string),
             is_subagent: context.is_subagent,
-            reasoning_effort: context.reasoning_effort.to_string(),
-            fast_mode: context.fast_mode,
             state: Arc::default(),
         }
     }
@@ -245,6 +239,7 @@ impl GenerationTracker {
         &self,
         turn: usize,
         source: &UsageSource,
+        reasoning_effort: &str,
         context_handoff: bool,
         usage: Option<&ModelCallUsage>,
         finish_reason: Option<&FinishReason>,
@@ -254,7 +249,7 @@ impl GenerationTracker {
             usage,
             cost_usd: usage.and_then(|usage| source.cost_usd(usage)),
             finish_reason,
-            ..self.model_call(source, context_handoff)
+            ..self.model_call(source, reasoning_effort, context_handoff)
         };
         let mut state = self.state.lock().ok();
         let pending = state.as_mut().and_then(|state| {
@@ -283,12 +278,13 @@ impl GenerationTracker {
     pub(crate) fn capture_failure(
         &self,
         source: &UsageSource,
+        reasoning_effort: &str,
         context_handoff: bool,
         error: &PromptError,
     ) {
         let mut call = ModelCall {
             error: Some(error.to_string()),
-            ..self.model_call(source, context_handoff)
+            ..self.model_call(source, reasoning_effort, context_handoff)
         };
         let Some((turn, pending)) = self.state.lock().ok().and_then(|mut state| {
             let turn = state.in_flight_turn.take()?;
@@ -340,13 +336,18 @@ impl GenerationTracker {
         }
     }
 
-    fn model_call<'a>(&'a self, source: &'a UsageSource, context_handoff: bool) -> ModelCall<'a> {
+    fn model_call<'a>(
+        &self,
+        source: &'a UsageSource,
+        reasoning_effort: &'a str,
+        context_handoff: bool,
+    ) -> ModelCall<'a> {
         ModelCall {
             provider: source.provider,
             model: &source.model,
             turn: None,
-            reasoning_effort: &self.reasoning_effort,
-            fast_mode: self.fast_mode,
+            reasoning_effort,
+            fast_mode: source.fast,
             usage: None,
             cost_usd: None,
             finish_reason: None,
