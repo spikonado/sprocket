@@ -1,8 +1,0 @@
-{
-	"id": "microsoft-learn",
-	"name": "Microsoft Learn",
-	"description": "Find Microsoft documentation and code samples.",
-	"keywords": ["microsoft learn", "documentation", "code samples", "real-time docs", "ai", "llms"],
-	"iconUrl": "https://learn.microsoft.com/favicon.ico",
-	"components": [{ "type": "mcp", "url": "https://learn.microsoft.com/api/mcp" }]
-}

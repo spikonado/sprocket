@@ -1,8 +1,0 @@
-{
-	"id": "todoist",
-	"name": "Todoist",
-	"description": "Organize Todoist tasks and projects.",
-	"keywords": ["todoist", "tasks", "projects", "to-do lists", "hosted", "no api key"],
-	"iconUrl": "https://app.todoist.com/apple-touch-icon.png",
-	"components": [{ "type": "mcp", "url": "https://ai.todoist.net/mcp" }]
-}
