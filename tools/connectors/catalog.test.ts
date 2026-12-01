@@ -15,7 +15,9 @@ test('integration search discovers capabilities kept in keywords alongside descr
 	for (const [id, keywords] of [
 		['atlassian', ['jira']],
 		['fly', ['managed', 'postgres']],
-		['kicad', ['erc']]
+		['kicad', ['drc']],
+		['composio', ['ai', 'agents', 'tool-calling']],
+		['elevenlabs', ['generate', 'speech']]
 	] as const) {
 		const matches = integrationCatalog.filter((entry) => matchesIntegration(entry, [...keywords]));
 		assert.ok(

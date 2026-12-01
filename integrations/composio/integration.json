@@ -2,7 +2,14 @@
 	"id": "composio",
 	"name": "Composio",
 	"description": "Run actions across apps with managed authentication.",
-	"keywords": ["composio", "app integrations", "managed authentication", "tool calling"],
+	"keywords": [
+		"composio",
+		"app integrations",
+		"managed authentication",
+		"tool calling",
+		"tool-calling",
+		"ai agents"
+	],
 	"iconUrl": "https://brand.composio.dev/logos/Logomark-Black.svg",
 	"components": [{ "type": "mcp", "url": "https://connect.composio.dev/mcp" }]
 }
