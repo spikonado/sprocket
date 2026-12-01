@@ -290,7 +290,7 @@ export function CatalogConnectorSetup({
 	);
 }
 
-function McpToolList({
+export function McpToolList({
 	userId,
 	localApi,
 	integrationId,

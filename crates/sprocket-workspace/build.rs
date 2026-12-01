@@ -42,6 +42,18 @@ fn main() {
             "integration id must match its directory"
         );
         integration_paths.push(format!("../../integrations/{id}/integration.json"));
+        let local_mcp = manifest["components"]
+            .as_array()
+            .expect("integration components")
+            .iter()
+            .any(|component| {
+                component["type"].as_str() == Some("mcp") && component["command"].is_string()
+            });
+        let prefix = if local_mcp {
+            "built-in:local:"
+        } else {
+            "built-in:"
+        };
         for component in manifest["components"]
             .as_array()
             .expect("integration components")
@@ -53,7 +65,7 @@ fn main() {
                     &manifest_dir,
                     name,
                     format!("../../integrations/{id}/skills/{name}/SKILL.md"),
-                    Some(format!("built-in:{id}")),
+                    Some(format!("{prefix}{id}")),
                 );
             }
         }

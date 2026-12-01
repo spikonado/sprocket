@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
-import { integrationCatalog } from '../../integrations/catalog.ts';
+import {
+	builtInIntegration,
+	integrationCatalog,
+	parseIntegrationId,
+	remoteMcpIntegration
+} from '../../integrations/catalog.ts';
 
 const packages = new URL('../../integrations/', import.meta.url);
 
@@ -24,9 +29,25 @@ test('reviewed packages are all cataloged with sorted unique ids and HTTPS endpo
 		if (iconUrl) assert.equal(new URL(iconUrl).protocol, 'https:', `${id}: ${iconUrl}`);
 
 		for (const component of components) {
-			if (component.type === 'mcp') {
+			if (component.type === 'mcp' && 'url' in component) {
 				assert.equal(new URL(component.url).protocol, 'https:', `${id}: ${component.url}`);
 			}
 		}
 	}
+});
+
+test('local MCP namespaces are distinct from custom remote IDs', () => {
+	assert.deepEqual(parseIntegrationId('custom:local:files'), {
+		scope: 'custom',
+		local: true,
+		id: 'files'
+	});
+	assert.deepEqual(parseIntegrationId('custom:local'), {
+		scope: 'custom',
+		local: false,
+		id: 'local'
+	});
+	assert.equal(parseIntegrationId('custom:local:files:extra'), null);
+	assert.equal(builtInIntegration('built-in:local:solidcraft')?.id, 'solidcraft');
+	assert.equal(remoteMcpIntegration('built-in:local:solidcraft'), undefined);
 });

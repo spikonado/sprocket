@@ -132,7 +132,7 @@ test('run prefixes MCP server IDs and moves their preferences, policies and cred
 		'custom:linear-2',
 		'custom:notion',
 		'built-in:github',
-		'local:files'
+		'custom:local:files'
 	]);
 	expect(vault.get(await vaultName('built-in:linear'))?.value).toBe('{"type":"oauth"}');
 	expect(vault.has(await vaultName('linear'))).toBe(false);

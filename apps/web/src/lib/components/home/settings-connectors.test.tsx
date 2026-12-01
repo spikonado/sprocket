@@ -29,7 +29,7 @@ function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBun
 }
 
 const linear: McpConnector = {
-	id: 'local:linear',
+	id: 'custom:local:linear',
 	name: 'Linear',
 	transport: { type: 'stdio', command: 'npx', args: ['-y', 'linear-mcp'], env: ['LINEAR_API_KEY'] }
 };
@@ -196,7 +196,7 @@ it('saves an MCP tool permission and reverts it when the save fails', async () =
 	});
 	expect(setMcpToolPolicy).toHaveBeenCalledWith(
 		'user-a',
-		'local:linear',
+		'custom:local:linear',
 		'create_issue',
 		'enabled'
 	);

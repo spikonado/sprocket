@@ -1,0 +1,35 @@
+{
+	"version": "0.52.0",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.52.0/solidcraft-0.52.0-macos-universal.dmg",
+			"bytes": 550262578,
+			"sha256": "8805de7401e0cf0c03eec5a5ab04f3b05612b723780d2c7d0a316831a08ac7ad"
+		},
+		"darwin-x64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.52.0/solidcraft-0.52.0-macos-universal.dmg",
+			"bytes": 550262578,
+			"sha256": "8805de7401e0cf0c03eec5a5ab04f3b05612b723780d2c7d0a316831a08ac7ad"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.52.0/solidcraft-0.52.0-linux-aarch64.tar.gz",
+			"bytes": 226701737,
+			"sha256": "8d17d00162e5397acaabe21de6917b5cc6e8cbcb105d33b2402aaaff178d27f3"
+		},
+		"linux-x64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.52.0/solidcraft-0.52.0-linux-x86_64.tar.gz",
+			"bytes": 249268930,
+			"sha256": "6e475f71778709a954609146ed6ad64045c77ca89124a1e5f28ff0181d11f495"
+		},
+		"win32-arm64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.52.0/solidcraft-0.52.0-windows-arm64-portable.zip",
+			"bytes": 229631417,
+			"sha256": "196db443af358bfbba4e0d0cf309f4b4cd6521e9f452409e99aa1eb57b5cabbe"
+		},
+		"win32-x64": {
+			"url": "https://github.com/tangency-labs/solidcraft/releases/download/v0.52.0/solidcraft-0.52.0-windows-x64-portable.zip",
+			"bytes": 253142818,
+			"sha256": "f994c8b452f05cfb56569765ef3074c953f01b21260301d7944c1ca995ba04da"
+		}
+	}
+}

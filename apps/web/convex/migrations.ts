@@ -18,9 +18,10 @@ import schema from '@convex/schema';
 import {
 	BUILT_IN_PREFIX,
 	CUSTOM_PREFIX,
-	LOCAL_PREFIX,
+	CUSTOM_LOCAL_PREFIX,
 	builtInId,
-	builtInIntegration,
+	integrationCatalog,
+	remoteMcpCatalog,
 	remoteMcpIntegration
 } from '../../../integrations/catalog';
 
@@ -331,7 +332,7 @@ function prefixedServerId(servers: Doc<'mcpServers'>[], server: Doc<'mcpServers'
 			other._creationTime < server._creationTime
 	);
 
-	const builtIn = server.catalogId && builtInId({ id: server.catalogId });
+	const builtIn = remoteMcpCatalog.find((entry) => entry.id === server.catalogId)?.integrationId;
 
 	if (builtIn && remoteMcpIntegration(builtIn) && !olderShare && !taken.has(builtIn)) {
 		return builtIn;
@@ -398,7 +399,7 @@ export const prefixMcpServerIds = migrations.define({
 export const prefixIntegrationPreferences = migrations.define({
 	table: 'integrationPreferences',
 	migrateOne: async (ctx, { _id, userId, id }) => {
-		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX, LOCAL_PREFIX].some((prefix) => id.startsWith(prefix))) {
+		if ([BUILT_IN_PREFIX, CUSTOM_PREFIX].some((prefix) => id.startsWith(prefix))) {
 			return;
 		}
 
@@ -408,12 +409,12 @@ export const prefixIntegrationPreferences = migrations.define({
 			return;
 		}
 
-		const builtIn = builtInId({ id });
+		const builtIn = integrationCatalog.find((entry) => entry.id === id);
 		await movePreference(
 			ctx,
 			userId,
 			id,
-			builtInIntegration(builtIn) ? builtIn : `${LOCAL_PREFIX}${id}`
+			builtIn ? builtInId(builtIn) : `${CUSTOM_LOCAL_PREFIX}${id}`
 		);
 	}
 });

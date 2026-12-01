@@ -34,6 +34,7 @@ import railway from './railway/integration.json' with { type: 'json' };
 import resend from './resend/integration.json' with { type: 'json' };
 import sanity from './sanity/integration.json' with { type: 'json' };
 import sentry from './sentry/integration.json' with { type: 'json' };
+import solidcraft from './solidcraft/integration.json' with { type: 'json' };
 import statsig from './statsig/integration.json' with { type: 'json' };
 import stripe from './stripe/integration.json' with { type: 'json' };
 import supabase from './supabase/integration.json' with { type: 'json' };
@@ -44,7 +45,10 @@ import webflow from './webflow/integration.json' with { type: 'json' };
 import zapier from './zapier/integration.json' with { type: 'json' };
 
 export type IntegrationComponent =
-	{ type: 'cli'; command: string } | { type: 'skill'; name: string } | { type: 'mcp'; url: string };
+	| { type: 'cli'; command: string }
+	| { type: 'skill'; name: string }
+	| { type: 'mcp'; url: string }
+	| { type: 'mcp'; command: string; args?: string[] };
 
 /** `id` is bare in the manifest; everywhere else built-in IDs carry `BUILT_IN_PREFIX`. */
 export type IntegrationPackage = {
@@ -94,6 +98,7 @@ export const integrationCatalog = [
 	resend,
 	sanity,
 	sentry,
+	solidcraft,
 	statsig,
 	stripe,
 	supabase,
@@ -106,13 +111,27 @@ export const integrationCatalog = [
 
 export const BUILT_IN_PREFIX = 'built-in:';
 export const CUSTOM_PREFIX = 'custom:';
-export const LOCAL_PREFIX = 'local:';
+export const CUSTOM_LOCAL_PREFIX = `${CUSTOM_PREFIX}local:`;
 
 export const MAX_INTEGRATION_ID_LENGTH = 40;
 
 /** Checks the part of a custom or local integration ID after its prefix. */
 export function validIntegrationId(id: string) {
 	return id.length <= MAX_INTEGRATION_ID_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
+}
+
+export function parseIntegrationId(value: string) {
+	const [scope, first, second, ...rest] = value.split(':');
+
+	if (scope !== 'built-in' && scope !== 'custom') return null;
+	const local = first === 'local' && second !== undefined;
+	const id = local ? second : first;
+
+	if (rest.length || (!local && second !== undefined) || !id || !validIntegrationId(id)) {
+		return null;
+	}
+
+	return { scope, local, id };
 }
 
 export function integrationSlug(name: string) {
@@ -124,7 +143,11 @@ export function integrationSlug(name: string) {
 }
 
 export function builtInId({ id }: Pick<IntegrationPackage, 'id'>) {
-	return `${BUILT_IN_PREFIX}${id}`;
+	const local = integrationCatalog
+		.find((entry) => entry.id === id)
+		?.components.some((component) => component.type === 'mcp' && 'command' in component);
+
+	return `${BUILT_IN_PREFIX}${local ? 'local:' : ''}${id}`;
 }
 
 export function builtInIntegration(id: string | undefined) {
@@ -150,12 +173,16 @@ export function integrationEnabled(
 }
 
 export function installsSoftware({ installer }: Pick<IntegrationPackage, 'installer'>) {
-	return installer === kicad.installer || installer === vercel.installer;
+	return (
+		installer === kicad.installer ||
+		installer === vercel.installer ||
+		installer === solidcraft.installer
+	);
 }
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
 	integration.components.flatMap((component) =>
-		component.type === 'mcp'
+		component.type === 'mcp' && 'url' in component
 			? [
 					{
 						...integration,

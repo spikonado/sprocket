@@ -10,13 +10,14 @@ import {
 import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
+	PanelSection,
 	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction,
 	useOnConnected
 } from './connector-parts';
 import GitHubConnector, { GitHubMark, type GitHubApi } from './github-connector';
-import { McpLogo } from './mcp-connectors';
+import { McpLogo, McpToolList, type McpApi } from './mcp-connectors';
 import VercelConnector, { VercelMark, type VercelApi } from './vercel-connector';
 
 export type IntegrationSoftwareApi = Pick<
@@ -113,7 +114,7 @@ export function BuiltinIntegration({
 }: {
 	entry: IntegrationPackage;
 	userId: string;
-	localApi: IntegrationSoftwareApi & GitHubApi & VercelApi;
+	localApi: IntegrationSoftwareApi & GitHubApi & VercelApi & McpApi;
 	bundle: IntegrationBundleStatus | undefined;
 	loadError: string | null;
 	onChange: (bundle: IntegrationBundleStatus) => void;
@@ -159,6 +160,13 @@ export function BuiltinIntegration({
 			description={entry.description}
 			error={loadError}
 			actions={actions}
-		/>
+		>
+			{bundle?.state === 'ready' &&
+				entry.components.some((component) => component.type === 'mcp') && (
+					<PanelSection title="Tools">
+						<McpToolList userId={userId} localApi={localApi} integrationId={builtInId(entry)} />
+					</PanelSection>
+				)}
+		</ConnectorPanel>
 	);
 }

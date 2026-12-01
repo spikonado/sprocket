@@ -15,11 +15,10 @@ import type { Doc } from '@convex/_generated/dataModel';
 import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
 import {
-	CUSTOM_PREFIX,
 	MAX_INTEGRATION_ID_LENGTH,
 	mcpServerName as serverName,
-	remoteMcpIntegration,
-	validIntegrationId
+	parseIntegrationId,
+	remoteMcpIntegration
 } from '../../../integrations/catalog';
 import { getUserId } from '@convex/lib/auth';
 import { requireMachineProcess } from '@convex/lib/machineRuns';
@@ -224,10 +223,9 @@ function newServer(args: { integrationId: string; name?: string; url?: string })
 		return { url: builtIn.url };
 	}
 
-	if (
-		!args.integrationId.startsWith(CUSTOM_PREFIX) ||
-		!validIntegrationId(args.integrationId.slice(CUSTOM_PREFIX.length))
-	) {
+	const identity = parseIntegrationId(args.integrationId);
+
+	if (identity?.scope !== 'custom' || identity.local) {
 		throw new ConvexError(
 			`Enter an ID of at most ${MAX_INTEGRATION_ID_LENGTH} lowercase letters, digits, and single dashes.`
 		);

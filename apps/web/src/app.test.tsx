@@ -1308,7 +1308,7 @@ async function renderDetailedQuestion(
 
 it('answers a connector request once the requested server is added', async () => {
 	const addMcpConnector = vi.fn<LocalApi['addMcpConnector']>(async () => ({
-		id: 'local:team-linear',
+		id: 'custom:local:team-linear',
 		name: 'Linear',
 		transport: { type: 'stdio', command: 'npx', args: ['linear-mcp'], env: ['LINEAR_API_KEY'] }
 	}));

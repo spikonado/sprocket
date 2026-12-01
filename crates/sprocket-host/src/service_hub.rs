@@ -19,7 +19,7 @@ use crate::Host;
 use crate::integration::{self, Bundle};
 use crate::integration_preferences::{IntegrationPreference, enabled};
 use crate::mcp_client::McpClient;
-use crate::mcp_store::{LOCAL_PREFIX, McpConnector, McpServer, McpTransport};
+use crate::mcp_store::{CUSTOM_LOCAL_PREFIX, McpConnector, McpServer, McpTransport};
 
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 const CLI_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
@@ -31,6 +31,11 @@ const CUSTOM_MCP_DESCRIPTION: &str = "Custom MCP server.";
 
 /// The integration whose Convex row stores the remote MCP server `server_id`.
 fn remote_integration_id(server_id: &str) -> Option<String> {
+    if server_id.starts_with(CUSTOM_LOCAL_PREFIX)
+        || server_id.starts_with(integration::BUILT_IN_LOCAL_PREFIX)
+    {
+        return None;
+    }
     if server_id.starts_with(CUSTOM_PREFIX) {
         return Some(server_id.to_owned());
     }
@@ -239,7 +244,7 @@ impl RunServiceHub {
         request: &IntegrationRequest,
     ) -> anyhow::Result<(McpServer, String)> {
         let needs_remote = match request {
-            IntegrationRequest::Known(id) => !id.starts_with(LOCAL_PREFIX),
+            IntegrationRequest::Known(id) => !id.starts_with(CUSTOM_LOCAL_PREFIX),
             // Local HTTP servers are loopback-only and remote ones are public HTTPS.
             IntegrationRequest::Custom(custom) => match &custom.transport {
                 McpTransport::Http { url, .. } => loopback_http_url(url).is_err(),
@@ -525,7 +530,16 @@ impl ServiceHub for RunServiceHub {
                             command: command.into(),
                         })
                         .collect(),
-                    mcp_servers: Vec::new(),
+                    mcp_servers: match bundle.mcp_server_id() {
+                        Some(id) => {
+                            let server = self.server(&id).await?;
+                            vec![
+                                self.mcp_access(server, &bundle.integration_id, &preferences)
+                                    .await?,
+                            ]
+                        }
+                        None => Vec::new(),
+                    },
                     integration_id: bundle.integration_id.clone(),
                 });
             }
@@ -678,7 +692,7 @@ impl ServiceHub for RunServiceHub {
         if let Some(bundle) = integration::built_in(id) {
             return Some(bundle.name.clone());
         }
-        if id.starts_with(LOCAL_PREFIX) {
+        if id.starts_with(CUSTOM_LOCAL_PREFIX) {
             return self
                 .host
                 .mcp
