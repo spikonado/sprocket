@@ -452,7 +452,7 @@ async fn native_session_token_response(
             tracing::warn!("native browser session unavailable: {error:#}");
             ApiError::with_status(
                 StatusCode::SERVICE_UNAVAILABLE,
-                anyhow::anyhow!("Native sign-in is temporarily unavailable. Try again."),
+                anyhow::anyhow!(sprocket_host::native_auth::NATIVE_SESSION_UNAVAILABLE),
             )
         })?;
     if let Some(session) = &session {

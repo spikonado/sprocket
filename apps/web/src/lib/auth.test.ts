@@ -5,11 +5,13 @@ import { z } from 'zod';
 import {
 	authState,
 	convexAuthRetryPending,
+	convexAuthRetryVersion,
 	getAccessToken,
 	getConvexAccessToken,
 	initializeAuth,
 	resetAuthRuntime,
 	retryConvexAuthentication,
+	retrySessionRefresh,
 	setAuthRuntime,
 	signIn,
 	signOut,
@@ -228,7 +230,7 @@ describe('installed and hosted auth', () => {
 		fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
 			if (requestUrl(input).includes('/api/auth/native-session/token')) {
 				return jsonResponse(503, {
-					error: 'Native sign-in is temporarily unavailable. Try again.'
+					error: "Couldn't reach the sign-in service right now."
 				});
 			}
 
@@ -273,7 +275,7 @@ describe('installed and hosted auth', () => {
 		stubFetch({
 			token: () =>
 				unavailable
-					? jsonResponse(503, { error: 'Native sign-in is temporarily unavailable. Try again.' })
+					? jsonResponse(503, { error: "Couldn't reach the sign-in service right now." })
 					: jsonResponse(200, { accessToken: 'native-token', user: nativeUser })
 		});
 		await initializeAuth(convexClient);
@@ -531,7 +533,7 @@ describe('installed and hosted auth', () => {
 		const login = signIn();
 		await vi.advanceTimersByTimeAsync(5 * 60 * 1_000 + 2_000);
 		await login;
-		expect(get(authState).error).toBe('Sign-in timed out. Try again.');
+		expect(get(authState).error).toBe('Sign-in timed out before completing.');
 		expect(requestBodies(fetch, '/api/auth/desktop-login/cancel')).toEqual([
 			{ loginId: 'login-1' }
 		]);
@@ -547,9 +549,7 @@ describe('installed and hosted auth', () => {
 		startTimeout.abort(new DOMException('The operation timed out.', 'TimeoutError'));
 		await hungSignIn;
 		expect(timeout).toHaveBeenNthCalledWith(1, 15_000);
-		expect(get(authState).error).toBe(
-			'The local server took too long to start sign-in. Try again.'
-		);
+		expect(get(authState).error).toBe('Sign-in took too long to start.');
 	});
 
 	it('cancels an abandoned start that finishes after its replacement', async () => {
@@ -768,6 +768,38 @@ describe('installed and hosted auth', () => {
 		onRefreshFailure?.();
 		expect(get(authState).user).toBeNull();
 		expect(get(authState).error).toBe('Session refresh failed. Sign in again.');
+	});
+
+	it('retries a session refresh in place without flipping loading or retryPending', async () => {
+		stubInstalledWindow();
+		let unavailable = false;
+		stubFetch({
+			token: () =>
+				unavailable
+					? jsonResponse(503, { error: "Couldn't reach the sign-in service right now." })
+					: jsonResponse(200, { accessToken: 'native-token', user: nativeUser })
+		});
+
+		await initializeAuth(convexClient);
+		unavailable = true;
+		await retrySessionRefresh();
+		expect(get(authState)).toMatchObject({
+			user: nativeUser,
+			isLoading: false,
+			error: "Couldn't reach the sign-in service right now."
+		});
+		expect(get(convexAuthRetryPending)).toBe(false);
+
+		const retryVersionBefore = get(convexAuthRetryVersion);
+		unavailable = false;
+		await retrySessionRefresh();
+		expect(get(authState)).toMatchObject({
+			user: nativeUser,
+			isLoading: false,
+			error: null
+		});
+		expect(get(convexAuthRetryPending)).toBe(false);
+		expect(get(convexAuthRetryVersion)).toBe(retryVersionBefore + 1);
 	});
 });
 

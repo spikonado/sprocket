@@ -32,7 +32,7 @@ const LOGIN_ATTEMPT_TTL: Duration = Duration::from_secs(5 * 60);
 const ACCESS_TOKEN_REFRESH_MARGIN_SECS: u64 = 60;
 const NATIVE_SESSION_SIGNED_OUT: &str = "native WorkOS session is signed out";
 const NATIVE_SESSION_EXPIRED: &str = "native WorkOS session expired";
-const NATIVE_SESSION_UNAVAILABLE: &str = "Native sign-in is temporarily unavailable. Try again.";
+pub const NATIVE_SESSION_UNAVAILABLE: &str = "Couldn't reach the sign-in service right now.";
 pub const UNENCRYPTED_CREDENTIALS_NOTICE: &str = "Your session is stored unencrypted in a private file for this Sprocket profile. To require the operating system keyring, run sprocket logout, then sprocket login --credential-store keyring.";
 
 #[derive(Clone, Debug)]

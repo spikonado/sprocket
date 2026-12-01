@@ -130,9 +130,7 @@ export default function SpikonadoUsage() {
 		return (
 			<div>
 				<SectionLabel>Subscription Tier</SectionLabel>
-				<p className="text-muted-foreground mt-3 text-sm">
-					Couldn’t load your usage right now. Try again in a moment.
-				</p>
+				<p className="text-muted-foreground mt-3 text-sm">Couldn't load your usage right now.</p>
 			</div>
 		);
 	}

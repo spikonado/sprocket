@@ -29,6 +29,7 @@ import {
 	convexAuthUserId,
 	reconcileNativeAuthentication,
 	retryConvexAuthentication,
+	retrySessionRefresh,
 	signIn,
 	signOut as authSignOut,
 	signUp
@@ -452,6 +453,7 @@ export default function App({
 
 	const [autoSubmitComposerContinuation, setAutoSubmitComposerContinuation] = useState(false);
 	const [currentError, setCurrentError] = useState<string | null>(null);
+	const [retryingSession, setRetryingSession] = useState(false);
 
 	const [pendingAgentLaunches, setPendingAgentLaunches] = useState<PendingAgentLaunches>({});
 	const [hasResolvedInitialSelection, setHasResolvedInitialSelection] = useState(false);
@@ -895,7 +897,6 @@ export default function App({
 	const conversationError =
 		(currentThreadId && transcript.threadId === currentThreadId ? transcript.error : null) ??
 		currentError ??
-		auth.error ??
 		(queryError ? convexClientErrorMessage(queryError) : null);
 
 	const runError =
@@ -912,6 +913,17 @@ export default function App({
 		!hasPendingAgentLaunch &&
 		((!isRunInProgress && isLatestRunReady) || pendingAgentQuestion)
 	);
+
+	async function handleRetrySessionRefresh() {
+		if (retryingSession) return;
+		setRetryingSession(true);
+
+		try {
+			await retrySessionRefresh();
+		} finally {
+			setRetryingSession(false);
+		}
+	}
 
 	const recentProjectDirectories = useMemo(() => {
 		const seen = new Set<string>();
@@ -2692,6 +2704,15 @@ export default function App({
 															<ConversationNotices
 																key={currentThreadId}
 																error={conversationError}
+																authError={
+																	auth.error
+																		? {
+																				message: auth.error,
+																				retrying: retryingSession,
+																				onRetry: () => void handleRetrySessionRefresh()
+																			}
+																		: null
+																}
 																runError={runError}
 																reconnecting={Boolean(
 																	currentThreadId &&
