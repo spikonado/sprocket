@@ -179,9 +179,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 			<ToolRowIcon name={row.name} iconUrl={mcpServer?.iconUrl} />
 			{isServiceCall ? (
 				<>
-					{mcpServer ? (
-						<span className="text-foreground/85 shrink-0 font-medium">{mcpServer.name}</span>
-					) : null}
+					{mcpServer ? <span className="shrink-0">{mcpServer.name}</span> : null}
 					{mcpServer && mcp.tool ? (
 						<span className="text-muted-foreground/50 shrink-0" aria-hidden="true">
 							·
@@ -199,7 +197,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 			) : isMcpWithServer ? (
 				<>
 					{row.label ? <span className="shrink-0">{row.label}:</span> : null}
-					<span className="text-foreground/85 shrink-0 font-medium">{mcpServer.name}</span>
+					<span className="shrink-0">{mcpServer.name}</span>
 					{!isListedTools && summary ? (
 						<span className="text-muted-foreground/50 shrink-0" aria-hidden="true">
 							·
