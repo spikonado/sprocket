@@ -260,6 +260,7 @@ it('renders markdown files in preview by default and reflects edits when switchi
 	await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Updated'));
 
 	const previewPanel = screen.getByRole('tabpanel', { name: 'Preview' });
+	expect(previewPanel.tabIndex).toBe(0);
 	previewPanel.focus();
 	expect(document.activeElement).toBe(previewPanel);
 	fireEvent.keyDown(previewPanel, { key: 's', ctrlKey: true });

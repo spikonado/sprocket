@@ -497,8 +497,8 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 					id={`${viewId}-panel-preview`}
 					role="tabpanel"
 					aria-labelledby={`${viewId}-tab-preview`}
-					tabIndex={-1}
-					className={`min-h-0 flex-1 overflow-auto focus:outline-none ${previewKind === 'wiring' ? 'px-4' : 'p-4'}`}
+					tabIndex={0}
+					className={`focus-visible:ring-ring min-h-0 flex-1 overflow-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ${previewKind === 'wiring' ? 'px-4' : 'p-4'}`}
 				>
 					{previewKind === 'wiring' ? (
 						<LazyWiringView
