@@ -548,7 +548,7 @@ async function recordContextHandoff(
 
 	for (const [index, call] of (args.handoffCalls ?? []).entries()) {
 		await recordModelCallUsage(ctx, thread, {
-			runId: run._id,
+			run,
 			eventId: `handoff:${args.claimId}:${args.completionAttemptSeq}:${index}`,
 			call
 		});
@@ -779,7 +779,7 @@ export const recordModelCall = mutation({
 		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 
 		await recordModelCallUsage(ctx, thread, {
-			runId: run._id,
+			run,
 			eventId: `call:${args.claimId}:${args.callSeq}`,
 			call: args.call
 		});
@@ -971,7 +971,8 @@ export const finalizeCompletionCall = mutation({
 			const settledPart = await recordToolTranscript(ctx, {
 				threadId: run.threadId,
 				runId: run._id,
-				job
+				job,
+				preserveExistingDisplay: true
 			});
 
 			if (settledPart) settledParts.push(settledPart);
@@ -983,7 +984,7 @@ export const finalizeCompletionCall = mutation({
 
 			if (args.usage.call) {
 				await recordModelCallUsage(ctx, thread, {
-					runId: run._id,
+					run,
 					eventId: `turn:${args.claimId}:${args.attemptSeq}`,
 					call: args.usage.call
 				});

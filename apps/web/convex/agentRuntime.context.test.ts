@@ -194,6 +194,11 @@ describe('agentRuntime context accounting', () => {
 			status: 'completed'
 		});
 
+		const settledRun = await t.run((ctx) => ctx.db.get('runs', runId));
+		expect(settledRun?.usageTotals).toEqual([
+			expect.objectContaining({ calls: 1, standard: callTokens, longContext: emptyTokens })
+		]);
+
 		vi.setSystemTime(new Date('2026-08-02T00:00:30.000Z'));
 		await recordCall(2, modelCall({ longContext: true }));
 
@@ -239,6 +244,11 @@ describe('agentRuntime context accounting', () => {
 			])
 		);
 
+		const updatedRun = await t.run((ctx) => ctx.db.get('runs', runId));
+		expect(updatedRun?.usageTotals).toEqual([
+			expect.objectContaining({ calls: 2, standard: callTokens, longContext: callTokens })
+		]);
+
 		expect(await asUser.query(api.aiUsage.getRunUsage, { runId })).toEqual([
 			expect.objectContaining({ calls: 2, standard: callTokens, longContext: callTokens })
 		]);
@@ -254,6 +264,111 @@ describe('agentRuntime context accounting', () => {
 				bucketStart: Date.parse('2026-08-02T00:00:00.000Z'),
 				...secondCall
 			})
+		]);
+	});
+
+	it('rolls up large usage histories in bounded continuations without blocking questions or miscounting late calls', async () => {
+		vi.useFakeTimers();
+
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+		const executionSecret = 'bounded-usage-rollup-secret';
+
+		const { runId } = await createQueuedRun(
+			t,
+			asUser,
+			threadId,
+			'bounded-usage-rollup',
+			executionSecret,
+			'Continue'
+		);
+
+		const questionId = await t.run(async (ctx) => {
+			const call = modelCall();
+
+			const jobId = await ctx.db.insert('executorJobs', {
+				runId,
+				threadId,
+				kind: 'ask_question',
+				toolInvocationId: 'ask-1',
+				status: 'completed',
+				enqueuedAt: Date.now(),
+				completedAt: Date.now(),
+				sequence: 0
+			});
+
+			for (let index = 0; index < 260; index++) {
+				await ctx.db.insert('modelCallUsage', {
+					userId: 'user-1',
+					runId,
+					eventId: `call:claim-b:${String(index).padStart(4, '0')}`,
+					...call
+				});
+			}
+
+			return await ctx.db.insert('agentQuestions', {
+				threadId,
+				runId,
+				jobId,
+				sequence: 0,
+				question: 'Proceed?',
+				options: [{ id: 'yes', label: 'Yes' }],
+				status: 'pending'
+			});
+		});
+
+		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
+			runId,
+			executionSecret,
+			status: 'completed'
+		});
+
+		const midState = await t.run(async (ctx) => ({
+			run: await ctx.db.get('runs', runId),
+			question: await ctx.db.get('agentQuestions', questionId),
+			executionState: await ctx.db
+				.query('runExecutionStates')
+				.withIndex('by_runId', (q) => q.eq('runId', runId))
+				.unique()
+		}));
+
+		expect(midState.run?.status).toBe('completed');
+		expect(midState.question?.requiresContinuation).toBe(true);
+		expect(midState.run?.usageTotals).toBeUndefined();
+		expect(midState.executionState?.usageRollup?.cursor).toBe('call:claim-b:0255');
+		expect(midState.executionState?.usageRollup?.totals).toEqual([
+			expect.objectContaining({ calls: 256 })
+		]);
+
+		await asUser.mutation(api.agentRuntime.recordModelCall, {
+			runId,
+			claimId: 'claim-a',
+			callSeq: 1,
+			call: modelCall(),
+			executionSecret
+		});
+		await asUser.mutation(api.agentRuntime.recordModelCall, {
+			runId,
+			claimId: 'claim-c',
+			callSeq: 1,
+			call: modelCall(),
+			executionSecret
+		});
+
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+		const finalState = await t.run(async (ctx) => ({
+			run: await ctx.db.get('runs', runId),
+			executionState: await ctx.db
+				.query('runExecutionStates')
+				.withIndex('by_runId', (q) => q.eq('runId', runId))
+				.unique()
+		}));
+
+		expect(finalState.executionState?.usageRollup).toBeUndefined();
+		expect(finalState.run?.usageTotals).toEqual([expect.objectContaining({ calls: 262 })]);
+		expect(await asUser.query(api.aiUsage.getRunUsage, { runId })).toEqual([
+			expect.objectContaining({ calls: 262 })
 		]);
 	});
 

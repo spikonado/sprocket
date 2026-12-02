@@ -78,6 +78,10 @@ export const getRunUsage = query({
 	handler: async (ctx, args) => {
 		const run = await getOwnedRun(ctx.db, await getUserId(ctx), args.runId);
 
+		if (run.usageTotals !== undefined) {
+			return run.usageTotals;
+		}
+
 		const calls = await ctx.db
 			.query('modelCallUsage')
 			.withIndex('by_runId_eventId', (q) => q.eq('runId', run._id))

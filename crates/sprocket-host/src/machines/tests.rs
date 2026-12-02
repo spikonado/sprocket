@@ -143,7 +143,7 @@ async fn registration_for_one_account_does_not_block_other_accounts() {
     let _ = tokio::fs::remove_dir_all(dir).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_registration_keeps_an_existing_presence() {
     let (dir, manager) = manager_for_test();
     {
@@ -152,6 +152,7 @@ async fn failed_registration_keeps_an_existing_presence() {
             "user-a".into(),
             AccountPresence {
                 heartbeat: tokio::spawn(std::future::pending()),
+                last_confirmed_at: Instant::now(),
             },
         );
     }
@@ -159,7 +160,13 @@ async fn failed_registration_keeps_an_existing_presence() {
     manager
         .register("user-a")
         .await
-        .expect_err("registration still authenticates with Convex");
+        .expect("fresh presence reuses existing registration without network I/O");
+
+    tokio::time::advance(REGISTRATION_FRESHNESS).await;
+    manager
+        .register("user-a")
+        .await
+        .expect_err("stale presence must re-register with Convex");
     {
         let accounts = manager.accounts.lock().await;
         let presence = accounts.get("user-a").expect("presence");
@@ -182,6 +189,7 @@ async fn failed_heartbeat_keeps_cached_presence() {
             "user-a".into(),
             AccountPresence {
                 heartbeat: tokio::spawn(std::future::pending()),
+                last_confirmed_at: Instant::now(),
             },
         );
     }
@@ -225,6 +233,7 @@ async fn heartbeat_loop_retries_after_a_transient_failure() {
             "user-a".into(),
             AccountPresence {
                 heartbeat: tokio::spawn(std::future::pending()),
+                last_confirmed_at: Instant::now(),
             },
         );
     }
@@ -257,6 +266,7 @@ async fn heartbeat_loop_stops_once_presence_is_gone() {
             "user-a".into(),
             AccountPresence {
                 heartbeat: tokio::spawn(std::future::pending()),
+                last_confirmed_at: Instant::now(),
             },
         );
     }

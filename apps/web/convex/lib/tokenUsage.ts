@@ -1,10 +1,30 @@
-import type { Doc, Id } from '@convex/_generated/dataModel';
+import type { Doc } from '@convex/_generated/dataModel';
 import type { MutationCtx } from '@convex/_generated/server';
-import type { ModelCallUsage, TokenCounts, TokenUsageTotals } from '@convex/lib/validators';
+import { getRunExecutionState } from '@convex/lib/runExecution';
+import {
+	isRunFinalStatus,
+	type ModelCallUsage,
+	type TokenCounts,
+	type TokenUsageTotals
+} from '@convex/lib/validators';
 
 const HOUR_MS = 60 * 60 * 1000;
 
 const DAY_MS = 24 * HOUR_MS;
+
+const utf8Encoder = new TextEncoder();
+
+function isAtOrBeforeUtf8(a: string, b: string): boolean {
+	const aBytes = utf8Encoder.encode(a);
+	const bBytes = utf8Encoder.encode(b);
+	const length = Math.min(aBytes.length, bBytes.length);
+
+	for (let i = 0; i < length; i++) {
+		if (aBytes[i] !== bBytes[i]) return aBytes[i] < bBytes[i];
+	}
+
+	return aBytes.length <= bBytes.length;
+}
 
 export const emptyCounts: TokenCounts = {
 	inputTokens: 0,
@@ -16,12 +36,14 @@ export const emptyCounts: TokenCounts = {
 
 type UsageTotals = Pick<TokenUsageTotals, 'calls' | 'standard' | 'longContext'>;
 
-function totalsKey(call: ModelCallUsage) {
+type TotalsKey = Pick<TokenUsageTotals, 'provider' | 'model' | 'serviceTier' | 'cacheWriteTtl'>;
+
+function totalsKey(entry: TotalsKey): TotalsKey {
 	return {
-		provider: call.provider,
-		model: call.model,
-		serviceTier: call.serviceTier,
-		cacheWriteTtl: call.cacheWriteTtl
+		provider: entry.provider,
+		model: entry.model,
+		serviceTier: entry.serviceTier,
+		cacheWriteTtl: entry.cacheWriteTtl
 	};
 }
 
@@ -61,15 +83,24 @@ function addCall(totals: UsageTotals | null, call: ModelCallUsage): UsageTotals 
 	};
 }
 
-export function sumModelCalls(calls: readonly ModelCallUsage[]): TokenUsageTotals[] {
+export function sumModelCalls(
+	calls: readonly ModelCallUsage[],
+	initialTotals: readonly TokenUsageTotals[] = []
+): TokenUsageTotals[] {
 	const totals = new Map<string, TokenUsageTotals>();
 
-	for (const call of calls) {
-		const key = JSON.stringify(totalsKey(call));
+	for (const entry of initialTotals) {
+		const key = totalsKey(entry);
+		totals.set(JSON.stringify(key), { ...entry });
+	}
 
-		totals.set(key, {
-			...totalsKey(call),
-			...addCall(totals.get(key) ?? null, call)
+	for (const call of calls) {
+		const key = totalsKey(call);
+		const keyId = JSON.stringify(key);
+
+		totals.set(keyId, {
+			...key,
+			...addCall(totals.get(keyId) ?? null, call)
 		});
 	}
 
@@ -150,7 +181,7 @@ export async function recordModelCallUsage(
 	ctx: MutationCtx,
 	thread: Doc<'threadRecords'>,
 	args: {
-		runId: Id<'runs'>;
+		run: Pick<Doc<'runs'>, '_id' | 'status' | 'usageTotals'>;
 		eventId: string;
 		call: ModelCallUsage;
 	}
@@ -160,7 +191,7 @@ export async function recordModelCallUsage(
 	const existing = await ctx.db
 		.query('modelCallUsage')
 		.withIndex('by_runId_eventId', (query) =>
-			query.eq('runId', args.runId).eq('eventId', args.eventId)
+			query.eq('runId', args.run._id).eq('eventId', args.eventId)
 		)
 		.unique();
 
@@ -168,7 +199,7 @@ export async function recordModelCallUsage(
 
 	await ctx.db.insert('modelCallUsage', {
 		userId: thread.userId,
-		runId: args.runId,
+		runId: args.run._id,
 		eventId: args.eventId,
 		...args.call
 	});
@@ -177,4 +208,21 @@ export async function recordModelCallUsage(
 	await addToThreadTotals(ctx, thread, args.call);
 	await addToUserBucket(ctx, thread.userId, 'hour', now, args.call);
 	await addToUserBucket(ctx, thread.userId, 'day', now, args.call);
+
+	if (args.run.usageTotals !== undefined) {
+		const nextTotals = sumModelCalls([args.call], args.run.usageTotals);
+		await ctx.db.patch('runs', args.run._id, { usageTotals: nextTotals });
+		args.run.usageTotals = nextTotals;
+	} else if (isRunFinalStatus(args.run.status)) {
+		const state = await getRunExecutionState(ctx.db, args.run._id);
+
+		if (state?.usageRollup && isAtOrBeforeUtf8(args.eventId, state.usageRollup.cursor)) {
+			await ctx.db.patch('runExecutionStates', state._id, {
+				usageRollup: {
+					cursor: state.usageRollup.cursor,
+					totals: sumModelCalls([args.call], state.usageRollup.totals)
+				}
+			});
+		}
+	}
 }

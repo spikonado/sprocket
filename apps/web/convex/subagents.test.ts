@@ -742,11 +742,12 @@ describe('subagent tool job results', () => {
 					jobId: job.jobId
 				})
 			).resolves.toMatchObject({ status: 'completed', result });
-			expect(await t.run((ctx) => ctx.db.get('executorJobs', job.jobId))).toMatchObject({
+			const storedJob = await t.run((ctx) => ctx.db.get('executorJobs', job.jobId));
+			expect(storedJob).toMatchObject({
 				kind,
-				payload,
-				result
+				payload
 			});
+			expect(storedJob?.result).toBeUndefined();
 		}
 	);
 });

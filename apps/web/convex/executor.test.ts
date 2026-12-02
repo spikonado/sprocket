@@ -323,7 +323,7 @@ describe('executor', () => {
 				})
 			).resolves.toBe(true);
 			const job = await t.run(async (ctx) => ctx.db.get('executorJobs', jobId));
-			expect(job?.result).toEqual(result);
+			expect(job?.result).toBeUndefined();
 			const parts = await readTranscriptRange(asUser, threadId, 0, 3);
 			expect(parts.parts.find((part) => part.tool?.status === 'completed')?.tool?.output).toEqual(
 				result
@@ -423,8 +423,8 @@ describe('executor', () => {
 		).resolves.toBe(true);
 
 		const job = await t.run(async (ctx) => ctx.db.get('executorJobs', jobId));
-		expect(job).toMatchObject({ kind, payload, status: 'completed', result });
-		expect(job?.result).not.toHaveProperty('sessionId');
+		expect(job).toMatchObject({ kind, payload, status: 'completed' });
+		expect(job?.result).toBeUndefined();
 
 		const parts = await readTranscriptRange(asUser, threadId, 0, 3);
 		expect(parts.parts.filter((part) => part.tool?.name === kind).map((part) => part.tool)).toEqual(
@@ -433,10 +433,15 @@ describe('executor', () => {
 				expect.objectContaining({
 					status: 'completed',
 					input: displayInput,
-					callId: `call-${kind}`
+					callId: `call-${kind}`,
+					output: result
 				})
 			]
 		);
+		expect(
+			parts.parts.find((part) => part.tool?.name === kind && part.tool.status === 'completed')?.tool
+				?.output
+		).not.toHaveProperty('sessionId');
 	});
 
 	it.each([
@@ -578,9 +583,13 @@ describe('executor', () => {
 						})
 					).resolves.toBe(true);
 
-					const stored = await t.run(async (ctx) => ctx.db.get('executorJobs', jobId));
+					const snapshot = await asUser.query(api.executor.getJob, {
+						runId,
+						jobId,
+						executionSecret
+					});
 
-					expect(stored?.result).toEqual(result);
+					expect(snapshot?.result).toEqual(result);
 				}
 			}
 		}
@@ -609,16 +618,14 @@ describe('executor', () => {
 		}));
 
 		expect(state.job).toMatchObject({
+			status: 'completed'
+		});
+		expect(state.job?.result).toBeUndefined();
+		expect(
+			await asUser.query(api.executor.getJob, { runId, jobId, executionSecret })
+		).toMatchObject({
 			status: 'completed',
-			result: {
-				output: 'hi',
-				exitCode: 0,
-				success: true,
-				running: false,
-				timedOut: false,
-				completeLogPath: '/transcripts/command/output.log',
-				eventsPath: '/transcripts/command/events.jsonl'
-			}
+			result: commandResult
 		});
 		expect(state.job?.completedAt).toBeTypeOf('number');
 		expect(state.run?.status).toBe('running');
