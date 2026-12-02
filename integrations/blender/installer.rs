@@ -28,6 +28,7 @@ struct Release {
 
 pub struct BlenderIntegration {
     tool: IntegrationTool,
+    resources: PathBuf,
     addon: Asset,
     client: reqwest::Client,
     lifecycle: Lifecycle,
@@ -38,6 +39,7 @@ impl BlenderIntegration {
         let release: Release = serde_json::from_str(RELEASES)?;
         Ok(Self {
             tool: IntegrationTool::new(data_dir, "blender", RELEASES, unpack::unpack)?,
+            resources: data_dir.join("blender"),
             addon: release.addon,
             client: large_download_client()?,
             lifecycle: Lifecycle::default(),
@@ -48,15 +50,8 @@ impl BlenderIntegration {
         self.tool.bin_dir()
     }
 
-    fn resources_dir(&self) -> PathBuf {
-        self.bin_dir()
-            .parent()
-            .expect("Blender version directory")
-            .join("user")
-    }
-
     fn configured(&self) -> bool {
-        std::fs::read_to_string(self.resources_dir().join(SETUP_MARKER))
+        std::fs::read_to_string(self.resources.join(SETUP_MARKER))
             .is_ok_and(|pin| pin == self.addon.checksum.sha256)
     }
 
@@ -64,7 +59,7 @@ impl BlenderIntegration {
         if self.tool.installed_version().is_none() {
             return Vec::new();
         }
-        let resources = self.resources_dir();
+        let resources = &self.resources;
         [
             ("BLENDER_USER_RESOURCES", resources.clone()),
             ("BLENDER_USER_CONFIG", resources.join("config")),
@@ -83,9 +78,7 @@ impl BlenderIntegration {
             Activity::Failed(error) => SoftwareState::Retry { error },
             Activity::Idle => match self.tool.software_state() {
                 state if !state.is_available() || self.configured() => state,
-                _ if self.resources_dir().join(SETUP_MARKER).is_file() => {
-                    SoftwareState::UpdateAvailable
-                }
+                _ if self.resources.join(SETUP_MARKER).is_file() => SoftwareState::UpdateAvailable,
                 _ => SoftwareState::NotInstalled,
             },
         }
@@ -98,7 +91,7 @@ impl BlenderIntegration {
         if self.configured() {
             return Ok(());
         }
-        let resources = self.resources_dir();
+        let resources = &self.resources;
         tokio::fs::create_dir_all(&resources).await?;
         let temporary = tempfile::tempdir_in(version)?;
         let archive = temporary.path().join("mcp.zip");
@@ -166,7 +159,13 @@ impl Software for BlenderIntegration {
     }
 
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
-        Box::pin(self.lifecycle.run(self.tool.uninstall()))
+        Box::pin(self.lifecycle.run(async {
+            self.tool.uninstall().await?;
+            match tokio::fs::remove_dir_all(&self.resources).await {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+                _ => Ok(()),
+            }
+        }))
     }
 }
 

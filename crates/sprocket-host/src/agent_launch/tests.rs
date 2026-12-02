@@ -40,3 +40,37 @@ fn requires_fast_mode() {
     json["serviceTier"] = "fast".into();
     assert!(serde_json::from_value::<AgentLaunchRequest>(json).is_err());
 }
+
+#[tokio::test]
+async fn commands_pick_up_blender_installed_during_a_run() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::load(crate::HostConfig {
+        data_dir: directory.path().into(),
+        convex_deployment_url: "https://example.convex.cloud".into(),
+        native_login_callback_url: "http://localhost/auth/callback".into(),
+        browser_sessions: None,
+        temporary: true,
+    })
+    .unwrap();
+    assert!(
+        !command_environment(&host)
+            .await
+            .iter()
+            .any(|(key, _)| key == "BLENDER_USER_CONFIG")
+    );
+
+    let bin = host.blender.bin_dir();
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(
+        bin.join(format!("blender{}", std::env::consts::EXE_SUFFIX)),
+        "native app",
+    )
+    .unwrap();
+    let installed = command_environment(&host).await;
+    assert!(installed.contains(&(
+        "BLENDER_USER_CONFIG".into(),
+        directory.path().join("blender/config").into_os_string(),
+    )));
+    let path = installed.iter().find(|(key, _)| key == "PATH").unwrap();
+    assert_eq!(std::env::split_paths(&path.1).next().unwrap(), bin);
+}
