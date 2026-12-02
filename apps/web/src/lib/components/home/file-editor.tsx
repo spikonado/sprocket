@@ -4,8 +4,10 @@ import { Compartment, EditorState, type Extension, type Text } from '@codemirror
 import { keymap } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
 import { basicSetup, EditorView } from 'codemirror';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import ChatMarkdown from '$lib/components/chat-markdown';
 import KicadViewer from '$lib/components/home/kicad-viewer';
+import LazyWiringView from '$lib/components/lazy-wiring-view';
 import { workspaceImageUrl } from '$lib/chat/markdown-images';
 import { leafName, type FileDraft, type FileSave } from '$lib/chat/side-panel';
 import { usePageVisible } from '$lib/page-visibility';
@@ -33,9 +35,30 @@ type Status =
 	| { kind: 'unsupported'; message: string }
 	| { kind: 'error'; message: string };
 
+type PreviewKind = 'markdown' | 'wiring';
+
+type FileViewMode = 'preview' | 'edit';
+
 const RECONNECT_MS = 1_000;
 
 const IMAGE_EXTENSIONS = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+
+const MARKDOWN_EXTENSIONS = /\.(?:md|markdown)$/i;
+
+const WIRING_EXTENSIONS = /\.wiring\.json$/i;
+
+const FILE_VIEW_TABS = [
+	{ id: 'preview', label: 'Preview' },
+	{ id: 'edit', label: 'Edit' }
+] as const satisfies readonly { id: FileViewMode; label: string }[];
+
+function filePreviewKind(path: string): PreviewKind | null {
+	if (WIRING_EXTENSIONS.test(path)) return 'wiring';
+
+	if (MARKDOWN_EXTENSIONS.test(path)) return 'markdown';
+
+	return null;
+}
 
 const editorTheme = EditorView.theme({
 	'&': { height: '100%', fontSize: '12.5px', backgroundColor: 'var(--background)' },
@@ -88,10 +111,14 @@ function ImagePreview({ file }: { file: WorkspaceFileTarget }) {
 }
 
 function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange, onSaved }: Props) {
+	const previewKind = filePreviewKind(file.path);
 	const [status, setStatus] = useState<Status>({ kind: 'loading' });
+	const [viewMode, setViewMode] = useState<FileViewMode>('preview');
+	const [previewContent, setPreviewContent] = useState('');
 	const [readError, setReadError] = useState<string | null>(null);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [diskChange, setDiskChange] = useState<WorkspaceFileContent | null>(null);
+	const viewId = useId();
 	const containerRef = useRef<HTMLDivElement>(null);
 	const viewRef = useRef<EditorView | null>(null);
 	const savedDoc = useRef<Text | null>(null);
@@ -102,6 +129,7 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 	const language = useRef(new Compartment());
 	const latest = useRef({ api, file, onDraftChange, onSaved });
 	latest.current = { api, file, onDraftChange, onSaved };
+	const showPreview = previewKind !== null && viewMode === 'preview';
 
 	const actions = useRef<{
 		save: (overwrite: boolean) => void;
@@ -158,9 +186,22 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 		void loadLanguage(view);
 		savedDoc.current = base ?? view.state.doc;
 		version.current = nextVersion;
+
+		if (filePreviewKind(latest.current.file.path) !== null) {
+			setPreviewContent(view.state.doc.toString());
+		}
+
 		setDiskChange(null);
 		setSaveError(null);
 		reportDraft();
+	}
+
+	function selectView(next: FileViewMode) {
+		if (next === 'preview' && viewRef.current) {
+			setPreviewContent(viewRef.current.state.doc.toString());
+		}
+
+		setViewMode(next);
 	}
 
 	async function loadLanguage(view: EditorView) {
@@ -294,8 +335,13 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 	}, [saved]);
 
 	useEffect(() => {
-		if (viewRef.current) void loadLanguage(viewRef.current);
-	}, [file.workspacePath, file.path]);
+		if (!viewRef.current) return;
+		void loadLanguage(viewRef.current);
+
+		if (previewKind !== null) {
+			setPreviewContent(viewRef.current.state.doc.toString());
+		}
+	}, [file.workspacePath, file.path, previewKind]);
 
 	useEffect(() => {
 		if (!api || !active || !visible) return;
@@ -346,7 +392,68 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 	}, [api, active, visible, file.workspacePath, file.path]);
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col">
+		<div
+			className="flex min-h-0 flex-1 flex-col"
+			onKeyDown={(event) => {
+				if (showPreview && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+					event.preventDefault();
+					actions.current.save(false);
+				}
+			}}
+		>
+			{previewKind !== null ? (
+				<div className="border-hairline flex shrink-0 items-center border-b px-2 py-1.5">
+					<div
+						role="tablist"
+						aria-label="File view"
+						aria-orientation="horizontal"
+						className="bg-muted flex shrink-0 rounded-full p-0.5 text-xs"
+						onKeyDown={(event) => {
+							const next =
+								event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+									? viewMode === 'preview'
+										? 1
+										: 0
+									: event.key === 'Home'
+										? 0
+										: event.key === 'End'
+											? FILE_VIEW_TABS.length - 1
+											: null;
+
+							if (next === null) return;
+							event.preventDefault();
+							selectView(FILE_VIEW_TABS[next].id);
+							const button = event.currentTarget.children[next];
+
+							if (button instanceof HTMLElement) button.focus();
+						}}
+					>
+						{FILE_VIEW_TABS.map((item) => {
+							const selected = viewMode === item.id;
+
+							return (
+								<button
+									key={item.id}
+									id={`${viewId}-tab-${item.id}`}
+									type="button"
+									role="tab"
+									aria-selected={selected}
+									aria-controls={`${viewId}-panel-${item.id}`}
+									tabIndex={selected ? 0 : -1}
+									onClick={() => selectView(item.id)}
+									className={`focus-visible:ring-ring rounded-full px-2.5 py-0.5 transition focus-visible:ring-2 focus-visible:outline-none ${
+										selected
+											? 'bg-background text-foreground shadow-sm'
+											: 'text-muted-foreground hover:text-foreground'
+									}`}
+								>
+									{item.label}
+								</button>
+							);
+						})}
+					</div>
+				</div>
+			) : null}
 			{diskChange ? (
 				<div
 					role="alert"
@@ -385,9 +492,41 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 					{status.kind === 'loading' ? 'Loading…' : status.message}
 				</p>
 			) : null}
+			{status.kind === 'text' && showPreview ? (
+				<div
+					id={`${viewId}-panel-preview`}
+					role="tabpanel"
+					aria-labelledby={`${viewId}-tab-preview`}
+					className={`min-h-0 flex-1 overflow-auto ${previewKind === 'wiring' ? 'px-4' : 'p-4'}`}
+				>
+					{previewKind === 'wiring' ? (
+						<LazyWiringView
+							source={previewContent}
+							fallback={
+								<pre className="h-full overflow-auto py-3 text-[13px] leading-6">
+									<code>{previewContent}</code>
+								</pre>
+							}
+						/>
+					) : (
+						<ChatMarkdown
+							content={previewContent}
+							className="text-foreground text-sm"
+							openLinksInNewTab
+							imageScope={{
+								workspacePath: file.workspacePath,
+								documentPath: file.path
+							}}
+						/>
+					)}
+				</div>
+			) : null}
 			<div
 				ref={containerRef}
-				hidden={status.kind !== 'text'}
+				id={previewKind !== null ? `${viewId}-panel-edit` : undefined}
+				role={previewKind !== null ? 'tabpanel' : undefined}
+				aria-labelledby={previewKind !== null ? `${viewId}-tab-edit` : undefined}
+				hidden={status.kind !== 'text' || showPreview}
 				className="file-editor min-h-0 flex-1 overflow-hidden"
 			/>
 		</div>

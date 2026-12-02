@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EditorView } from 'codemirror';
 import { Text } from '@codemirror/state';
 import { expect, it, vi } from 'vitest';
@@ -223,4 +223,88 @@ it('offers a reload only once the conflicting disk state is read', async () => {
 	act(() => document.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
 	expect(editorView().state.doc.toString()).toBe('theirs');
 	expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('renders markdown files in preview by default and reflects edits when switching tabs', async () => {
+	const markdownFile = { workspacePath: '/repo', path: 'docs/README.md' };
+	const initial = '# Hello\n\nSee ![board](./board.png).';
+
+	const { api } = editorApi({
+		content: initial,
+		version: 'v1',
+		size: initial.length,
+		unsupported: null
+	});
+
+	const { container } = render(
+		<FileEditor api={api} file={markdownFile} active onDraftChange={vi.fn()} onSaved={vi.fn()} />
+	);
+
+	const previewTab = screen.getByRole('tab', { name: 'Preview' });
+	const editTab = screen.getByRole('tab', { name: 'Edit' });
+	expect(previewTab.getAttribute('aria-selected')).toBe('true');
+
+	await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Hello'));
+	expect(container.querySelector('.file-editor')?.hasAttribute('hidden')).toBe(true);
+	expect(container.querySelector('img')?.getAttribute('src')).toContain('docs%2F.%2Fboard.png');
+
+	fireEvent.click(editTab);
+	expect(editTab.getAttribute('aria-selected')).toBe('true');
+	expect(container.querySelector('.file-editor')?.hasAttribute('hidden')).toBe(false);
+
+	editorView().dispatch({ changes: { from: 0, to: 7, insert: '# Updated' } });
+	fireEvent.click(previewTab);
+
+	await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Updated'));
+});
+
+it('renders wiring diagrams in preview by default and allows switching to edit', async () => {
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			observe() {}
+			disconnect() {}
+		}
+	);
+
+	const wiringFile = { workspacePath: '/repo', path: 'docs/bench.wiring.json' };
+
+	const wiringSource = JSON.stringify({
+		title: 'Bench test',
+		parts: [
+			{ id: 'mcu', name: 'MCU', pins: { right: ['3V3', 'GND'] } },
+			{ id: 'sensor', name: 'Sensor', pins: { left: ['VCC', 'GND'] } }
+		],
+		steps: [
+			{
+				title: 'Power',
+				wires: [
+					{ from: 'mcu.3V3', to: 'sensor.VCC', color: 'red' },
+					{ from: 'mcu.GND', to: 'sensor.GND', color: 'black' }
+				]
+			}
+		]
+	});
+
+	const { api } = editorApi({
+		content: wiringSource,
+		version: 'v1',
+		size: wiringSource.length,
+		unsupported: null
+	});
+
+	try {
+		const { container } = render(
+			<FileEditor api={api} file={wiringFile} active onDraftChange={vi.fn()} onSaved={vi.fn()} />
+		);
+
+		await waitFor(() => expect(screen.getByText('Bench test')).toBeTruthy());
+		expect(container.querySelector('.file-editor')?.hasAttribute('hidden')).toBe(true);
+
+		fireEvent.click(screen.getByRole('tab', { name: 'Edit' }));
+		expect(container.querySelector('.file-editor')?.hasAttribute('hidden')).toBe(false);
+		expect(editorView().state.doc.toString()).toBe(wiringSource);
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
