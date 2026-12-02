@@ -69,7 +69,7 @@ export default function TranscriptModelViewer({
 	const target =
 		fileLinks && decodedPath ? fileLinkTarget(decodedPath, fileLinks.roots, imageScope) : null;
 
-	const format = detectModelFormat(decodedPath, { stripQuery: true });
+	const format = detectModelFormat(decodedPath);
 	const url = markdownModelUrl(path, imageScope);
 	const name = leafName(decodedPath);
 	const title = alt.trim() || name;

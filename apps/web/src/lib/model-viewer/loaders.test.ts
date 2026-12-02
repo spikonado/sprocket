@@ -4,10 +4,9 @@ import { loadModel } from '$lib/model-viewer/loaders';
 import { detectModelFormat, workspaceModelUrl } from '$lib/viewer-3d/formats';
 
 describe('3D model loaders and format detection', () => {
-	it('preserves literal # and ? in filesystem paths while stripping URL queries when requested', () => {
+	it('preserves literal # and ? in filesystem paths and workspace model URLs', () => {
 		expect(detectModelFormat('cad/bracket#2.stl')).toBe('stl');
 		expect(detectModelFormat('cad/part?rev1.step')).toBe('step');
-		expect(detectModelFormat('cad/part.step?v=2#section', { stripQuery: true })).toBe('step');
 
 		const hashUrl = workspaceModelUrl({ workspacePath: '/repo', path: 'cad/bracket#2.stl' });
 		const queryUrl = workspaceModelUrl({ workspacePath: '/repo', path: 'cad/part?rev1.step' });

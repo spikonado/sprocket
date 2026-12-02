@@ -34,16 +34,12 @@ const FORMAT_LABELS: Record<ModelFormat, string> = {
 	ply: 'PLY'
 };
 
-export function detectModelFormat(
-	path: string,
-	options?: { stripQuery?: boolean }
-): ModelFormat | null {
-	const clean = options?.stripQuery ? path.split(/[?#]/, 1)[0] : path;
-	const dot = clean.lastIndexOf('.');
+export function detectModelFormat(path: string): ModelFormat | null {
+	const dot = path.lastIndexOf('.');
 
 	if (dot < 0) return null;
 
-	return FORMAT_BY_EXTENSION.get(clean.slice(dot + 1).toLowerCase()) ?? null;
+	return FORMAT_BY_EXTENSION.get(path.slice(dot + 1).toLowerCase()) ?? null;
 }
 
 export function modelFormatLabel(format: ModelFormat): string {
