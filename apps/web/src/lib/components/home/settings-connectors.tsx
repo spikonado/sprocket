@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
 	builtInId,
+	hasLocalAccess,
 	hasRemoteMcp,
 	integrationCatalog,
 	integrationEnabled,
@@ -59,7 +60,9 @@ type Selection =
 	| { type: 'remote'; integrationId: string }
 	| { type: 'catalog'; entry: RemoteMcpIntegration };
 
-const localPackages = integrationCatalog.filter((entry) => entry.installer && !hasRemoteMcp(entry));
+const localPackages = integrationCatalog.filter(
+	(entry) => !hasRemoteMcp(entry) && hasLocalAccess(entry)
+);
 
 function selectionId(
 	selection: Selection | null,
@@ -241,7 +244,9 @@ function ConnectorList({
 		return { entry, bundle, enabled };
 	});
 
-	const addedLocal = local.filter(({ bundle }) => bundle && bundle.state !== 'notInstalled');
+	const addedLocal = local.filter(
+		({ entry, bundle }) => !entry.installer || (bundle && bundle.state !== 'notInstalled')
+	);
 
 	const availableLocal = local.filter(
 		(integration) => !addedLocal.includes(integration) && matches(integration.entry)

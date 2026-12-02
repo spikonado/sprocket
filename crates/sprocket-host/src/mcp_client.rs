@@ -754,7 +754,10 @@ fn resolve_stdio_command(
     resolve_command(command, environment)
 }
 
-fn resolve_command(command: &str, environment: &[(OsString, OsString)]) -> anyhow::Result<PathBuf> {
+pub(crate) fn resolve_command(
+    command: &str,
+    environment: &[(OsString, OsString)],
+) -> anyhow::Result<PathBuf> {
     let command = Path::new(command);
     let cwd = std::env::current_dir()?;
     let directories = if command.components().count() > 1 || command.is_absolute() {

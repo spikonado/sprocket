@@ -4,6 +4,7 @@ import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
 	builtInId,
+	hasLocalMcp,
 	installsSoftware,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
@@ -124,7 +125,8 @@ export function BuiltinIntegration({
 
 	const software = installsSoftware(entry);
 	const installed = bundle?.state === 'installed';
-	useOnConnected(!AccountPanel && installed, onConnected);
+	const ready = !entry.installer || installed;
+	useOnConnected(!AccountPanel && ready, onConnected);
 
 	const actions = (
 		<>
@@ -160,7 +162,7 @@ export function BuiltinIntegration({
 			error={loadError}
 			actions={actions}
 		>
-			{installed && entry.components.some((component) => component.type === 'mcp') && (
+			{ready && hasLocalMcp(entry) && (
 				<PanelSection title="Tools">
 					<McpToolList userId={userId} localApi={localApi} integrationId={builtInId(entry)} />
 				</PanelSection>

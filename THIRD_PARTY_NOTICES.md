@@ -14,6 +14,13 @@ Sprocket bundles the `ui-sdk` skill from
 It is licensed under
 [Apache-2.0](https://github.com/vercel-labs/ui/blob/main/LICENSE).
 
+## Convex skills
+
+Sprocket bundles the skills from
+[convex/agent-skills](https://github.com/convex/agent-skills/tree/main/skills).
+They are licensed under
+[Apache-2.0](https://github.com/convex/agent-skills/blob/main/LICENSE).
+
 ## Managed browser tools
 
 Sprocket downloads unmodified native releases of

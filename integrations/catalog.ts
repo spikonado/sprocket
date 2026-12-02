@@ -6,6 +6,7 @@ import circleci from './circleci/integration.json' with { type: 'json' };
 import clerk from './clerk/integration.json' with { type: 'json' };
 import composio from './composio/integration.json' with { type: 'json' };
 import contextDev from './context-dev/integration.json' with { type: 'json' };
+import convex from './convex/integration.json' with { type: 'json' };
 import digitalocean from './digitalocean/integration.json' with { type: 'json' };
 import elevenlabs from './elevenlabs/integration.json' with { type: 'json' };
 import exa from './exa/integration.json' with { type: 'json' };
@@ -67,6 +68,7 @@ export const integrationCatalog = [
 	clerk,
 	composio,
 	contextDev,
+	convex,
 	digitalocean,
 	elevenlabs,
 	exa,
@@ -143,9 +145,8 @@ export function integrationSlug(name: string) {
 }
 
 export function builtInId({ id }: Pick<IntegrationPackage, 'id'>) {
-	const local = integrationCatalog
-		.find((entry) => entry.id === id)
-		?.components.some((component) => component.type === 'mcp' && 'command' in component);
+	const entry = integrationCatalog.find((candidate) => candidate.id === id);
+	const local = entry ? hasLocalMcp(entry) : false;
 
 	return `${BUILT_IN_PREFIX}${local ? 'local:' : ''}${id}`;
 }
@@ -178,6 +179,14 @@ export function installsSoftware({ installer }: Pick<IntegrationPackage, 'instal
 
 export function hasRemoteMcp({ components }: Pick<IntegrationPackage, 'components'>) {
 	return components.some((component) => component.type === 'mcp' && 'url' in component);
+}
+
+export function hasLocalMcp({ components }: Pick<IntegrationPackage, 'components'>) {
+	return components.some((component) => component.type === 'mcp' && 'command' in component);
+}
+
+export function hasLocalAccess(entry: Pick<IntegrationPackage, 'installer' | 'components'>) {
+	return Boolean(entry.installer) || hasLocalMcp(entry);
 }
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
