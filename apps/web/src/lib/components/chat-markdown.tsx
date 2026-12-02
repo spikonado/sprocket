@@ -7,6 +7,7 @@ import KicadReference from '$lib/components/kicad-reference';
 import LazyJsonRender from '$lib/components/lazy-json-render';
 import MarkdownHtml from '$lib/components/markdown-html';
 import MermaidDiagram from '$lib/components/mermaid-diagram';
+import TranscriptModelViewer from '$lib/components/transcript-model-viewer';
 import TranscriptVisual from '$lib/components/transcript-visual';
 import type { MarkdownImageScope } from '$lib/chat/markdown-images';
 
@@ -64,6 +65,17 @@ export default function ChatMarkdown({
 						<KicadReference
 							key={`${block.type}-${index}`}
 							path={block.path}
+							imageScope={imageScope}
+						/>
+					);
+				}
+
+				if (block.type === 'model') {
+					return (
+						<TranscriptModelViewer
+							key={`${block.type}-${index}`}
+							path={block.path}
+							alt={block.alt}
 							imageScope={imageScope}
 						/>
 					);

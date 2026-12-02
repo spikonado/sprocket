@@ -1,5 +1,6 @@
 import type { Size } from '$lib/kicad-viewer/camera';
 import type { SceneItem } from '$lib/kicad-viewer/scene';
+import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 export type ViewportSize = Size & { dpr: number };
 
@@ -40,6 +41,8 @@ export type ToWorker =
 	| { type: 'componentsVisible'; visible: boolean }
 	| { type: 'fit'; view: View }
 	| { type: 'flip'; view: View; flipped: boolean }
+	| { type: 'setProjection'; projection: Projection }
+	| { type: 'setView'; preset: ViewPreset }
 	| { type: 'clearSelection' };
 
 export type ViewerLayer = {
@@ -56,5 +59,6 @@ export type PickResult = { item: PickedItem; parent: PickedItem | null };
 export type FromWorker =
 	| { type: 'loaded'; layers: ViewerLayer[]; models: string | null }
 	| { type: 'pick'; pick: PickResult | null }
+	| { type: 'camera'; quaternion: CameraQuaternion }
 	| { type: 'error'; view: View; message: string }
 	| { type: 'models'; error: string | null };

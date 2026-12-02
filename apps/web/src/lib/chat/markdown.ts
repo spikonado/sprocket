@@ -8,6 +8,8 @@ import {
 	type MarkdownReference,
 	type Placeholders
 } from './markdown-placeholders';
+import { decodeImagePath } from './markdown-images';
+import { detectModelFormat } from '$lib/viewer-3d/formats';
 
 DOMPurify.addHook('uponSanitizeAttribute', (node, attribute) => {
 	const isPath =
@@ -35,6 +37,7 @@ function sanitizeMarkdown(rendered: string, openLinksInNewTab = false) {
 export type MarkdownBlock =
 	| { type: 'html'; html: string }
 	| MarkdownReference
+	| { type: 'model'; path: string; alt: string }
 	| { type: 'visual'; kind: VisualKind; source: string }
 	| { type: 'mermaid'; source: string; codeHtml: string }
 	| { type: 'json-render'; source: string; codeHtml: string };
@@ -46,6 +49,9 @@ const VISUAL_LANGUAGES = new Map<string, VisualKind>([
 
 const CODE_BLOCK = /^<pre><code(?: class="language-([^"]*)")?>([^<]*)<\/code><\/pre>\n$/;
 
+const STANDALONE_IMAGE = /^<p><img\s+([^>]+?)\/?><\/p>\n$/;
+const HTML_ATTR = /([a-zA-Z0-9_-]+)="([^"]*)"/g;
+
 const decoder = new TextDecoder();
 
 function decodeHtml(html: string) {
@@ -53,6 +59,24 @@ function decodeHtml(html: string) {
 		/&(amp|lt|gt|quot);/g,
 		(_entity, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[name]!
 	);
+}
+
+function standaloneModelBlock(html: string): Extract<MarkdownBlock, { type: 'model' }> | null {
+	const match = STANDALONE_IMAGE.exec(html);
+
+	if (!match) return null;
+
+	let src = '';
+	let alt = '';
+
+	for (const attr of match[1].matchAll(HTML_ATTR)) {
+		if (attr[1] === 'src') src = decodeHtml(attr[2]);
+		else if (attr[1] === 'alt') alt = decodeHtml(attr[2]);
+	}
+
+	if (!src || !detectModelFormat(decodeImagePath(src))) return null;
+
+	return { type: 'model', path: src, alt };
 }
 
 function parseMarkdown(value: string, placeholders: Placeholders) {
@@ -213,6 +237,10 @@ function toBlock(rendered: string, isOpenFence: boolean, context: BlockContext):
 	}
 
 	const html = context.placeholders.restore(softBreaks(rendered));
+	const modelBlock = standaloneModelBlock(html);
+
+	if (modelBlock) return modelBlock;
+
 	const code = CODE_BLOCK.exec(html);
 	const flagged = isOpenFence ? html.replace('<pre>', '<pre data-markdown-incomplete>') : html;
 

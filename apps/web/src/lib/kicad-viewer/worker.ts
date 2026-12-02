@@ -124,6 +124,10 @@ function handle(message: ToWorker) {
 			flipped = message.flipped;
 
 			return moveCamera((current) => ({ ...current, flipped }));
+		case 'setProjection':
+			return with3d((board) => board.setProjection(message.projection));
+		case 'setView':
+			return with3d((board) => board.setView(message.preset));
 		case 'clearSelection':
 			return select(null);
 	}
