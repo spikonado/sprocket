@@ -7,10 +7,8 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 import {
-	LEGACY_PACKAGE_NAME,
 	PACKAGE_NAME,
 	RELAUNCH_MESSAGE,
-	RENAMED_MESSAGE,
 	UNSUPPORTED_MESSAGE,
 	channelManifestUrl,
 	channelUpdate,
@@ -147,7 +145,6 @@ function testHost(options = {}) {
 		platform: options.platform ?? 'linux',
 		execPath: options.execPath ?? '/usr/bin/node',
 		packageRoot: options.packageRoot ?? NPM_PACKAGE,
-		packageName: options.packageName ?? PACKAGE_NAME,
 		currentVersion: options.currentVersion ?? '0.3.4',
 		nativeVersion: () => options.nativeVersion ?? options.currentVersion ?? '0.3.4',
 		pid: options.pid ?? 1001,
@@ -198,10 +195,6 @@ function testHost(options = {}) {
 				}
 
 				return options.install ?? { status: 0, stdout: '', stderr: '' };
-			}
-
-			if (args.includes('uninstall') && args.includes('--global')) {
-				return { status: 0, stdout: '', stderr: '' };
 			}
 
 			if (args.at(-1) === '--version') {
@@ -476,59 +469,6 @@ test('install returns installed with a relaunch message and keeps the running ve
 	assert.equal(payload.message, RELAUNCH_MESSAGE);
 	assert.equal(payload.error, null);
 	assert.equal(payload.restartLauncher, path.resolve(NPM_PACKAGE, 'bin/sprocket.js'));
-});
-
-test('legacy installs switch to the renamed package at the same version', async () => {
-	const legacy = {
-		packageName: LEGACY_PACKAGE_NAME,
-		packageRoot: `${NPM_ROOT}/@spikonado/sprocket`,
-		manifest: versionDoc('0.3.4')
-	};
-
-	const check = await checkForUpdate(testHost(legacy).host);
-	assert.equal(check.status, 'available');
-	assert.equal(check.version, '0.3.4');
-	assert.equal(check.message, RENAMED_MESSAGE);
-
-	const { host, commands } = testHost(legacy);
-	const payload = await installUpdate(host);
-	assert.equal(payload.status, 'installed');
-	assert.equal(payload.restartLauncher, path.resolve(NPM_PACKAGE, 'bin/sprocket.js'));
-
-	const managerArgs = commands
-		.filter((command) => command.args.includes('--global'))
-		.map((command) => command.args.slice(1));
-
-	assert.deepEqual(managerArgs.slice(-2), [
-		['uninstall', '--global', LEGACY_PACKAGE_NAME],
-		['install', '--global', `${PACKAGE_NAME}@0.3.4`]
-	]);
-});
-
-test('a failed switch reinstalls the legacy package', async () => {
-	const { host, commands } = testHost({
-		packageName: LEGACY_PACKAGE_NAME,
-		packageRoot: `${NPM_ROOT}/@spikonado/sprocket`,
-		runCommand: (command, args) => {
-			if (args.includes(`${PACKAGE_NAME}@0.3.5`)) {
-				return { status: 1, stdout: '', stderr: 'npm ERR! network' };
-			}
-
-			if (args.includes('root')) return { status: 0, stdout: NPM_ROOT, stderr: '' };
-
-			return { status: args.includes('--global') ? 0 : 1, stdout: '', stderr: '' };
-		}
-	});
-
-	const payload = await installUpdate(host);
-	assert.equal(payload.status, 'error');
-	assert.match(payload.error, /network/);
-	assert.doesNotMatch(payload.error, /no longer installed/);
-	assert.deepEqual(commands.at(-1).args.slice(1), [
-		'install',
-		'--global',
-		`${LEGACY_PACKAGE_NAME}@0.3.4`
-	]);
 });
 
 test('install reports an error when the updated launcher cannot start', async () => {
