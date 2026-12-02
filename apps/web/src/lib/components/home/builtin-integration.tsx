@@ -4,7 +4,6 @@ import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
 	builtInId,
-	hasRemoteMcp,
 	installsSoftware,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
@@ -59,7 +58,6 @@ export function IntegrationSoftwareAction({
 	const installing = bundle?.state === 'installing';
 	const installed = bundle?.state === 'installed';
 	const busy = pending !== null || installing;
-	const cliSuffix = hasRemoteMcp(entry) ? ' CLI' : '';
 
 	return (
 		<div className="flex min-w-0 flex-col items-end gap-1.5">
@@ -90,8 +88,8 @@ export function IntegrationSoftwareAction({
 					: pending === 'uninstall'
 						? 'Uninstalling…'
 						: installed
-							? `Uninstall${cliSuffix}`
-							: `Install${cliSuffix}`}
+							? 'Uninstall'
+							: 'Install'}
 			</button>
 			{(error ?? bundle?.error) && (
 				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">

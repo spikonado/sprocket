@@ -126,7 +126,7 @@ it.each([
 	fireEvent.change(form.getByLabelText('header 1 value'), {
 		target: { value: 'Bearer secret' }
 	});
-	fireEvent.click(form.getByRole('button', { name: 'Add integration' }));
+	fireEvent.click(form.getByRole('button', { name: 'Install' }));
 
 	if (remote) {
 		await waitFor(() =>
@@ -150,7 +150,7 @@ it.each([
 				})
 			])
 		);
-		expect(await screen.findByRole('button', { name: 'Remove' })).toBeTruthy();
+		expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
 	} else {
 		await waitFor(() =>
 			expect(addLocal).toHaveBeenCalledWith('user-a', {
@@ -199,12 +199,12 @@ it('removes remote connections through Convex and local integrations from this c
 	);
 	expect(await yourConnectors().findByText('Local Linear')).toBeTruthy();
 	expect(yourConnectors().getByText('Linear')).toBeTruthy();
-	expect(yourConnectors().getByRole('button', { name: 'Connect' })).toBeTruthy();
+	expect(yourConnectors().getByRole('button', { name: 'Install' })).toBeTruthy();
 
 	await act(async () =>
 		convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }])
 	);
-	expect(yourConnectors().getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+	expect(yourConnectors().getAllByRole('button', { name: 'Uninstall' })).toHaveLength(2);
 
 	const remoteRow = within(
 		yourConnectors()
@@ -216,7 +216,7 @@ it('removes remote connections through Convex and local integrations from this c
 	await waitFor(() =>
 		expect(setEnabled).toHaveBeenCalledWith({ id: 'built-in:linear', enabled: false })
 	);
-	fireEvent.click(remoteRow.getByRole('button', { name: 'Remove' }));
+	fireEvent.click(remoteRow.getByRole('button', { name: 'Uninstall' }));
 	await waitFor(() =>
 		expect(removeRemote).toHaveBeenCalledWith({ integrationId: 'built-in:linear' })
 	);
@@ -224,7 +224,7 @@ it('removes remote connections through Convex and local integrations from this c
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, []));
 	expect(await yourConnectors().findByText('Local Linear')).toBeTruthy();
 	expect(yourConnectors().queryByText('Linear')).toBeNull();
-	fireEvent.click(yourConnectors().getByRole('button', { name: 'Remove' }));
+	fireEvent.click(yourConnectors().getByRole('button', { name: 'Uninstall' }));
 	await waitFor(() => expect(removeLocal).toHaveBeenCalledWith('user-a', local.id));
 	await waitFor(() => expect(yourConnectors().queryByText('Local Linear')).toBeNull());
 	expect(setEnabled.mock.calls).toEqual([
@@ -325,7 +325,7 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 		</ConvexTestProvider>
 	);
 	const setup = within(screen.getByRole('form', { name: 'Add Linear' }));
-	fireEvent.click(setup.getByRole('button', { name: 'Add integration' }));
+	fireEvent.click(setup.getByRole('button', { name: 'Install' }));
 	await waitFor(() =>
 		expect(addRemote).toHaveBeenCalledWith({
 			integrationId: 'custom:linear',
@@ -336,7 +336,7 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 	);
 	expect(onConnected).not.toHaveBeenCalled();
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	expect(await screen.findByText('Register an OAuth client with Linear.')).toBeTruthy();
 	fireEvent.change(screen.getByLabelText('Client ID'), {
 		target: { value: 'my-client' }
@@ -344,7 +344,7 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 	fireEvent.change(screen.getByLabelText('Client secret (optional)'), {
 		target: { value: 'my-secret' }
 	});
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() =>
 		expect(openExternal).toHaveBeenCalledWith('https://auth.linear.test/authorize')
 	);
@@ -375,7 +375,7 @@ it('opens a browser popup before starting OAuth and follows the returned authori
 	});
 	renderConnectors(convex, null);
 	openConnector('Linear');
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://auth.linear.test/authorize'));
 	expect(screen.getByText(/Finish connecting in your browser/)).toBeTruthy();
 });
@@ -445,10 +445,10 @@ it('enables before reconnecting', async () => {
 			/>
 		</ConvexTestProvider>
 	);
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	expect(await screen.findByText('Could not enable integration.')).toBeTruthy();
 	expect(startOAuth).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => {
 		expect(setEnabled).toHaveBeenCalledTimes(2);
 		expect(setEnabled).toHaveBeenLastCalledWith({ id: 'custom:team-linear', enabled: true });
@@ -747,7 +747,7 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 		target: { value: entry.name }
 	});
 	fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${entry.name}`) }));
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
 	expect(startOAuth).not.toHaveBeenCalled();
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
@@ -756,14 +756,14 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	expect(startOAuth).toHaveBeenCalledWith({ integrationId: server.integrationId });
 	expect(screen.getAllByText(entry.name)).toHaveLength(1);
 	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
-	fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://auth.linear.test/authorize'));
 	expect(addRemote).toHaveBeenCalledTimes(1);
 
 	await act(async () =>
 		convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }])
 	);
-	expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
+	expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
 	await act(async () =>
 		fireEvent.click(screen.getByRole('button', { name: 'Back to integrations' }))
 	);
@@ -819,7 +819,7 @@ it.each(['oauth', 'none'] as const)(
 				/>
 			</ConvexTestProvider>
 		);
-		fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 		await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
 		await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
 

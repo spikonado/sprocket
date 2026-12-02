@@ -16,7 +16,7 @@ export type McpOAuthTarget = { integrationId: string } | { catalog: RemoteMcpInt
 
 type McpOAuthParts = { button: ReactNode; details: ReactNode };
 
-/** The Connect button goes in the card header; `details` holds the fields and status below it. */
+/** The action goes in the card header; `details` holds the fields and status below it. */
 export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 	const convex = useConvex();
 	const addRemote = useAction(api.mcpServers.add);
@@ -93,7 +93,7 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 			className={primaryButtonClass}
 			disabled={status === 'starting'}
 		>
-			{status === 'starting' ? 'Connecting…' : 'Connect'}
+			{status === 'starting' ? 'Installing…' : 'Install'}
 		</button>
 	);
 
