@@ -1,0 +1,33 @@
+{
+	"id": "blender",
+	"name": "Blender",
+	"description": "Model, animate, and render 3D scenes with Blender. Live MCP requires enabling the official Blender Lab extension.",
+	"keywords": [
+		"blender",
+		"3d modeling",
+		"mesh",
+		"sculpting",
+		"materials",
+		"geometry nodes",
+		"animation",
+		"rendering",
+		"gltf",
+		"bpy"
+	],
+	"components": [
+		{ "type": "cli", "command": "blender" },
+		{
+			"type": "mcp",
+			"command": "uvx",
+			"args": [
+				"--from",
+				"git+https://projects.blender.org/lab/blender_mcp.git@2cea8d566dde07fbac28a61d698909d69724e853#subdirectory=mcp",
+				"blender-mcp",
+				"--transport",
+				"stdio"
+			]
+		},
+		{ "type": "skill", "name": "creating-with-blender" }
+	],
+	"installer": "blender"
+}

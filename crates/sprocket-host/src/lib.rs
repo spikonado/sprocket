@@ -1,5 +1,7 @@
 pub mod agent_launch;
 pub mod artifact_watch;
+#[path = "../../../integrations/blender/installer/unpack.rs"]
+mod blender_unpack;
 pub mod browser;
 mod browser_install;
 mod bun_install;

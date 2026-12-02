@@ -1,6 +1,7 @@
 import airtable from './airtable/integration.json' with { type: 'json' };
 import amplitude from './amplitude/integration.json' with { type: 'json' };
 import atlassian from './atlassian/integration.json' with { type: 'json' };
+import blender from './blender/integration.json' with { type: 'json' };
 import canva from './canva/integration.json' with { type: 'json' };
 import circleci from './circleci/integration.json' with { type: 'json' };
 import clerk from './clerk/integration.json' with { type: 'json' };
@@ -63,6 +64,7 @@ export const integrationCatalog = [
 	airtable,
 	amplitude,
 	atlassian,
+	blender,
 	canva,
 	circleci,
 	clerk,
