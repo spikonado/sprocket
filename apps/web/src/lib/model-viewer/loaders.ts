@@ -538,7 +538,27 @@ function resolve3mfStartPart(
 }
 
 function stripXmlComments(xml: string): string {
-	return xml.replace(/<!--[\s\S]*?-->/g, '');
+	let output = '';
+	let cursor = 0;
+
+	while (cursor < xml.length) {
+		const start = xml.indexOf('<!--', cursor);
+
+		if (start < 0) {
+			output += xml.slice(cursor);
+
+			break;
+		}
+
+		output += xml.slice(cursor, start);
+		const end = xml.indexOf('-->', start + 4);
+
+		if (end < 0) break;
+
+		cursor = end + 3;
+	}
+
+	return output;
 }
 
 function parse3mfModelXml(xml: string, fallbackName: string): Group {
