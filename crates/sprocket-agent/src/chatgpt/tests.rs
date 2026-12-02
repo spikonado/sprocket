@@ -668,21 +668,37 @@ async fn assert_usage_limit_message(code: &str, expected: &str) {
 
 #[test]
 fn other_provider_errors_keep_their_diagnostics() {
-    for body in [
-        json!({"error": {"code": "invalid_api_key", "message": "subscription_sharing_usage_limit_exceeded"}}).to_string(),
-        "not JSON".to_string(),
+    let invalid_key = ProviderError::from_provider_body(
+        json!({"error": {"code": "invalid_api_key", "message": "subscription_sharing_usage_limit_exceeded"}})
+            .to_string(),
+    );
+    for error in [
+        anyhow::Error::new(invalid_key.clone()),
+        anyhow::Error::new(rig::completion::PromptError::from(invalid_key)),
     ] {
-        let provider_error = ProviderError::from_provider_body(body);
-        for error in [
-            anyhow::Error::new(provider_error.clone()),
-            anyhow::Error::new(rig::completion::PromptError::from(provider_error)),
-        ] {
-            let diagnostic = format!("{error:#}");
-            assert_eq!(
-                format!("{:#}", crate::provider::user_facing_error(error)),
-                diagnostic
-            );
-        }
+        let diagnostic = error.to_string();
+        let formatted = crate::provider::user_facing_error(error);
+        assert_ne!(
+            formatted.to_string(),
+            usage_limit_message(SUBSCRIPTION_USAGE_LIMIT_CODE).unwrap()
+        );
+        assert!(
+            formatted
+                .chain()
+                .any(|cause| cause.to_string() == diagnostic)
+        );
+    }
+
+    let non_json = ProviderError::from_provider_body("not JSON");
+    for error in [
+        anyhow::Error::new(non_json.clone()),
+        anyhow::Error::new(rig::completion::PromptError::from(non_json)),
+    ] {
+        let diagnostic = format!("{error:#}");
+        assert_eq!(
+            format!("{:#}", crate::provider::user_facing_error(error)),
+            diagnostic
+        );
     }
 }
 

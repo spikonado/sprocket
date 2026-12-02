@@ -11,14 +11,6 @@ use rig::{ErrorReport, ProviderError};
 const MAX_STREAM_RECOVERIES: u32 = 3;
 const MAX_STREAM_TIMEOUT_RECOVERIES: u32 = 1;
 const GATEWAY_STREAM_TIMEOUT_CODE: &str = "gateway_stream_timeout";
-const SERVER_FAILURE_CODES: &[&str] = &[
-    "server_error",
-    "api_error",
-    "overloaded",
-    "overloaded_error",
-    "server_is_overloaded",
-    "unavailable",
-];
 
 type HistoryAndPrompt = (Vec<Message>, Message);
 
@@ -68,14 +60,7 @@ fn is_transient_server_failure(error: &PromptError) -> bool {
     let Some(response) = provider_response(error) else {
         return false;
     };
-    match response.status.filter(|status| !status.is_success()) {
-        Some(status) => status.is_server_error(),
-        None => match response.machine_code() {
-            Some(code) => SERVER_FAILURE_CODES.contains(&code.as_str()),
-            None => serde_json::from_str::<serde_json::Value>(&response.body)
-                .is_ok_and(|event| event["type"] == "error" && event["message"] == "{}"),
-        },
-    }
+    crate::provider_error::is_transient_server_failure(response)
 }
 
 pub(crate) fn provider_error_code(error: &(dyn std::error::Error + 'static)) -> Option<String> {

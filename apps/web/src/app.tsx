@@ -2752,6 +2752,7 @@ export default function App({
 																catalogError={catalogError !== null}
 																catalogLoading={catalogLoading}
 																onRetryCatalog={() => void loadModelCatalog()}
+																onOpenProviderSettings={() => openSettings('providers')}
 															/>
 														</>
 													}

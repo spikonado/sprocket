@@ -140,4 +140,41 @@ describe('Conversation notices', () => {
 		);
 		expect(screen.getByRole('button', { name: 'Retrying…' })).toHaveProperty('disabled', true);
 	});
+
+	it('formats BYOK provider errors with specific titles, clickable links, and provider settings action', () => {
+		const openSettings = vi.fn();
+		render(
+			composer(
+				notices({
+					runError:
+						'OpenAI API: Incorrect API key provided. Update your credentials in Settings > Providers.',
+					onOpenProviderSettings: openSettings
+				})
+			)
+		);
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toContain('Authentication failed');
+		fireEvent.click(within(alert).getByRole('button', { name: 'Open provider settings' }));
+		expect(openSettings).toHaveBeenCalledOnce();
+	});
+
+	it('renders multi-provider failures as a structured list and linkifies URLs', () => {
+		render(
+			composer(
+				notices({
+					runError:
+						'Every provider failed.\nOpenAI API: Review billing at https://platform.openai.com/account/billing.\nAnthropic API: Your credit balance is too low.'
+				})
+			)
+		);
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toContain('Every provider failed');
+		expect(within(alert).getAllByRole('listitem')).toHaveLength(2);
+
+		const link = within(alert).getByRole('link', {
+			name: 'https://platform.openai.com/account/billing'
+		});
+
+		expect(link.getAttribute('href')).toBe('https://platform.openai.com/account/billing');
+	});
 });
