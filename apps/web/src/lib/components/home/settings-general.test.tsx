@@ -31,6 +31,12 @@ const toggles = [
 		field: 'settleMergedThreads',
 		mutation: api.uiPreferences.setSettleMergedThreads,
 		defaultEnabled: false
+	},
+	{
+		name: "Restrict subagents to the parent's model",
+		field: 'restrictSubagentsToParentModel',
+		mutation: api.uiPreferences.setRestrictSubagentsToParentModel,
+		defaultEnabled: false
 	}
 ] as const;
 

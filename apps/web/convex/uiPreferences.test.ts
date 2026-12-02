@@ -7,6 +7,7 @@ describe('theme preferences', () => {
 		['automaticThreadTitles', api.uiPreferences.setAutomaticThreadTitles],
 		['automaticAgentContinuation', api.uiPreferences.setAutomaticAgentContinuation],
 		['restrictSubagentsToProvider', api.uiPreferences.setRestrictSubagentsToProvider],
+		['restrictSubagentsToParentModel', api.uiPreferences.setRestrictSubagentsToParentModel],
 		['coAuthorCommits', api.uiPreferences.setCoAuthorCommits],
 		['autoPullCheckouts', api.uiPreferences.setAutoPullCheckouts]
 	] as const)('syncs %s per account and preserves the theme', async (field, setPreference) => {

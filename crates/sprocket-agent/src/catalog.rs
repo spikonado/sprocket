@@ -108,6 +108,11 @@ impl ModelCatalog {
                     .find(|model| model.aliases.iter().any(|alias| alias == model_id))
             })
     }
+
+    pub fn canonical_model_id<'a>(&'a self, model_id: &'a str) -> &'a str {
+        self.find_model(model_id)
+            .map_or(model_id, |model| model.id.as_str())
+    }
 }
 
 impl GatewaySprocketCatalog {
@@ -121,6 +126,11 @@ impl GatewaySprocketCatalog {
                     .find(|model| model.aliases.iter().any(|alias| alias == model_id))
             })
     }
+
+    fn canonical_model_id<'a>(&'a self, model_id: &'a str) -> &'a str {
+        self.find_model(model_id)
+            .map_or(model_id, |model| model.id.as_str())
+    }
 }
 
 fn lists_fast_tier(service_tiers: &[String]) -> bool {
@@ -133,10 +143,21 @@ pub(crate) struct SubagentModelChoice {
     pub(crate) fast: bool,
 }
 
-fn subagent_model_choices(catalog: &GatewaySprocketCatalog) -> Vec<SubagentModelChoice> {
+fn subagent_model_choices(
+    catalog: &GatewaySprocketCatalog,
+    enabled_providers: &[CompletionProvider],
+    restrict_to_model: Option<&str>,
+) -> Vec<SubagentModelChoice> {
+    let restricted_id = restrict_to_model.map(|id| catalog.canonical_model_id(id));
     catalog
         .models
         .iter()
+        .filter(|model| {
+            enabled_providers
+                .iter()
+                .any(|provider| provider.serves(&model.route))
+                && restricted_id.is_none_or(|parent_id| model.id == parent_id)
+        })
         .map(|model| SubagentModelChoice {
             id: model.id.clone(),
             reasoning_efforts: model.reasoning_efforts.clone(),
@@ -228,6 +249,8 @@ pub(crate) async fn catalog_models_for_run(
     gateway_url: &str,
     run: &RunSnapshot,
     handoff: Option<ProviderHandoff>,
+    enabled_providers: &[CompletionProvider],
+    restrict_subagents_to_parent_model: bool,
 ) -> anyhow::Result<(
     CatalogModelCapabilities,
     anyhow::Result<Option<(ProviderHandoff, CatalogModelCapabilities)>>,
@@ -244,7 +267,10 @@ pub(crate) async fn catalog_models_for_run(
         ),
         None => Ok(None),
     };
-    Ok((selected, handoff, subagent_model_choices(&catalog)))
+    let restrict_to_model =
+        restrict_subagents_to_parent_model.then_some(run.selected_model.as_str());
+    let subagent_models = subagent_model_choices(&catalog, enabled_providers, restrict_to_model);
+    Ok((selected, handoff, subagent_models))
 }
 
 fn select_handoff_model(

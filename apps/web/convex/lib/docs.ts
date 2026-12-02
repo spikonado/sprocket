@@ -74,7 +74,8 @@ export const vGetContextResult = v.object({
 	contextTokens: v.optional(v.number()),
 	providerHandoff: v.optional(vProviderHandoff),
 	cwd: v.optional(v.string()),
-	coAuthorCommits: v.boolean()
+	coAuthorCommits: v.boolean(),
+	restrictSubagentsToParentModel: v.boolean()
 });
 
 export const vCompletionActor = v.object({

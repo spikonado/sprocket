@@ -13,6 +13,10 @@ export default function SettingsGeneral() {
 
 	const setSettleMergedThreads = useMutation(api.uiPreferences.setSettleMergedThreads);
 
+	const setRestrictSubagentsToParentModel = useMutation(
+		api.uiPreferences.setRestrictSubagentsToParentModel
+	);
+
 	return (
 		<section className="flex h-full min-h-0 flex-col overflow-hidden">
 			<header className="flex h-12 shrink-0 items-center px-6">
@@ -38,6 +42,12 @@ export default function SettingsGeneral() {
 						savedEnabled={preferences?.settleMergedThreads ?? false}
 						disabled={disabled}
 						save={setSettleMergedThreads}
+					/>
+					<PreferenceToggle
+						title="Restrict subagents to the parent's model"
+						savedEnabled={preferences?.restrictSubagentsToParentModel ?? false}
+						disabled={disabled}
+						save={setRestrictSubagentsToParentModel}
 					/>
 					{loadState}
 				</div>

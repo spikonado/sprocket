@@ -355,6 +355,7 @@ function getContextResult(args: {
 	providerPreferences: Infer<typeof vGetContextResult>['providerPreferences'];
 	cwd: string | undefined;
 	coAuthorCommits: boolean;
+	restrictSubagentsToParentModel: boolean;
 }): Infer<typeof vGetContextResult> {
 	const result: Infer<typeof vGetContextResult> = {
 		run: {
@@ -372,7 +373,8 @@ function getContextResult(args: {
 		},
 		providerPreferences: args.providerPreferences,
 		prompt: args.prompt,
-		coAuthorCommits: args.coAuthorCommits
+		coAuthorCommits: args.coAuthorCommits,
+		restrictSubagentsToParentModel: args.restrictSubagentsToParentModel
 	};
 
 	if (args.contextTokens !== undefined) {
@@ -422,7 +424,8 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 			restrictSubagentsToProvider: false
 		},
 		cwd: thread.cwd,
-		coAuthorCommits: preferences?.coAuthorCommits ?? true
+		coAuthorCommits: preferences?.coAuthorCommits ?? true,
+		restrictSubagentsToParentModel: preferences?.restrictSubagentsToParentModel ?? false
 	});
 }
 
