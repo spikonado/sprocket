@@ -87,5 +87,6 @@ async function downloadVerifiedText(name) {
 	const asset = assetNamed(release, NAME, name);
 	const bytes = Buffer.from(await (await fetchOk(asset.browser_download_url)).arrayBuffer());
 	verifyMetadata(asset, bytes.length, hash(bytes));
+
 	return bytes.toString('utf8');
 }
