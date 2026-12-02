@@ -12,6 +12,20 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const DAY_MS = 24 * HOUR_MS;
 
+const utf8Encoder = new TextEncoder();
+
+function isAtOrBeforeUtf8(a: string, b: string): boolean {
+	const aBytes = utf8Encoder.encode(a);
+	const bBytes = utf8Encoder.encode(b);
+	const length = Math.min(aBytes.length, bBytes.length);
+
+	for (let i = 0; i < length; i++) {
+		if (aBytes[i] !== bBytes[i]) return aBytes[i] < bBytes[i];
+	}
+
+	return aBytes.length <= bBytes.length;
+}
+
 export const emptyCounts: TokenCounts = {
 	inputTokens: 0,
 	cacheReadTokens: 0,
@@ -202,7 +216,7 @@ export async function recordModelCallUsage(
 	} else if (isRunFinalStatus(args.run.status)) {
 		const state = await getRunExecutionState(ctx.db, args.run._id);
 
-		if (state?.usageRollup && args.eventId <= state.usageRollup.cursor) {
+		if (state?.usageRollup && isAtOrBeforeUtf8(args.eventId, state.usageRollup.cursor)) {
 			await ctx.db.patch('runExecutionStates', state._id, {
 				usageRollup: {
 					cursor: state.usageRollup.cursor,
