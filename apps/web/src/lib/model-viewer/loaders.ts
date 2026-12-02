@@ -514,7 +514,7 @@ function resolve3mfStartPart(
 	const relsBytes = entries.get('_rels/.rels');
 
 	if (relsBytes) {
-		const relsXml = stripXmlComments(decoder.decode(relsBytes));
+		const relsXml = stripXmlCommentsAndCdata(decoder.decode(relsBytes));
 		const relPattern = /<(?:[a-zA-Z_][\w.-]*:)?Relationship\b([^>]*)\/?>/gi;
 		let match: RegExpExecArray | null;
 
@@ -537,48 +537,44 @@ function resolve3mfStartPart(
 	return null;
 }
 
-function stripXmlComments(xml: string): string {
-	let output = '';
+function stripXmlCommentsAndCdata(xml: string): string {
+	const parts: string[] = [];
 	let cursor = 0;
 
 	while (cursor < xml.length) {
-		const start = xml.indexOf('<!--', cursor);
-		const cdataStart = xml.indexOf('<![CDATA[', cursor);
+		const marker = xml.indexOf('<!', cursor);
 
-		if (cdataStart >= 0 && (start < 0 || cdataStart < start)) {
-			const cdataEnd = xml.indexOf(']]>', cdataStart + 9);
-
-			if (cdataEnd < 0) {
-				output += xml.slice(cursor);
-
-				break;
-			}
-
-			output += xml.slice(cursor, cdataEnd + 3);
-			cursor = cdataEnd + 3;
-
-			continue;
-		}
-
-		if (start < 0) {
-			output += xml.slice(cursor);
+		if (marker < 0) {
+			parts.push(xml.slice(cursor));
 
 			break;
 		}
 
-		output += xml.slice(cursor, start);
-		const end = xml.indexOf('-->', start + 4);
+		if (xml.startsWith('<!--', marker)) {
+			parts.push(xml.slice(cursor, marker));
+			const end = xml.indexOf('-->', marker + 4);
 
-		if (end < 0) break;
+			if (end < 0) break;
 
-		cursor = end + 3;
+			cursor = end + 3;
+		} else if (xml.startsWith('<![CDATA[', marker)) {
+			parts.push(xml.slice(cursor, marker));
+			const end = xml.indexOf(']]>', marker + 9);
+
+			if (end < 0) break;
+
+			cursor = end + 3;
+		} else {
+			parts.push(xml.slice(cursor, marker + 2));
+			cursor = marker + 2;
+		}
 	}
 
-	return output;
+	return parts.join('');
 }
 
 function parse3mfModelXml(xml: string, fallbackName: string): Group {
-	const cleanXml = stripXmlComments(xml);
+	const cleanXml = stripXmlCommentsAndCdata(xml);
 	const palettes = new Map<string, Color[]>();
 
 	const baseMatRe =

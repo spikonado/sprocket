@@ -24,6 +24,7 @@ describe('3D model loaders and format detection', () => {
 		const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <core:model unit="millimeter" xmlns:core="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
   <!-- comment with <core:object id="999" /> should be ignored -->
+  <core:metadata name="Description"><![CDATA[<!-- <core:build><core:item objectid="999" /></core:build> -->]]></core:metadata>
   <core:resources>
     <core:basematerials id="1">
       <core:base name="Red" displaycolor="#E05252" />
