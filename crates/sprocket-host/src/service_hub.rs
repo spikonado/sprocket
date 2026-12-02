@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -169,12 +169,14 @@ fn integration_prompt_line(id: &str, name: &str, description: &str, access: &str
     format!("{name} (ID `{id}`): {description} Access: {access}.")
 }
 
-fn bundle_prompt_line(bundle: &Bundle) -> String {
+fn bundle_prompt_line(bundle: &Bundle, remote_ready: bool) -> String {
     let mut access: Vec<_> = bundle
         .cli_commands()
         .map(|command| format!("CLI `{command}`"))
         .collect();
-    access.extend(bundle.mcp_server_id().as_deref().map(mcp_access_line));
+    if bundle.has_local_mcp() || remote_ready {
+        access.extend(bundle.mcp_server_id().as_deref().map(mcp_access_line));
+    }
     integration_prompt_line(
         &bundle.integration_id,
         &bundle.name,
@@ -189,10 +191,20 @@ fn ready_integrations(
     local: &[McpServer],
     remote: &[RemoteServer],
 ) -> (Vec<String>, Vec<String>) {
-    let (mut lines, mut ready): (Vec<_>, Vec<_>) = bundles
-        .into_iter()
-        .map(|bundle| (bundle_prompt_line(bundle), bundle.integration_id.clone()))
-        .unzip();
+    let ready_remote: HashSet<&str> = remote
+        .iter()
+        .filter(|server| server.is_ready(preferences))
+        .map(|server| server.integration_id.as_str())
+        .collect();
+    let mut emitted = HashSet::new();
+    let mut lines = Vec::new();
+    let mut ready = Vec::new();
+    for bundle in bundles {
+        let remote_ready = ready_remote.contains(bundle.integration_id.as_str());
+        lines.push(bundle_prompt_line(bundle, remote_ready));
+        ready.push(bundle.integration_id.clone());
+        emitted.insert(bundle.integration_id.as_str());
+    }
     for server in local {
         let McpConnector { id, name, .. } = &server.connector;
         if enabled(preferences, id) {
@@ -206,7 +218,7 @@ fn ready_integrations(
         }
     }
     for server in remote {
-        if server.is_ready(preferences) {
+        if server.is_ready(preferences) && !emitted.contains(server.integration_id.as_str()) {
             lines.push(integration_prompt_line(
                 &server.integration_id,
                 server.name(),
@@ -377,6 +389,7 @@ impl RunServiceHub {
 
     async fn connection(&self, server: &McpServer) -> anyhow::Result<Arc<McpClient>> {
         if let Some(bundle) = integration::built_in(&server.connector.id)
+            && bundle.has_local_mcp()
             && let Some(installer) = self.host.integration_installer(bundle)
         {
             ensure!(
@@ -530,28 +543,75 @@ impl ServiceHub for RunServiceHub {
             if let IntegrationRequest::Known(id) = request
                 && let Some(bundle) = integration::built_in(id).filter(|b| b.installer.is_some())
             {
-                ensure!(
-                    self.integration_ready(bundle, &preferences).await,
-                    "{} is not enabled and ready on this computer.",
-                    bundle.name
-                );
-                return Ok(IntegrationAccess {
-                    clis: bundle
+                let bundle_clis = || -> Vec<IntegrationCli> {
+                    bundle
                         .cli_commands()
                         .map(|command| IntegrationCli {
                             command: command.into(),
                         })
-                        .collect(),
-                    mcp_servers: match bundle.mcp_server_id() {
-                        Some(id) => {
-                            let server = self.server(&id).await?;
-                            vec![
-                                self.mcp_access(server, &bundle.integration_id, &preferences)
-                                    .await?,
-                            ]
-                        }
-                        None => Vec::new(),
-                    },
+                        .collect()
+                };
+                if !bundle.has_remote_mcp() {
+                    ensure!(
+                        self.integration_ready(bundle, &preferences).await,
+                        "{} is not enabled and ready on this computer.",
+                        bundle.name
+                    );
+                    return Ok(IntegrationAccess {
+                        clis: bundle_clis(),
+                        mcp_servers: match bundle.mcp_server_id() {
+                            Some(id) => {
+                                let server = self.server(&id).await?;
+                                vec![
+                                    self.mcp_access(server, &bundle.integration_id, &preferences)
+                                        .await?,
+                                ]
+                            }
+                            None => Vec::new(),
+                        },
+                        integration_id: bundle.integration_id.clone(),
+                    });
+                }
+                require_enabled(&preferences, &bundle.integration_id)?;
+                let clis = if self.integration_ready(bundle, &preferences).await {
+                    bundle_clis()
+                } else {
+                    Vec::new()
+                };
+                let mut mcp_servers = Vec::new();
+                let mut mcp_error = None;
+                let remote_server = match self.remote_servers().await {
+                    Ok(servers) => servers
+                        .into_iter()
+                        .find(|s| s.integration_id == bundle.integration_id),
+                    Err(error) => {
+                        mcp_error = Some(error);
+                        None
+                    }
+                };
+                if let Some(server) = remote_server
+                    && server.status == ConnectorStatus::Connected
+                {
+                    match self
+                        .mcp_access(server.config(), &bundle.integration_id, &preferences)
+                        .await
+                    {
+                        Ok(id) => mcp_servers.push(id),
+                        Err(error) => mcp_error = Some(error),
+                    }
+                }
+                if clis.is_empty() && mcp_servers.is_empty() {
+                    if let Some(error) = mcp_error {
+                        return Err(error);
+                    }
+                    bail!(
+                        "{} is not connected or installed on this computer.",
+                        bundle.name
+                    );
+                }
+                return Ok(IntegrationAccess {
+                    clis,
+                    mcp_servers,
                     integration_id: bundle.integration_id.clone(),
                 });
             }
@@ -606,6 +666,13 @@ impl ServiceHub for RunServiceHub {
                         .clone()
                 }
             };
+            for (_, hit) in &mut hits {
+                if remote.iter().any(|server| {
+                    server.integration_id == hit.integration && server.is_ready(&preferences)
+                }) {
+                    hit.status = IntegrationStatus::Connected;
+                }
+            }
             hits.extend(local_hits(&keywords, &local, &preferences));
             hits.extend(remote_hits(&keywords, &remote, &preferences));
             hits.sort_by_key(|hit| std::cmp::Reverse(hit.0));
@@ -789,14 +856,20 @@ fn remote_hits(
     remote: &[RemoteServer],
     preferences: &[IntegrationPreference],
 ) -> Vec<(usize, SearchHit)> {
-    let configured = remote.iter().map(|server| {
-        (
-            server.integration_id.as_str(),
-            server.name(),
-            server.description(),
-            integration_status(server.is_ready(preferences)),
-        )
-    });
+    let configured = remote
+        .iter()
+        .filter(|server| {
+            integration::built_in(&server.integration_id)
+                .is_none_or(|bundle| bundle.installer.is_none())
+        })
+        .map(|server| {
+            (
+                server.integration_id.as_str(),
+                server.name(),
+                server.description(),
+                integration_status(server.is_ready(preferences)),
+            )
+        });
     let not_added = integration::bundles()
         .iter()
         .filter(|bundle| bundle.mcp_server_id().is_some() && bundle.installer.is_none())

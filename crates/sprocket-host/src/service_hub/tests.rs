@@ -240,7 +240,7 @@ fn unannotated_tools_need_approval_and_saved_policy_wins() {
 #[test]
 fn workspace_advertises_only_enabled_ready_integrations() {
     let kicad = integration::built_in("built-in:kicad").unwrap();
-    let cli = bundle_prompt_line(kicad);
+    let cli = bundle_prompt_line(kicad, false);
     assert!(cli.starts_with("KiCad (ID `built-in:kicad`): "));
     assert!(cli.contains(&kicad.description));
     assert!(cli.contains("Access: CLI `kicad-cli`"));
@@ -488,5 +488,57 @@ async fn managed_mcp_requires_available_software_before_using_connection_cache()
     assert_eq!(
         error.to_string(),
         "SolidCraft is not ready on this computer."
+    );
+}
+
+#[test]
+fn hybrid_bundle_merges_cli_and_remote_mcp_without_duplicates() {
+    let supabase = integration::built_in("built-in:supabase").unwrap();
+    assert!(supabase.has_remote_mcp());
+    assert!(!supabase.has_local_mcp());
+
+    // CLI ready only: advertises CLI, not disconnected remote MCP.
+    let (lines, ready) = ready_integrations(&[], vec![supabase], &[], &[]);
+    assert_eq!(ready, ["built-in:supabase"]);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("Access: CLI `supabase`."));
+    assert!(!lines[0].contains("MCP server"));
+
+    // Remote MCP ready only: advertises remote MCP, not uninstalled CLI.
+    let connected = remote_server("built-in:supabase", None, "connected");
+    let (lines, ready) = ready_integrations(&[], vec![], &[], std::slice::from_ref(&connected));
+    assert_eq!(ready, ["built-in:supabase"]);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("Access: MCP server `built-in:supabase`."));
+    assert!(!lines[0].contains("CLI `supabase`"));
+
+    // Both CLI and remote MCP ready: single entry advertising both.
+    let (lines, ready) =
+        ready_integrations(&[], vec![supabase], &[], std::slice::from_ref(&connected));
+    assert_eq!(ready, ["built-in:supabase"]);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("Access: CLI `supabase`, MCP server `built-in:supabase`."));
+
+    // remote_hits skips hybrid bundles so search doesn't duplicate installed_hits.
+    assert!(remote_hits(&["supabase".into()], &[connected], &[]).is_empty());
+}
+
+#[tokio::test]
+async fn hybrid_remote_mcp_does_not_require_local_cli_to_connect() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = test_host(&directory);
+    let hub = RunServiceHub::new(&host, "user");
+    let remote = remote_server("built-in:supabase", None, "needs_auth");
+    let config = remote.config();
+    hub.update_remote(vec![remote]);
+
+    let error = hub
+        .mcp_access(config, "built-in:supabase", &[])
+        .await
+        .unwrap_err();
+    // Fails on remote auth, NOT on missing local CLI software.
+    assert!(
+        error.to_string().contains("Supabase needs you to connect"),
+        "unexpected error: {error}"
     );
 }

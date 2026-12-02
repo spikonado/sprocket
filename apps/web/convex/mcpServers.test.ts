@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { credentialName } from '@convex/lib/workosVault';
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
 import {
 	initConvexTest,
 	stubVault,
@@ -146,6 +146,30 @@ describe('remote MCP servers', () => {
 		await add('2606:4700:4700::1111');
 		expect(await asUser.query(api.integrations.listMine, {})).toEqual([]);
 		expect(await otherUser.query(api.integrations.listMine, {})).toEqual([
+			{ id: integrationId, enabled: false }
+		]);
+	});
+
+	it('preserves shared enablement when removing remote MCP for a hybrid integration', async () => {
+		stubVault();
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
+		const integrationId = 'built-in:supabase';
+
+		await t.mutation(internal.mcpServers.insertServer, {
+			userId: USER,
+			integrationId,
+			url: 'https://mcp.supabase.com/mcp',
+			headerNames: [],
+			auth: 'oauth',
+			status: 'connected'
+		});
+
+		await asUser.mutation(api.integrations.setEnabled, { id: integrationId, enabled: false });
+		await asUser.action(api.mcpServers.remove, { integrationId });
+
+		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([]);
+		expect(await asUser.query(api.integrations.listMine, {})).toEqual([
 			{ id: integrationId, enabled: false }
 		]);
 	});

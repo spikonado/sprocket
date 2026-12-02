@@ -12,7 +12,15 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
     })
     .unwrap();
 
-    for id in ["kicad", "vercel", "solidcraft"] {
+    for id in [
+        "kicad",
+        "vercel",
+        "solidcraft",
+        "supabase",
+        "fly",
+        "railway",
+        "stripe",
+    ] {
         assert!(host.software_installer(id).is_ok(), "{id}");
     }
     for id in ["github", "atlassian", "unknown"] {

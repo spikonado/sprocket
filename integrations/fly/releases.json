@@ -1,0 +1,35 @@
+{
+	"version": "0.5.21",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://github.com/superfly/flyctl/releases/download/v0.5.21/flyctl_0.5.21_macOS_arm64.tar.gz",
+			"bytes": 52443643,
+			"sha256": "fa1d84a70f2bb12b47d3aa50086f05c4527ec44d328b45065870e1a88b889126"
+		},
+		"darwin-x64": {
+			"url": "https://github.com/superfly/flyctl/releases/download/v0.5.21/flyctl_0.5.21_macOS_x86_64.tar.gz",
+			"bytes": 55682357,
+			"sha256": "b513e620f2917fcc5eba9127b3a8602a089646046040d1a7907aef7c567acfb9"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/superfly/flyctl/releases/download/v0.5.21/flyctl_0.5.21_Linux_arm64.tar.gz",
+			"bytes": 49371372,
+			"sha256": "b63cf9a85f24e6290ce2318b27eac3210565b31b7f276240444b64461b5264f7"
+		},
+		"linux-x64": {
+			"url": "https://github.com/superfly/flyctl/releases/download/v0.5.21/flyctl_0.5.21_Linux_x86_64.tar.gz",
+			"bytes": 53734112,
+			"sha256": "1b7fa3d71e0c40aa1a1d0c17313b1cbf26ee8577aa2886f4182f5d8bed346c6d"
+		},
+		"win32-arm64": {
+			"url": "https://github.com/superfly/flyctl/releases/download/v0.5.21/flyctl_0.5.21_Windows_arm64.zip",
+			"bytes": 49526644,
+			"sha256": "1dcec987560bb606cd17a2c742b072bd2c2e0f1654810e7acd2a23d7fc361ad3"
+		},
+		"win32-x64": {
+			"url": "https://github.com/superfly/flyctl/releases/download/v0.5.21/flyctl_0.5.21_Windows_x86_64.zip",
+			"bytes": 54276441,
+			"sha256": "3e09182394f148f6a55c522a22ecb7575e6ac07e26eccf9be1668e4873e6ef68"
+		}
+	}
+}

@@ -207,3 +207,33 @@ it('saves an MCP tool permission and reverts it when the save fails', async () =
 	expect(await screen.findByText('Config is read-only.')).toBeTruthy();
 	expect(within(control).getByRole('button', { name: 'Enabled', pressed: true })).toBeTruthy();
 });
+
+it('renders a hybrid integration once and exposes both remote MCP and CLI actions', async () => {
+	const supabaseBundle = (state: IntegrationBundleStatus['state']): IntegrationBundleStatus => ({
+		id: 'supabase',
+		name: 'Supabase',
+		description: 'Manage Supabase projects and databases.',
+		state,
+		error: null,
+		updateAvailable: false,
+		version: state === 'ready' ? '3.5.0' : null
+	});
+
+	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
+		supabaseBundle('ready')
+	);
+
+	mount(async () => [supabaseBundle('notInstalled')], { installIntegration });
+
+	const available = screen.getByRole('list', { name: 'Available integrations' });
+	const matches = await within(available).findAllByRole('button', { name: /^Supabase/ });
+	expect(matches).toHaveLength(1);
+
+	await act(async () => fireEvent.click(matches[0]));
+	expect(await screen.findByRole('button', { name: 'Install CLI' })).toBeTruthy();
+	expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+
+	await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Install CLI' })));
+	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+	expect(await screen.findByRole('button', { name: 'Uninstall CLI' })).toBeTruthy();
+});

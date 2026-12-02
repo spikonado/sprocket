@@ -17,6 +17,7 @@ import { ConvexError, v } from 'convex/values';
 import { z } from 'zod';
 import {
 	MAX_INTEGRATION_ID_LENGTH,
+	installsSoftware,
 	mcpServerName as serverName,
 	parseIntegrationId,
 	remoteMcpIntegration
@@ -311,12 +312,16 @@ export const deleteServer = internalMutation({
 			await ctx.db.delete('mcpToolPolicies', policy._id);
 		}
 
-		const preference = await ctx.db
-			.query('integrationPreferences')
-			.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', integrationId))
-			.unique();
+		const builtIn = remoteMcpIntegration(integrationId);
 
-		if (preference) await ctx.db.delete('integrationPreferences', preference._id);
+		if (!builtIn || !installsSoftware(builtIn)) {
+			const preference = await ctx.db
+				.query('integrationPreferences')
+				.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', integrationId))
+				.unique();
+
+			if (preference) await ctx.db.delete('integrationPreferences', preference._id);
+		}
 
 		return null;
 	}

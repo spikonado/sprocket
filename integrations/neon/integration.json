@@ -4,5 +4,9 @@
 	"description": "Manage Neon projects and Postgres databases.",
 	"keywords": ["neon", "lakebase", "postgres", "postgresql", "databases", "projects"],
 	"iconUrl": "https://neon.com/brand/neon-logomark-light-color.svg",
-	"components": [{ "type": "mcp", "url": "https://mcp.neon.tech/mcp" }]
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.neon.tech/mcp" },
+		{ "type": "skill", "name": "neon" },
+		{ "type": "skill", "name": "neon-postgres" }
+	]
 }

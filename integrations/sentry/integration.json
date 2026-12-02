@@ -4,5 +4,10 @@
 	"description": "Investigate Sentry errors and debug issues.",
 	"keywords": ["sentry", "error monitoring", "issue tracking", "debugging"],
 	"iconUrl": "https://mcp.sentry.dev/sentry-icon.png",
-	"components": [{ "type": "mcp", "url": "https://mcp.sentry.dev/mcp" }]
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.sentry.dev/mcp" },
+		{ "type": "skill", "name": "sentry-debug-issue" },
+		{ "type": "skill", "name": "sentry-instrument" },
+		{ "type": "skill", "name": "sentry-create-alert" }
+	]
 }

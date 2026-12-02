@@ -4,5 +4,10 @@
 	"description": "Manage and debug Railway deployments.",
 	"keywords": ["railway", "projects", "services", "deployments", "development", "debugging"],
 	"iconUrl": "https://railway.com/apple-touch-icon.png",
-	"components": [{ "type": "mcp", "url": "https://mcp.railway.com/" }]
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.railway.com/" },
+		{ "type": "cli", "command": "railway" },
+		{ "type": "skill", "name": "use-railway" }
+	],
+	"installer": "railway"
 }

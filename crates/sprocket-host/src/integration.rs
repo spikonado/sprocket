@@ -64,6 +64,17 @@ impl Bundle {
         })
     }
 
+    pub fn has_remote_mcp(&self) -> bool {
+        self.components.iter().any(|component| {
+            matches!(
+                component,
+                Component::Mcp {
+                    transport: McpComponent::Remote { .. }
+                }
+            )
+        })
+    }
+
     pub fn local_mcp_server(&self) -> Option<McpServer> {
         self.components.iter().find_map(|component| {
             let Component::Mcp {
@@ -190,7 +201,10 @@ impl Host {
             "vercel" => Some(self.vercel.as_ref()),
             "kicad" => Some(&self.kicad),
             "solidcraft" => Some(self.solidcraft.as_ref()),
-            _ => None,
+            _ => self
+                .cli_integrations
+                .get(installer)
+                .map(|cli| cli.as_ref() as &dyn Software),
         }
     }
 

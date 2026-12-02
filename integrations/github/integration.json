@@ -11,6 +11,9 @@
 		"ci/cd",
 		"gh"
 	],
-	"components": [{ "type": "cli", "command": "gh" }],
+	"components": [
+		{ "type": "cli", "command": "gh" },
+		{ "type": "skill", "name": "gh" }
+	],
 	"installer": "github"
 }
