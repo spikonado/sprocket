@@ -172,6 +172,11 @@ async function syncSkill({ name, upstream, tool = name, description, destination
 	if (!description) {
 		content = content
 			.replaceAll(
+				/(the `([\w-]+)` skill,\s*)`(?:\.\/)?references\/([\w./-]+)`/g,
+				(_, prefix, sibling, path) =>
+					`${prefix}\`${new URL(`../${sibling}/references/${path}`, `${baseUrl}/`).href}\``
+			)
+			.replaceAll(
 				/`\.\.\/([\w.-]+\/references\/[\w./-]+)`/g,
 				(_, path) => `\`${new URL(`../${path}`, `${baseUrl}/`).href}\``
 			)
