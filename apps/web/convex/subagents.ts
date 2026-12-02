@@ -346,7 +346,8 @@ export const control = mutation({
 		toolJobId: v.optional(v.id('executorJobs')),
 		questionId: v.optional(v.id('agentQuestions')),
 		optionId: v.optional(v.string()),
-		text: v.optional(v.string())
+		text: v.optional(v.string()),
+		continuationError: v.optional(v.string())
 	},
 	returns: v.object({
 		answer: v.optional(vAskQuestionAnswer),
@@ -412,11 +413,19 @@ export const control = mutation({
 						? await questionContinuation(ctx, question)
 						: undefined;
 
+				if (retryContinuation && args.continuationError) {
+					throw new Error(args.continuationError);
+				}
+
 				return {
 					answer: question.answer,
 					alreadyAnswered: true,
 					continuation: retryContinuation
 				};
+			}
+
+			if (result.continuation && args.continuationError) {
+				throw new Error(args.continuationError);
 			}
 
 			if (args.toolJobId && result.continuation) {

@@ -2004,6 +2004,81 @@ describe('subagents.control delegated answer retries', () => {
 		expect(ui.continuation).toBeUndefined();
 	});
 
+	it('rolls back an answer when continuationError is set and a continuation is needed, but commits answers needing no continuation', async () => {
+		const t = initConvexTest();
+		const { caller, child, questionId } = await completedChildWithQuestion(t);
+		const jobId = await beginControlJob(t, caller, child.threadId, questionId);
+
+		await expect(
+			t.mutation(api.subagents.control, {
+				runId: caller.runId,
+				claimId: caller.claimId,
+				executionSecret: caller.executionSecret,
+				threadId: child.threadId,
+				action: 'answer_question',
+				toolJobId: jobId,
+				questionId,
+				optionId: 'east',
+				continuationError: "subagents are restricted to the parent's model (parent-model)"
+			})
+		).rejects.toThrow(/restricted to the parent's model/);
+
+		const rolledBack = await t.run(async (ctx) => ctx.db.get('agentQuestions', questionId));
+		expect(rolledBack?.status).toBe('pending');
+		expect(rolledBack?.continuationClaim).toBeUndefined();
+
+		const activeArgs = createArgs(caller, {
+			submissionId: 'active-child',
+			childExecutionSecret: 'active-secret'
+		});
+
+		const active = await t.mutation(api.subagents.createOrSend, activeArgs);
+		const activeRun = await claimChildRun(t, active, activeArgs.childExecutionSecret);
+		await t.mutation(api.agentRuntime.beginToolJob, {
+			runId: active.runId,
+			claimId: activeRun.claimId,
+			...toolTranscriptAssignment(active.runId, activeRun.claimId),
+			kind: 'ask_question',
+			payload: { question: 'Still running?', options: [{ id: 'east', label: 'East' }] },
+			executionSecret: activeRun.executionSecret
+		});
+
+		const activeQuestion = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			runId: active.runId,
+			claimId: activeRun.claimId,
+			question: 'Still running?',
+			options: [
+				{ id: 'east', label: 'East' },
+				{ id: 'west', label: 'West' }
+			],
+			timeoutMs: 60_000,
+			executionSecret: activeRun.executionSecret
+		});
+
+		const activeJobId = await beginControlJob(
+			t,
+			caller,
+			active.threadId,
+			activeQuestion.questionId,
+			11
+		);
+
+		const answered = await t.mutation(api.subagents.control, {
+			runId: caller.runId,
+			claimId: caller.claimId,
+			executionSecret: caller.executionSecret,
+			threadId: active.threadId,
+			action: 'answer_question',
+			toolJobId: activeJobId,
+			questionId: activeQuestion.questionId,
+			optionId: 'east',
+			continuationError: "subagents are restricted to the parent's model (parent-model)"
+		});
+
+		expect(answered.answer).toMatchObject({ optionId: 'east' });
+		expect(answered.continuation).toBeUndefined();
+	});
+
 	it('rejects a tool job bound to another run, thread, or a non-control kind', async () => {
 		const t = initConvexTest();
 		const { caller, child, questionId } = await completedChildWithQuestion(t);

@@ -719,6 +719,7 @@ impl rig::tool::Tool for ControlSubagentTool {
 enum AnswerContinuation {
     Recovered(CreateSubagentRunResponse),
     Ready(ModelSettings),
+    Unavailable(ToolExecutionError),
 }
 
 impl ControlSubagentTool {
@@ -781,7 +782,7 @@ impl ControlSubagentTool {
             let state = match recovered {
                 Some(recovered) => AnswerContinuation::Recovered(recovered),
                 None => {
-                    let settings = cancelled_read(&cancellation, async {
+                    match cancelled_read(&cancellation, async {
                         resolve_child_settings(
                             &self.context,
                             Some(&args.thread_id),
@@ -789,8 +790,16 @@ impl ControlSubagentTool {
                         )
                         .await
                     })
-                    .await?;
-                    AnswerContinuation::Ready(settings)
+                    .await
+                    {
+                        Ok(settings) => AnswerContinuation::Ready(settings),
+                        Err(error) if cancellation.is_cancelled() => return Err(error),
+                        Err(error) => {
+                            fields
+                                .insert("continuationError".to_string(), error.to_string().into());
+                            AnswerContinuation::Unavailable(error)
+                        }
+                    }
                 }
             };
             Some((submission_id, child_execution_secret, state))
@@ -862,6 +871,8 @@ impl ControlSubagentTool {
                     Some(queued)
                 }
                 (AnswerContinuation::Ready(_), None) => None,
+                (AnswerContinuation::Unavailable(error), Some(_)) => return Err(error),
+                (AnswerContinuation::Unavailable(_), None) => None,
             };
             if let Some(queued) = queued {
                 if queued.status == RunStatus::Queued {
