@@ -690,6 +690,45 @@ it('shares local message recency across the project menus and recent directories
 	expect(recents.map((button) => button.textContent)).toEqual(['beta', 'gamma', 'alpha']);
 });
 
+it('selects the sidebar project in the new thread heading and when starting a new thread', async () => {
+	const client = createConvexFixtures();
+	const alphaThread = threadRecord('thread-alpha', 'repo-alpha', 'Alpha thread');
+	client.registerPaginatedQuery(api.inbox.list, [alphaThread]);
+
+	await renderApp(
+		client,
+		createRuntime(
+			createLocalApi({
+				listProjectAttachments: async () => [
+					{ ...projectAttachment('/work/alpha', 'repo-alpha', 'Alpha'), lastUsedAt: 200 },
+					{ ...projectAttachment('/work/beta', 'repo-beta', 'Beta'), lastUsedAt: 100 }
+				]
+			})
+		)
+	);
+
+	await projectTrigger('Alpha');
+
+	const sidebarFilter = within(
+		document.querySelector<HTMLElement>('.inbox-project-controls details')!
+	);
+
+	fireEvent.click(sidebarFilter.getByRole('button', { name: 'Beta' }));
+	await projectTrigger('Beta');
+
+	fireEvent.click(sidebarFilter.getByRole('button', { name: 'All projects' }));
+	await projectTrigger('Beta');
+
+	fireEvent.click(await screen.findByText('Alpha thread'));
+	expect(screen.queryByRole('button', { name: /Select project\. Current project:/ })).toBeNull();
+
+	fireEvent.click(sidebarFilter.getByRole('button', { name: 'Beta' }));
+	expect(screen.queryByRole('button', { name: /Select project\. Current project:/ })).toBeNull();
+
+	fireEvent.click(screen.getByRole('button', { name: 'New thread' }));
+	await projectTrigger('Beta');
+});
+
 it('refreshes message recency after a successful send even when another project is open', async () => {
 	const alpha = {
 		...projectAttachment('/work/alpha', 'repo-alpha', 'Alpha'),

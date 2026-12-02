@@ -297,10 +297,16 @@ export default function DemoApp({
 						theme={theme}
 						onThemeChange={changeTheme}
 						onClose={() => setSidebarOpen(false)}
-						onFilter={setSelectedProjects}
+						onFilter={(keys) => {
+							setSelectedProjects(keys);
+
+							if (keys.length === 1) setNewThreadProject(keys[0]);
+						}}
 						onSelect={(thread) => selectThread(thread._id)}
 						onNew={() => {
-							setNewThreadProject(project.repositoryKey);
+							setNewThreadProject(
+								selectedProjects.length === 1 ? selectedProjects[0] : project.repositoryKey
+							);
 							selectThread(null);
 						}}
 						onAddProject={() => {}}

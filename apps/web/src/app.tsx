@@ -1384,13 +1384,38 @@ export default function App({
 		void focusCreateThreadComposer();
 	}
 
-	function startThreadDraft() {
-		const current = findProjectByWorkspacePath(projects, currentWorkspacePath);
+	function pickPreferredProject(candidates: ProjectState[]): ProjectState | null {
+		const current = findProjectByWorkspacePath(candidates, currentWorkspacePath);
 
-		const project =
+		return (
 			(current?.localAttachmentAvailability === 'available' ? current : null) ??
-			projects.find((candidate) => candidate.localAttachmentAvailability === 'available') ??
-			projects[0];
+			candidates.find((project) => project.localAttachmentAvailability === 'available') ??
+			current ??
+			candidates[0] ??
+			null
+		);
+	}
+
+	function resolveFilteredProject(keys: string[]): ProjectState | null {
+		if (keys.length !== 1) return null;
+
+		return pickPreferredProject(projects.filter((project) => project.repositoryKey === keys[0]));
+	}
+
+	function handleProjectFilter(keys: string[]) {
+		setProjectFilter(keys);
+
+		if (currentThreadId) return;
+
+		const project = resolveFilteredProject(keys);
+
+		if (project && project.workspacePath !== currentWorkspacePath) {
+			openProject(project.workspacePath, { draft: true });
+		}
+	}
+
+	function startThreadDraft() {
+		const project = resolveFilteredProject(projectFilter) ?? pickPreferredProject(projects);
 
 		if (!project) {
 			openProjectPicker('add');
@@ -2497,7 +2522,7 @@ export default function App({
 							theme={workspaceTheme}
 							onThemeChange={(theme) => void handleThemeChange(theme)}
 							onClose={() => void closeSidebar()}
-							onFilter={(keys) => setProjectFilter(keys)}
+							onFilter={handleProjectFilter}
 							onSelect={selectInboxThread}
 							onNew={startThreadDraft}
 							onAddProject={() => openProjectPicker('add')}
