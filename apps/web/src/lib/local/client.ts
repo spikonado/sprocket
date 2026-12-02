@@ -312,7 +312,7 @@ const integrationBundleSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	description: z.string(),
-	state: z.enum(['notInstalled', 'installing', 'needsAuth', 'ready', 'failed']),
+	state: z.enum(['notInstalled', 'installing', 'installed', 'failed']),
 	error: z.string().nullable(),
 	updateAvailable: z.boolean(),
 	version: z.string().nullable()

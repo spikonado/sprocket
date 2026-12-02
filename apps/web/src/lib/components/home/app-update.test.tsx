@@ -102,7 +102,7 @@ const outdatedKiCad: IntegrationBundleStatus = {
 	id: 'kicad',
 	name: 'KiCad',
 	description: 'Design PCBs',
-	state: 'ready',
+	state: 'installed',
 	error: null,
 	updateAvailable: true,
 	version: '10.0.1'
@@ -226,7 +226,7 @@ it('updates Sprocket and integrations together and restarts only after all finis
 	localApi.fetchIntegrationBundles.mockResolvedValue(
 		outdatedConnectors.map((connector) => ({
 			...connector,
-			state: connector.id === 'kicad' ? 'installing' : 'ready',
+			state: connector.id === 'kicad' ? 'installing' : 'installed',
 			updateAvailable: connector.id === 'kicad'
 		}))
 	);

@@ -27,3 +27,26 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
         assert!(host.software_installer(id).is_err(), "{id}");
     }
 }
+
+#[tokio::test]
+async fn bundle_status_does_not_wait_for_account_readiness() {
+    struct SlowAuthInstaller;
+
+    impl Installer for SlowAuthInstaller {
+        fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
+            Box::pin(async { SoftwareState::Installed })
+        }
+
+        fn ready(&self) -> BoxFuture<'_, bool> {
+            panic!("bundle_status must not check account readiness")
+        }
+
+        fn version(&self) -> BoxFuture<'_, Option<String>> {
+            Box::pin(async { Some("1.0.0".to_string()) })
+        }
+    }
+
+    let status = bundle_status(bundle("vercel").unwrap(), &SlowAuthInstaller).await;
+    assert_eq!(status.state, SetupState::Installed);
+    assert_eq!(status.version.as_deref(), Some("1.0.0"));
+}
