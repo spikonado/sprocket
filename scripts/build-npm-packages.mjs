@@ -9,11 +9,6 @@ const SOURCE_PACKAGE = path.join(ROOT, 'npm/sprocket');
 
 const TARGETS = JSON.parse(readFileSync(path.join(SOURCE_PACKAGE, 'targets.json'), 'utf8'));
 
-const ROOT_PACKAGES = [
-	{ directory: 'sprocket', name: 'usesprocket' },
-	{ directory: 'legacy', name: '@spikonado/sprocket' }
-];
-
 function argumentsFrom(argv) {
 	const values = new Map();
 
@@ -33,8 +28,8 @@ function argumentsFrom(argv) {
 	return values;
 }
 
-async function copyRootPackage(output, web, version, { directory, name }) {
-	const destination = path.join(output, directory);
+async function copyRootPackage(output, web, version) {
+	const destination = path.join(output, 'sprocket');
 	await mkdir(destination, { recursive: true });
 
 	for (const entry of ['bin', 'lib', 'targets.json']) {
@@ -51,7 +46,6 @@ async function copyRootPackage(output, web, version, { directory, name }) {
 	await cp(web, path.join(destination, 'web'), { recursive: true });
 
 	const manifest = JSON.parse(await readFile(path.join(SOURCE_PACKAGE, 'package.json'), 'utf8'));
-	manifest.name = name;
 	manifest.version = version;
 	manifest.optionalDependencies = Object.fromEntries(
 		TARGETS.map((target) => [target.packageName, version])
@@ -117,9 +111,7 @@ async function main() {
 	await rm(resolvedOutput, { recursive: true, force: true });
 	await mkdir(resolvedOutput, { recursive: true });
 	await Promise.all([
-		...ROOT_PACKAGES.map((rootPackage) =>
-			copyRootPackage(resolvedOutput, path.resolve(web), version, rootPackage)
-		),
+		copyRootPackage(resolvedOutput, path.resolve(web), version),
 		...TARGETS.map((target) =>
 			copyPlatformPackage(resolvedOutput, path.resolve(artifacts), version, target)
 		)
