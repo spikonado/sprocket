@@ -1,4 +1,5 @@
 mod image;
+mod model;
 #[cfg(test)]
 mod tests;
 
@@ -158,6 +159,7 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/workspace/file/kicad-models", post(kicad_models))
         .route("/workspace/file/kicad-scene", post(kicad_scene))
         .route("/workspace/image", get(image::local_image))
+        .route("/workspace/model", get(model::local_model))
 }
 
 async fn in_workspace<T: Send + 'static>(

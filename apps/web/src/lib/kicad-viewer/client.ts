@@ -7,10 +7,12 @@ import type {
 	View,
 	ViewerLayer
 } from '$lib/kicad-viewer/protocol';
+import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 type ViewerEvents = {
 	onLoaded: (layers: ViewerLayer[], models: string | null) => void;
 	onPick: (pick: PickResult | null) => void;
+	onCamera?: (quaternion: CameraQuaternion) => void;
 	onError: (view: View, message: string) => void;
 	onModels: (error: string | null) => void;
 };
@@ -33,6 +35,7 @@ export class BoardViewerClient {
 		this.worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
 			if (data.type === 'loaded') events.onLoaded(data.layers, data.models);
 			else if (data.type === 'pick') events.onPick(data.pick);
+			else if (data.type === 'camera') events.onCamera?.(data.quaternion);
 			else if (data.type === 'models') events.onModels(data.error);
 			else events.onError(data.view, data.message);
 		});
@@ -102,6 +105,14 @@ export class BoardViewerClient {
 		this.post({ type: 'flip', view, flipped });
 	}
 
+	setProjection(projection: Projection) {
+		this.post({ type: 'setProjection', projection });
+	}
+
+	setView(preset: ViewPreset) {
+		this.post({ type: 'setView', preset });
+	}
+
 	clearSelection() {
 		this.post({ type: 'clearSelection' });
 	}
@@ -168,6 +179,7 @@ export class BoardViewerClient {
 		canvas.addEventListener('wheel', onWheel, { passive: false, signal });
 
 		if (view === '3d') {
+			canvas.addEventListener('dblclick', () => this.fit('3d'), { signal });
 			canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
 		}
 	}

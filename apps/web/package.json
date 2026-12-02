@@ -48,6 +48,7 @@
 		"katex": "^0.19.0",
 		"lucide-react": "^1.48.0",
 		"mermaid": "^12.2.0",
+		"occt-import-js": "^0.0.23",
 		"posthog-js": "catalog:",
 		"react": "catalog:",
 		"react-dom": "catalog:",

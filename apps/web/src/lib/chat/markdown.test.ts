@@ -377,4 +377,19 @@ describe('streamed Markdown', () => {
 			{ type: 'artifact', artifactId: 'known' }
 		]);
 	});
+
+	it('turns standalone 3D model image paragraphs into interactive model blocks', () => {
+		const render = createMarkdownBlockRenderer();
+
+		const blocks = render(
+			'![Enclosure](cad/enclosure.step)\n\n![Photo](images/photo.png)\n\n![Bracket](parts/bracket.STL)',
+			new Set()
+		);
+
+		expect(blocks).toEqual([
+			{ type: 'model', path: 'cad/enclosure.step', alt: 'Enclosure' },
+			{ type: 'html', html: '<p><img src="images/photo.png" alt="Photo"></p>\n' },
+			{ type: 'model', path: 'parts/bracket.STL', alt: 'Bracket' }
+		]);
+	});
 });

@@ -1,18 +1,22 @@
-import { Box, FlipHorizontal2, Layers, Maximize, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { Box, FlipHorizontal2, Layers, Maximize, Scan, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import ViewerStatusNotice, { type ViewerStatus } from '$lib/components/home/viewer-status';
 import { BoardViewerClient } from '$lib/kicad-viewer/client';
 import type { PickResult, View, ViewerLayer } from '$lib/kicad-viewer/protocol';
 import type { ItemKind } from '$lib/kicad-viewer/scene';
 import type { LocalApi } from '$lib/types/sprocket';
 import { useEscapeLayer } from '$lib/use-escape-layer';
+import OrientationGizmo from '$lib/viewer-3d/orientation-gizmo';
+import {
+	VIEWER_ICON_BUTTON,
+	VIEWER_PANEL,
+	ViewerToolbar,
+	ViewerToolButton
+} from '$lib/viewer-3d/toolbar';
+import type { CameraQuaternion, Projection } from '$lib/viewer-3d/viewport';
 
 const RELOAD_DELAY_MS = 500;
-
-const PANEL = 'bg-background/90 border-hairline rounded-lg border text-xs shadow-sm backdrop-blur';
-
-const ICON_BUTTON =
-	'focus-visible:ring-ring text-muted-foreground hover:text-foreground flex size-6 items-center justify-center rounded-full transition focus-visible:ring-2 focus-visible:outline-none';
+const DEFAULT_QUATERNION: CameraQuaternion = [-0.39, 0, 0, 0.92];
 
 /**
  * Failed scene loads retry on the next watch snapshot, including after a reconnect.
@@ -42,6 +46,8 @@ export default function PcbViewer({
 	const [flipped, setFlipped] = useState<Record<View, boolean>>({ '2d': false, '3d': false });
 	const [layersOpen, setLayersOpen] = useState(false);
 	const [componentsVisible, setComponentsVisible] = useState(true);
+	const [projection, setProjection] = useState<Projection>('perspective');
+	const [quaternion, setQuaternion] = useState<CameraQuaternion>(DEFAULT_QUATERNION);
 	const [opened3d, setOpened3d] = useState(false);
 	const [modelsAttempt, setModelsAttempt] = useState(0);
 
@@ -70,6 +76,7 @@ export default function PcbViewer({
 				setStatus({ kind: 'ready' });
 			},
 			onPick: setPick,
+			onCamera: setQuaternion,
 			onError: (failed, message) =>
 				failed === '3d' ? setError3d(message) : setStatus({ kind: 'error', message }),
 			onModels: (error) =>
@@ -186,6 +193,12 @@ export default function PcbViewer({
 		setComponentsVisible(!componentsVisible);
 	}
 
+	function toggleProjection() {
+		const next: Projection = projection === 'perspective' ? 'orthographic' : 'perspective';
+		setProjection(next);
+		viewer.current?.setProjection(next);
+	}
+
 	const shownStatus: ViewerStatus =
 		view !== '3d' || status.kind !== 'ready'
 			? status
@@ -204,42 +217,59 @@ export default function PcbViewer({
 			{layers && view && (
 				<>
 					<div className="absolute top-3 right-3 z-10 flex max-h-[calc(100%-1.5rem)] w-44 flex-col items-end gap-2">
-						<div
-							role="toolbar"
-							aria-label="Board tools"
-							className="bg-muted flex gap-0.5 rounded-full p-0.5 shadow-sm"
-						>
+						<ViewerToolbar label="Board tools">
 							{view === '2d' ? (
-								<ToolButton
+								<ViewerToolButton
 									label="Layers"
 									pressed={layersOpen}
 									onClick={() => setLayersOpen(!layersOpen)}
 								>
 									<Layers className="size-3.5" aria-hidden="true" />
-								</ToolButton>
+								</ViewerToolButton>
 							) : (
-								<ToolButton
-									label="Components"
-									pressed={componentsVisible}
-									onClick={toggleComponents}
-								>
-									<Box className="size-3.5" aria-hidden="true" />
-								</ToolButton>
+								<>
+									<ViewerToolButton
+										label="Components"
+										pressed={componentsVisible}
+										onClick={toggleComponents}
+									>
+										<Box className="size-3.5" aria-hidden="true" />
+									</ViewerToolButton>
+									<ViewerToolButton
+										label={
+											projection === 'orthographic'
+												? 'Orthographic projection'
+												: 'Perspective projection'
+										}
+										title={
+											projection === 'orthographic'
+												? 'Switch to perspective'
+												: 'Switch to orthographic'
+										}
+										pressed={projection === 'orthographic'}
+										onClick={toggleProjection}
+									>
+										<Scan className="size-3.5" aria-hidden="true" />
+									</ViewerToolButton>
+								</>
 							)}
-							<ToolButton label="Fit board" onClick={() => viewer.current?.fit(view)}>
+							<ViewerToolButton label="Fit board" onClick={() => viewer.current?.fit(view)}>
 								<Maximize className="size-3.5" aria-hidden="true" />
-							</ToolButton>
-							<ToolButton
+							</ViewerToolButton>
+							<ViewerToolButton
 								label="Flip board"
 								title={flipped[view] ? 'Show front' : 'Show back'}
 								pressed={flipped[view]}
 								onClick={() => flip(view)}
 							>
 								<FlipHorizontal2 className="size-3.5" aria-hidden="true" />
-							</ToolButton>
-						</div>
+							</ViewerToolButton>
+						</ViewerToolbar>
 						{view === '2d' && layersOpen && (
-							<ul aria-label="Layers" className={`${PANEL} min-h-0 w-full overflow-y-auto p-1`}>
+							<ul
+								aria-label="Layers"
+								className={`${VIEWER_PANEL} min-h-0 w-full overflow-y-auto p-1`}
+							>
 								{layers.map((layer) => (
 									<li key={layer.name}>
 										<label className="hover:bg-hover-fill flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5">
@@ -268,6 +298,14 @@ export default function PcbViewer({
 					{view === '2d' && pick && (
 						<Properties pick={pick} onClose={() => viewer.current?.clearSelection()} />
 					)}
+					{view === '3d' && (
+						<div className="absolute right-3 bottom-3 z-10">
+							<OrientationGizmo
+								quaternion={quaternion}
+								onSelectView={(preset) => viewer.current?.setView(preset)}
+							/>
+						</div>
+					)}
 				</>
 			)}
 			<ViewerStatusNotice
@@ -276,33 +314,6 @@ export default function PcbViewer({
 				opening="Opening the board…"
 			/>
 		</div>
-	);
-}
-
-function ToolButton({
-	label,
-	title = label,
-	pressed,
-	onClick,
-	children
-}: {
-	label: string;
-	title?: string;
-	pressed?: boolean;
-	onClick: () => void;
-	children: ReactNode;
-}) {
-	return (
-		<button
-			type="button"
-			aria-pressed={pressed}
-			title={title}
-			onClick={onClick}
-			className={`${ICON_BUTTON} ${pressed ? 'bg-background text-foreground shadow-sm' : ''}`}
-		>
-			{children}
-			<span className="sr-only">{label}</span>
-		</button>
 	);
 }
 
@@ -318,12 +329,12 @@ function Properties({ pick, onClose }: { pick: PickResult; onClose: () => void }
 	return (
 		<section
 			aria-label="Selected item"
-			className={`${PANEL} absolute top-12 left-3 z-10 w-60 max-w-[calc(100%-1.5rem)] p-2`}
+			className={`${VIEWER_PANEL} absolute top-12 left-3 z-10 w-60 max-w-[calc(100%-1.5rem)] p-2`}
 		>
 			<header className="mb-1 flex items-center gap-2">
 				<span className="text-muted-foreground">{kindLabel(item.kind)}</span>
 				{title && <span className="truncate font-mono">{title}</span>}
-				<button type="button" onClick={onClose} className={`${ICON_BUTTON} ml-auto size-5`}>
+				<button type="button" onClick={onClose} className={`${VIEWER_ICON_BUTTON} ml-auto size-5`}>
 					<X className="size-3.5" aria-hidden="true" />
 					<span className="sr-only">Clear selection</span>
 				</button>

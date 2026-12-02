@@ -7,11 +7,13 @@ import { basicSetup, EditorView } from 'codemirror';
 import { useEffect, useId, useRef, useState } from 'react';
 import ChatMarkdown from '$lib/components/chat-markdown';
 import KicadViewer from '$lib/components/home/kicad-viewer';
+import ModelViewer from '$lib/components/home/model-viewer';
 import LazyWiringView from '$lib/components/lazy-wiring-view';
 import { workspaceImageUrl } from '$lib/chat/markdown-images';
 import { leafName, type FileDraft, type FileSave } from '$lib/chat/side-panel';
 import { usePageVisible } from '$lib/page-visibility';
 import { KICAD_FILE } from '$lib/kicad';
+import { MODEL_FILE } from '$lib/viewer-3d/formats';
 import type { LocalApi, WorkspaceFileContent, WorkspaceFileTarget } from '$lib/types/sprocket';
 
 export type FileEditorApi = Pick<
@@ -85,6 +87,17 @@ const editorTheme = EditorView.theme({
 
 export default function FileEditor(props: Props) {
 	if (IMAGE_EXTENSIONS.test(props.file.path)) return <ImagePreview file={props.file} />;
+
+	if (MODEL_FILE.test(props.file.path)) {
+		return (
+			<ModelViewer
+				key={`${props.file.workspacePath}\n${props.file.path}`}
+				api={props.api}
+				file={props.file}
+				active={props.active}
+			/>
+		);
+	}
 
 	if (KICAD_FILE.test(props.file.path)) {
 		return (

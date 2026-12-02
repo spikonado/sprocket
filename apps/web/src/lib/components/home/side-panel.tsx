@@ -1,6 +1,7 @@
 import ArtifactMenu from '$lib/components/artifact-menu';
 import { ARTIFACT_TYPE_ICONS } from '$lib/components/artifact-reference';
 import {
+	Box,
 	Columns2,
 	FileCode,
 	Files,
@@ -33,6 +34,7 @@ import {
 	type SidePanelTab,
 	type SplitDirection
 } from '$lib/chat/side-panel';
+import { MODEL_FILE } from '$lib/viewer-3d/formats';
 import { cn } from '$lib/utils';
 
 type Props = {
@@ -83,7 +85,11 @@ function tabHeading(tab: SidePanelTab, artifacts: ArtifactEntry[]) {
 	if (artifact) return { label: artifact.title, icon: ARTIFACT_TYPE_ICONS[artifact.artifactType] };
 
 	if (tab.view === 'file' && tab.file) {
-		return { label: leafName(tab.file.path), title: tab.file.path, icon: FileCode };
+		return {
+			label: leafName(tab.file.path),
+			title: tab.file.path,
+			icon: MODEL_FILE.test(tab.file.path) ? Box : FileCode
+		};
 	}
 
 	return VIEWS.find((item) => item.id === tab.view) ?? { label: 'New tab', icon: SquarePlus };
