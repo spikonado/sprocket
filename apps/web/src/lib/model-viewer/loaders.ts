@@ -543,6 +543,22 @@ function stripXmlComments(xml: string): string {
 
 	while (cursor < xml.length) {
 		const start = xml.indexOf('<!--', cursor);
+		const cdataStart = xml.indexOf('<![CDATA[', cursor);
+
+		if (cdataStart >= 0 && (start < 0 || cdataStart < start)) {
+			const cdataEnd = xml.indexOf(']]>', cdataStart + 9);
+
+			if (cdataEnd < 0) {
+				output += xml.slice(cursor);
+
+				break;
+			}
+
+			output += xml.slice(cursor, cdataEnd + 3);
+			cursor = cdataEnd + 3;
+
+			continue;
+		}
 
 		if (start < 0) {
 			output += xml.slice(cursor);
