@@ -164,13 +164,12 @@ pub fn built_in_with_server(server_id: &str) -> Option<&'static Bundle> {
         .find(|bundle| bundle.mcp_server_id().as_deref() == Some(server_id))
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SetupState {
     NotInstalled,
     Installing,
-    NeedsAuth,
-    Ready,
+    Installed,
     Failed,
 }
 
@@ -251,13 +250,7 @@ async fn bundle_status(bundle: &'static Bundle, installer: &dyn Installer) -> Bu
         SoftwareState::NotInstalled => (SetupState::NotInstalled, None),
         SoftwareState::Installing => (SetupState::Installing, None),
         SoftwareState::Retry { error } => (SetupState::Failed, Some(error)),
-        SoftwareState::Installed | SoftwareState::UpdateAvailable => {
-            if installer.ready().await {
-                (SetupState::Ready, None)
-            } else {
-                (SetupState::NeedsAuth, None)
-            }
-        }
+        SoftwareState::Installed | SoftwareState::UpdateAvailable => (SetupState::Installed, None),
     };
     BundleStatus {
         id: &bundle.id,

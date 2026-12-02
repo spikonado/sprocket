@@ -538,7 +538,7 @@ it.each(['notInstalled', 'failed'] as const)(
 			'disabled',
 			true
 		);
-		bundle = { ...bundle, state: 'needsAuth', error: null };
+		bundle = { ...bundle, state: 'installed', error: null };
 		await act(() => vi.advanceTimersByTimeAsync(2000));
 		expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveProperty(
 			'disabled',
@@ -570,7 +570,7 @@ it.each([
 		id: id.replace('built-in:', ''),
 		name: id,
 		description: 'Design PCBs',
-		state: 'ready',
+		state: 'installed',
 		error: null,
 		updateAvailable: false,
 		version: '10.0'

@@ -41,10 +41,6 @@ export function integrationLogo(entry: IntegrationPackage) {
 	}
 }
 
-function isInstalled(bundle: IntegrationBundleStatus | undefined) {
-	return bundle?.state === 'ready' || bundle?.state === 'needsAuth';
-}
-
 export function IntegrationSoftwareAction({
 	userId,
 	localApi,
@@ -61,7 +57,7 @@ export function IntegrationSoftwareAction({
 	const setEnabled = useMutation(api.integrations.setEnabled);
 	const { pending, error, act } = useConnectorAction<'install' | 'uninstall'>(entry.name);
 	const installing = bundle?.state === 'installing';
-	const installed = isInstalled(bundle);
+	const installed = bundle?.state === 'installed';
 	const busy = pending !== null || installing;
 	const cliSuffix = hasRemoteMcp(entry) ? ' CLI' : '';
 
@@ -129,7 +125,8 @@ export function BuiltinIntegration({
 		entry.id === 'github' ? GitHubConnector : entry.id === 'vercel' ? VercelConnector : null;
 
 	const software = installsSoftware(entry);
-	useOnConnected(!AccountPanel && bundle?.state === 'ready', onConnected);
+	const installed = bundle?.state === 'installed';
+	useOnConnected(!AccountPanel && installed, onConnected);
 
 	const actions = (
 		<>
@@ -146,7 +143,7 @@ export function BuiltinIntegration({
 		</>
 	);
 
-	if (AccountPanel && (!software || isInstalled(bundle))) {
+	if (AccountPanel && (!software || installed)) {
 		return (
 			<AccountPanel
 				userId={userId}
@@ -165,12 +162,11 @@ export function BuiltinIntegration({
 			error={loadError}
 			actions={actions}
 		>
-			{bundle?.state === 'ready' &&
-				entry.components.some((component) => component.type === 'mcp') && (
-					<PanelSection title="Tools">
-						<McpToolList userId={userId} localApi={localApi} integrationId={builtInId(entry)} />
-					</PanelSection>
-				)}
+			{installed && entry.components.some((component) => component.type === 'mcp') && (
+				<PanelSection title="Tools">
+					<McpToolList userId={userId} localApi={localApi} integrationId={builtInId(entry)} />
+				</PanelSection>
+			)}
 		</ConnectorPanel>
 	);
 }

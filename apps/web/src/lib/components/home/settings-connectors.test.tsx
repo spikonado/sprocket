@@ -107,7 +107,11 @@ async function openAvailable(name: string) {
 it('keeps account enablement separate from installing and uninstalling software', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	let installed = false;
-	const calls = mount(async () => [kicad(installed ? { state: 'ready', version: '10.0.1' } : {})]);
+
+	const calls = mount(async () => [
+		kicad(installed ? { state: 'installed', version: '10.0.1' } : {})
+	]);
+
 	await openAvailable('KiCad');
 	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 
@@ -216,11 +220,11 @@ it('renders a hybrid integration once and exposes both remote MCP and CLI action
 		state,
 		error: null,
 		updateAvailable: false,
-		version: state === 'ready' ? '3.5.0' : null
+		version: state === 'installed' ? '3.5.0' : null
 	});
 
 	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
-		supabaseBundle('ready')
+		supabaseBundle('installed')
 	);
 
 	mount(async () => [supabaseBundle('notInstalled')], { installIntegration });

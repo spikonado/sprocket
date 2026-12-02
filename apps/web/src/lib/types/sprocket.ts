@@ -251,7 +251,7 @@ export type GitHubSettingsUpdate = {
 export type IntegrationPreference = { id: string; enabled: boolean };
 
 export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | 'description'> & {
-	state: 'notInstalled' | 'installing' | 'needsAuth' | 'ready' | 'failed';
+	state: 'notInstalled' | 'installing' | 'installed' | 'failed';
 	error: string | null;
 	updateAvailable: boolean;
 	version: string | null;
