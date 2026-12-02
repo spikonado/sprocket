@@ -1,6 +1,6 @@
 ---
-name: designing-with-solidcraft
-description: Use when creating or editing 3D CAD models, enclosures, or mechanical assemblies with SolidCraft, inspecting geometry, or exporting designs for manufacturing.
+name: designing-cad
+description: 'Use when creating or editing SolidCraft 3D CAD models, enclosures, or assemblies, checking geometry or interference, or exporting STEP, STL, 3MF, or URDF files from SolidCraft.'
 ---
 
 Connect to the SolidCraft integration and call `skill_reference` to load the upstream skill for your task, plus `solidcraft-checking` when creating or editing a design. Follow that guidance alongside the rules below.
