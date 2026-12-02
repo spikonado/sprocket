@@ -770,13 +770,18 @@ pub async fn run_agent(
     let transcript_dir = store.thread_dir(&context.run.user_id, &context.run.thread_id);
     let cwd = restore_cwd(&workspace_root, context.cwd.as_deref());
 
-    let (capabilities, handoff_model, subagent_models) =
-        match catalog_models_for_run(&gateway_url, &context.run, context.provider_handoff.take())
-            .await
-        {
-            Ok(models) => models,
-            Err(error) => return abort_before_start(&runtime, &run_id, error).await,
-        };
+    let (capabilities, handoff_model, subagent_models) = match catalog_models_for_run(
+        &gateway_url,
+        &context.run,
+        context.provider_handoff.take(),
+        &context.provider_preferences.enabled_providers,
+        context.restrict_subagents_to_parent_model,
+    )
+    .await
+    {
+        Ok(models) => models,
+        Err(error) => return abort_before_start(&runtime, &run_id, error).await,
+    };
     let handoff_model = handoff_model.and_then(|model| {
         if chatgpt_client.is_none()
             && model.as_ref().is_some_and(|(handoff, _)| {

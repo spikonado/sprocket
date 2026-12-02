@@ -41,6 +41,7 @@ describe('provider fallback', () => {
 		const thread = await t.run(async (ctx) => ctx.db.get('threadRecords', threadId));
 
 		expect(context.run.completionProvider).toBe('spikonado');
+		expect(context.restrictSubagentsToParentModel).toBe(false);
 		expect(thread?.completionProvider).toBe('spikonado');
 		expect(await asUser.query(api.transcript.getState, { threadId })).toMatchObject({
 			reasoningStrippedThroughPartNumber: 0
@@ -64,6 +65,7 @@ describe('provider fallback', () => {
 			]
 		});
 		await asUser.mutation(api.uiPreferences.setCoAuthorCommits, { enabled: false });
+		await asUser.mutation(api.uiPreferences.setRestrictSubagentsToParentModel, { enabled: true });
 
 		const { runId } = await insertQueuedRun(t, asUser, {
 			threadId,
@@ -88,5 +90,6 @@ describe('provider fallback', () => {
 			).providerPreferences.enabledProviders
 		).toEqual(['chatgpt', 'openai']);
 		expect(context.coAuthorCommits).toBe(false);
+		expect(context.restrictSubagentsToParentModel).toBe(true);
 	});
 });

@@ -149,6 +149,16 @@ export const setRestrictSubagentsToProvider = mutation({
 	}
 });
 
+export const setRestrictSubagentsToParentModel = mutation({
+	args: { enabled: v.boolean() },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		await savePreferences(ctx, { restrictSubagentsToParentModel: args.enabled });
+
+		return null;
+	}
+});
+
 export const getMine = query({
 	args: {},
 	returns: v.union(schema.doc('uiPreferences'), schema.tables.uiPreferences.validator.partial()),

@@ -521,3 +521,74 @@ async fn control_cancellation_drops_a_pending_call() {
             .contains("cancelled")
     );
 }
+
+#[test]
+fn empty_model_choices_omit_empty_enum_and_any_of() {
+    let schema = spawn_subagent_parameters(270_000, &[]);
+    assert!(schema["properties"]["model"].get("enum").is_none());
+    assert!(schema["properties"]["reasoning"].get("enum").is_none());
+    assert!(schema.get("anyOf").is_none());
+}
+
+#[test]
+fn parent_model_restriction_rejects_other_models_and_allows_parent_alias() {
+    let catalog: ModelCatalog = serde_json::from_value(json!({
+        "defaultModelId": "parent-model",
+        "models": [
+            {
+                "id": "parent-model",
+                "aliases": ["legacy-parent"],
+                "label": "Parent",
+                "provider": "openai",
+                "reasoningEfforts": ["medium", "high"],
+                "defaultReasoningEffort": "high",
+                "serviceTiers": ["standard", "fast"]
+            },
+            {
+                "id": "other-model",
+                "label": "Other",
+                "provider": "openai",
+                "reasoningEfforts": ["high"],
+                "defaultReasoningEffort": "high",
+                "serviceTiers": ["standard"]
+            }
+        ]
+    }))
+    .unwrap();
+    let providers = [CompletionProvider::Spikonado];
+
+    let err = resolve_child_settings_with_restriction(
+        &catalog,
+        &providers,
+        None,
+        &SettingsOverrides {
+            model: Some("other-model".into()),
+            reasoning: Some("high".into()),
+            fast: Some(false),
+        },
+        Some("parent-model"),
+        "",
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("restricted to the parent's model (parent-model)")
+    );
+
+    let resolved = resolve_child_settings_with_restriction(
+        &catalog,
+        &providers,
+        None,
+        &SettingsOverrides {
+            model: Some("legacy-parent".into()),
+            reasoning: Some("medium".into()),
+            fast: Some(true),
+        },
+        Some("parent-model"),
+        "",
+    )
+    .unwrap();
+    assert_eq!(resolved.model, "parent-model");
+    assert_eq!(resolved.reasoning, "medium");
+    assert!(resolved.fast);
+}

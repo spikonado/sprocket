@@ -232,6 +232,7 @@ export default defineSchema({
 		settleMergedThreads: v.optional(v.boolean()),
 		providerOrder: v.optional(v.array(vProviderOrderEntry)),
 		restrictSubagentsToProvider: v.optional(v.boolean()),
+		restrictSubagentsToParentModel: v.optional(v.boolean()),
 		shareConversationContent: v.optional(v.boolean()),
 		coAuthorCommits: v.optional(v.boolean()),
 		autoPullCheckouts: v.optional(v.boolean())

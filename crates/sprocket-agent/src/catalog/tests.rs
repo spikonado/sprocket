@@ -206,3 +206,25 @@ fn same_vendor_keeps_history_only_on_the_same_provider() {
         );
     }
 }
+
+#[test]
+fn subagent_model_choices_filter_by_enabled_providers_and_parent_model() {
+    let catalog = catalog_payload().sprocket;
+    let ids = |providers: &[CompletionProvider], restrict_to_model: Option<&str>| -> Vec<String> {
+        subagent_model_choices(&catalog, providers, restrict_to_model)
+            .into_iter()
+            .map(|choice| choice.id)
+            .collect()
+    };
+
+    assert_eq!(
+        ids(&[CompletionProvider::Spikonado], None),
+        ["vision-model", "long-context-model"]
+    );
+    assert_eq!(ids(&[CompletionProvider::Openai], None), ["vision-model"]);
+    assert_eq!(
+        ids(&[CompletionProvider::Spikonado], Some("legacy-vision")),
+        ["vision-model"]
+    );
+    assert!(ids(&[CompletionProvider::Openai], Some("long-context-model")).is_empty());
+}

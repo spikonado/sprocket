@@ -22,7 +22,7 @@ use super::async_tools::{
 };
 use super::context::{AgentToolContext, cancelled_error, cancelled_read, tool_error, tool_failure};
 use super::job::execute_tool_job_with_id;
-use crate::catalog::{SubagentModelChoice, model_catalog};
+use crate::catalog::{ModelCatalog, SubagentModelChoice, model_catalog};
 use crate::convex::{MutationFailure, RuntimeClient};
 use crate::run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
 use crate::secret_redaction::redact_secrets;
@@ -208,8 +208,12 @@ fn set_model_choices(schema: &mut serde_json::Value, choices: &[SubagentModelCho
         }
     }
     let model_ids: Vec<&str> = choices.iter().map(|choice| choice.id.as_str()).collect();
-    schema["properties"]["model"] = json!({ "type": "string", "enum": model_ids });
-    schema["properties"]["reasoning"] = json!({ "type": "string", "enum": reasoning_efforts });
+    if !model_ids.is_empty() {
+        schema["properties"]["model"] = json!({ "type": "string", "enum": model_ids });
+    }
+    if !reasoning_efforts.is_empty() {
+        schema["properties"]["reasoning"] = json!({ "type": "string", "enum": reasoning_efforts });
+    }
 }
 
 /// One branch per model, so a reasoning level or fast mode the model lacks fails validation.
@@ -240,7 +244,10 @@ fn spawn_subagent_parameters(
 ) -> serde_json::Value {
     let mut schema = json!(schemars::schema_for!(SpawnSubagentArgs));
     set_model_choices(&mut schema, choices);
-    schema["anyOf"] = json!(model_settings_branches(choices));
+    let branches = model_settings_branches(choices);
+    if !branches.is_empty() {
+        schema["anyOf"] = json!(branches);
+    }
     schema["properties"]["yieldTimeMs"] = yield_time_schema(
         YieldMode::Action,
         max_yield_ms,
@@ -943,15 +950,29 @@ fn require_launcher(
         .ok_or_else(|| tool_failure("subagent execution is unavailable in this environment"))
 }
 
-async fn enabled_providers(
-    context: &AgentToolContext,
-) -> Result<Vec<CompletionProvider>, ToolExecutionError> {
-    let run_context: crate::types::RunContextResponse = context
-        .runtime
-        .run_context(&context.run_id)
-        .await
-        .map_err(tool_error)?;
-    Ok(run_context.provider_preferences.enabled_providers)
+fn resolve_child_settings_with_restriction(
+    catalog: &ModelCatalog,
+    providers: &[CompletionProvider],
+    saved: Option<&ModelSettings>,
+    overrides: &SettingsOverrides,
+    restrict_to_parent_model: Option<&str>,
+    hint: &str,
+) -> Result<ModelSettings, ToolExecutionError> {
+    if let Some(parent_model) = restrict_to_parent_model {
+        let parent_model_id = catalog.canonical_model_id(parent_model);
+        let requested_model_id = overrides
+            .model
+            .as_deref()
+            .map(|id| catalog.canonical_model_id(id));
+        if requested_model_id != Some(parent_model_id) {
+            let requested = requested_model_id.unwrap_or("none");
+            return Err(tool_failure(format!(
+                "subagents are restricted to the parent's model ({parent_model_id}); requested {requested}{hint}"
+            )));
+        }
+    }
+    resolve_settings(catalog, providers, saved, overrides)
+        .map_err(|error| tool_failure(format!("{error:#}{hint}")))
 }
 
 async fn resolve_child_settings(
@@ -959,7 +980,15 @@ async fn resolve_child_settings(
     thread_id: Option<&str>,
     overrides: &SettingsOverrides,
 ) -> Result<ModelSettings, ToolExecutionError> {
-    let providers = enabled_providers(context).await?;
+    let run_context: crate::types::RunContextResponse = context
+        .runtime
+        .run_context(&context.run_id)
+        .await
+        .map_err(tool_error)?;
+    let providers = &run_context.provider_preferences.enabled_providers;
+    let restrict_to_parent_model = run_context
+        .restrict_subagents_to_parent_model
+        .then_some(run_context.run.selected_model.as_str());
     let catalog = model_catalog(&context.gateway_url)
         .await
         .map_err(tool_error)?;
@@ -995,8 +1024,14 @@ async fn resolve_child_settings(
         }
         None => (overrides.clone(), None, ""),
     };
-    resolve_settings(&catalog, &providers, saved.as_ref(), &overrides)
-        .map_err(|error| tool_failure(format!("{error:#}{hint}")))
+    resolve_child_settings_with_restriction(
+        &catalog,
+        providers,
+        saved.as_ref(),
+        &overrides,
+        restrict_to_parent_model,
+        hint,
+    )
 }
 
 fn subagent_args(
