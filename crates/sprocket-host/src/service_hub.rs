@@ -277,7 +277,7 @@ impl RunServiceHub {
         join_all(
             integration::bundles()
                 .iter()
-                .filter(|bundle| bundle.installer.is_some())
+                .filter(|bundle| bundle.has_local_access())
                 .map(|bundle| async move {
                     self.integration_ready(bundle, preferences)
                         .await
@@ -318,7 +318,9 @@ impl RunServiceHub {
             return false;
         }
         let Some(installer) = self.host.integration_installer(bundle) else {
-            return false;
+            return bundle.local_mcp_command().is_some_and(|command| {
+                crate::mcp_client::resolve_command(command, &self.host.tool_environment()).is_ok()
+            });
         };
         tokio::time::timeout(CLI_STATUS_TIMEOUT, installer.ready())
             .await
@@ -504,7 +506,9 @@ impl RunServiceHub {
         preferences: &[IntegrationPreference],
     ) -> Vec<(usize, SearchHit)> {
         join_all(integration::bundles().iter().filter_map(|bundle| {
-            bundle.installer.as_ref()?;
+            if !bundle.has_local_access() {
+                return None;
+            }
             let mut fields = vec![
                 bundle.integration_id.as_str(),
                 &bundle.name,
@@ -541,7 +545,7 @@ impl ServiceHub for RunServiceHub {
         Box::pin(async move {
             let preferences = self.preferences().await?;
             if let IntegrationRequest::Known(id) = request
-                && let Some(bundle) = integration::built_in(id).filter(|b| b.installer.is_some())
+                && let Some(bundle) = integration::built_in(id).filter(|b| b.has_local_access())
             {
                 let bundle_clis = || -> Vec<IntegrationCli> {
                     bundle
@@ -860,7 +864,7 @@ fn remote_hits(
         .iter()
         .filter(|server| {
             integration::built_in(&server.integration_id)
-                .is_none_or(|bundle| bundle.installer.is_none())
+                .is_none_or(|bundle| !bundle.has_local_access())
         })
         .map(|server| {
             (
@@ -872,7 +876,7 @@ fn remote_hits(
         });
     let not_added = integration::bundles()
         .iter()
-        .filter(|bundle| bundle.mcp_server_id().is_some() && bundle.installer.is_none())
+        .filter(|bundle| bundle.has_remote_mcp() && !bundle.has_local_access())
         .filter(|bundle| {
             !remote
                 .iter()

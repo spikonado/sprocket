@@ -37,6 +37,10 @@ pub struct Bundle {
 }
 
 impl Bundle {
+    pub fn has_local_access(&self) -> bool {
+        self.installer.is_some() || self.has_local_mcp()
+    }
+
     pub fn cli_commands(&self) -> impl Iterator<Item = &str> {
         self.components
             .iter()
@@ -53,15 +57,19 @@ impl Bundle {
             .then(|| self.integration_id.clone())
     }
 
-    pub fn has_local_mcp(&self) -> bool {
-        self.components.iter().any(|component| {
-            matches!(
-                component,
+    pub fn local_mcp_command(&self) -> Option<&str> {
+        self.components
+            .iter()
+            .find_map(|component| match component {
                 Component::Mcp {
-                    transport: McpComponent::Local { .. }
-                }
-            )
-        })
+                    transport: McpComponent::Local { command, .. },
+                } => Some(command.as_str()),
+                _ => None,
+            })
+    }
+
+    pub fn has_local_mcp(&self) -> bool {
+        self.local_mcp_command().is_some()
     }
 
     pub fn has_remote_mcp(&self) -> bool {

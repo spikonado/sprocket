@@ -18,6 +18,7 @@ test('integration search discovers capabilities kept in keywords alongside descr
 		['kicad', ['drc']],
 		['solidcraft', ['cad', 'geometry']],
 		['composio', ['ai', 'agents', 'tool-calling']],
+		['convex', ['backend', 'insights']],
 		['elevenlabs', ['generate', 'speech']]
 	] as const) {
 		const matches = integrationCatalog.filter((entry) => matchesIntegration(entry, [...keywords]));

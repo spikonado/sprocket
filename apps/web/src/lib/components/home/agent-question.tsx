@@ -10,6 +10,7 @@ import {
 } from '@convex/lib/agentQuestions';
 import {
 	builtInIntegration,
+	hasLocalMcp,
 	integrationEnabled,
 	parseIntegrationId,
 	remoteMcpIntegration,
@@ -188,7 +189,11 @@ function ConnectorRequest({
 	const enabled = loaded && (!preferenceId || integrationEnabled(preferences, preferenceId));
 
 	const connected = enabled && pending === null ? onConnected : undefined;
-	const local = identity?.scope === 'custom' && identity.local;
+
+	const local =
+		(identity?.scope === 'custom' && identity.local) ||
+		Boolean(builtin && !builtin.installer && hasLocalMcp(builtin));
+
 	useOnConnected(Boolean(setup) && local, connected);
 
 	const openSprocket = (
