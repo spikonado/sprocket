@@ -9,8 +9,7 @@ import {
 	Switch,
 	inputClass,
 	primaryButtonClass,
-	rowPrimaryButtonClass,
-	rowSecondaryButtonClass,
+	secondaryButtonClass,
 	useConnectorAction,
 	useOnConnected
 } from './connector-parts';
@@ -151,7 +150,7 @@ function HostRow({
 				{canSignIn && !signIn.running && (
 					<button
 						type="button"
-						className={rowPrimaryButtonClass}
+						className={primaryButtonClass}
 						disabled={disabled}
 						onClick={() => void signIn.start()}
 					>
@@ -161,7 +160,7 @@ function HostRow({
 				{canSignOut && (
 					<button
 						type="button"
-						className={rowSecondaryButtonClass}
+						className={secondaryButtonClass}
 						disabled={disabled || signIn.running}
 						onClick={onSignOut}
 					>
