@@ -236,6 +236,8 @@ it('renders markdown files in preview by default and reflects edits when switchi
 		unsupported: null
 	});
 
+	vi.mocked(api.writeWorkspaceFile).mockResolvedValue({ status: 'saved', version: 'v2' });
+
 	const { container } = render(
 		<FileEditor api={api} file={markdownFile} active onDraftChange={vi.fn()} onSaved={vi.fn()} />
 	);
@@ -256,6 +258,19 @@ it('renders markdown files in preview by default and reflects edits when switchi
 	fireEvent.click(previewTab);
 
 	await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Updated'));
+
+	const previewPanel = screen.getByRole('tabpanel', { name: 'Preview' });
+	previewPanel.focus();
+	expect(document.activeElement).toBe(previewPanel);
+	fireEvent.keyDown(previewPanel, { key: 's', ctrlKey: true });
+
+	await waitFor(() =>
+		expect(api.writeWorkspaceFile).toHaveBeenCalledWith({
+			...markdownFile,
+			content: '# Updated\n\nSee ![board](./board.png).',
+			expectedVersion: 'v1'
+		})
+	);
 });
 
 it('renders wiring diagrams in preview by default and allows switching to edit', async () => {
