@@ -60,7 +60,7 @@ export function markdownModelUrl(source: string, scope?: MarkdownImageScope, ver
 
 	const path = decodeImagePath(source);
 
-	if (!detectModelFormat(path, { stripQuery: true })) return null;
+	if (!detectModelFormat(path)) return null;
 
 	const documentPath = scope?.documentPath?.replaceAll('\\', '/');
 	const directory = documentPath?.slice(0, documentPath.lastIndexOf('/') + 1) ?? '';

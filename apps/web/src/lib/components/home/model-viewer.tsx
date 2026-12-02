@@ -443,6 +443,12 @@ function useModelFileVersion(
 ) {
 	const visible = usePageVisible();
 	const [version, setVersion] = useState<string | null>(null);
+	const baselineRef = useRef<string | null>(null);
+
+	useEffect(() => {
+		baselineRef.current = null;
+		setVersion(null);
+	}, [file.workspacePath, file.path]);
 
 	useEffect(() => {
 		if (!api || !active || !visible) return;
@@ -458,7 +464,14 @@ function useModelFileVersion(
 					{
 						signal,
 						onEvent: (event) => {
-							if (event.kind === 'snapshot') setVersion(event.version);
+							if (event.kind !== 'snapshot') return;
+
+							if (baselineRef.current === null) {
+								baselineRef.current = event.version;
+							} else if (baselineRef.current !== event.version) {
+								baselineRef.current = event.version;
+								setVersion(event.version);
+							}
 						}
 					}
 				);

@@ -1,6 +1,7 @@
 import {
 	ACESFilmicToneMapping,
 	Box3,
+	type BufferGeometry,
 	DirectionalLight,
 	HemisphereLight,
 	Line,
@@ -19,7 +20,8 @@ import {
 	Spherical,
 	Texture,
 	Vector3,
-	WebGLRenderer
+	WebGLRenderer,
+	type WebGLRenderTarget
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { wheelZoomFactor } from '$lib/kicad-viewer/camera';
@@ -115,7 +117,7 @@ export class Viewport3d {
 	private frameRequested = false;
 	private transition: Transition | null = null;
 	private lastQuaternion: CameraQuaternion | null = null;
-	private readonly envTexture: Texture;
+	private readonly envTarget: WebGLRenderTarget;
 
 	constructor(
 		private readonly canvas: OffscreenCanvas,
@@ -142,8 +144,8 @@ export class Viewport3d {
 
 		const pmrem = new PMREMGenerator(this.renderer);
 		const room = new RoomEnvironment();
-		this.envTexture = pmrem.fromScene(room, 0.04).texture;
-		this.scene.environment = this.envTexture;
+		this.envTarget = pmrem.fromScene(room, 0.04);
+		this.scene.environment = this.envTarget.texture;
 		room.dispose();
 		pmrem.dispose();
 
@@ -254,7 +256,7 @@ export class Viewport3d {
 	flip(animate = true) {
 		if (!this.place()) return;
 
-		const next = this.orbit.spherical.clone();
+		const next = (this.transition?.toSpherical ?? this.orbit.spherical).clone();
 		next.phi = clampPhi(Math.PI - next.phi);
 		next.theta += Math.PI;
 
@@ -269,7 +271,7 @@ export class Viewport3d {
 	}
 
 	isUnderside(): boolean {
-		return this.orbit.spherical.phi > Math.PI / 2;
+		return (this.transition?.toSpherical ?? this.orbit.spherical).phi > Math.PI / 2;
 	}
 
 	pointer({ phase, id, x, y, button, shift }: PointerInput) {
@@ -351,7 +353,7 @@ export class Viewport3d {
 	}
 
 	dispose() {
-		this.envTexture.dispose();
+		this.envTarget.dispose();
 		this.renderer.dispose();
 	}
 
@@ -461,7 +463,9 @@ export class Viewport3d {
 	}
 
 	private maxRadius() {
-		return Math.max((this.bounds?.radius ?? 100) * 20, 10);
+		const fitRadius = this.bounds ? this.fitSpherical(this.defaultDirection).radius : 0;
+
+		return Math.max((this.bounds?.radius ?? 100) * 20, fitRadius * 4, 10);
 	}
 
 	/** Intersects the cursor ray with a camera-facing plane through the orbit target. */
@@ -563,16 +567,34 @@ export class Viewport3d {
 }
 
 export function disposeObject(root: Object3D) {
+	const disposedGeometries = new Set<BufferGeometry>();
+	const disposedMaterials = new Set<Material>();
+	const disposedTextures = new Set<Texture>();
+
 	root.traverse((node) => {
 		if (!(node instanceof Mesh) && !(node instanceof Line) && !(node instanceof Points)) return;
 
-		node.geometry.dispose();
+		if (!disposedGeometries.has(node.geometry)) {
+			disposedGeometries.add(node.geometry);
+			node.geometry.dispose();
+		}
 
 		const materials: Material[] = Array.isArray(node.material) ? node.material : [node.material];
 
 		for (const material of materials) {
+			if (disposedMaterials.has(material)) continue;
+			disposedMaterials.add(material);
+
 			for (const value of Object.values(material)) {
-				if (value instanceof Texture) value.dispose();
+				if (value instanceof Texture && !disposedTextures.has(value)) {
+					disposedTextures.add(value);
+
+					if (typeof ImageBitmap !== 'undefined' && value.image instanceof ImageBitmap) {
+						value.image.close();
+					}
+
+					value.dispose();
+				}
 			}
 
 			material.dispose();

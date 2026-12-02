@@ -5,6 +5,7 @@ import {
 	EdgesGeometry,
 	Float32BufferAttribute,
 	Group,
+	Line,
 	LineBasicMaterial,
 	LineSegments,
 	LoadingManager,
@@ -13,6 +14,7 @@ import {
 	Mesh,
 	MeshStandardMaterial,
 	type Object3D,
+	Points,
 	SRGBColorSpace,
 	Texture,
 	Uint32BufferAttribute
@@ -23,6 +25,16 @@ import type { OcctModule } from 'occt-import-js';
 const DEFAULT_COLOR = 0xb8c2cc;
 const EDGE_THRESHOLD_DEG = 24;
 const MAX_EDGE_TRIANGLES = 250_000;
+const MAX_3MF_ENTRY_BYTES = 64 * 1024 * 1024;
+const MAX_3MF_TOTAL_BYTES = 128 * 1024 * 1024;
+const MAX_3MF_INSTANCES = 4_096;
+const MAX_3MF_TRIANGLES = 5_000_000;
+
+export type MaterialDefaults = {
+	transparent: boolean;
+	opacity: number;
+	depthWrite: boolean;
+};
 
 export type LoadedModel = {
 	root: Group;
@@ -31,6 +43,7 @@ export type LoadedModel = {
 	parts: { id: number; name: string; color: string; object: Object3D }[];
 	edges: LineSegments[];
 	materials: MeshStandardMaterial[];
+	materialDefaults: Map<MeshStandardMaterial, MaterialDefaults>;
 };
 
 let occtPromise: Promise<OcctModule> | null = null;
@@ -200,12 +213,15 @@ async function parseToGroup(
 		case 'gltf': {
 			const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 			const manager = new LoadingManager();
+			const loader = new GLTFLoader(manager);
 
 			if (sourceUrl) {
 				manager.setURLModifier((uri) => resolveGltfResourceUrl(uri, sourceUrl));
+
+				if (isCrossOriginUrl(sourceUrl)) loader.setWithCredentials(true);
 			}
 
-			const gltf = await new GLTFLoader(manager).parseAsync(buffer, '');
+			const gltf = await loader.parseAsync(buffer, '');
 			const group = new Group();
 			group.add(gltf.scene);
 
@@ -262,19 +278,24 @@ export async function loadModel(
 
 	const meshes: Mesh[] = [];
 	let totalTriangles = 0;
+	let hasRenderables = false;
 
 	group.traverse((node) => {
-		if (!(node instanceof Mesh)) return;
-
-		meshes.push(node);
-		totalTriangles += triangleCount(node.geometry);
+		if (node instanceof Mesh) {
+			hasRenderables = true;
+			meshes.push(node);
+			totalTriangles += triangleCount(node.geometry);
+		} else if (node instanceof Line || node instanceof Points) {
+			hasRenderables = true;
+		}
 	});
 
-	if (meshes.length === 0) {
+	if (!hasRenderables) {
 		throw new Error('This file does not contain any 3D mesh geometry.');
 	}
 
 	const materials: MeshStandardMaterial[] = [];
+	const materialDefaults = new Map<MeshStandardMaterial, MaterialDefaults>();
 	const edges: LineSegments[] = [];
 	const parts: LoadedModel['parts'] = [];
 	const buildEdges = totalTriangles <= MAX_EDGE_TRIANGLES;
@@ -289,6 +310,16 @@ export async function loadModel(
 		const normalized = normalizeMaterials(mesh.material);
 		mesh.material = normalized.length === 1 ? normalized[0] : normalized;
 		materials.push(...normalized);
+
+		for (const mat of normalized) {
+			if (!materialDefaults.has(mat)) {
+				materialDefaults.set(mat, {
+					transparent: mat.transparent,
+					opacity: mat.opacity,
+					depthWrite: mat.depthWrite
+				});
+			}
+		}
 
 		if (buildEdges) {
 			const edgeGeometry = new EdgesGeometry(mesh.geometry, EDGE_THRESHOLD_DEG);
@@ -307,7 +338,7 @@ export async function loadModel(
 		});
 	});
 
-	return { root, zUp, triangles: totalTriangles, parts, edges, materials };
+	return { root, zUp, triangles: totalTriangles, parts, edges, materials, materialDefaults };
 }
 
 function normalizeMaterials(raw: Material | Material[]): MeshStandardMaterial[] {
@@ -373,13 +404,22 @@ function resolveGltfResourceUrl(uri: string, sourceUrl: string): string {
 			const joined = normalizeRelativePath(baseDir + decodeURIComponent(uri));
 			const next = new URL(parsedSource.toString());
 			next.searchParams.set('path', joined);
-			next.searchParams.delete('v');
 
 			return next.origin === origin ? `${next.pathname}${next.search}` : next.toString();
 		}
 	}
 
 	return new URL(uri, parsedSource).toString();
+}
+
+function isCrossOriginUrl(url: string): boolean {
+	if (!/^https?:\/\//i.test(url)) return false;
+
+	const origin = globalThis.location?.origin;
+
+	if (!origin || origin === 'null') return false;
+
+	return new URL(url, origin).origin !== origin;
 }
 
 function normalizeRelativePath(path: string): string {
@@ -406,6 +446,7 @@ type ThreeMfObject = {
 	pid?: string;
 	pindex?: number;
 	geometry?: BufferGeometry;
+	triangles: number;
 	components: { objectId: string; transform?: Matrix4 }[];
 };
 
@@ -415,40 +456,107 @@ type ThreeMfObject = {
  */
 async function parse3mfInWorker(buffer: ArrayBuffer, fallbackName: string): Promise<Group> {
 	const { unzipSync } = await import('three/addons/libs/fflate.module.js');
-	const entries = unzipSync(new Uint8Array(buffer));
+	let totalDecodedBytes = 0;
+	let budgetExceeded = false;
+
+	const entries = unzipSync(new Uint8Array(buffer), {
+		filter: (file) => {
+			const lower = file.name.toLowerCase();
+			const wanted = lower.endsWith('.model') || lower === '_rels/.rels';
+
+			if (!wanted) return false;
+
+			if (
+				file.originalSize > MAX_3MF_ENTRY_BYTES ||
+				totalDecodedBytes + file.originalSize > MAX_3MF_TOTAL_BYTES
+			) {
+				budgetExceeded = true;
+
+				return false;
+			}
+
+			totalDecodedBytes += file.originalSize;
+
+			return true;
+		}
+	});
+
+	if (budgetExceeded) {
+		throw new Error('This 3MF archive exceeds the maximum uncompressed size limit.');
+	}
+
 	const decoder = new TextDecoder();
+	const entryMap = new Map<string, Uint8Array>();
 
-	const modelEntries = Object.entries(entries).filter(([entryPath]) =>
-		entryPath.toLowerCase().endsWith('.model')
-	);
+	for (const [entryPath, bytes] of Object.entries(entries)) {
+		entryMap.set(entryPath.replace(/^\/+/, '').toLowerCase(), bytes);
+	}
 
-	if (modelEntries.length === 0) {
+	const primaryPath = resolve3mfStartPart(entryMap, decoder);
+
+	if (!primaryPath) {
 		throw new Error('This 3MF archive does not contain a 3D model file.');
 	}
 
-	const root = new Group();
+	const primaryBytes = entryMap.get(primaryPath);
 
-	for (const [, bytes] of modelEntries) {
-		const xml = decoder.decode(bytes);
-		const parsed = parse3mfModelXml(xml, fallbackName);
-		root.add(parsed);
+	if (!primaryBytes) {
+		throw new Error('This 3MF archive does not contain a 3D model file.');
 	}
 
-	return root;
+	return parse3mfModelXml(decoder.decode(primaryBytes), fallbackName);
+}
+
+function resolve3mfStartPart(
+	entries: Map<string, Uint8Array>,
+	decoder: TextDecoder
+): string | null {
+	const relsBytes = entries.get('_rels/.rels');
+
+	if (relsBytes) {
+		const relsXml = stripXmlComments(decoder.decode(relsBytes));
+		const relPattern = /<(?:[a-zA-Z_][\w.-]*:)?Relationship\b([^>]*)\/?>/gi;
+		let match: RegExpExecArray | null;
+
+		while ((match = relPattern.exec(relsXml)) !== null) {
+			const relType = xmlAttr(match[1], 'Type');
+			const target = xmlAttr(match[1], 'Target');
+
+			if (relType?.toLowerCase().endsWith('/3dmodel') && target) {
+				const normalized = target.replace(/^\/+/, '').toLowerCase();
+
+				if (entries.has(normalized)) return normalized;
+			}
+		}
+	}
+
+	for (const key of entries.keys()) {
+		if (key.endsWith('.model')) return key;
+	}
+
+	return null;
+}
+
+function stripXmlComments(xml: string): string {
+	return xml.replace(/<!--[\s\S]*?-->/g, '');
 }
 
 function parse3mfModelXml(xml: string, fallbackName: string): Group {
+	const cleanXml = stripXmlComments(xml);
 	const palettes = new Map<string, Color[]>();
-	const baseMatRe = /<basematerials\b([^>]*)>([\s\S]*?)<\/basematerials>/gi;
+
+	const baseMatRe =
+		/<(?:[a-zA-Z_][\w.-]*:)?basematerials\b([^>]*)>([\s\S]*?)<\/(?:[a-zA-Z_][\w.-]*:)?basematerials>/gi;
+
 	let matMatch: RegExpExecArray | null;
 
-	while ((matMatch = baseMatRe.exec(xml)) !== null) {
+	while ((matMatch = baseMatRe.exec(cleanXml)) !== null) {
 		const id = xmlAttr(matMatch[1], 'id');
 
 		if (!id) continue;
 
 		const colors: Color[] = [];
-		const baseRe = /<base\b([^>]*)\/?>/gi;
+		const baseRe = /<(?:[a-zA-Z_][\w.-]*:)?base\b([^>]*)\/?>/gi;
 		let baseMatch: RegExpExecArray | null;
 
 		while ((baseMatch = baseRe.exec(matMatch[2])) !== null) {
@@ -466,10 +574,13 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 	}
 
 	const objects = new Map<string, ThreeMfObject>();
-	const objectRe = /<object\b([^>]*)>([\s\S]*?)<\/object>/gi;
+
+	const objectRe =
+		/<(?:[a-zA-Z_][\w.-]*:)?object\b([^>]*)>([\s\S]*?)<\/(?:[a-zA-Z_][\w.-]*:)?object>/gi;
+
 	let objMatch: RegExpExecArray | null;
 
-	while ((objMatch = objectRe.exec(xml)) !== null) {
+	while ((objMatch = objectRe.exec(cleanXml)) !== null) {
 		const attrs = objMatch[1];
 		const body = objMatch[2];
 		const id = xmlAttr(attrs, 'id');
@@ -481,7 +592,7 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 		const pindexRaw = xmlAttr(attrs, 'pindex');
 		const pindex = pindexRaw !== undefined ? Number.parseInt(pindexRaw, 10) : undefined;
 		const components: ThreeMfObject['components'] = [];
-		const componentPattern = /<component\b([^>]*)\/?>/gi;
+		const componentPattern = /<(?:[a-zA-Z_][\w.-]*:)?component\b([^>]*)\/?>/gi;
 		let compMatch: RegExpExecArray | null;
 
 		while ((compMatch = componentPattern.exec(body)) !== null) {
@@ -497,15 +608,19 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 		}
 
 		const geometry = parse3mfMeshGeometry(body);
-		objects.set(id, { id, name, pid, pindex, geometry, components });
+		const triangles = geometry ? triangleCount(geometry) : 0;
+		objects.set(id, { id, name, pid, pindex, geometry, triangles, components });
 	}
 
 	const group = new Group();
-	const buildMatch = /<build\b[^>]*>([\s\S]*?)<\/build>/i.exec(xml);
+
+	const buildMatch =
+		/<(?:[a-zA-Z_][\w.-]*:)?build\b[^>]*>([\s\S]*?)<\/(?:[a-zA-Z_][\w.-]*:)?build>/i.exec(cleanXml);
+
 	const items: { objectId: string; transform?: Matrix4 }[] = [];
 
 	if (buildMatch) {
-		const itemRe = /<item\b([^>]*)\/?>/gi;
+		const itemRe = /<(?:[a-zA-Z_][\w.-]*:)?item\b([^>]*)\/?>/gi;
 		let itemMatch: RegExpExecArray | null;
 
 		while ((itemMatch = itemRe.exec(buildMatch[1])) !== null) {
@@ -521,12 +636,19 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 		}
 	}
 
+	let totalInstances = 0;
+	let totalTriangles = 0;
+
 	const instantiate = (
 		objectId: string,
 		transform: Matrix4 | undefined,
 		depth: number
 	): Object3D | null => {
 		if (depth > 32) return null;
+
+		if (++totalInstances > MAX_3MF_INSTANCES) {
+			throw new Error('This 3MF assembly exceeds the maximum instance limit.');
+		}
 
 		const def = objects.get(objectId);
 
@@ -535,9 +657,19 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 		const node = new Group();
 		node.name = def.name || fallbackName;
 
-		if (transform) node.applyMatrix4(transform);
+		if (transform) {
+			node.matrixAutoUpdate = false;
+			node.matrix.copy(transform);
+			node.matrixWorldNeedsUpdate = true;
+		}
 
 		if (def.geometry) {
+			totalTriangles += def.triangles;
+
+			if (totalTriangles > MAX_3MF_TRIANGLES) {
+				throw new Error('This 3MF model exceeds the maximum triangle budget.');
+			}
+
 			const palette = def.pid ? palettes.get(def.pid) : undefined;
 
 			const color =
@@ -545,7 +677,7 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 					? palette[def.pindex]
 					: DEFAULT_COLOR;
 
-			const mesh = new Mesh(def.geometry.clone(), createStandardMaterial(color));
+			const mesh = new Mesh(def.geometry, createStandardMaterial(color));
 			mesh.name = def.name || fallbackName;
 			node.add(mesh);
 		}
@@ -578,7 +710,7 @@ function parse3mfModelXml(xml: string, fallbackName: string): Group {
 
 function parse3mfMeshGeometry(objectBody: string): BufferGeometry | undefined {
 	const vertices: number[] = [];
-	const vertexRe = /<vertex\b([^>]*)\/?>/gi;
+	const vertexRe = /<(?:[a-zA-Z_][\w.-]*:)?vertex\b([^>]*)\/?>/gi;
 	let vMatch: RegExpExecArray | null;
 
 	while ((vMatch = vertexRe.exec(objectBody)) !== null) {
@@ -594,7 +726,7 @@ function parse3mfMeshGeometry(objectBody: string): BufferGeometry | undefined {
 	if (vertices.length === 0) return undefined;
 
 	const indices: number[] = [];
-	const triRe = /<triangle\b([^>]*)\/?>/gi;
+	const triRe = /<(?:[a-zA-Z_][\w.-]*:)?triangle\b([^>]*)\/?>/gi;
 	let tMatch: RegExpExecArray | null;
 
 	while ((tMatch = triRe.exec(objectBody)) !== null) {

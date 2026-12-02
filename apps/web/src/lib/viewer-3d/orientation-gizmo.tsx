@@ -139,6 +139,16 @@ export default function OrientationGizmo({
 		onSelectView(preset);
 	}
 
+	function handleAxisClick(axisId: ViewPreset, depth: number) {
+		if (axisId !== 'iso' && depth > 0.98) {
+			onSelectView(OPPOSITE_PRESET[axisId]);
+
+			return;
+		}
+
+		onSelectView(axisId);
+	}
+
 	return (
 		<div
 			className="select-none"
@@ -176,11 +186,11 @@ export default function OrientationGizmo({
 							role="button"
 							tabIndex={0}
 							aria-label={axis.title}
-							className="cursor-pointer focus-visible:outline-none"
+							className="[&:focus-visible_circle]:stroke-ring cursor-pointer focus-visible:outline-none [&:focus-visible_circle]:stroke-2"
 							style={{ opacity }}
 							onClick={(event) => {
 								event.stopPropagation();
-								onSelectView(axis.id);
+								handleAxisClick(axis.id, axis.depth);
 							}}
 							onKeyDown={(event) => handlePresetKeyDown(event, axis.id)}
 						>
@@ -226,3 +236,12 @@ export default function OrientationGizmo({
 		</div>
 	);
 }
+
+const OPPOSITE_PRESET: Record<Exclude<ViewPreset, 'iso'>, ViewPreset> = {
+	right: 'left',
+	left: 'right',
+	top: 'bottom',
+	bottom: 'top',
+	front: 'back',
+	back: 'front'
+};

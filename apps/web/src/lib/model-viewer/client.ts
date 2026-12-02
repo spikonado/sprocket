@@ -18,6 +18,8 @@ type ModelViewerEvents = {
 	onError: (message: string) => void;
 	/** Return false to let the wheel event scroll the page instead of zooming. */
 	shouldCaptureWheel?: (event: WheelEvent) => boolean;
+	/** Initial CSS touch-action on the canvas ('none' for full viewers, 'pan-y' for inline cards). */
+	initialTouchAction?: 'none' | 'pan-y';
 };
 
 export class ModelViewerClient {
@@ -53,8 +55,8 @@ export class ModelViewerClient {
 		});
 
 		this.canvas = document.createElement('canvas');
-		this.canvas.style.cssText =
-			'position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block';
+		const touchAction = events.initialTouchAction ?? 'none';
+		this.canvas.style.cssText = `position: absolute; inset: 0; width: 100%; height: 100%; touch-action: ${touchAction}; display: block`;
 		this.container.prepend(this.canvas);
 
 		const rect = this.canvas.getBoundingClientRect();
@@ -126,6 +128,10 @@ export class ModelViewerClient {
 
 	setShading(shading: ShadingMode) {
 		this.post({ type: 'setShading', shading });
+	}
+
+	setTouchInteractive(enabled: boolean) {
+		this.canvas.style.touchAction = enabled ? 'none' : 'pan-y';
 	}
 
 	setGrid(visible: boolean) {

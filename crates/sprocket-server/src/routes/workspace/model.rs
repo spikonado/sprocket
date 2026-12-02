@@ -1,21 +1,28 @@
 #[cfg(test)]
 mod tests;
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::{Arc, LazyLock};
+use std::task::{Context as TaskContext, Poll};
 
 use anyhow::Context;
 use axum::body::Body;
 use axum::extract::Query;
 use axum::http::header;
 use axum::response::Response;
+use futures::Stream;
 use serde::Deserialize;
+use tokio::io::AsyncReadExt;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio_util::io::ReaderStream;
 
 use crate::routes::api_error::ApiError;
 use crate::routes::session::MachineSession;
 
 const MAX_LOCAL_MODEL_BYTES: u64 = 100 * 1024 * 1024;
-static LOCAL_MODEL_READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+const STREAM_CHUNK_BYTES: usize = 64 * 1024;
+static LOCAL_MODEL_READS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(4)));
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,22 +39,30 @@ pub(super) async fn local_model(
     }): Query<LocalModelRequest>,
 ) -> Result<Response, ApiError> {
     let permit = LOCAL_MODEL_READS
-        .acquire()
+        .clone()
+        .acquire_owned()
         .await
         .map_err(|error| ApiError::internal(error.into()))?;
-    let result = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        read_local_model(workspace_path, path)
-    })
-    .await
-    .map_err(|error| ApiError::internal(error.into()))?
-    .map_err(ApiError::bad_request)?;
+    let result = tokio::task::spawn_blocking(move || open_local_model(workspace_path, path))
+        .await
+        .map_err(|error| ApiError::internal(error.into()))?
+        .map_err(ApiError::bad_request)?;
 
-    let mut response = Response::new(Body::from(result.contents));
+    let limited = tokio::fs::File::from_std(result.file).take(MAX_LOCAL_MODEL_BYTES);
+    let stream = PermitStream {
+        inner: ReaderStream::with_capacity(limited, STREAM_CHUNK_BYTES),
+        _permit: permit,
+    };
+
+    let mut response = Response::new(Body::from_stream(stream));
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
         header::HeaderValue::from_static(result.media_type),
+    );
+    headers.insert(
+        header::CONTENT_LENGTH,
+        header::HeaderValue::from(result.len),
     );
     headers.insert(
         header::CACHE_CONTROL,
@@ -60,15 +75,29 @@ pub(super) async fn local_model(
     Ok(response)
 }
 
-struct LocalModel {
-    contents: Vec<u8>,
+struct PermitStream<S> {
+    inner: S,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl<S: Stream + Unpin> Stream for PermitStream<S> {
+    type Item = S::Item;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<Option<Self::Item>> {
+        Pin::new(&mut self.inner).poll_next(cx)
+    }
+}
+
+struct OpenedLocalModel {
+    file: std::fs::File,
+    len: u64,
     media_type: &'static str,
 }
 
-fn read_local_model(
+fn open_local_model(
     workspace_path: Option<PathBuf>,
     model_path: String,
-) -> anyhow::Result<LocalModel> {
+) -> anyhow::Result<OpenedLocalModel> {
     let model_path = Path::new(&model_path);
     let model_path = if model_path.is_absolute() {
         model_path.to_path_buf()
@@ -104,16 +133,9 @@ fn read_local_model(
         anyhow::bail!("local 3D model exceeds the 100 MiB limit");
     }
 
-    let mut contents = Vec::with_capacity(metadata.len() as usize);
-    file.take(MAX_LOCAL_MODEL_BYTES + 1)
-        .read_to_end(&mut contents)
-        .with_context(|| "failed to read local 3D model")?;
-    if contents.len() as u64 > MAX_LOCAL_MODEL_BYTES {
-        anyhow::bail!("local 3D model exceeds the 100 MiB limit");
-    }
-
-    Ok(LocalModel {
-        contents,
+    Ok(OpenedLocalModel {
+        file,
+        len: metadata.len(),
         media_type,
     })
 }

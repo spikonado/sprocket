@@ -137,8 +137,15 @@ async function loadIntoScene(
 	try {
 		const next = await loadModel(buffer, format, name, sourceUrl);
 
-		if (loadId !== activeLoad || !viewport) {
+		if (loadId !== activeLoad) {
 			disposeObject(next.root);
+
+			return;
+		}
+
+		if (!viewport) {
+			disposeObject(next.root);
+			post({ type: 'error', load: loadId, message: 'This browser can’t draw 3D models.' });
 
 			return;
 		}
@@ -206,10 +213,15 @@ function applyShading() {
 	const isXray = shading === 'xray';
 
 	for (const material of model.materials) {
+		const defaults = model.materialDefaults.get(material);
+		const baseTransparent = defaults?.transparent ?? false;
+		const baseOpacity = defaults?.opacity ?? 1;
+		const baseDepthWrite = defaults?.depthWrite ?? true;
+
 		material.wireframe = isWireframe;
-		material.transparent = isXray;
-		material.opacity = isXray ? 0.28 : 1;
-		material.depthWrite = !isXray;
+		material.transparent = isXray || baseTransparent;
+		material.opacity = isXray ? Math.min(baseOpacity, 0.28) : baseOpacity;
+		material.depthWrite = isXray ? false : baseDepthWrite;
 		material.needsUpdate = true;
 	}
 

@@ -94,6 +94,10 @@ export default function TranscriptModelViewer({
 	interactiveRef.current = interactive;
 
 	useEffect(() => {
+		clientRef.current?.setTouchInteractive(interactive);
+	}, [interactive]);
+
+	useEffect(() => {
 		mountedRef.current = true;
 
 		return () => {
@@ -160,7 +164,8 @@ export default function TranscriptModelViewer({
 			},
 			onCamera: setQuaternion,
 			onError: (message) => setStatus({ kind: 'error', message }),
-			shouldCaptureWheel: (event) => interactiveRef.current || event.ctrlKey || event.metaKey
+			shouldCaptureWheel: (event) => interactiveRef.current || event.ctrlKey || event.metaKey,
+			initialTouchAction: interactiveRef.current ? 'none' : 'pan-y'
 		});
 
 		client.setShading(shading);
