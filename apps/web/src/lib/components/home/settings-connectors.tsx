@@ -427,7 +427,7 @@ function ConnectorList({
 					/>
 					<button
 						type="button"
-						className={`${secondaryButtonClass} h-9`}
+						className={cn(secondaryButtonClass, 'h-9')}
 						onClick={() => onSelect({ type: 'custom' })}
 					>
 						<Plus className="size-3.5" aria-hidden="true" />

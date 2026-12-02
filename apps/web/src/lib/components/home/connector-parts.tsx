@@ -3,17 +3,12 @@ import { cn } from '$lib/utils';
 import { SwitchTrack } from './preference-toggle';
 import { caughtMessage } from './use-connectors';
 
-export const primaryButtonClass =
-	'bg-primary text-primary-foreground inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] transition hover:opacity-90 disabled:opacity-50';
+const buttonClass =
+	'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] transition disabled:opacity-50';
 
-export const secondaryButtonClass =
-	'border-border text-foreground hover:bg-hover-fill inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[13px] transition disabled:opacity-50';
+export const primaryButtonClass = `${buttonClass} bg-primary text-primary-foreground hover:opacity-90`;
 
-export const rowPrimaryButtonClass =
-	'bg-primary text-primary-foreground inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12px] transition hover:opacity-90 disabled:opacity-50';
-
-export const rowSecondaryButtonClass =
-	'border-border text-foreground hover:bg-hover-fill inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition disabled:opacity-50';
+export const secondaryButtonClass = `${buttonClass} border-border text-foreground hover:bg-hover-fill border`;
 
 export const inputClass =
 	'border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-ring h-9 w-full min-w-0 rounded-lg border px-3 text-[13px] outline-none disabled:opacity-50';

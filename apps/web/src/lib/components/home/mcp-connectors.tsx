@@ -16,7 +16,7 @@ import {
 	PanelSection,
 	inputClass,
 	primaryButtonClass,
-	rowSecondaryButtonClass,
+	secondaryButtonClass,
 	useConnectorAction,
 	useOnConnected
 } from './connector-parts';
@@ -227,7 +227,7 @@ export function McpRemoveButton({
 		<div className="flex min-w-0 flex-col items-end gap-1.5">
 			<button
 				type="button"
-				className={rowSecondaryButtonClass}
+				className={secondaryButtonClass}
 				disabled={pending !== null || (!remote && !localApi)}
 				onClick={() =>
 					void act('remove', async () => {
