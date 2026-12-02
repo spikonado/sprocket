@@ -80,7 +80,7 @@ export default function ComposerAttachments({
 							</span>
 						) : attachment.status === 'error' ? (
 							<span
-								className="text-destructive absolute inset-x-0 bottom-0 bg-rose-950/80 px-1 py-0.5 text-center text-[9px] leading-3"
+								className="bg-destructive/90 text-destructive-foreground absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[9px] leading-3"
 								role="alert"
 							>
 								Failed
