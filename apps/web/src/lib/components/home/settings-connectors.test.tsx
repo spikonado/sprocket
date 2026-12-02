@@ -234,10 +234,9 @@ it('renders a hybrid integration once and exposes both remote MCP and CLI action
 	expect(matches).toHaveLength(1);
 
 	await act(async () => fireEvent.click(matches[0]));
-	expect(await screen.findByRole('button', { name: 'Install CLI' })).toBeTruthy();
-	expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+	expect(await screen.findAllByRole('button', { name: 'Install' })).toHaveLength(2);
 
-	await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Install CLI' })));
+	await act(async () => fireEvent.click(screen.getAllByRole('button', { name: 'Install' })[0]));
 	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
-	expect(await screen.findByRole('button', { name: 'Uninstall CLI' })).toBeTruthy();
+	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
 });

@@ -241,7 +241,7 @@ export function McpRemoveButton({
 					})
 				}
 			>
-				{pending ? 'Removing…' : 'Remove'}
+				{pending ? 'Uninstalling…' : 'Uninstall'}
 			</button>
 			{error && (
 				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">
@@ -657,7 +657,7 @@ export function CustomConnectorForm({
 						className={primaryButtonClass}
 						disabled={busy || !name.trim() || !validIntegrationId(id) || !target}
 					>
-						Add integration
+						Install
 					</button>
 				</div>
 			</form>
@@ -774,7 +774,7 @@ export function RequestedConnectorSetup({
 						className={primaryButtonClass}
 						disabled={busy || addedRemoteId !== null || !validIntegrationId(id)}
 					>
-						Add integration
+						Install
 					</button>
 				</div>
 			</form>

@@ -392,7 +392,7 @@ function ConnectorList({
 												className={primaryButtonClass}
 												onClick={() => onSelect({ type: 'remote', integrationId: id })}
 											>
-												Connect
+												Install
 											</button>
 										) : (
 											<McpRemoveButton
@@ -459,7 +459,7 @@ function ConnectorList({
 										className={primaryButtonClass}
 										onClick={() => onSelect(selection)}
 									>
-										Connect
+										Install
 									</button>
 								)
 							}
