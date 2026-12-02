@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import convex from '../integrations/convex/integration.json' with { type: 'json' };
 
 const SKILLS = {
 	'agent-browser': {
@@ -35,6 +36,13 @@ const SKILLS = {
 };
 
 const INTEGRATION_SKILLS = [
+	...convex.components
+		.filter((component) => component.type === 'skill')
+		.map(({ name }) => ({
+			integration: convex.id,
+			name,
+			upstream: `convex/agent-skills/main/skills/${name}/SKILL.md`
+		})),
 	{
 		integration: 'github',
 		name: 'gh',
