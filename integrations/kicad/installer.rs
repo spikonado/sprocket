@@ -10,8 +10,8 @@ use std::io;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, ensure};
 use futures::FutureExt;
@@ -28,19 +28,13 @@ use crate::tool_install::{
     release_platform, remove_owned_contents,
 };
 
-/// The integration releases separately from Sprocket, and `main` pins its latest release.
-/// Setting this variable to a branch installs that branch's pin, to try a release before it merges.
-const REF_VARIABLE: &str = "SPROCKET_KICAD_CONNECTOR_REF";
-const COMMITS_URL: &str = "https://api.github.com/repos/spikonado/sprocket/commits";
-const FILES_URL: &str = "https://raw.githubusercontent.com/spikonado/sprocket";
-const TOOL_DIR: &str = "integrations/kicad";
-const RELEASES_FILE: &str = "releases.json";
+const RELEASES_JSON: &str = include_str!("releases.json");
+const REQUIREMENTS_TXT: &str = include_str!("requirements.txt");
+const KIPY_API_PY: &str = include_str!("kipy-api.py");
+const KICAD_VIEW_PY: &str = include_str!("kicad-view.py");
 const REQUIREMENTS_FILE: &str = "requirements.txt";
 const KIPY_API_FILE: &str = "kipy-api.py";
 const KICAD_VIEW_FILE: &str = "kicad-view.py";
-const CHECK_TTL: Duration = Duration::from_secs(60 * 60);
-const FAILED_CHECK_TTL: Duration = Duration::from_secs(5 * 60);
-const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const FONTS_CONF_FILE: &str = "fonts.conf";
 const HOST_FONTCONFIG_DIR: &str = "/etc/fonts";
 const LIBRARIES_FILE: &str = "libraries-dir";
@@ -78,41 +72,12 @@ struct RoutingTools {
     platforms: BTreeMap<String, Asset>,
 }
 
-struct Latest {
-    version: String,
-    commit: String,
-    release: Release,
-}
-
-struct Check {
-    at: Instant,
-    latest: Result<Arc<Latest>, String>,
-}
-
-impl Check {
-    fn expired(&self) -> bool {
-        let ttl = if self.latest.is_ok() {
-            CHECK_TTL
-        } else {
-            FAILED_CHECK_TTL
-        };
-        self.at.elapsed() >= ttl
-    }
-}
-
-#[derive(Deserialize)]
-struct Commit {
-    sha: String,
-}
-
 pub struct KiCadIntegration {
     root: PathBuf,
     python: Arc<PythonTools>,
+    release: Release,
     client: reqwest::Client,
     lifecycle: Lifecycle,
-    check: Mutex<Option<Check>>,
-    /// Held across a release fetch so status can keep reading the previous `check`.
-    refresh: tokio::sync::Mutex<()>,
     /// A board's export loads every component's STEP model, which takes seconds of CPU and
     /// hundreds of MB, so boards export one at a time.
     board_exports: tokio::sync::Semaphore,
@@ -124,10 +89,9 @@ impl KiCadIntegration {
         Ok(Self {
             root: data_dir.join("connectors").join("kicad"),
             python,
+            release: serde_json::from_str(RELEASES_JSON)?,
             client: large_download_client()?,
             lifecycle: Lifecycle::default(),
-            check: Mutex::new(None),
-            refresh: tokio::sync::Mutex::new(()),
             board_exports: tokio::sync::Semaphore::new(1),
             models: KiCadCache::default(),
         })
@@ -142,35 +106,13 @@ impl KiCadIntegration {
         });
     }
 
-    pub async fn software_state(self: &Arc<Self>) -> SoftwareState {
-        let state = self.software_state_from(None);
-        if !matches!(state, SoftwareState::Installed) {
-            return state;
-        }
-        let latest = self.checked_latest();
-        self.software_state_from(latest.as_deref())
-    }
-
-    /// Status reads the last release check and refreshes it in the background, so it never
-    /// waits on GitHub.
-    fn checked_latest(self: &Arc<Self>) -> Option<Arc<Latest>> {
-        let check = self.check.lock().unwrap_or_else(PoisonError::into_inner);
-        if check.as_ref().is_none_or(Check::expired) && self.refresh.try_lock().is_ok() {
-            let integration = Arc::clone(self);
-            tokio::spawn(async move {
-                let _ = integration.latest(false).await;
-            });
-        }
-        check.as_ref()?.latest.clone().ok()
-    }
-
-    fn software_state_from(&self, latest: Option<&Latest>) -> SoftwareState {
+    pub fn software_state(&self) -> SoftwareState {
         match self.lifecycle.activity() {
             Activity::Installing => SoftwareState::Installing,
             Activity::Failed(error) => SoftwareState::Retry { error },
             Activity::Idle => match installed_version(&self.root) {
                 None => SoftwareState::NotInstalled,
-                Some(installed) if latest.is_some_and(|latest| installed != latest.version) => {
+                Some(installed) if installed != self.pinned_version() => {
                     SoftwareState::UpdateAvailable
                 }
                 Some(_) => SoftwareState::Installed,
@@ -178,66 +120,8 @@ impl KiCadIntegration {
         }
     }
 
-    async fn latest(&self, refresh: bool) -> anyhow::Result<Arc<Latest>> {
-        let _refresh = self.refresh.lock().await;
-        if !refresh {
-            let check = self.check.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(check) = &*check
-                && !check.expired()
-            {
-                return check.latest.clone().map_err(anyhow::Error::msg);
-            }
-        }
-        let latest = tokio::time::timeout(CHECK_TIMEOUT, self.fetch_latest())
-            .await
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("timed out")))
-            .map(Arc::new)
-            .map_err(|error| format!("Couldn't check for KiCad integration updates: {error:#}"));
-        *self.check.lock().unwrap_or_else(PoisonError::into_inner) = Some(Check {
-            at: Instant::now(),
-            latest: latest.clone(),
-        });
-        latest.map_err(anyhow::Error::msg)
-    }
-
-    async fn fetch_latest(&self) -> anyhow::Result<Latest> {
-        let reference = std::env::var(REF_VARIABLE).unwrap_or_else(|_| "main".into());
-        // The scripts and requirements must come from the commit that released the pin, since
-        // later commits can change them before the next release.
-        let commits = self
-            .fetch_text(&format!(
-                "{COMMITS_URL}?sha={reference}&path={TOOL_DIR}/{RELEASES_FILE}&per_page=1"
-            ))
-            .await?;
-        let commits: Vec<Commit> = serde_json::from_str(&commits)?;
-        let commit = commits
-            .into_iter()
-            .next()
-            .context("GitHub found no KiCad integration release")?
-            .sha;
-        let release: Release =
-            serde_json::from_str(&self.fetch_file(&commit, RELEASES_FILE).await?)?;
-        Ok(Latest {
-            version: format!("v{}", release.version),
-            commit,
-            release,
-        })
-    }
-
-    async fn fetch_file(&self, commit: &str, name: &str) -> anyhow::Result<String> {
-        self.fetch_text(&format!("{FILES_URL}/{commit}/{TOOL_DIR}/{name}"))
-            .await
-    }
-
-    async fn fetch_text(&self, url: &str) -> anyhow::Result<String> {
-        Ok(self
-            .client
-            .get(url)
-            .send()
-            .await?
-            .error_for_status()?
-            .text()
-            .await?)
+    fn pinned_version(&self) -> String {
+        format!("v{}", self.release.version)
     }
 
     pub async fn install_or_update(&self) -> anyhow::Result<()> {
@@ -245,7 +129,7 @@ impl KiCadIntegration {
             .run(async {
                 tokio::fs::create_dir_all(&self.root).await?;
                 let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
-                let installed = AssertUnwindSafe(self.install_latest())
+                let installed = AssertUnwindSafe(self.install_pinned())
                     .catch_unwind()
                     .await
                     .unwrap_or_else(|_| Err(anyhow::anyhow!("KiCad install panicked")));
@@ -391,15 +275,15 @@ impl KiCadIntegration {
         environment
     }
 
-    async fn install_latest(&self) -> anyhow::Result<()> {
-        let latest = self.latest(true).await?;
-        let version_dir = self.root.join(&latest.version);
+    async fn install_pinned(&self) -> anyhow::Result<()> {
+        let pinned = self.pinned_version();
+        let version_dir = self.root.join(&pinned);
         if !ready_version(&version_dir) || !version_dir.join(CONFIG_DIR).is_dir() {
             self.remove_owned_contents().await?;
             let staging = tempfile::Builder::new()
                 .prefix(STAGING_PREFIX)
                 .tempdir_in(&self.root)?;
-            let published = match self.stage(&latest, staging.path(), &version_dir).await {
+            let published = match self.stage(staging.path(), &version_dir).await {
                 Ok(()) => tokio::fs::rename(staging.path(), &version_dir)
                     .await
                     .map_err(anyhow::Error::from),
@@ -408,18 +292,12 @@ impl KiCadIntegration {
             tokio::task::spawn_blocking(move || drop(staging)).await?;
             published?;
         }
-        let (root, current) = (self.root.clone(), latest.version.clone());
-        tokio::task::spawn_blocking(move || sync_launchers(&root, Some(&current))).await??;
+        let root = self.root.clone();
+        tokio::task::spawn_blocking(move || sync_launchers(&root, Some(&pinned))).await??;
         Ok(())
     }
 
-    async fn stage(
-        &self,
-        latest: &Latest,
-        staging: &Path,
-        version_dir: &Path,
-    ) -> anyhow::Result<()> {
-        let release = &latest.release;
+    async fn stage(&self, staging: &Path, version_dir: &Path) -> anyhow::Result<()> {
         self.python
             .ensure_installed()
             .await
@@ -428,7 +306,7 @@ impl KiCadIntegration {
         let (cli, published_cli) = match &user_kicad {
             Some(cli) => (cli.clone(), cli.clone()),
             None => {
-                self.download_kicad(release, staging).await?;
+                self.download_kicad(staging).await?;
                 (
                     unpack::cli(&staging.join("kicad")),
                     unpack::cli(&version_dir.join("kicad")),
@@ -440,7 +318,7 @@ impl KiCadIntegration {
         let kicad_version = if user_kicad.is_some() {
             &version
         } else {
-            &release.kicad.version
+            &self.release.kicad.version
         };
         tokio::fs::write(staging.join(KICAD_VERSION_FILE), kicad_version).await?;
         if let Some(libraries) = libraries_dir(&published_cli) {
@@ -450,16 +328,16 @@ impl KiCadIntegration {
             )
             .await?;
         }
-        self.create_venv(latest, staging).await?;
-        let routing_tools = match routing_tools_asset(release) {
+        self.create_venv(staging).await?;
+        let routing_tools = match routing_tools_asset(&self.release) {
             Some(asset) => {
                 self.download_routing_tools(asset, staging).await?;
-                self.write_file(latest, KICAD_VIEW_FILE, staging).await?;
+                tokio::fs::write(staging.join(KICAD_VIEW_FILE), KICAD_VIEW_PY).await?;
                 Some(version_dir.join(ROUTING_TOOLS_DIR))
             }
             None => None,
         };
-        self.write_file(latest, KIPY_API_FILE, staging).await?;
+        tokio::fs::write(staging.join(KIPY_API_FILE), KIPY_API_PY).await?;
         // Only the AppImage bundles its own fontconfig.
         let fonts_conf = (cfg!(target_os = "linux") && user_kicad.is_none())
             .then(|| version_dir.join(FONTS_CONF_FILE));
@@ -497,14 +375,9 @@ impl KiCadIntegration {
         Ok(())
     }
 
-    async fn write_file(&self, latest: &Latest, name: &str, dir: &Path) -> anyhow::Result<()> {
-        let contents = self.fetch_file(&latest.commit, name).await?;
-        tokio::fs::write(dir.join(name), contents).await?;
-        Ok(())
-    }
-
-    async fn download_kicad(&self, release: &Release, staging: &Path) -> anyhow::Result<()> {
-        let asset = release
+    async fn download_kicad(&self, staging: &Path) -> anyhow::Result<()> {
+        let asset = self
+            .release
             .platforms
             .get(release_platform()?)
             .context("KiCad has no build for this platform")?;
@@ -538,7 +411,7 @@ impl KiCadIntegration {
         .await?
     }
 
-    async fn create_venv(&self, latest: &Latest, staging: &Path) -> anyhow::Result<()> {
+    async fn create_venv(&self, staging: &Path) -> anyhow::Result<()> {
         let uv = self.python.uv();
         let venv = staging.join("venv");
         run_checked(
@@ -550,8 +423,8 @@ impl KiCadIntegration {
         )
         .await?;
         let python = venv_python(staging);
-        self.write_file(latest, REQUIREMENTS_FILE, staging).await?;
         let requirements = staging.join(REQUIREMENTS_FILE);
+        tokio::fs::write(&requirements, REQUIREMENTS_TXT).await?;
         run_checked(
             "Installing kipy's dependencies",
             Command::new(&uv)
@@ -567,7 +440,7 @@ impl KiCadIntegration {
                 .arg(&requirements),
         )
         .await?;
-        let kipy = &latest.release.kipy;
+        let kipy = &self.release.kipy;
         let wheel = staging.join(download_name(&kipy.url));
         download_atomic(&self.client, &kipy.url, &kipy.checksum, &wheel).await?;
         run_checked(
@@ -879,9 +752,9 @@ fn copy_lib_tables(template: &Path, config: &Path) -> io::Result<()> {
     Ok(())
 }
 
-impl Installer for Arc<KiCadIntegration> {
+impl Installer for KiCadIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
-        Box::pin(KiCadIntegration::software_state(self))
+        Box::pin(async move { KiCadIntegration::software_state(self) })
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
@@ -893,7 +766,7 @@ impl Installer for Arc<KiCadIntegration> {
     }
 }
 
-impl Software for Arc<KiCadIntegration> {
+impl Software for KiCadIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(KiCadIntegration::install_or_update(self))
     }

@@ -73,17 +73,6 @@
           ];
         };
 
-        devShells.kicad = pkgs.mkShell {
-          packages = with pkgs; [
-            bun
-            minisign
-            osslsigncode
-            rcodesign
-            unzip
-            uv
-          ];
-        };
-
         devShells.default = pkgs.mkShell.override { stdenv = pkgs.clangStdenv; } {
           packages =
             with pkgs;

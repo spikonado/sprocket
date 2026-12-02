@@ -94,22 +94,22 @@ under their own licenses.
 
 ## KiCad
 
-The KiCad connector downloads [KiCad](https://www.kicad.org) nightly builds
+The KiCad integration downloads [KiCad](https://www.kicad.org) nightly builds
 when the user installs it. KiCad is licensed under
 [GPL-3.0-or-later](https://gitlab.com/kicad/code/kicad/-/blob/master/LICENSE.GPLv3),
 and its bundled symbol, footprint, and 3D model libraries are licensed under
 [CC-BY-SA-4.0 with an exception](https://www.kicad.org/libraries/license/) for
 designs made with them. The builds are unmodified upstream files mirrored to a
-`kicad-<version>` release of this repository, whose notes link the exact KiCad
-source commit.
+release of [spikonado/sprocket-kicad-integration](https://github.com/spikonado/sprocket-kicad-integration),
+whose notes link the exact KiCad source commit.
 
 The same release holds a wheel of
 [kicad-python](https://gitlab.com/kicad/code/kicad-python), licensed under
 [MIT](https://gitlab.com/kicad/code/kicad-python/-/blob/main/LICENSE), built
-with `integrations/kicad/kipy-*.patch`, and per-platform archives of
+with `patches/kipy-*.patch` from that repository, and per-platform archives of
 [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools), licensed
 under [MIT](https://github.com/drandyhaas/KiCadRoutingTools/blob/main/LICENSE),
-with `integrations/kicad/routing-tools-*.patch` applied and its example
+with `patches/routing-tools-*.patch` from that repository applied and its example
 boards removed. Their Python dependencies keep their own licenses. The KiCad
 version, file sizes, and SHA256 checksums are recorded in
 `integrations/kicad/releases.json`, and the dependencies' hashes in
