@@ -1,7 +1,7 @@
 {
 	"id": "blender",
 	"name": "Blender",
-	"description": "Model, animate, and render 3D scenes with Blender. Live MCP requires enabling the official Blender Lab extension.",
+	"description": "Model, animate, and render 3D scenes.",
 	"keywords": [
 		"blender",
 		"3d modeling",

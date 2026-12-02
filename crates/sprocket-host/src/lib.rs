@@ -1,7 +1,7 @@
 pub mod agent_launch;
 pub mod artifact_watch;
-#[path = "../../../integrations/blender/installer/unpack.rs"]
-mod blender_unpack;
+#[path = "../../../integrations/blender/installer.rs"]
+pub mod blender_integration;
 pub mod browser;
 mod browser_install;
 mod bun_install;
@@ -62,6 +62,7 @@ use sprocket_transcript::{LiveCompletionHub, TranscriptStore};
 use tokio::task::JoinHandle;
 
 use crate::artifact_watch::ArtifactWatchers;
+use crate::blender_integration::BlenderIntegration;
 use crate::browser::BrowserManager;
 use crate::chatgpt_credentials::ChatGptService;
 use crate::claude_code_cli::ClaudeCodeCli;
@@ -134,6 +135,7 @@ pub struct Host {
     pub run_recovery: Arc<RunRecovery>,
     pub package_updates: Arc<PackageUpdateManager>,
     pub browsers: Arc<BrowserManager>,
+    pub blender: Arc<BlenderIntegration>,
     pub kicad: Arc<KiCadIntegration>,
     pub solidcraft: Arc<SolidCraftIntegration>,
     pub cli_integrations: BTreeMap<&'static str, Arc<CliIntegration>>,
@@ -210,6 +212,7 @@ impl Host {
             run_recovery: RunRecovery::load(data_dir)?,
             package_updates,
             browsers: BrowserManager::new(data_dir.to_path_buf())?,
+            blender: Arc::new(BlenderIntegration::new(data_dir)?),
             kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
             solidcraft: Arc::new(SolidCraftIntegration::new(data_dir)?),
             cli_integrations: cli_integration::load_all(data_dir)?,
@@ -253,6 +256,7 @@ impl Host {
             prepend_path(
                 self.browsers.environment(),
                 [
+                    self.blender.bin_dir(),
                     self.kicad.bin_dir(),
                     self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),
@@ -268,6 +272,7 @@ impl Host {
                 .chain(self.git.as_deref().map(git_install::path_dir)),
         );
         environment.extend(python_install::certificate_environment());
+        environment.extend(self.blender.environment());
         environment
     }
 

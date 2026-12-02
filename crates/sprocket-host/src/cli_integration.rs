@@ -62,13 +62,7 @@ impl Software for CliIntegration {
 pub(crate) fn load_all(
     data_dir: &Path,
 ) -> anyhow::Result<BTreeMap<&'static str, Arc<CliIntegration>>> {
-    let entries: [(&'static str, &'static str, &str, Unpack); 5] = [
-        (
-            "blender",
-            "blender",
-            include_str!("../../../integrations/blender/releases.json"),
-            crate::blender_unpack::unpack,
-        ),
+    let entries: [(&'static str, &'static str, &str, Unpack); 4] = [
         (
             "supabase",
             "supabase",

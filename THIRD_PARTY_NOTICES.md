@@ -111,8 +111,9 @@ source releases are available from
 
 Sprocket runs the live-session MCP server from the commit of the
 [Blender Lab repository](https://projects.blender.org/lab/blender_mcp) pinned in
-`integrations/blender/integration.json`, licensed under GPL-3.0-or-later. Users
-install the Blender extension separately from the upstream project.
+`integrations/blender/integration.json`, licensed under GPL-3.0-or-later. Sprocket
+also downloads and enables the project's official Blender extension, pinned in
+`integrations/blender/releases.json`.
 
 ## KiCad
 

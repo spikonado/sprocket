@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
 if (process.argv.length !== 3) {
@@ -7,7 +8,7 @@ if (process.argv.length !== 3) {
 const releasesPath = new URL('./releases.json', import.meta.url);
 const argument = process.argv[2];
 const check = argument === '--check';
-const pinned = check ? JSON.parse(await readFile(releasesPath, 'utf8')) : undefined;
+const pinned = JSON.parse(await readFile(releasesPath, 'utf8'));
 const version = check ? pinned.version : argument;
 const versionMatch = /^(\d+\.\d+)\.\d+$/.exec(version);
 
@@ -59,7 +60,17 @@ for (const [platform, name] of Object.entries(packages)) {
 	console.log(`Checked metadata for ${name}: ${bytes} bytes, ${sha256}`);
 }
 
-const result = { version, platforms };
+const addon = pinned.addon;
+const addonBytes = Buffer.from(await (await fetchOk(addon.url)).arrayBuffer());
+
+if (
+	addonBytes.length !== addon.bytes ||
+	createHash('sha256').update(addonBytes).digest('hex') !== addon.sha256
+) {
+	throw new Error('The Blender MCP extension differs from its pinned checksum.');
+}
+
+const result = { version, platforms, addon };
 
 if (check) {
 	if (JSON.stringify(pinned) !== JSON.stringify(result)) {

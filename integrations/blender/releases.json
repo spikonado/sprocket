@@ -21,5 +21,10 @@
 			"bytes": 405726688,
 			"sha256": "1fad54a676c3bb08fdcb5a2ae1eaaf02f8c492af02bd5ca292bcdbb28b6bb29a"
 		}
+	},
+	"addon": {
+		"url": "https://projects.blender.org/lab/blender_mcp/releases/download/v1.0.3/mcp-1.0.3.zip",
+		"bytes": 17975,
+		"sha256": "a7a9da816192502e5a0a202a396444e266b47d8fc4f74ad4698048bd43040707"
 	}
 }
