@@ -28,8 +28,10 @@ export type ModelStats = {
 
 export type ToModelWorker =
 	| ({ type: 'init'; canvas: OffscreenCanvas; reducedMotion: boolean } & ViewportSize)
+	| { type: 'start'; load: number }
+	| { type: 'cancel'; load: number }
 	| { type: 'chunk'; load: number; bytes: Uint8Array<ArrayBuffer> }
-	| { type: 'end'; load: number; format: ModelFormat; name: string }
+	| { type: 'end'; load: number; format: ModelFormat; name: string; sourceUrl?: string }
 	| ({ type: 'resize' } & ViewportSize)
 	| ({ type: 'pointer' } & PointerInput)
 	| ({ type: 'wheel' } & WheelInput)
@@ -43,7 +45,7 @@ export type ToModelWorker =
 	| { type: 'snapshot'; id: number };
 
 export type FromModelWorker =
-	| { type: 'loaded'; stats: ModelStats }
+	| { type: 'loaded'; load: number; stats: ModelStats }
 	| { type: 'camera'; quaternion: CameraQuaternion }
 	| { type: 'snapshot'; id: number; blob: Blob | null }
-	| { type: 'error'; message: string };
+	| { type: 'error'; load?: number; message: string };

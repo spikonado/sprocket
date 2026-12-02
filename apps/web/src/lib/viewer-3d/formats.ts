@@ -34,8 +34,11 @@ const FORMAT_LABELS: Record<ModelFormat, string> = {
 	ply: 'PLY'
 };
 
-export function detectModelFormat(path: string): ModelFormat | null {
-	const clean = path.split(/[?#]/, 1)[0];
+export function detectModelFormat(
+	path: string,
+	options?: { stripQuery?: boolean }
+): ModelFormat | null {
+	const clean = options?.stripQuery ? path.split(/[?#]/, 1)[0] : path;
 	const dot = clean.lastIndexOf('.');
 
 	if (dot < 0) return null;
@@ -57,7 +60,7 @@ export function markdownModelUrl(source: string, scope?: MarkdownImageScope, ver
 
 	const path = decodeImagePath(source);
 
-	if (!detectModelFormat(path)) return null;
+	if (!detectModelFormat(path, { stripQuery: true })) return null;
 
 	const documentPath = scope?.documentPath?.replaceAll('\\', '/');
 	const directory = documentPath?.slice(0, documentPath.lastIndexOf('/') + 1) ?? '';

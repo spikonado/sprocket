@@ -371,7 +371,8 @@ export class Board3d {
 	flip(flipped: boolean) {
 		if (flipped === this.flipped) return;
 		this.flipped = flipped;
-		this.viewport.flip(true);
+
+		if (this.viewport.isUnderside() !== flipped) this.viewport.flip(true);
 	}
 
 	setProjection(projection: Projection) {
@@ -379,6 +380,7 @@ export class Board3d {
 	}
 
 	setView(preset: ViewPreset) {
+		this.flipped = preset === 'bottom';
 		this.viewport.setView(preset, true);
 	}
 

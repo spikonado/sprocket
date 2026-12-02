@@ -35,14 +35,15 @@ export class ModelViewerClient {
 		private readonly events: ModelViewerEvents
 	) {
 		this.worker.addEventListener('message', ({ data }: MessageEvent<FromModelWorker>) => {
-			if (data.type === 'loaded') events.onLoaded(data.stats);
-			else if (data.type === 'camera') events.onCamera?.(data.quaternion);
+			if (data.type === 'loaded') {
+				if (data.load === this.loads) events.onLoaded(data.stats);
+			} else if (data.type === 'camera') events.onCamera?.(data.quaternion);
 			else if (data.type === 'snapshot') {
 				const resolve = this.pendingSnapshots.get(data.id);
 				this.pendingSnapshots.delete(data.id);
 				resolve?.(data.blob);
 			} else {
-				events.onError(data.message);
+				if (data.load === undefined || data.load === this.loads) events.onError(data.message);
 			}
 		});
 
@@ -78,8 +79,19 @@ export class ModelViewerClient {
 		this.watchDpr();
 	}
 
-	async load(stream: ReadableStream<Uint8Array>, format: ModelFormat, name: string) {
+	cancelLoad() {
 		const load = ++this.loads;
+		this.post({ type: 'cancel', load });
+	}
+
+	async load(
+		stream: ReadableStream<Uint8Array>,
+		format: ModelFormat,
+		name: string,
+		sourceUrl?: string
+	) {
+		const load = ++this.loads;
+		this.post({ type: 'start', load });
 		const reader = stream.getReader();
 
 		while (true) {
@@ -97,7 +109,7 @@ export class ModelViewerClient {
 			this.post({ type: 'chunk', load, bytes }, [bytes.buffer]);
 		}
 
-		if (load === this.loads) this.post({ type: 'end', load, format, name });
+		if (load === this.loads) this.post({ type: 'end', load, format, name, sourceUrl });
 	}
 
 	fit() {

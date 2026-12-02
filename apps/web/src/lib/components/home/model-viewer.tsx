@@ -151,7 +151,7 @@ export function ModelViewport({
 				const stream = await fetchModelStream(url, controller.signal);
 
 				if (controller.signal.aborted) return;
-				await client.load(stream, format, name);
+				await client.load(stream, format, name, url);
 			} catch (error) {
 				if (controller.signal.aborted) return;
 				setStatus({
@@ -168,6 +168,7 @@ export function ModelViewport({
 		}
 
 		return () => {
+			client.cancelLoad();
 			controller.abort();
 			clearTimeout(timer);
 		};

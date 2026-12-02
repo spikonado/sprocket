@@ -3,13 +3,14 @@ import {
 	Box3,
 	DirectionalLight,
 	HemisphereLight,
-	LineSegments,
+	Line,
 	type Material,
 	Mesh,
 	type Object3D,
 	OrthographicCamera,
 	PerspectiveCamera,
 	Plane,
+	Points,
 	PMREMGenerator,
 	Quaternion,
 	Ray,
@@ -265,6 +266,10 @@ export class Viewport3d {
 		}
 
 		this.requestFrame();
+	}
+
+	isUnderside(): boolean {
+		return this.orbit.spherical.phi > Math.PI / 2;
 	}
 
 	pointer({ phase, id, x, y, button, shift }: PointerInput) {
@@ -559,7 +564,7 @@ export class Viewport3d {
 
 export function disposeObject(root: Object3D) {
 	root.traverse((node) => {
-		if (!(node instanceof Mesh) && !(node instanceof LineSegments)) return;
+		if (!(node instanceof Mesh) && !(node instanceof Line) && !(node instanceof Points)) return;
 
 		node.geometry.dispose();
 

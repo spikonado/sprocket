@@ -97,20 +97,25 @@ export default function OrientationGizmo({
 	const projected = AXES.map((axis) => {
 		const [x, y, z] = rotateByInverseQuaternion(axis.vec, quaternion);
 		let label = axis.label;
+		let title = axis.title;
 		let color = axis.color;
 
 		if (zUpLabels) {
 			if (axis.id === 'top') {
 				label = 'Z';
+				title = 'Top (+Z)';
 				color = '#4a8fe7';
 			} else if (axis.id === 'bottom') {
 				label = '−Z';
+				title = 'Bottom (−Z)';
 				color = '#4a8fe7';
 			} else if (axis.id === 'front') {
 				label = '−Y';
+				title = 'Front (−Y)';
 				color = '#46a758';
 			} else if (axis.id === 'back') {
 				label = 'Y';
+				title = 'Back (+Y)';
 				color = '#46a758';
 			}
 		}
@@ -118,12 +123,21 @@ export default function OrientationGizmo({
 		return {
 			...axis,
 			label,
+			title,
 			color,
 			sx: center + x * radius,
 			sy: center - y * radius,
 			depth: z
 		};
 	}).sort((a, b) => a.depth - b.depth);
+
+	function handlePresetKeyDown(event: React.KeyboardEvent, preset: ViewPreset) {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+
+		event.preventDefault();
+		event.stopPropagation();
+		onSelectView(preset);
+	}
 
 	return (
 		<div
@@ -142,9 +156,13 @@ export default function OrientationGizmo({
 					cx={center}
 					cy={center}
 					r={radius + nodeR + 2}
-					className="fill-background/55 stroke-hairline/70 hover:fill-background/80 cursor-pointer transition-colors"
+					role="button"
+					tabIndex={0}
+					aria-label="Isometric view"
+					className="fill-background/55 stroke-hairline/70 hover:fill-background/80 focus-visible:stroke-ring cursor-pointer transition-colors focus-visible:outline-none"
 					strokeWidth={1}
 					onClick={() => onSelectView('iso')}
+					onKeyDown={(event) => handlePresetKeyDown(event, 'iso')}
 				>
 					<title>Isometric view</title>
 				</circle>
@@ -155,12 +173,16 @@ export default function OrientationGizmo({
 					return (
 						<g
 							key={axis.id}
-							className="cursor-pointer"
+							role="button"
+							tabIndex={0}
+							aria-label={axis.title}
+							className="cursor-pointer focus-visible:outline-none"
 							style={{ opacity }}
 							onClick={(event) => {
 								event.stopPropagation();
 								onSelectView(axis.id);
 							}}
+							onKeyDown={(event) => handlePresetKeyDown(event, axis.id)}
 						>
 							<title>{axis.title}</title>
 							{axis.positive && (

@@ -31,6 +31,24 @@ function handle(message: ToModelWorker) {
 			return;
 		}
 
+		case 'start': {
+			if (message.load > activeLoad) {
+				activeLoad = message.load;
+				chunks = [];
+			}
+
+			return;
+		}
+
+		case 'cancel': {
+			if (message.load >= activeLoad) {
+				activeLoad = message.load;
+				chunks = [];
+			}
+
+			return;
+		}
+
 		case 'chunk': {
 			if (message.load > activeLoad) {
 				activeLoad = message.load;
@@ -45,7 +63,7 @@ function handle(message: ToModelWorker) {
 		case 'end': {
 			if (message.load !== activeLoad) return;
 			const buffer = concat(chunks.splice(0));
-			void loadIntoScene(buffer, message.format, message.name, message.load);
+			void loadIntoScene(buffer, message.format, message.name, message.load, message.sourceUrl);
 
 			return;
 		}
@@ -113,10 +131,11 @@ async function loadIntoScene(
 	buffer: ArrayBuffer,
 	format: ModelFormat,
 	name: string,
-	loadId: number
+	loadId: number,
+	sourceUrl?: string
 ) {
 	try {
-		const next = await loadModel(buffer, format, name);
+		const next = await loadModel(buffer, format, name, sourceUrl);
 
 		if (loadId !== activeLoad || !viewport) {
 			disposeObject(next.root);
@@ -159,6 +178,7 @@ async function loadIntoScene(
 
 		post({
 			type: 'loaded',
+			load: loadId,
 			stats: {
 				format,
 				size: dimensions,
@@ -174,7 +194,7 @@ async function loadIntoScene(
 		});
 	} catch (error) {
 		if (loadId !== activeLoad) return;
-		post({ type: 'error', message: errorMessage(error) });
+		post({ type: 'error', load: loadId, message: errorMessage(error) });
 	}
 }
 

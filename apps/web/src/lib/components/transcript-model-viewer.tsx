@@ -64,19 +64,25 @@ export default function TranscriptModelViewer({
 	imageScope?: MarkdownImageScope;
 }) {
 	const fileLinks = use(MarkdownFileLinksContext);
-	const target = fileLinks ? fileLinkTarget(path, fileLinks.roots, imageScope) : null;
-	const format = detectModelFormat(decodeImagePath(path));
+	const decodedPath = decodeImagePath(path);
+
+	const target =
+		fileLinks && decodedPath ? fileLinkTarget(decodedPath, fileLinks.roots, imageScope) : null;
+
+	const format = detectModelFormat(decodedPath, { stripQuery: true });
 	const url = markdownModelUrl(path, imageScope);
-	const name = leafName(decodeImagePath(path));
+	const name = leafName(decodedPath);
 	const title = alt.trim() || name;
 
 	const cardRef = useRef<HTMLDivElement>(null);
 	const canvasHostRef = useRef<HTMLDivElement>(null);
 	const clientRef = useRef<ModelViewerClient | null>(null);
 	const interactiveRef = useRef(false);
+	const mountedRef = useRef(true);
 
 	const [inView, setInView] = useState(false);
 	const [live, setLive] = useState(false);
+	const [reactivationNonce, setReactivationNonce] = useState(0);
 	const [interactive, setInteractive] = useState(false);
 	const [fullscreen, setFullscreen] = useState(false);
 	const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
@@ -86,6 +92,14 @@ export default function TranscriptModelViewer({
 	const [quaternion, setQuaternion] = useState<CameraQuaternion>(DEFAULT_QUATERNION);
 
 	interactiveRef.current = interactive;
+
+	useEffect(() => {
+		mountedRef.current = true;
+
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
 
 	useEffect(() => {
 		const element = cardRef.current;
@@ -123,7 +137,7 @@ export default function TranscriptModelViewer({
 		const release = acquireInlineLease(() => setLive(false));
 
 		return release;
-	}, [inView, fullscreen, format, url]);
+	}, [inView, fullscreen, format, url, reactivationNonce]);
 
 	useEffect(() => {
 		return () => {
@@ -157,7 +171,7 @@ export default function TranscriptModelViewer({
 				const stream = await fetchModelStream(url, controller.signal);
 
 				if (controller.signal.aborted) return;
-				await client.load(stream, format, name);
+				await client.load(stream, format, name, url);
 			} catch (error) {
 				if (controller.signal.aborted) return;
 				setStatus({
@@ -168,13 +182,14 @@ export default function TranscriptModelViewer({
 		})();
 
 		return () => {
+			client.cancelLoad();
 			controller.abort();
 			clientRef.current = null;
 
 			void client.captureSnapshot().then((blob) => {
 				client.dispose();
 
-				if (!blob) return;
+				if (!blob || !mountedRef.current) return;
 				const nextUrl = URL.createObjectURL(blob);
 				setSnapshotUrl((previous) => {
 					if (previous) URL.revokeObjectURL(previous);
@@ -212,7 +227,7 @@ export default function TranscriptModelViewer({
 				onPointerDown={() => {
 					setInteractive(true);
 
-					if (!live && inView) setLive(true);
+					if (!live && inView) setReactivationNonce((count) => count + 1);
 				}}
 				onBlur={(event) => {
 					const nextFocus = event.relatedTarget;
@@ -336,16 +351,57 @@ function FullscreenModelModal({
 	title: string;
 	onClose: () => void;
 }) {
+	const dialogRef = useRef<HTMLDivElement>(null);
+
 	useEscapeLayer(onClose, true);
 
 	useEffect(() => {
+		const previousFocus = document.activeElement;
 		const previousOverflow = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
+		dialogRef.current?.focus();
 
 		return () => {
 			document.body.style.overflow = previousOverflow;
+
+			if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+				previousFocus.focus();
+			}
 		};
 	}, []);
+
+	function handleDialogKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		if (event.key !== 'Tab') return;
+
+		const dialog = dialogRef.current;
+
+		if (!dialog) return;
+
+		const focusable = Array.from(
+			dialog.querySelectorAll<HTMLElement>(
+				'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+			)
+		);
+
+		if (focusable.length === 0) {
+			event.preventDefault();
+
+			return;
+		}
+
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+
+		if (event.shiftKey) {
+			if (document.activeElement === first || document.activeElement === dialog) {
+				event.preventDefault();
+				last.focus();
+			}
+		} else if (document.activeElement === last) {
+			event.preventDefault();
+			first.focus();
+		}
+	}
 
 	return (
 		<div
@@ -356,10 +412,13 @@ function FullscreenModelModal({
 			}}
 		>
 			<div
+				ref={dialogRef}
 				role="dialog"
 				aria-modal="true"
 				aria-label={`3D model preview: ${title}`}
-				className="border-hairline bg-background relative flex h-full w-full max-w-6xl overflow-hidden rounded-2xl border shadow-2xl"
+				tabIndex={-1}
+				onKeyDown={handleDialogKeyDown}
+				className="border-hairline bg-background relative flex h-full w-full max-w-6xl overflow-hidden rounded-2xl border shadow-2xl focus:outline-none"
 			>
 				<ModelViewport
 					url={url}

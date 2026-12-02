@@ -130,6 +130,12 @@ fn detect_model_media_type(path: &Path) -> Option<&'static str> {
         "glb" => Some("model/gltf-binary"),
         "gltf" => Some("model/gltf+json"),
         "ply" => Some("application/octet-stream"),
+        // Sibling glTF buffers and textures resolved relative to a .gltf scene.
+        "bin" => Some("application/octet-stream"),
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "ktx2" => Some("image/ktx2"),
         _ => None,
     }
 }
