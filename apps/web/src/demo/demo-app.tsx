@@ -300,7 +300,7 @@ export default function DemoApp({
 						onFilter={(keys) => {
 							setSelectedProjects(keys);
 
-							if (keys.length === 1) setNewThreadProject(keys[0]);
+							if (!currentThreadId && keys.length === 1) setNewThreadProject(keys[0]);
 						}}
 						onSelect={(thread) => selectThread(thread._id)}
 						onNew={() => {
