@@ -43,9 +43,9 @@ Reference these guidelines when:
 Read individual rule files for detailed explanations and SQL examples:
 
 ```
-references/query-missing-indexes.md
-references/query-partial-indexes.md
-references/_sections.md
+https://raw.githubusercontent.com/supabase/agent-skills/main/skills/supabase-postgres-best-practices/references/query-missing-indexes.md
+https://raw.githubusercontent.com/supabase/agent-skills/main/skills/supabase-postgres-best-practices/references/query-partial-indexes.md
+https://raw.githubusercontent.com/supabase/agent-skills/main/skills/supabase-postgres-best-practices/references/_sections.md
 ```
 
 Each rule file contains:

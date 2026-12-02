@@ -93,9 +93,9 @@ Reference these guidelines when:
 Start with the single framework or topic guide that best matches the request, then read additional references only when the task crosses concerns. Use these reference files for detailed explanations and code examples:
 
 ```
-references/groq.md
-references/schema.md
-references/nextjs.md
+https://raw.githubusercontent.com/sanity-io/agent-toolkit/main/skills/sanity-best-practices/references/groq.md
+https://raw.githubusercontent.com/sanity-io/agent-toolkit/main/skills/sanity-best-practices/references/schema.md
+https://raw.githubusercontent.com/sanity-io/agent-toolkit/main/skills/sanity-best-practices/references/nextjs.md
 ```
 
 Each reference file contains:

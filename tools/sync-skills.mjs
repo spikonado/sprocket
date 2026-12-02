@@ -106,11 +106,6 @@ const INTEGRATION_SKILLS = [
 		upstream: 'sanity-io/agent-toolkit/main/skills/sanity-best-practices/SKILL.md'
 	},
 	{
-		integration: 'clerk',
-		name: 'clerk',
-		upstream: 'clerk/skills/main/skills/clerk/SKILL.md'
-	},
-	{
 		integration: 'circleci',
 		name: 'circleci-builds',
 		upstream: 'CircleCI-Public/skills/main/plugins/circleci/skills/builds/SKILL.md'
@@ -173,6 +168,16 @@ async function syncSkill({ name, upstream, tool = name, description, destination
 	content = content
 		.replaceAll('](references/', `](${baseUrl}/references/`)
 		.replaceAll('](./references/', `](${baseUrl}/references/`);
+
+	if (!description) {
+		content = content
+			.replaceAll(
+				/`\.\.\/([\w.-]+\/references\/[\w./-]+)`/g,
+				(_, path) => `\`${new URL(`../${path}`, `${baseUrl}/`).href}\``
+			)
+			.replaceAll(/`(?:\.\/)?references\/([\w./-]+)`/g, `\`${baseUrl}/references/$1\``)
+			.replaceAll(/^references\/([\w./-]+)$/gm, `${baseUrl}/references/$1`);
+	}
 
 	await mkdir(dirname(destination), { recursive: true });
 	await writeFile(destination, content);

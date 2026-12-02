@@ -12,8 +12,5 @@
 		"code snippets"
 	],
 	"iconUrl": "https://img.clerk.com/static/clerk.svg",
-	"components": [
-		{ "type": "mcp", "url": "https://mcp.clerk.com/mcp" },
-		{ "type": "skill", "name": "clerk" }
-	]
+	"components": [{ "type": "mcp", "url": "https://mcp.clerk.com/mcp" }]
 }

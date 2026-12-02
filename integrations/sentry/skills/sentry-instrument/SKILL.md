@@ -11,10 +11,10 @@ to adding any later signal to a project that already has Sentry.
 This is the single playbook for “wire Sentry up to capture X.”
 
 The bulk of the detail lives elsewhere: per-platform code in the Sentry docs (mapped in
-[`references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md)), per-signal strategy under
-[`references/concepts/`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/choosing-a-signal.md), project provisioning
-in [`references/new-project.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/new-project.md), and the confirm-it-works
-loop in [`references/setup-verification.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/setup-verification.md).
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md)), per-signal strategy under
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/choosing-a-signal.md), project provisioning
+in [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/new-project.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/new-project.md), and the confirm-it-works
+loop in [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/setup-verification.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/setup-verification.md).
 This file is the orchestration — read the reference you need at each step, and **don’t
 read a reference before you need it**.
 
@@ -48,14 +48,14 @@ over-instrumentation.)
 Run setup-ownership detection for **every scope**, including add-a-signal:
 
 - For **first-error** and **full setup**, run **Step 1 only** of
-  [`references/first-error-setup.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/first-error-setup.md).
+  [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/first-error-setup.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/first-error-setup.md).
 - For **add a signal**, detect and confirm the platform from
-  [`references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md) without reinstalling Sentry.
+  [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md) without reinstalling Sentry.
 
 Fetch the platform’s docs pages; inspect package manifests and existing Sentry,
 OpenTelemetry, and framework instrumentation.
 Before a fresh install or any AI-monitoring change, read
-[`references/concepts/ai-monitoring.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/ai-monitoring.md) and apply
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/ai-monitoring.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/ai-monitoring.md) and apply
 its setup-ownership rules based on project state — not request wording.
 Choose one owner for each AI runtime, preserve existing instrumentation where possible,
 and never create a second Sentry initialization, OTLP exporter, or AI span producer.
@@ -67,7 +67,7 @@ For **first-error** and **full setup**, when neither framework owns setup, conti
 **Steps 2 onward** of `first-error-setup.md`: provision a project, install the SDK’s
 recommended default `init` (errors + tracing), verify a real error, push to production,
 and confirm stack traces will be readable.
-Also read [`references/concepts/errors.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/errors.md) for the
+Also read [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/errors.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/errors.md) for the
 baseline-signal context.
 
 Under **first-error** scope you’re done after the selected setup and its verification.
@@ -76,29 +76,29 @@ propose the rest of a solid baseline (releases, plus any signals that fit the ap
 wire what the user accepts via Step 3. Respect the selected setup owner from the AI
 monitoring ownership rules; do not add a second SDK/exporter unless the user chooses to
 switch routes. If they take the stack-trace half,
-[`references/debug-artifacts/index.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/debug-artifacts/index.md) carries the
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/debug-artifacts/index.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/debug-artifacts/index.md) carries the
 per-platform artifact upload — source maps for JS, dSYM/ProGuard/R8 for native and
 mobile.
 
 ## Step 3 — Wire the signal(s)
 
 Use the platform confirmed during Step 2 and its page from
-[`references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md).
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md).
 
 For each signal the scope calls for:
 
 1. **WHY (only when it helps the decision).** If the user is unsure _which_ signal or
    _how much_ to instrument, read
-   [`references/concepts/choosing-a-signal.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/choosing-a-signal.md).
+   [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/choosing-a-signal.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/choosing-a-signal.md).
    For a chosen signal, the matching `references/concepts/<signal>.md` covers strategy,
    sample-rate philosophy, naming, and pitfalls — including
-   [`references/concepts/ai-monitoring.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/ai-monitoring.md) for
+   [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/ai-monitoring.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/ai-monitoring.md) for
    the `gen_ai.*` model, conversation-ID rules, token/cost accounting, and the AI
    sampling and PII strategy (the per-platform code then lives in that platform’s AI
    monitoring docs). **Skip this when the user already said “add tracing, you pick the
    defaults”** — go straight to the HOW.
 2. **HOW.** Fetch the platform’s docs page for the signal — follow its link from the
-   platform page, as [`references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md) describes — and
+   platform page, as [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/sdk-docs.md) describes — and
    apply the code.
 
 Signals this skill wires up: error monitoring, tracing/performance, profiling (requires
@@ -106,7 +106,7 @@ tracing), logging, metrics, cron check-in code, session replay, user feedback, u
 monitors, and AI/LLM monitoring.
 
 **Uptime has no SDK code.** Instead of fetching a docs page, read
-[`references/concepts/uptime.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/uptime.md), confirm the production
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/uptime.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/uptime.md), confirm the production
 URL with the user, and create the monitor with the MCP’s `create_uptime_monitor`.
 
 For AI/LLM monitoring, keep input and output capture enabled by default because the
@@ -185,7 +185,7 @@ Deprecated attributes are omitted.
 
 For a fresh install the spine already verified the first error.
 For an **added signal**, close the loop with
-[`references/setup-verification.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/setup-verification.md): trigger the
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/setup-verification.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/setup-verification.md): trigger the
 signal by exercising the real code path that emits it, poll the MCP to confirm it
 arrived, surface the direct issue URL, and confirm the stack trace is readable.
 **The task isn’t done until the event is seen in Sentry** — don’t stop at “go check your
@@ -211,15 +211,15 @@ auto-running them:
 - Ship it to production.
 - If the app already has a production host and no uptime monitor, offer one now so
   Sentry notices when the app stops answering — don’t wait for a later deploy step.
-  [`references/concepts/uptime.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/uptime.md) covers finding the
+  [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/uptime.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/concepts/uptime.md) covers finding the
   real URL (production events in Sentry first) and checking it before creating.
 - Add a signal — logging, session replay, or profiling are common next steps (tracing is
   already in the base `init`).
 - Harden the setup — readable stack traces (source maps for JS, debug symbols for
   native/mobile) and releases are the natural pair, and you can do both here:
-  [`references/debug-artifacts/index.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/debug-artifacts/index.md) routes to
+  [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/debug-artifacts/index.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/debug-artifacts/index.md) routes to
   the artifact procedure per platform, and
-  [`references/releases/index.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/releases/index.md) routes to releases —
+  [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/releases/index.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-instrument/references/releases/index.md) routes to releases —
   the `release`/`environment` tag at minimum (a one-option change worth making before
   anything ships), and the CI pipeline with commits and deploys if the user wants it.
   For a release feature that’s already wired but not working, `sentry-setup-releases` is

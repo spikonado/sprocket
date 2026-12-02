@@ -9,10 +9,10 @@ description: Optimize CircleCI configuration for speed, reliability, and maintai
 
 Use this skill to improve CircleCI performance and stability without changing product behavior. Focus on measured bottlenecks first, then implement the smallest safe config changes with clear validation criteria.
 
-Read `references/cache-optimization.md` when the request involves `save_cache`, `restore_cache`, `persist_to_workspace`, `attach_workspace`, cache key design, dependency caching, lockfiles, or complaints about low cache hit rates, oversized caches, or wasted persistence steps.
-Read `references/persisting-data.md` when the request involves choosing between caches, workspaces, and artifacts, or when data is being moved between jobs inefficiently.
-Read `references/test-results.md` when the request involves slow test jobs, parallelism, tests timings, or missing JUnit XML.
-Read `references/patterns.md` when the request involves approvals, branch/tag filters, schedules, deploy flow structure, or environment promotion patterns.
+Read `https://raw.githubusercontent.com/CircleCI-Public/skills/main/plugins/circleci/skills/config/references/cache-optimization.md` when the request involves `save_cache`, `restore_cache`, `persist_to_workspace`, `attach_workspace`, cache key design, dependency caching, lockfiles, or complaints about low cache hit rates, oversized caches, or wasted persistence steps.
+Read `https://raw.githubusercontent.com/CircleCI-Public/skills/main/plugins/circleci/skills/config/references/persisting-data.md` when the request involves choosing between caches, workspaces, and artifacts, or when data is being moved between jobs inefficiently.
+Read `https://raw.githubusercontent.com/CircleCI-Public/skills/main/plugins/circleci/skills/config/references/test-results.md` when the request involves slow test jobs, parallelism, tests timings, or missing JUnit XML.
+Read `https://raw.githubusercontent.com/CircleCI-Public/skills/main/plugins/circleci/skills/config/references/patterns.md` when the request involves approvals, branch/tag filters, schedules, deploy flow structure, or environment promotion patterns.
 
 ## Inputs To Gather
 

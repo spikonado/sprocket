@@ -11,8 +11,8 @@ You’ll pull the issue’s full context, root-cause it against the actual repo 
 here, apply the fix with a test, and resolve it by shipping the change.
 
 The playbook is here.
-It pulls in [`references/search-query-language.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/search-query-language.md)
-(the search grammar) and the per-signal concept docs under `references/concepts/` (stack
+It pulls in [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/search-query-language.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/search-query-language.md)
+(the search grammar) and the per-signal concept docs under `https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/` (stack
 trace, trace, logs, replay, profile, user feedback).
 **Don’t read a reference before you need it** — reach for a concept doc only when that
 signal actually shows up in the issue or you realize mid-debugging it’d help.
@@ -61,7 +61,7 @@ How you locate it depends on what the user has:
 - **A description, not an ID** ("the checkout TypeError", “prod errors since the
   deploy”) → `search_issues` with a natural-language query, or the `key:value` grammar
   (`is:unresolved error.type:TypeError`, `firstSeen:-24h`, `release:latest`) from
-  [`references/search-query-language.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/search-query-language.md) to scope
+  [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/search-query-language.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/search-query-language.md) to scope
   by state, error shape, release, or age.
   `search_issues` rewrites either form and doesn’t report what it ran — pass
   `includeExplanation: true` when precision matters, and note its default window is 30
@@ -77,9 +77,9 @@ Most issues are an **error or performance issue** with a captured exception and/
 (the flow below). But a **cron-monitor issue** (a scheduled job missed or failed its
 check-in) or a **metric-monitor issue** (a threshold was crossed) is a _monitor firing_,
 not a captured exception — there’s no stack trace to read.
-For those, read [`references/concepts/crons.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/crons.md) /
-[`references/concepts/metrics.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/metrics.md) and the
-[`references/concepts/monitors.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/monitors.md) model to understand
+For those, read [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/crons.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/crons.md) /
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/metrics.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/metrics.md) and the
+[`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/monitors.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/monitors.md) model to understand
 what the failure means and where the real cause lives (the job, the scheduler, or the
 underlying error issues the metric reflects).
 
@@ -95,22 +95,22 @@ For an error/performance issue, gather everything it carries before forming a th
   slow burn.
 - **The trace, if there is one** — the parent transaction and its spans often show the
   real cause (a slow or failing DB query, a bad upstream call) that the stack trace
-  alone doesn’t. [`references/concepts/tracing.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/tracing.md)
+  alone doesn’t. [`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/tracing.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/tracing.md)
   covers reading a trace tree.
 
 Then, whichever of these the issue links (skip the ones it doesn’t) — pull them, and
 read the matching concept doc when the artifact is unfamiliar:
 
 - **Logs on the same trace** — the narrative of what happened around the failure.
-  ([`references/concepts/logging.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/logging.md))
+  ([`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/logging.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/logging.md))
 - **A session replay**, on frontend/mobile issues — watch what the user actually did
   before it broke; the unlock for “can’t reproduce.”
-  ([`references/concepts/session-replay.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/session-replay.md))
+  ([`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/session-replay.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/session-replay.md))
 - **A profile / flame graph**, for a slow or CPU-bound issue — which function is burning
-  the time. ([`references/concepts/profiling.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/profiling.md))
+  the time. ([`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/profiling.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/profiling.md))
 - **User feedback** linked to the issue — the human’s account of what went wrong, which
   the machine signals can’t tell you.
-  ([`references/concepts/user-feedback.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/user-feedback.md))
+  ([`https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/user-feedback.md`](https://raw.githubusercontent.com/getsentry/sentry-for-ai/main/src/skills/sentry-debug-issue/references/concepts/user-feedback.md))
 
 ## Step 3 — Form a root-cause hypothesis
 
