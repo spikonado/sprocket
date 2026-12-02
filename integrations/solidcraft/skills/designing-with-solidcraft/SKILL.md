@@ -8,7 +8,7 @@ Connect to the SolidCraft integration and call `skill_reference` to load the ups
 ## Before modeling
 
 - Clarify form factor, manufacturing process, retention method, wiring or interconnect style, and component orientation when the request leaves them open.
-- When designing around existing parts or electronics, fetch and import their 3D models first, then measure mounting holes, mating faces, and component envelopes directly from the geometry.
+- When designing around existing parts or electronics, fetch and import their 3D models when available, then measure mounting holes, mating faces, and component envelopes directly from the geometry. When no model exists, use datasheet or user-supplied dimensions and state any assumptions.
 - Check datasheets or imported models for mating hardware, connectors, and cables before sizing the design.
 
 ## Mechanical design
@@ -20,6 +20,6 @@ Connect to the SolidCraft integration and call `skill_reference` to load the ups
 ## Verification and handoff
 
 - Run `inspect.interference` across all designed bodies, fasteners, imported parts, and clearance envelopes until unintended overlaps are zero.
-- Verify in world coordinates that every fastener, clamp, or lid feature aligns with a real mating boss or hole.
+- Verify in world coordinates that every fastener, clamp, or lid feature aligns with its intended mating geometry, such as a boss, hole, slot, or lip.
 - Inspect orthographic and section renders of internal interfaces in addition to exterior views.
 - When opening a design in the SolidCraft app, launch it detached from the shell command, such as with `systemd-run --user` on Linux, so exiting the command does not close the window.
