@@ -625,7 +625,7 @@ fn is_reportable_run_failure(error: &anyhow::Error) -> bool {
     {
         return failures.errors().any(is_reportable_run_failure);
     }
-    let user_state = matches!(
+    !matches!(
         convex_error_code(error),
         Some(
             ConvexErrorCode::UsageLimitReached
@@ -634,28 +634,29 @@ fn is_reportable_run_failure(error: &anyhow::Error) -> bool {
                 | ConvexErrorCode::RunNoLongerActive
                 | ConvexErrorCode::CompletionStreamSuperseded
         )
-    );
-    !user_state
-        && !error
-            .chain()
-            .any(|cause| cause.is::<ChatGptNotConnected>() || is_expected_model_failure(cause))
+    ) && !error
+        .chain()
+        .any(|cause| cause.is::<ChatGptNotConnected>() || is_expected_model_failure(cause))
 }
 
 fn is_expected_model_failure(error: &(dyn std::error::Error + 'static)) -> bool {
-    let report = if let Some(error) = error.downcast_ref::<PromptError>() {
+    if let Some(error) = error.downcast_ref::<PromptError>() {
         match error {
-            PromptError::Cancelled { .. } => return true,
-            PromptError::Provider(error) => error.report(),
-            PromptError::Report(report) => report.clone(),
-            _ => return false,
+            PromptError::Cancelled { .. } => true,
+            PromptError::Provider(error) => is_expected_error_report(&error.report()),
+            PromptError::Report(report) => is_expected_error_report(report),
+            _ => false,
         }
     } else if let Some(error) = error.downcast_ref::<rig::ProviderError>() {
-        error.report()
+        is_expected_error_report(&error.report())
     } else if let Some(report) = error.downcast_ref::<rig::ErrorReport>() {
-        report.clone()
+        is_expected_error_report(report)
     } else {
-        return false;
-    };
+        false
+    }
+}
+
+fn is_expected_error_report(report: &rig::ErrorReport) -> bool {
     report.kind == ErrorKind::Cancelled
         || matches!(report.http_status, Some(401 | 402 | 403 | 429))
         || report.code.as_deref().is_some_and(|code| {
