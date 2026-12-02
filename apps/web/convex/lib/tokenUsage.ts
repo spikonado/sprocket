@@ -1,6 +1,12 @@
 import type { Doc } from '@convex/_generated/dataModel';
 import type { MutationCtx } from '@convex/_generated/server';
-import type { ModelCallUsage, TokenCounts, TokenUsageTotals } from '@convex/lib/validators';
+import { getRunExecutionState } from '@convex/lib/runExecution';
+import {
+	isRunFinalStatus,
+	type ModelCallUsage,
+	type TokenCounts,
+	type TokenUsageTotals
+} from '@convex/lib/validators';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -63,8 +69,16 @@ function addCall(totals: UsageTotals | null, call: ModelCallUsage): UsageTotals 
 	};
 }
 
-export function sumModelCalls(calls: readonly ModelCallUsage[]): TokenUsageTotals[] {
+export function sumModelCalls(
+	calls: readonly ModelCallUsage[],
+	initialTotals: readonly TokenUsageTotals[] = []
+): TokenUsageTotals[] {
 	const totals = new Map<string, TokenUsageTotals>();
+
+	for (const entry of initialTotals) {
+		const key = totalsKey(entry);
+		totals.set(JSON.stringify(key), { ...entry });
+	}
 
 	for (const call of calls) {
 		const key = totalsKey(call);
@@ -77,34 +91,6 @@ export function sumModelCalls(calls: readonly ModelCallUsage[]): TokenUsageTotal
 	}
 
 	return [...totals.values()];
-}
-
-function mergeModelCallIntoTotals(
-	existingTotals: readonly TokenUsageTotals[],
-	call: ModelCallUsage
-): TokenUsageTotals[] {
-	const key = totalsKey(call);
-	const callKey = JSON.stringify(key);
-	let matched = false;
-
-	const next = existingTotals.map((entry) => {
-		if (JSON.stringify(totalsKey(entry)) !== callKey) return entry;
-		matched = true;
-
-		return {
-			...key,
-			...addCall(entry, call)
-		};
-	});
-
-	if (!matched) {
-		next.push({
-			...key,
-			...addCall(null, call)
-		});
-	}
-
-	return next;
 }
 
 async function addToThreadTotals(
@@ -181,7 +167,7 @@ export async function recordModelCallUsage(
 	ctx: MutationCtx,
 	thread: Doc<'threadRecords'>,
 	args: {
-		run: Pick<Doc<'runs'>, '_id' | 'usageTotals'>;
+		run: Pick<Doc<'runs'>, '_id' | 'status' | 'usageTotals'>;
 		eventId: string;
 		call: ModelCallUsage;
 	}
@@ -210,8 +196,19 @@ export async function recordModelCallUsage(
 	await addToUserBucket(ctx, thread.userId, 'day', now, args.call);
 
 	if (args.run.usageTotals !== undefined) {
-		const nextTotals = mergeModelCallIntoTotals(args.run.usageTotals, args.call);
+		const nextTotals = sumModelCalls([args.call], args.run.usageTotals);
 		await ctx.db.patch('runs', args.run._id, { usageTotals: nextTotals });
 		args.run.usageTotals = nextTotals;
+	} else if (isRunFinalStatus(args.run.status)) {
+		const state = await getRunExecutionState(ctx.db, args.run._id);
+
+		if (state?.usageRollup && args.eventId <= state.usageRollup.cursor) {
+			await ctx.db.patch('runExecutionStates', state._id, {
+				usageRollup: {
+					cursor: state.usageRollup.cursor,
+					totals: sumModelCalls([args.call], state.usageRollup.totals)
+				}
+			});
+		}
 	}
 }

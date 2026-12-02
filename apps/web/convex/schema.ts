@@ -356,7 +356,13 @@ export default defineSchema({
 		activeJobId: v.optional(v.id('executorJobs')),
 		lifecycleCheckId: v.optional(v.id('_scheduled_functions')),
 		lifecycleGeneration: v.optional(v.number()),
-		terminalJobsReconciled: v.optional(v.boolean())
+		terminalJobsReconciled: v.optional(v.boolean()),
+		usageRollup: v.optional(
+			v.object({
+				cursor: v.string(),
+				totals: v.array(vTokenUsageTotals)
+			})
+		)
 	}).index('by_runId', ['runId']),
 	commandSessions: defineTable(v.any()),
 	commandLogChunks: defineTable(v.any()),

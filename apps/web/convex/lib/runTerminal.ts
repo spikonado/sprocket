@@ -9,6 +9,8 @@ import { sumModelCalls } from '@convex/lib/tokenUsage';
 
 const TERMINAL_CLEANUP_BATCH_SIZE = 16;
 
+const USAGE_ROLLUP_BATCH_SIZE = 256;
+
 const READ_RESERVE_BYTES = 6 * 1024 * 1024;
 
 const WRITE_RESERVE_BYTES = 4 * 1024 * 1024;
@@ -20,6 +22,7 @@ export async function hasCleanupHeadroom(ctx: MutationCtx): Promise<boolean> {
 		metrics.bytesRead.remaining > READ_RESERVE_BYTES &&
 		metrics.bytesWritten.remaining > WRITE_RESERVE_BYTES &&
 		metrics.databaseQueries.remaining > 100 &&
+		metrics.documentsRead.remaining > USAGE_ROLLUP_BATCH_SIZE + 100 &&
 		metrics.documentsWritten.remaining > 100
 	);
 }
@@ -100,6 +103,37 @@ export async function reconcileTerminalRun(
 		}
 	}
 
+	if (questionCursor !== null) {
+		const afterQuestion = questionCursor;
+
+		const questions = ctx.db
+			.query('agentQuestions')
+			.withIndex('by_runId_sequence', (query) =>
+				query.eq('runId', run._id).gt('sequence', afterQuestion)
+			);
+
+		for await (const question of questions) {
+			if (question.status === 'pending') {
+				await ctx.db.patch(
+					'agentQuestions',
+					question._id,
+					run.status === 'cancelled' ? { status: 'cancelled' } : { requiresContinuation: true }
+				);
+			}
+
+			questionCursor = question.sequence;
+			processed++;
+
+			if (processed >= TERMINAL_CLEANUP_BATCH_SIZE || !(await hasCleanupHeadroom(ctx))) {
+				await scheduleContinuation();
+
+				return;
+			}
+		}
+
+		questionCursor = null;
+	}
+
 	if (run.usageTotals === undefined) {
 		if (!(await hasCleanupHeadroom(ctx))) {
 			await scheduleContinuation();
@@ -107,41 +141,38 @@ export async function reconcileTerminalRun(
 			return;
 		}
 
+		const cursor = state?.usageRollup?.cursor;
+		const existingTotals = state?.usageRollup?.totals ?? [];
+
 		const calls = await ctx.db
 			.query('modelCallUsage')
-			.withIndex('by_runId_eventId', (query) => query.eq('runId', run._id))
-			.collect();
+			.withIndex('by_runId_eventId', (query) =>
+				cursor === undefined
+					? query.eq('runId', run._id)
+					: query.eq('runId', run._id).gt('eventId', cursor)
+			)
+			.take(USAGE_ROLLUP_BATCH_SIZE);
 
-		await ctx.db.patch('runs', run._id, {
-			usageTotals: sumModelCalls(calls)
-		});
-	}
+		const nextTotals = sumModelCalls(calls, existingTotals);
 
-	if (questionCursor === null) return;
-	const afterQuestion = questionCursor;
+		if (calls.length < USAGE_ROLLUP_BATCH_SIZE) {
+			await ctx.db.patch('runs', run._id, { usageTotals: nextTotals });
 
-	const questions = ctx.db
-		.query('agentQuestions')
-		.withIndex('by_runId_sequence', (query) =>
-			query.eq('runId', run._id).gt('sequence', afterQuestion)
-		);
-
-	for await (const question of questions) {
-		if (question.status === 'pending') {
-			await ctx.db.patch(
-				'agentQuestions',
-				question._id,
-				run.status === 'cancelled' ? { status: 'cancelled' } : { requiresContinuation: true }
-			);
-		}
-
-		questionCursor = question.sequence;
-		processed++;
-
-		if (processed >= TERMINAL_CLEANUP_BATCH_SIZE || !(await hasCleanupHeadroom(ctx))) {
-			await scheduleContinuation();
+			if (state?.usageRollup !== undefined) {
+				await ctx.db.patch('runExecutionStates', state._id, { usageRollup: undefined });
+			}
 
 			return;
 		}
+
+		if (!state) return;
+
+		await ctx.db.patch('runExecutionStates', state._id, {
+			usageRollup: {
+				cursor: calls[calls.length - 1].eventId,
+				totals: nextTotals
+			}
+		});
+		await scheduleContinuation();
 	}
 }
