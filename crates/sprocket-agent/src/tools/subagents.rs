@@ -716,6 +716,11 @@ impl rig::tool::Tool for ControlSubagentTool {
     }
 }
 
+enum AnswerContinuation {
+    Recovered(CreateSubagentRunResponse),
+    Ready(ModelSettings),
+}
+
 impl ControlSubagentTool {
     async fn control(
         &self,
@@ -765,6 +770,33 @@ impl ControlSubagentTool {
         if let Some(text) = &args.text {
             fields.insert("text".to_string(), text.clone().into());
         }
+        let answer_continuation = if matches!(args.action, SubagentControlAction::AnswerQuestion) {
+            let (submission_id, child_execution_secret) = child_credentials(&self.context, &job_id);
+            let recovered = cancelled_read(&cancellation, async {
+                recover_submission(&self.context, &submission_id, &child_execution_secret)
+                    .await
+                    .map_err(tool_error)
+            })
+            .await?;
+            let state = match recovered {
+                Some(recovered) => AnswerContinuation::Recovered(recovered),
+                None => {
+                    let settings = cancelled_read(&cancellation, async {
+                        resolve_child_settings(
+                            &self.context,
+                            Some(&args.thread_id),
+                            &SettingsOverrides::default(),
+                        )
+                        .await
+                    })
+                    .await?;
+                    AnswerContinuation::Ready(settings)
+                }
+            };
+            Some((submission_id, child_execution_secret, state))
+        } else {
+            None
+        };
         let response = match args.action {
             SubagentControlAction::Send => unreachable!(),
             SubagentControlAction::AnswerQuestion => {
@@ -792,27 +824,11 @@ impl ControlSubagentTool {
         };
 
         let mut continued_run_id = None;
-        if matches!(args.action, SubagentControlAction::AnswerQuestion) {
-            let (submission_id, child_execution_secret) = child_credentials(&self.context, &job_id);
-            let recovered = cancelled_read(&cancellation, async {
-                recover_submission(&self.context, &submission_id, &child_execution_secret)
-                    .await
-                    .map_err(tool_error)
-            })
-            .await?;
-            let queued = match (recovered, response.continuation) {
-                (Some(recovered), _) => Some(recovered),
-                (None, Some(continuation)) => {
+        if let Some((submission_id, child_execution_secret, state)) = answer_continuation {
+            let queued = match (state, response.continuation) {
+                (AnswerContinuation::Recovered(recovered), _) => Some(recovered),
+                (AnswerContinuation::Ready(settings), Some(continuation)) => {
                     require_launcher(&self.context)?;
-                    let settings = cancelled_read(&cancellation, async {
-                        resolve_child_settings(
-                            &self.context,
-                            Some(&args.thread_id),
-                            &SettingsOverrides::default(),
-                        )
-                        .await
-                    })
-                    .await?;
                     let mut fields = BTreeMap::from([
                         ("threadId".to_string(), args.thread_id.clone().into()),
                         ("prompt".to_string(), continuation.prompt.clone().into()),
@@ -845,7 +861,7 @@ impl ControlSubagentTool {
                     .await?;
                     Some(queued)
                 }
-                _ => None,
+                (AnswerContinuation::Ready(_), None) => None,
             };
             if let Some(queued) = queued {
                 if queued.status == RunStatus::Queued {
