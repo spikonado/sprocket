@@ -109,18 +109,6 @@ pub(crate) fn is_provider_failure(error: &PromptError) -> bool {
     }
 }
 
-pub(crate) fn is_provider_failure_cause(error: &(dyn std::error::Error + 'static)) -> bool {
-    if let Some(error) = error.downcast_ref::<PromptError>() {
-        is_provider_failure(error)
-    } else if error.is::<ProviderError>() {
-        true
-    } else {
-        error
-            .downcast_ref::<ErrorReport>()
-            .is_some_and(|report| is_provider_kind(&report.kind))
-    }
-}
-
 fn is_provider_kind(kind: &ErrorKind) -> bool {
     matches!(
         kind,

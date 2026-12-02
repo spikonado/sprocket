@@ -8,6 +8,7 @@ use rig::agent::{
 };
 use rig::completion::{FinishReason, PromptError, ToolDefinition};
 use rig::effect::{EffectId, EffectKind};
+use rig::error::ErrorKind;
 use rig::message::AssistantContent;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -15,7 +16,6 @@ use sprocket_convex::{ConvexErrorCode, convex_error_code};
 
 use crate::chatgpt::ChatGptNotConnected;
 use crate::provider::ProviderFailures;
-use crate::stream_recovery::is_provider_failure_cause;
 use crate::types::{CompletionProvider, ContextBudget};
 use crate::usage::{ModelCallUsage, UsageSource};
 
@@ -618,21 +618,60 @@ fn handoff_properties(
         .collect()
 }
 
-fn is_sprocket_fixable(error: &anyhow::Error) -> bool {
+fn is_reportable_run_failure(error: &anyhow::Error) -> bool {
     if let Some(failures) = error
         .chain()
         .find_map(|cause| cause.downcast_ref::<ProviderFailures>())
     {
-        return failures.errors().any(is_sprocket_fixable);
+        return failures.errors().any(is_reportable_run_failure);
     }
-    let user_state = matches!(
+    !matches!(
         convex_error_code(error),
-        Some(ConvexErrorCode::UsageLimitReached | ConvexErrorCode::ProviderNotConfigured)
-    );
-    !user_state
-        && !error
-            .chain()
-            .any(|cause| cause.is::<ChatGptNotConnected>() || is_provider_failure_cause(cause))
+        Some(
+            ConvexErrorCode::UsageLimitReached
+                | ConvexErrorCode::ProviderNotConfigured
+                | ConvexErrorCode::RunCancelled
+                | ConvexErrorCode::RunNoLongerActive
+                | ConvexErrorCode::CompletionStreamSuperseded
+        )
+    ) && !error
+        .chain()
+        .any(|cause| cause.is::<ChatGptNotConnected>() || is_expected_model_failure(cause))
+}
+
+fn is_expected_model_failure(error: &(dyn std::error::Error + 'static)) -> bool {
+    if let Some(error) = error.downcast_ref::<PromptError>() {
+        match error {
+            PromptError::Cancelled { .. } => true,
+            PromptError::Provider(error) => is_expected_error_report(&error.report()),
+            PromptError::Report(report) => is_expected_error_report(report),
+            _ => false,
+        }
+    } else if let Some(error) = error.downcast_ref::<rig::ProviderError>() {
+        is_expected_error_report(&error.report())
+    } else if let Some(report) = error.downcast_ref::<rig::ErrorReport>() {
+        is_expected_error_report(report)
+    } else {
+        false
+    }
+}
+
+fn is_expected_error_report(report: &rig::ErrorReport) -> bool {
+    report.kind == ErrorKind::Cancelled
+        || matches!(report.http_status, Some(401 | 402 | 403 | 429))
+        || report.code.as_deref().is_some_and(|code| {
+            crate::chatgpt::usage_limit_message(code).is_some()
+                || matches!(
+                    code,
+                    crate::claude_code::USAGE_LIMIT_CODE
+                        | crate::muse::USAGE_LIMIT_CODE
+                        | "rate_limit_exceeded"
+                        | "rate_limit_error"
+                        | "insufficient_quota"
+                        | "authentication_error"
+                        | "invalid_api_key"
+                )
+        })
 }
 
 /// PostHog names an issue after the captured error's static type, which for
@@ -658,7 +697,7 @@ pub(crate) async fn capture_run_failure(
     run_id: &str,
     session_id: Option<&str>,
 ) {
-    if !is_sprocket_fixable(error) {
+    if !is_reportable_run_failure(error) {
         return;
     }
     let mut options = posthog_rs::CaptureExceptionOptions::new()

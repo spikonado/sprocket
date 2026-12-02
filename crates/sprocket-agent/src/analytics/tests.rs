@@ -4,11 +4,11 @@ use anyhow::anyhow;
 use rig::ProviderError;
 use rig::completion::{PromptError, Usage};
 use rig::message::{AssistantContent, ToolName};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
     HandoffOutcome, ModelCall, PendingHandoff, RunTotals, changed_defaults, handoff_properties,
-    is_sprocket_fixable, model_call_properties, tools_called,
+    is_reportable_run_failure, model_call_properties, tools_called,
 };
 use crate::chatgpt::ChatGptNotConnected;
 use crate::provider::provider_failures;
@@ -147,39 +147,77 @@ fn tools_called_lists_each_call_in_order() {
 }
 
 #[test]
-fn only_sprocket_failures_are_reportable() {
-    assert!(is_sprocket_fixable(&anyhow!(
+fn terminal_model_failures_are_reportable() {
+    assert!(is_reportable_run_failure(&anyhow!(
         "Agent stream ended without a final response."
     )));
-    assert!(!is_sprocket_fixable(
-        &anyhow!(PromptError::Report(ProviderError::Truncated.report()))
-            .context("Context handoff failed.")
-    ));
-    assert!(!is_sprocket_fixable(&anyhow::Error::new(
-        ChatGptNotConnected
-    )));
-    assert!(!is_sprocket_fixable(&coded_convex_error(
-        "USAGE_LIMIT_REACHED"
-    )));
-    let not_configured = || {
+    for error in [
+        ProviderError::from(rig::http_client::Error::transient(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "error decoding response body",
+        ))),
+        ProviderError::Truncated,
+        ProviderError::Stalled(Duration::from_secs(300)),
+        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()),
+        ProviderError::from_provider_body(r#"{"error":{"type":"server_error"}}"#),
+    ] {
+        assert!(is_reportable_run_failure(&anyhow!(error.report())));
+        assert!(is_reportable_run_failure(
+            &anyhow!(PromptError::Report(error.report())).context("Context handoff failed.")
+        ));
+        assert!(is_reportable_run_failure(&anyhow!(PromptError::Provider(
+            ProviderError::Relayed(Box::new(error.report()))
+        ))));
+        assert!(is_reportable_run_failure(&anyhow!(error)));
+    }
+    assert!(is_reportable_run_failure(&provider_failures(vec![
         (
             CompletionProvider::Claude,
             coded_convex_error("PROVIDER_NOT_CONFIGURED"),
-        )
-    };
-    assert!(!is_sprocket_fixable(&provider_failures(vec![
-        not_configured(),
+        ),
         (
             CompletionProvider::Chatgpt,
             anyhow!(PromptError::Report(ProviderError::Truncated.report())),
         ),
     ])));
-    assert!(is_sprocket_fixable(&provider_failures(vec![
-        not_configured(),
-        (
-            CompletionProvider::Openai,
-            anyhow!("Agent stream ended without a final response."),
+}
+
+#[test]
+fn expected_user_state_failures_remain_filtered() {
+    assert!(!is_reportable_run_failure(&anyhow::Error::new(
+        ChatGptNotConnected
+    )));
+    assert!(!is_reportable_run_failure(&coded_convex_error(
+        "USAGE_LIMIT_REACHED"
+    )));
+    assert!(!is_reportable_run_failure(&anyhow!(
+        PromptError::cancelled(vec![], "User stopped the run")
+    )));
+    for error in [
+        ProviderError::ProviderResponse(rig::ProviderResponseError::new(
+            http::StatusCode::UNAUTHORIZED,
+            "Reconnect your account",
+        )),
+        ProviderError::ProviderResponse(rig::ProviderResponseError::new(
+            http::StatusCode::TOO_MANY_REQUESTS,
+            "Slow down",
+        )),
+        ProviderError::from_provider_body(
+            r#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#,
         ),
+        ProviderError::from_provider_body(r#"{"error":{"type":"rate_limit_error"}}"#),
+    ] {
+        assert!(!is_reportable_run_failure(&anyhow!(PromptError::Report(
+            error.report()
+        ))));
+        assert!(!is_reportable_run_failure(&anyhow!(error)));
+    }
+    assert!(!is_reportable_run_failure(&provider_failures(vec![
+        (
+            CompletionProvider::Claude,
+            coded_convex_error("PROVIDER_NOT_CONFIGURED"),
+        ),
+        (CompletionProvider::Chatgpt, anyhow!(ChatGptNotConnected)),
     ])));
 }
 
