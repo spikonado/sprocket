@@ -13,6 +13,7 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
     .unwrap();
 
     for id in [
+        "blender",
         "kicad",
         "vercel",
         "solidcraft",

@@ -99,6 +99,22 @@ build of CPython, which is licensed under the
 [PSF License](https://docs.python.org/3/license.html) and bundles libraries
 under their own licenses.
 
+## Blender
+
+Sprocket downloads unmodified official [Blender](https://www.blender.org) releases
+when the user installs the integration. Blender is licensed under
+[GPL-3.0-or-later](https://www.blender.org/about/license/), and its bundled
+dependencies keep their own licenses. The Blender version, file sizes, and SHA256
+checksums are recorded in `integrations/blender/releases.json`. Corresponding
+source releases are available from
+[Blender's source archive](https://download.blender.org/source/).
+
+Sprocket runs the live-session MCP server from the commit of the
+[Blender Lab repository](https://projects.blender.org/lab/blender_mcp) pinned in
+`integrations/blender/integration.json`, licensed under GPL-3.0-or-later. Sprocket
+also downloads and enables the project's official Blender extension, pinned in
+`integrations/blender/releases.json`.
+
 ## KiCad
 
 The KiCad integration downloads [KiCad](https://www.kicad.org) nightly builds

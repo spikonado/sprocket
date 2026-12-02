@@ -10,7 +10,6 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 use crate::Host;
-use crate::kicad_integration::KiCadIntegration;
 use crate::run_recovery::RunOwner;
 
 const AGENT_START_CLEANUP_TIMEOUT: Duration = Duration::from_secs(12);
@@ -249,7 +248,6 @@ async fn launch_agent_inner(
     let cleanup_request = request.clone();
     let command_sessions = Arc::clone(&host.command_sessions);
     let command_lifetime = Arc::clone(&host.lifetime);
-    let kicad = Arc::clone(&host.kicad);
     let live = Arc::clone(&host.live_completions);
     let transcript = Arc::clone(&host.transcript);
     let transcript_watchers = Arc::clone(&host.transcript_watchers);
@@ -330,8 +328,8 @@ async fn launch_agent_inner(
                             .chain(thread_tool_sessions(&thread_id)),
                     )
                     .with_command_environment(move || {
-                        let kicad = Arc::clone(&kicad);
-                        async move { command_environment(&kicad).await }
+                        let host = host.clone();
+                        async move { command_environment(&host).await }
                     })
                     .with_lifetime_guard_factory(move || command_lifetime.run_guard());
                 let artifact_watch = if artifact_repository_key.is_empty() {
@@ -385,10 +383,9 @@ fn thread_tool_sessions(thread_id: &str) -> [(std::ffi::OsString, std::ffi::OsSt
 }
 
 /// Read for every command, since integration installs and GitHub sign-ins change during a run.
-async fn command_environment(
-    kicad: &KiCadIntegration,
-) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
-    let mut environment = kicad.environment();
+async fn command_environment(host: &Host) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let mut environment = host.tool_environment();
+    environment.extend(host.kicad.environment());
     environment.extend(
         sprocket_workspace::github::agent_environment()
             .await

@@ -1,0 +1,30 @@
+{
+	"version": "5.2.5",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://download.blender.org/release/Blender5.2/blender-5.2.5-macos-arm64.dmg",
+			"bytes": 346321744,
+			"sha256": "3703b832f5cb04c404a96bcb3da192b20e26a78d619abc46a6ac4578e76fbdf4"
+		},
+		"linux-x64": {
+			"url": "https://download.blender.org/release/Blender5.2/blender-5.2.5-linux-x64.tar.xz",
+			"bytes": 384243164,
+			"sha256": "6a93f1316ea794dec3027129fbc05f48b368184be25a8f993dd0301a6020a204"
+		},
+		"win32-arm64": {
+			"url": "https://download.blender.org/release/Blender5.2/blender-5.2.5-windows-arm64.zip",
+			"bytes": 274085547,
+			"sha256": "5d6fcd78410f181857651118222a2bd2e6950c641310a199b720efbcee7d1794"
+		},
+		"win32-x64": {
+			"url": "https://download.blender.org/release/Blender5.2/blender-5.2.5-windows-x64.zip",
+			"bytes": 405726688,
+			"sha256": "1fad54a676c3bb08fdcb5a2ae1eaaf02f8c492af02bd5ca292bcdbb28b6bb29a"
+		}
+	},
+	"addon": {
+		"url": "https://projects.blender.org/lab/blender_mcp/releases/download/v1.0.3/mcp-1.0.3.zip",
+		"bytes": 17975,
+		"sha256": "a7a9da816192502e5a0a202a396444e266b47d8fc4f74ad4698048bd43040707"
+	}
+}
