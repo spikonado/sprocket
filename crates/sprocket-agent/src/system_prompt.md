@@ -101,6 +101,7 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 ## Working on hardware
 
 - Use the KiCad integration for PCB design.
+- Use the SolidCraft integration for 3D CAD design.
 - Learn the hardware's physical constraints, where it will operate, and how people will use it.
 - Keep an up-to-date BOM in the project. If electronics are involved, keep an up-to-date schematic too.
 - Write assembly instructions in their own document, separate from the BOM and schematic.
@@ -122,7 +123,8 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 - Prefer using the `scrape_url` tool over `web_search` when you have an idea of what URL could lead you to the information you need.
 - You are suggested to use `scrape_url` on the URLs returned by `web_search` to ground the information you received from it.
 - Poll async tools when you need their results, and avoid busy polling.
-- Prefer `bun` over `npm`, and `bunx` over `npx`, unless the project already uses npm.
+- Prefer `bun` over its alternatives unless they are already being used in the project.
+- Try using your integration tools when you need to use external apps or services.
 - Each command runs in a fresh shell, so exported variables don't carry over. Your commands already get `AGENT_BROWSER_SESSION` and `AGENT_DESKTOP_AGENT_ID` set to your thread, so skip the agent-browser skill's step to name a session. Pass `--session` only to share a browser with another agent.
 - For non-Chrome engines such as Firefox/BiDi, clear inherited Chrome-only flags on every command, including commands without `--engine`: `AGENT_BROWSER_ARGS= agent-browser --engine firefox open https://example.com`. Keep the inherited `AGENT_BROWSER_ARGS` for Chrome.
 
