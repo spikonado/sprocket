@@ -1,27 +1,51 @@
 use super::*;
 
-#[test]
-fn recovery_is_bounded_across_calls_and_accepts_relayed_truncation() {
-    let mut recovery = StreamRecovery::default();
-    let error = PromptError::Report(ProviderError::Truncated.report());
-    for seconds in [1, 2, 4] {
-        *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
-        assert_eq!(recovery.resume(&error).unwrap().2.as_secs(), seconds);
-    }
+fn seed_input(recovery: &StreamRecovery) {
     *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
-    assert!(recovery.resume(&error).is_none());
+}
+
+#[test]
+fn retries_truncation_and_transient_transport_failures_with_backoff() {
+    let transport_error = || {
+        ProviderError::from(rig::http_client::Error::transient(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "error decoding response body",
+        )))
+    };
+    for error in [
+        PromptError::Report(ProviderError::Truncated.report()),
+        PromptError::Provider(transport_error()),
+        PromptError::Provider(ProviderError::Relayed(Box::new(transport_error().report()))),
+        PromptError::Report(transport_error().report()),
+    ] {
+        let mut recovery = StreamRecovery::default();
+        for seconds in [1, 2, 4] {
+            seed_input(&recovery);
+            assert_eq!(recovery.resume(&error).unwrap().2.as_secs(), seconds);
+        }
+        seed_input(&recovery);
+        assert!(recovery.resume(&error).is_none());
+        assert!(recovery.take_input().is_some());
+    }
 }
 
 #[test]
 fn unrecoverable_errors_preserve_the_saved_input() {
     let mut recovery = StreamRecovery::default();
-    *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
+    seed_input(&recovery);
     let cancelled = PromptError::cancelled(Vec::new(), "cancelled");
     assert!(recovery.resume(&cancelled).is_none());
     let rejected = PromptError::Provider(ProviderError::from_provider_body(
         r#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#,
     ));
     assert!(recovery.resume(&rejected).is_none());
+    let permanent = ProviderError::from(rig::http_client::Error::permanent("invalid request"));
+    for error in [
+        PromptError::Report(permanent.report()),
+        PromptError::Provider(permanent),
+    ] {
+        assert!(recovery.resume(&error).is_none());
+    }
     let mut non_retryable_timeout = ProviderError::Stalled(Duration::from_secs(300)).report();
     non_retryable_timeout.retryable = false;
     assert!(
@@ -52,9 +76,9 @@ fn retries_one_stream_timeout_per_run() {
         PromptError::Report(stalled().report()),
     ] {
         let mut recovery = StreamRecovery::default();
-        *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
+        seed_input(&recovery);
         assert!(recovery.resume(&error).is_some());
-        *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
+        seed_input(&recovery);
         assert!(recovery.resume(&error).is_none());
         assert!(
             recovery
@@ -103,7 +127,7 @@ fn retries_server_failures_and_empty_error_events() {
             PromptError::Report(error().report()),
         ] {
             let mut recovery = StreamRecovery::default();
-            *recovery.input.0.lock().unwrap() = Some((vec![], Message::user("continue")));
+            seed_input(&recovery);
             assert_eq!(recovery.resume(&error).is_some(), retried);
         }
     }
