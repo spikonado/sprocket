@@ -11,8 +11,8 @@ import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
 	PanelSection,
-	primaryButtonClass,
-	secondaryButtonClass,
+	rowPrimaryButtonClass,
+	rowSecondaryButtonClass,
 	useConnectorAction,
 	useOnConnected
 } from './connector-parts';
@@ -67,7 +67,7 @@ export function IntegrationSoftwareAction({
 		<div className="flex min-w-0 flex-col items-end gap-1.5">
 			<button
 				type="button"
-				className={installed ? secondaryButtonClass : primaryButtonClass}
+				className={installed ? rowSecondaryButtonClass : rowPrimaryButtonClass}
 				disabled={!localApi || !bundle || busy}
 				onClick={() => {
 					if (!localApi) return;
