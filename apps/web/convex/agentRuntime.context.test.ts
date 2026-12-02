@@ -194,6 +194,11 @@ describe('agentRuntime context accounting', () => {
 			status: 'completed'
 		});
 
+		const settledRun = await t.run((ctx) => ctx.db.get('runs', runId));
+		expect(settledRun?.usageTotals).toEqual([
+			expect.objectContaining({ calls: 1, standard: callTokens, longContext: emptyTokens })
+		]);
+
 		vi.setSystemTime(new Date('2026-08-02T00:00:30.000Z'));
 		await recordCall(2, modelCall({ longContext: true }));
 
@@ -238,6 +243,11 @@ describe('agentRuntime context accounting', () => {
 				})
 			])
 		);
+
+		const updatedRun = await t.run((ctx) => ctx.db.get('runs', runId));
+		expect(updatedRun?.usageTotals).toEqual([
+			expect.objectContaining({ calls: 2, standard: callTokens, longContext: callTokens })
+		]);
 
 		expect(await asUser.query(api.aiUsage.getRunUsage, { runId })).toEqual([
 			expect.objectContaining({ calls: 2, standard: callTokens, longContext: callTokens })

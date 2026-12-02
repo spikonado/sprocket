@@ -7,6 +7,11 @@ import type { ExecutorJobResult } from '@convex/lib/validators';
 import { patchRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
 import { posthog } from '@convex/lib/analytics';
 
+type ExecutorJobSettlement = {
+	accepted: boolean;
+	part: Doc<'threadTranscriptParts'> | null;
+};
+
 export async function applyExecutorJobSuccess(
 	ctx: MutationCtx,
 	args: {
@@ -15,22 +20,25 @@ export async function applyExecutorJobSuccess(
 		result: ExecutorJobResult;
 		claimId: string;
 	}
-): Promise<boolean> {
+): Promise<ExecutorJobSettlement> {
 	if (args.job.status === 'cancelled' || args.job.status === 'failed') {
-		return false;
+		return { accepted: false, part: null };
 	}
 
 	if (args.job.status === 'completed') {
-		await recordToolTranscript(ctx, {
+		const part = await recordToolTranscript(ctx, {
 			threadId: args.run.threadId,
 			runId: args.run._id,
-			job: args.job
+			job: { ...args.job, result: args.job.result ?? args.result },
+			preserveExistingDisplay: true
 		});
 
-		return true;
+		return { accepted: true, part };
 	}
 
-	if (!ownsActiveRunClaim(args.run, args.claimId, Date.now())) return false;
+	if (!ownsActiveRunClaim(args.run, args.claimId, Date.now())) {
+		return { accepted: false, part: null };
+	}
 
 	const settledJob = {
 		...args.job,
@@ -40,7 +48,6 @@ export async function applyExecutorJobSuccess(
 
 	await ctx.db.patch('executorJobs', args.job._id, {
 		status: settledJob.status,
-		result: args.result,
 		completedAt: Date.now()
 	});
 
@@ -68,13 +75,13 @@ export async function applyExecutorJobSuccess(
 		});
 	}
 
-	await recordToolTranscript(ctx, {
+	const part = await recordToolTranscript(ctx, {
 		threadId: args.run.threadId,
 		runId: args.run._id,
 		job: settledJob
 	});
 
-	return true;
+	return { accepted: true, part };
 }
 
 export async function applyExecutorJobFailure(
@@ -85,17 +92,17 @@ export async function applyExecutorJobFailure(
 		error: string;
 		claimId: string;
 	}
-): Promise<boolean> {
+): Promise<ExecutorJobSettlement> {
 	if (args.job.status === 'failed') {
-		return true;
+		return { accepted: true, part: null };
 	}
 
 	if (args.job.status === 'cancelled' || args.job.status === 'completed') {
-		return false;
+		return { accepted: false, part: null };
 	}
 
 	if (!ownsActiveRunClaim(args.run, args.claimId, Date.now())) {
-		return false;
+		return { accepted: false, part: null };
 	}
 
 	const completedAt = Date.now();
@@ -116,11 +123,11 @@ export async function applyExecutorJobFailure(
 		await patchRunExecution(ctx, args.run._id, { activeJobId: undefined });
 	}
 
-	await recordToolTranscript(ctx, {
+	const part = await recordToolTranscript(ctx, {
 		threadId: args.run.threadId,
 		runId: args.run._id,
 		job: settledJob
 	});
 
-	return true;
+	return { accepted: true, part };
 }

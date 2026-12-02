@@ -5,6 +5,7 @@ import { cancelExecutorJobsForTerminalRun } from '@convex/lib/runs';
 import { cancelWebSearchWork } from '@convex/lib/toolJobs';
 import { recordToolTranscript } from '@convex/lib/transcriptWrites';
 import { getRunExecutionState } from '@convex/lib/runExecution';
+import { sumModelCalls } from '@convex/lib/tokenUsage';
 
 const TERMINAL_CLEANUP_BATCH_SIZE = 16;
 
@@ -97,6 +98,23 @@ export async function reconcileTerminalRun(
 		if (state) {
 			await ctx.db.patch('runExecutionStates', state._id, { terminalJobsReconciled: true });
 		}
+	}
+
+	if (run.usageTotals === undefined) {
+		if (!(await hasCleanupHeadroom(ctx))) {
+			await scheduleContinuation();
+
+			return;
+		}
+
+		const calls = await ctx.db
+			.query('modelCallUsage')
+			.withIndex('by_runId_eventId', (query) => query.eq('runId', run._id))
+			.collect();
+
+		await ctx.db.patch('runs', run._id, {
+			usageTotals: sumModelCalls(calls)
+		});
 	}
 
 	if (questionCursor === null) return;

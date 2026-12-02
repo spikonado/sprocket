@@ -6,7 +6,7 @@ use std::time::Duration;
 use convex::Value;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::convex_clients::ConvexClients;
@@ -15,6 +15,7 @@ use crate::machine_identity::MachineIdentity;
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 const MACHINE_ONLINE_THRESHOLD: Duration = Duration::from_secs(90);
+const REGISTRATION_FRESHNESS: Duration = Duration::from_secs(45);
 const REGISTRATION_TIMEOUT: Duration =
     Duration::from_secs(MACHINE_ONLINE_THRESHOLD.as_secs() + 2 * RPC_TIMEOUT.as_secs());
 
@@ -67,6 +68,7 @@ where
 
 struct AccountPresence {
     heartbeat: JoinHandle<()>,
+    last_confirmed_at: Instant,
 }
 
 pub struct MachineManager {
@@ -92,6 +94,9 @@ impl MachineManager {
         let account = self.account_lock(expected_user_id, false).await?;
         let _account = account.lock().await;
         self.ensure_running()?;
+        if self.is_fresh_live(expected_user_id).await {
+            return Ok(());
+        }
         let registered = self.register_remote(expected_user_id).await?;
         if registered.machine_id != self.identity.installation_id {
             anyhow::bail!("machine registration returned a different installation");
@@ -100,16 +105,22 @@ impl MachineManager {
             anyhow::bail!("native and browser sessions belong to different users");
         }
         let user_id = registered.user_id;
-        if self.reuse_live(&user_id).await {
+        let confirmed_at = Instant::now();
+        let mut accounts = self.accounts.lock().await;
+        if let Some(presence) = accounts.get_mut(&user_id)
+            && !presence.heartbeat.is_finished()
+        {
+            presence.last_confirmed_at = confirmed_at;
             return Ok(());
         }
         let heartbeat = self.spawn_heartbeat(user_id.clone());
-        let previous = self
-            .accounts
-            .lock()
-            .await
-            .insert(user_id.clone(), AccountPresence { heartbeat });
-        if let Some(previous) = previous {
+        if let Some(previous) = accounts.insert(
+            user_id,
+            AccountPresence {
+                heartbeat,
+                last_confirmed_at: confirmed_at,
+            },
+        ) {
             previous.heartbeat.abort();
         }
         Ok(())
@@ -120,12 +131,13 @@ impl MachineManager {
         tokio::spawn(async move {
             loop {
                 sleep(HEARTBEAT_INTERVAL).await;
-                if !manager.reuse_live(&user_id).await {
+                if !manager.has_presence(&user_id).await {
                     break;
                 }
                 if let Err(error) = manager.heartbeat(&user_id).await {
                     tracing::warn!("machine heartbeat failed: {error:#}");
-                    if is_terminal_heartbeat_error(&error) || !manager.reuse_live(&user_id).await {
+                    if is_terminal_heartbeat_error(&error) || !manager.has_presence(&user_id).await
+                    {
                         break;
                     }
                 }
@@ -189,14 +201,25 @@ impl MachineManager {
         Ok(())
     }
 
-    async fn reuse_live(&self, user_id: &str) -> bool {
+    async fn has_presence(&self, user_id: &str) -> bool {
         self.accounts.lock().await.contains_key(user_id)
+    }
+
+    async fn is_fresh_live(&self, user_id: &str) -> bool {
+        self.accounts
+            .lock()
+            .await
+            .get(user_id)
+            .is_some_and(|presence| {
+                !presence.heartbeat.is_finished()
+                    && presence.last_confirmed_at.elapsed() < REGISTRATION_FRESHNESS
+            })
     }
 
     async fn heartbeat(&self, user_id: &str) -> anyhow::Result<()> {
         let account = self.account_lock(user_id, true).await?;
         let _account = account.lock().await;
-        if !self.accounts.lock().await.contains_key(user_id) {
+        if !self.has_presence(user_id).await {
             return Ok(());
         }
         let error = match timeout(RPC_TIMEOUT, async {
@@ -210,7 +233,12 @@ impl MachineManager {
         })
         .await
         {
-            Ok(Ok(())) => return Ok(()),
+            Ok(Ok(())) => {
+                if let Some(presence) = self.accounts.lock().await.get_mut(user_id) {
+                    presence.last_confirmed_at = Instant::now();
+                }
+                return Ok(());
+            }
             Ok(Err(error)) => error,
             Err(_) => anyhow::anyhow!("machine heartbeat timed out"),
         };

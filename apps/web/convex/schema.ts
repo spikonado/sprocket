@@ -219,11 +219,7 @@ export default defineSchema({
 		outcomeDetail: v.optional(v.string()),
 		processedAt: v.optional(v.number()),
 		workId: v.optional(vWorkId)
-	})
-		.index('by_seq', ['seq'])
-		.index('by_environment_and_webhookId', ['environment', 'webhookId'])
-		.index('by_outcome_and_nextAttemptAt', ['outcome', 'nextAttemptAt'])
-		.index('by_receivedAt', ['receivedAt']),
+	}).index('by_outcome_and_nextAttemptAt', ['outcome', 'nextAttemptAt']),
 	uiPreferences: defineTable({
 		userId: v.string(),
 		theme: v.union(v.literal('light'), v.literal('dark')),
@@ -241,7 +237,7 @@ export default defineSchema({
 		notBefore: v.number(),
 		startedAt: v.optional(v.number()),
 		completedAt: v.optional(v.number())
-	}).index('by_name', ['name']),
+	}),
 	threadRecords: defineTable({
 		userId: v.string(),
 		parentThreadId: v.optional(v.id('threadRecords')),
@@ -260,7 +256,6 @@ export default defineSchema({
 		lastMessageAt: v.number(),
 		archivedAt: v.optional(v.number())
 	})
-		.index('by_userId_lastMessageAt', ['userId', 'lastMessageAt'])
 		// oxlint-disable-next-line @convex-dev/no-duplicate-indexes -- Tree cancellation needs stable cursors while lastMessageAt changes.
 		.index('by_userId_parentThreadId', ['userId', 'parentThreadId'])
 		.index('by_userId_and_repositoryKey', ['userId', 'repositoryKey'])
@@ -347,7 +342,8 @@ export default defineSchema({
 		lastError: v.optional(v.string()),
 		failureKind: v.optional(vStoredRunFailureKind),
 		taskDeadlineAt: v.optional(v.number()),
-		cancellationRequestedAt: v.optional(v.number())
+		cancellationRequestedAt: v.optional(v.number()),
+		usageTotals: v.optional(v.array(vTokenUsageTotals))
 	})
 		.index('by_threadId', ['threadId'])
 		.index('by_executionSecretHash', ['executionSecretHash'])
@@ -396,7 +392,6 @@ export default defineSchema({
 		storageDeletedAt: v.optional(v.number()),
 		sha256: v.optional(v.string())
 	})
-		.index('by_userId', ['userId'])
 		.index('by_storageId', ['storageId'])
 		.index('by_threadId_and_sha256_and_storageDeletedAt', [
 			'threadId',
@@ -447,8 +442,7 @@ export default defineSchema({
 	})
 		.index('by_threadId_sequence', ['threadId', 'sequence'])
 		.index('by_runId_sequence', ['runId', 'sequence'])
-		.index('by_runId_and_toolInvocationId', ['runId', 'toolInvocationId'])
-		.index('by_runId_and_callId', ['runId', 'callId']),
+		.index('by_runId_and_toolInvocationId', ['runId', 'toolInvocationId']),
 	agentQuestions: defineTable({
 		threadId: v.id('threadRecords'),
 		runId: v.id('runs'),

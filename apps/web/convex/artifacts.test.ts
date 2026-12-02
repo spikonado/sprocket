@@ -515,7 +515,21 @@ describe('cloud artifacts', () => {
 		}
 
 		const jobs = await t.run((ctx) => ctx.db.query('executorJobs').collect());
-		expect(jobs.map((job) => job.result)).toEqual(results.map(({ result }) => result));
+		expect(jobs.map((job) => job.result)).toEqual([undefined, undefined]);
+
+		const snapshots = await Promise.all(
+			jobs.map((job) =>
+				asUser.query(api.executor.getJob, {
+					runId: auth.runId,
+					executionSecret: auth.executionSecret,
+					jobId: job._id
+				})
+			)
+		);
+
+		expect(snapshots.map((snapshot) => snapshot?.result)).toEqual(
+			results.map(({ result }) => result)
+		);
 	});
 
 	it('deletes idempotently, rejects stale sync, and allows explicit registration again', async () => {

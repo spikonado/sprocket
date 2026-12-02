@@ -2,6 +2,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from '@convex/_gener
 import { v, type Infer, type ObjectType } from 'convex/values';
 import { getExecutionRun, getExecutionRunRecord } from '@convex/lib/auth';
 import { applyExecutorJobFailure, applyExecutorJobSuccess } from '@convex/lib/executorJobs';
+import { vJsonValue, type JsonValue } from '@convex/lib/json';
 import { vExecutorJobResult, vExecutorJobStatus } from '@convex/lib/validators';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { isSettledExecutorJobStatus } from '@convex/lib/runs';
@@ -13,7 +14,7 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 type ExecutorJobSnapshot = {
 	jobId: Id<'executorJobs'>;
 	status: Infer<typeof vExecutorJobStatus>;
-	result?: Infer<typeof vExecutorJobResult>;
+	result?: JsonValue;
 	error?: string;
 	part: Doc<'threadTranscriptParts'> | null;
 };
@@ -47,7 +48,7 @@ export async function completeHandler(ctx: MutationCtx, args: ObjectType<typeof 
 		if (!job || job.runId !== args.runId) throw new Error('Executor job not found.');
 		const run = await getExecutionRun(ctx, args.runId, args.executionSecret);
 
-		const accepted = await applyExecutorJobSuccess(ctx, {
+		const { accepted, part } = await applyExecutorJobSuccess(ctx, {
 			job,
 			run,
 			result: args.result,
@@ -55,9 +56,9 @@ export async function completeHandler(ctx: MutationCtx, args: ObjectType<typeof 
 		});
 
 		if (!args.returnParts) return accepted;
-		const part = await getJobPart(ctx, job);
+		const resolvedPart = part ?? (await getJobPart(ctx, job));
 
-		return { accepted, parts: part ? [part] : [] };
+		return { accepted, parts: resolvedPart ? [resolvedPart] : [] };
 	} catch (error) {
 		throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 	}
@@ -85,7 +86,7 @@ export async function failHandler(ctx: MutationCtx, args: ObjectType<typeof fail
 		if (!job || job.runId !== args.runId) throw new Error('Executor job not found.');
 		const run = await getExecutionRun(ctx, args.runId, args.executionSecret);
 
-		const accepted = await applyExecutorJobFailure(ctx, {
+		const { accepted, part } = await applyExecutorJobFailure(ctx, {
 			job,
 			run,
 			error: args.error,
@@ -93,9 +94,9 @@ export async function failHandler(ctx: MutationCtx, args: ObjectType<typeof fail
 		});
 
 		if (!args.returnParts) return accepted;
-		const part = await getJobPart(ctx, job);
+		const resolvedPart = part ?? (await getJobPart(ctx, job));
 
-		return { accepted, parts: part ? [part] : [] };
+		return { accepted, parts: resolvedPart ? [resolvedPart] : [] };
 	} catch (error) {
 		throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 	}
@@ -121,13 +122,18 @@ export async function getJobHandler(ctx: QueryCtx, args: ObjectType<typeof getJo
 		return null;
 	}
 
+	const part = isSettledExecutorJobStatus(job.status) ? await getJobPart(ctx, job) : null;
+
 	const snapshot: ExecutorJobSnapshot = {
 		jobId: job._id,
 		status: job.status,
-		part: isSettledExecutorJobStatus(job.status) ? await getJobPart(ctx, job) : null
+		part
 	};
 
-	if (job.result !== undefined) snapshot.result = job.result;
+	const result: JsonValue | undefined =
+		job.result ?? (job.status === 'completed' ? part?.tool?.output : undefined);
+
+	if (result !== undefined) snapshot.result = result;
 
 	if (job.error !== undefined) snapshot.error = job.error;
 
@@ -141,7 +147,7 @@ export const getJob = query({
 		v.object({
 			jobId: v.id('executorJobs'),
 			status: vExecutorJobStatus,
-			result: v.optional(vExecutorJobResult),
+			result: v.optional(vJsonValue),
 			error: v.optional(v.string()),
 			part: v.union(schema.doc('threadTranscriptParts'), v.null())
 		})

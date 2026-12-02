@@ -54,7 +54,7 @@ describe('web search workpool fencing', () => {
 		const after = await t.run(async (ctx) => ctx.db.get('executorJobs', jobId));
 
 		expect(after?.status).toBe('completed');
-		expect(after?.result).toMatchObject({ results: [{ url: 'https://example.com' }] });
+		expect(after?.result).toBeUndefined();
 
 		const snapshot = await t.query(api.executor.getJob, {
 			runId,
@@ -64,12 +64,13 @@ describe('web search workpool fencing', () => {
 
 		expect(snapshot).toMatchObject({
 			status: 'completed',
+			result: { results: [{ url: 'https://example.com' }] },
 			part: {
 				_id: expect.any(String),
 				tool: {
 					toolInvocationId: after?.toolInvocationId,
 					status: 'completed',
-					output: after?.result
+					output: { results: [{ url: 'https://example.com' }] }
 				}
 			}
 		});
