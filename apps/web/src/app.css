@@ -147,7 +147,7 @@
 	--needs-input: oklch(0.82 0.12 165);
 	--needs-input-soft: oklch(0.27 0.045 165);
 	--destructive: oklch(0.66 0.19 22);
-	--destructive-foreground: oklch(0.98 0.004 250);
+	--destructive-foreground: oklch(0.15 0.006 250);
 	--ring: oklch(0.72 0.11 235);
 	--overlay: oklch(0.08 0.005 250 / 0.65);
 	--panel: oklch(0.215 0.007 250);

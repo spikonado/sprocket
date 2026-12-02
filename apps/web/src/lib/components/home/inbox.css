@@ -259,7 +259,8 @@
 	background: var(--hover-fill);
 }
 
-.inbox-row-selected {
+.inbox-row-selected,
+.inbox-row-selected:hover {
 	background: var(--hover-fill-strong);
 }
 
