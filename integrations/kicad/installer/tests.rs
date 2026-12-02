@@ -1,23 +1,16 @@
 use super::*;
 
-fn connector_via(data_dir: &Path, proxy: Option<&str>) -> Arc<KiCadIntegration> {
-    let mut connector =
-        KiCadIntegration::new(data_dir, Arc::new(PythonTools::new(data_dir).unwrap())).unwrap();
-    if let Some(proxy) = proxy {
-        connector.client = reqwest::Client::builder()
-            .proxy(reqwest::Proxy::all(proxy).unwrap())
-            .build()
-            .unwrap();
-    }
-    Arc::new(connector)
+fn connector(data_dir: &Path) -> KiCadIntegration {
+    KiCadIntegration::new(data_dir, Arc::new(PythonTools::new(data_dir).unwrap())).unwrap()
 }
 
-fn connector(data_dir: &Path) -> Arc<KiCadIntegration> {
-    connector_via(data_dir, None)
-}
-
-fn failing_connector(data_dir: &Path) -> Arc<KiCadIntegration> {
-    connector_via(data_dir, Some("http://127.0.0.1:0"))
+fn failing_connector(data_dir: &Path) -> KiCadIntegration {
+    let mut connector = connector(data_dir);
+    connector.client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::all("http://127.0.0.1:0").unwrap())
+        .build()
+        .unwrap();
+    connector
 }
 
 fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
@@ -28,22 +21,10 @@ fn ready_install(connector: &KiCadIntegration, version: &str) -> PathBuf {
     dir
 }
 
-fn check_finds(connector: &KiCadIntegration, version: &str) {
-    *connector.check.lock().unwrap() = Some(Check {
-        at: Instant::now(),
-        latest: Ok(Arc::new(Latest {
-            version: version.to_owned(),
-            commit: String::new(),
-            release: serde_json::from_str(include_str!("../releases.json")).unwrap(),
-        })),
-    });
-}
-
 #[tokio::test]
 async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
     let data_dir = tempfile::tempdir().unwrap();
     let connector = connector(data_dir.path());
-    check_finds(&connector, "v0.2.0");
     let old = ready_install(&connector, "v0.0.1");
     fs::write(old.join(LIBRARIES_FILE), "/kicad/share\n").unwrap();
     fs::create_dir_all(old.join(ROUTING_TOOLS_DIR)).unwrap();
@@ -51,7 +32,7 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
 
     assert_eq!(connector.kicad_version().as_deref(), Some("11.0.1"));
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::UpdateAvailable
     ));
     assert_eq!(connector.installed_version().as_deref(), Some("v0.0.1"));
@@ -76,24 +57,17 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
         "old launcher"
     );
 
-    *connector.check.lock().unwrap() = Some(Check {
-        at: Instant::now(),
-        latest: Err("Offline".into()),
-    });
-    assert!(matches!(
-        connector.software_state().await,
-        SoftwareState::Installed
-    ));
-    assert_eq!(connector.installed_version().as_deref(), Some("v0.0.1"));
-
-    let current = ready_install(&connector, "v0.10.0");
+    let pinned = connector.pinned_version();
+    let current = ready_install(&connector, &pinned);
     fs::create_dir_all(current.join(CONFIG_DIR)).unwrap();
-    check_finds(&connector, "v0.10.0");
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::Installed
     ));
-    assert_eq!(connector.installed_version().as_deref(), Some("v0.10.0"));
+    assert_eq!(
+        connector.installed_version().as_deref(),
+        Some(pinned.as_str())
+    );
     assert!(connector.environment().contains(&(
         CONFIG_VARIABLE.into(),
         current.join(CONFIG_DIR).into_os_string()
@@ -101,23 +75,10 @@ async fn keeps_an_older_install_usable_and_updatable_until_uninstalled() {
 
     connector.uninstall().await.unwrap();
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::NotInstalled
     ));
     assert!(!connector.bin_dir().exists());
-}
-
-#[tokio::test]
-async fn status_does_not_wait_for_the_release_check() {
-    let data_dir = tempfile::tempdir().unwrap();
-    let unresponsive = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let proxy = format!("http://{}", unresponsive.local_addr().unwrap());
-    let connector = connector_via(data_dir.path(), Some(&proxy));
-    ready_install(&connector, "v0.0.1");
-    let state = tokio::time::timeout(Duration::from_secs(1), connector.software_state())
-        .await
-        .expect("status waited on the release check");
-    assert!(matches!(state, SoftwareState::Installed));
 }
 
 #[tokio::test]
@@ -132,7 +93,7 @@ async fn uninstall_blocks_install_while_waiting_for_the_machine_lock() {
     tokio::pin!(uninstall);
     assert!(uninstall.as_mut().now_or_never().is_none());
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::Installing
     ));
     assert!(connector.installed_version().is_none());
@@ -141,7 +102,7 @@ async fn uninstall_blocks_install_while_waiting_for_the_machine_lock() {
     drop(held);
     uninstall.await.unwrap();
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::NotInstalled
     ));
     assert!(connector.installed_version().is_none());
@@ -180,7 +141,7 @@ async fn failed_update_removes_all_owned_files_without_removing_shared_or_user_s
     }
 
     assert!(connector.install_or_update().await.is_err());
-    let SoftwareState::Retry { error } = connector.software_state().await else {
+    let SoftwareState::Retry { error } = connector.software_state() else {
         panic!("a failed update must offer a retry");
     };
     assert!(!error.is_empty());
@@ -199,7 +160,7 @@ async fn failed_update_removes_all_owned_files_without_removing_shared_or_user_s
 
     connector.uninstall().await.unwrap();
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::NotInstalled
     ));
 }
@@ -222,7 +183,7 @@ async fn locked_versions_report_cleanup_failure_and_do_not_prevent_other_cleanup
     assert!(!connector.bin_dir().exists());
     assert!(!connector.root.join(".staging-interrupted").exists());
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::Retry { .. }
     ));
     assert!(connector.installed_version().is_none());
@@ -234,7 +195,7 @@ async fn locked_versions_report_cleanup_failure_and_do_not_prevent_other_cleanup
     connector.uninstall().await.unwrap();
     assert!(connector.installed_version().is_none());
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::NotInstalled
     ));
 }
@@ -245,18 +206,17 @@ async fn a_new_machine_and_an_incomplete_install_do_not_report_installed_softwar
     let connector = connector(data_dir.path());
     repair_unless_installing(&connector.root).unwrap();
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::NotInstalled
     ));
     assert!(!connector.root.exists());
-    assert!(connector.check.lock().unwrap().is_none());
     connector.uninstall().await.unwrap();
     assert!(!connector.root.exists());
 
     fs::create_dir_all(connector.root.join("v0.1.0/venv")).unwrap();
     assert!(connector.installed_version().is_none());
     assert!(matches!(
-        connector.software_state().await,
+        connector.software_state(),
         SoftwareState::NotInstalled
     ));
 }

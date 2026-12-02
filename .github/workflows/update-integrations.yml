@@ -22,17 +22,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          # update-release.mjs diffs the build files against the commit that last changed the pin.
-          fetch-depth: 0
 
-      - uses: ./.github/actions/setup-nix-shell
-        with:
-          dev-shell: '.#kicad'
+      - uses: oven-sh/setup-bun@v2
 
       - name: Pin the latest releases
         id: pin
-        shell: 'nix develop ./sprocket-shell -c bash -e {0}'
         run: |
           failed=()
           changes=()
@@ -59,9 +53,8 @@ jobs:
           if bun integrations/kicad/update-release.mjs; then
             if [[ -n "$(git status --porcelain -- integrations/kicad/releases.json integrations/kicad/requirements.txt)" ]]; then
               version="v$(jq -r .version integrations/kicad/releases.json)"
-              changes+=("KiCad connector to $version")
+              changes+=("KiCad integration to $version")
               paths+=(integrations/kicad/releases.json integrations/kicad/requirements.txt tools/kicad)
-              body+=" The KiCad pin is [kicad-connector-$version]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/kicad-connector-$version), which passed the headless kipy and routing smoke test on Linux. Before merging, install it on macOS and Windows through Settings → Integrations, running Sprocket with \`SPROCKET_KICAD_CONNECTOR_REF=$BRANCH_NAME\`. Merging releases it to every Sprocket install."
             fi
           else
             failed+=(KiCad)

@@ -11,18 +11,7 @@ export async function pinGitHubRelease({
 	const check = process.argv[2] === '--check';
 	const pinned = check ? JSON.parse(await readFile(releasesPath, 'utf8')) : undefined;
 	const requestedVersion = pinned?.version ?? process.argv[2];
-	const repository = `https://api.github.com/repos/${repo}/releases`;
-
-	const release = await (
-		await fetchOk(
-			requestedVersion ? `${repository}/tags/v${requestedVersion}` : `${repository}/latest`
-		)
-	).json();
-
-	if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
-		throw new Error(`Pin a stable ${name} release (got ${release.tag_name}).`);
-	}
-
+	const release = await fetchStableRelease(name, repo, requestedVersion);
 	const version = release.tag_name.slice(1);
 	const packages = packagesForVersion(version);
 	const checksums = new Map();
@@ -95,7 +84,23 @@ export async function pinGitHubRelease({
 	}
 }
 
-async function fetchOk(url) {
+export async function fetchStableRelease(name, repo, requestedVersion) {
+	const repository = `https://api.github.com/repos/${repo}/releases`;
+
+	const release = await (
+		await fetchOk(
+			requestedVersion ? `${repository}/tags/v${requestedVersion}` : `${repository}/latest`
+		)
+	).json();
+
+	if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
+		throw new Error(`Pin a stable ${name} release (got ${release.tag_name}).`);
+	}
+
+	return release;
+}
+
+export async function fetchOk(url) {
 	const headers = { 'User-Agent': 'sprocket-integration-release' };
 	const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
 
@@ -110,7 +115,7 @@ async function fetchOk(url) {
 	return response;
 }
 
-function assetNamed(release, integrationName, assetName) {
+export function assetNamed(release, integrationName, assetName) {
 	const asset = release.assets.find((candidate) => candidate.name === assetName);
 
 	if (!asset) throw new Error(`${integrationName} ${release.tag_name} has no ${assetName}.`);
@@ -118,7 +123,7 @@ function assetNamed(release, integrationName, assetName) {
 	return asset;
 }
 
-function verifyMetadata(asset, bytes, sha256) {
+export function verifyMetadata(asset, bytes, sha256) {
 	if (asset.size !== bytes) {
 		throw new Error(`${asset.name} size does not match GitHub's release metadata.`);
 	}
@@ -128,6 +133,6 @@ function verifyMetadata(asset, bytes, sha256) {
 	}
 }
 
-function hash(bytes) {
+export function hash(bytes) {
 	return createHash('sha256').update(bytes).digest('hex');
 }
