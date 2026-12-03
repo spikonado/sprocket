@@ -20,8 +20,8 @@ The controls around the prompt box: the model and reasoning picker, file attachm
 
 Precondition: the composer is idle, on project `verify-sprocket-scratch`.
 
-- **Model menu.** Click `button "Select model"`. Its text and `title` read `<model> · <effort>`. `dialog "Model"` holds `group "Models"` with one button per model and `group "Reasoning for <model>"` for the current model; `agent-browser focus` another model's button to switch the group to it. Models list different efforts, and the default one ends with ` (default)`. Click an effort. The dialog closes and the trigger `title` becomes `<model> · <effort>`. Escape closes the dialog unchanged.
-- **Restore model.** The choice is saved for the account. Reopen the menu, focus the original model, and click its effort to put it back.
+- **Model menu.** Click `button "Select model"`. Its title reads `<model> · <effort> · <tier>`, including Standard; models without a reasoning control omit the effort. In `dialog "Model"`, click a model to select it and show `group "Reasoning for <model>"`. Click an effort. The dialog closes and the trigger title reflects the model, effort and tier. Escape closes the dialog.
+- **Restore model.** The choice is saved for the account. Reopen the menu, select the original model, and restore its effort and tier.
 - **Service tier.** Select a model with nonstandard tiers. `group "Service tier for <model>"` lists tier buttons, with BYOK badges where required. Select Fast or Ultrafast; its `aria-pressed` becomes `true` and the trigger title includes the tier. Switching to a model that supports the tier preserves it; switching to one that does not resets it to Standard. At mobile width, use `dialog "Model settings"` and scroll to the tier controls, then click Done.
 - **Attach.** `agent-browser upload 'input[type=file]' <file>`. `list "Attached files"` appears above the prompt with `listitem "<name> · <size>"`, `status "Uploading <name>"` until the upload finishes, and `button "Remove <name>"`.
 - **Remove.** Click `button "Remove <name>"`. The list goes away.
