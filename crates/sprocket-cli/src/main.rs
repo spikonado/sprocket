@@ -1,6 +1,6 @@
 mod commands;
 
-use std::io::{ErrorKind, IsTerminal};
+use std::io::{ErrorKind, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -83,7 +83,7 @@ fn main() -> std::process::ExitCode {
     match entry() {
         Ok(code) => std::process::ExitCode::from(code),
         Err(error) => {
-            eprintln!("{error:#}");
+            let _ = writeln!(std::io::stderr().lock(), "{error:#}");
             std::process::ExitCode::FAILURE
         }
     }
@@ -158,7 +158,8 @@ fn entry() -> anyhow::Result<u8> {
                     return Ok(0);
                 }
 
-                eprintln!(
+                let _ = writeln!(
+                    std::io::stderr().lock(),
                     "The desktop app was not found, running Sprocket in the browser instead.\n\
                      If it's installed, open it once so `sprocket` can find it.\n\
                      Note: This has no impact on Sprocket's capabilities or performance."
@@ -329,7 +330,10 @@ async fn open_running_web_app(
     }
 
     let target = browser_launch_url(&expected_base_url, workspace_path);
-    eprintln!("Sprocket is already running. Opening it in your browser…");
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "Sprocket is already running. Opening it in your browser…"
+    );
     open::that_detached(&target)
         .with_context(|| format!("failed to open the browser; open {target} manually"))?;
     Ok(true)
