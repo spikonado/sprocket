@@ -249,7 +249,7 @@ async fn convex_is_discoverable_after_its_managed_install() {
         .bin_dir()
         .parent()
         .unwrap()
-        .join("convex/bin/main.js");
+        .join("node_modules/convex/bin/main.js");
     std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
     std::fs::write(cli, "").unwrap();
 

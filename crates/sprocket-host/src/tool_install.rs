@@ -513,15 +513,19 @@ pub(crate) async fn acquire_lock(path: PathBuf) -> anyhow::Result<File> {
 
 async fn lease_version(lease: &Mutex<Option<File>>, version_dir: &Path) -> anyhow::Result<()> {
     let mut lease = lease.lock().await;
+    *lease = Some(version_lease(version_dir).await?);
+    Ok(())
+}
+
+pub(crate) async fn version_lease(version_dir: &Path) -> anyhow::Result<File> {
     let path = version_dir.join(LEASE_LOCK);
-    let file = tokio::task::spawn_blocking(move || -> std::io::Result<File> {
+    tokio::task::spawn_blocking(move || -> std::io::Result<File> {
         let file = open_lock_file(&path)?;
         file.lock_shared()?;
         Ok(file)
     })
-    .await??;
-    *lease = Some(file);
-    Ok(())
+    .await?
+    .map_err(Into::into)
 }
 
 pub(crate) fn prune_versions(tool_dir: &Path, current: &str) {

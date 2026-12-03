@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use crate::integration::{Installer, Software};
 use crate::node_install;
 use crate::tool_install::{
     Activity, INSTALL_LOCK, Lifecycle, PinnedTool, SoftwareState, acquire_lock, newest_version,
-    remove_owned_contents,
+    remove_owned_contents, set_executable, version_lease,
 };
 
 const PACKAGE_JSON: &str = include_str!("package.json");
@@ -44,12 +45,17 @@ pub struct ConvexIntegration {
 impl ConvexIntegration {
     pub(crate) fn new(data_dir: &Path, node: Arc<PinnedTool>) -> anyhow::Result<Self> {
         let package: Package = serde_json::from_str(PACKAGE_JSON)?;
-        Ok(Self {
+        let integration = Self {
             root: data_dir.join("tools/convex"),
             version: package.dependencies.convex,
             node,
             lifecycle: Lifecycle::default(),
-        })
+        };
+        if let Some(version) = integration.installed_version() {
+            let directory = integration.root.join(version);
+            integration.write_launchers(&directory, &directory)?;
+        }
+        Ok(integration)
     }
 
     fn installed_version(&self) -> Option<String> {
@@ -74,13 +80,48 @@ impl ConvexIntegration {
     }
 
     pub(crate) fn bin_dir(&self) -> PathBuf {
-        self.install_dir().join("node_modules/.bin")
+        self.install_dir().join("bin")
     }
 
-    pub(crate) fn mcp_command(&self) -> Command {
+    fn write_launchers(&self, directory: &Path, destination: &Path) -> anyhow::Result<()> {
+        let bin = directory.join("bin");
+        std::fs::create_dir_all(&bin)?;
+        let node = std::path::absolute(node_install::executable(&self.node))?;
+        let cli = std::path::absolute(destination.join(CLI))?;
+        let quote =
+            |path: &Path| format!("'{}'", path.display().to_string().replace('\'', "'\\''"));
+        write_launcher(
+            &bin,
+            "convex",
+            &format!("#!/bin/sh\nexec {} {} \"$@\"\n", quote(&node), quote(&cli)),
+        )?;
+        #[cfg(windows)]
+        {
+            let quote =
+                |path: &Path| format!("\"{}\"", path.display().to_string().replace('%', "%%"));
+            write_launcher(
+                &bin,
+                "convex.cmd",
+                &format!(
+                    "@echo off\r\n{} {} %*\r\nexit /b %ERRORLEVEL%\r\n",
+                    quote(&node),
+                    quote(&cli)
+                ),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn mcp_command(&self) -> anyhow::Result<(Command, std::fs::File)> {
+        let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
+        let version = self
+            .installed_version()
+            .context("Convex is not installed")?;
+        let directory = self.root.join(version);
+        let lease = version_lease(&directory).await?;
         let mut command = Command::new(node_install::executable(&self.node));
-        command.arg(self.install_dir().join(CLI));
-        command
+        command.arg(directory.join(CLI));
+        Ok((command, lease))
     }
 
     fn state(&self) -> SoftwareState {
@@ -99,6 +140,8 @@ impl ConvexIntegration {
         tokio::fs::create_dir_all(&self.root).await?;
         let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
         if self.root.join(&self.version).join(CLI).is_file() {
+            let directory = self.root.join(&self.version);
+            self.write_launchers(&directory, &directory)?;
             return Ok(());
         }
         self.node.ensure_installed().await?;
@@ -138,6 +181,7 @@ impl ConvexIntegration {
             "Convex package has no CLI"
         );
         let destination = self.root.join(&self.version);
+        self.write_launchers(staging.path(), &destination)?;
         if tokio::fs::try_exists(&destination).await? {
             tokio::fs::remove_dir_all(&destination).await?;
         }
@@ -146,13 +190,24 @@ impl ConvexIntegration {
     }
 }
 
+fn write_launcher(dir: &Path, name: &str, contents: &str) -> anyhow::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(contents.as_bytes())?;
+    set_executable(file.path())?;
+    file.persist(dir.join(name)).map_err(|error| error.error)?;
+    Ok(())
+}
+
 impl Installer for ConvexIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async { self.state() })
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
-        Box::pin(async { self.state().is_available() })
+        Box::pin(async {
+            !matches!(self.lifecycle.activity(), Activity::Installing)
+                && self.installed_version().is_some()
+        })
     }
 
     fn version(&self) -> BoxFuture<'_, Option<String>> {

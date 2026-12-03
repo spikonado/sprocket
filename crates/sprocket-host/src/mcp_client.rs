@@ -35,6 +35,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) struct McpClient {
     service: RunningService<RoleClient, Handler>,
     _process: Option<Process>,
+    _lease: Option<std::fs::File>,
 }
 
 impl McpClient {
@@ -47,10 +48,13 @@ impl McpClient {
                     let mut environment = host.tool_environment();
                     environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
-                    let mut command = stdio_command(host, server, command, &environment)?;
+                    let (mut command, lease) =
+                        stdio_command(host, server, command, &environment).await?;
                     command.args(args).envs(environment);
                     let (process, transport) = spawn_process(command)?;
-                    Self::serve(transport, Some(process)).await
+                    let mut client = Self::serve(transport, Some(process)).await?;
+                    client._lease = lease;
+                    Ok(client)
                 }
                 McpTransport::Http { url, .. } => {
                     let url = loopback_http_url(url)?;
@@ -180,6 +184,7 @@ impl McpClient {
         Ok(Self {
             service,
             _process: process,
+            _lease: None,
         })
     }
 
@@ -731,23 +736,26 @@ fn environment_value(environment: &[(OsString, OsString)], name: &str) -> Option
         .or_else(|| std::env::var_os(name))
 }
 
-fn stdio_command(
+async fn stdio_command(
     host: &Host,
     server: &McpServer,
     command: &str,
     environment: &[(OsString, OsString)],
-) -> anyhow::Result<tokio::process::Command> {
+) -> anyhow::Result<(tokio::process::Command, Option<std::fs::File>)> {
     let installer = crate::integration::built_in(&server.connector.id)
         .and_then(|bundle| bundle.installer.as_deref());
     let executable = match installer {
-        Some("convex") => return Ok(host.convex_integration.mcp_command()),
+        Some("convex") => {
+            let (command, lease) = host.convex_integration.mcp_command().await?;
+            return Ok((command, Some(lease)));
+        }
         Some("solidcraft") => host
             .solidcraft
             .bin_dir()
             .join(format!("{command}{}", std::env::consts::EXE_SUFFIX)),
         _ => resolve_command(command, environment)?,
     };
-    Ok(tokio::process::Command::new(executable))
+    Ok((tokio::process::Command::new(executable), None))
 }
 
 pub(crate) fn resolve_command(
