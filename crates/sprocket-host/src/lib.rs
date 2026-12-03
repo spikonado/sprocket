@@ -12,6 +12,8 @@ mod cli_install;
 pub mod cli_integration;
 pub mod command_sessions;
 pub mod convex_clients;
+#[path = "../../../integrations/convex/installer.rs"]
+pub mod convex_integration;
 mod desktop_install;
 pub mod device_sign_in;
 mod gh_install;
@@ -69,6 +71,7 @@ use crate::claude_code_cli::ClaudeCodeCli;
 use crate::cli_integration::CliIntegration;
 use crate::command_sessions::ThreadCommandSessions;
 use crate::convex_clients::ConvexClients;
+use crate::convex_integration::ConvexIntegration;
 use crate::github_integration::GitHubIntegration;
 use crate::kicad_integration::KiCadIntegration;
 use crate::kicad_scenes::KiCadScenes;
@@ -122,6 +125,7 @@ pub struct Host {
     pub chatgpt_credentials: Arc<ChatGptService>,
     pub github: Arc<GitHubIntegration>,
     pub vercel: Arc<VercelIntegration>,
+    pub convex_integration: Arc<ConvexIntegration>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
     pub transcript: Arc<TranscriptStore>,
     pub transcript_watchers: Arc<TranscriptWatchers>,
@@ -186,11 +190,13 @@ impl Host {
         let gh = Arc::new(gh_install::installer(data_dir)?);
         sprocket_workspace::github::use_pinned_gh(gh_install::executable(&gh));
         let convex = ConvexClients::new(convex_deployment_url, Arc::clone(&native_auth));
+        let node = Arc::new(node_install::installer(data_dir)?);
         Ok(Self {
             lifetime: HostLifetime::new(),
             chatgpt_credentials,
             github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
             vercel: Arc::new(VercelIntegration::new(data_dir)?),
+            convex_integration: Arc::new(ConvexIntegration::new(data_dir, Arc::clone(&node))?),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
             transcript_watchers: TranscriptWatchers::new(
                 Arc::clone(&convex),
@@ -232,7 +238,7 @@ impl Host {
                 .then(|| git_install::installer(data_dir))
                 .transpose()?
                 .map(Arc::new),
-            node: Arc::new(node_install::installer(data_dir)?),
+            node,
             python,
             repository_key_moves: Arc::default(),
         })
@@ -262,6 +268,7 @@ impl Host {
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),
                     self.vercel.bin_dir(),
+                    self.convex_integration.bin_dir(),
                 ]
                 .into_iter()
                 .chain(self.cli_integrations.values().map(|cli| cli.bin_dir())),

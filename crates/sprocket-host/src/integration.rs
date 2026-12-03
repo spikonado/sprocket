@@ -206,6 +206,7 @@ impl Host {
     fn software(&self, installer: &str) -> Option<&dyn Software> {
         match installer {
             "blender" => Some(self.blender.as_ref()),
+            "convex" => Some(self.convex_integration.as_ref()),
             "vercel" => Some(self.vercel.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
             "solidcraft" => Some(self.solidcraft.as_ref()),
