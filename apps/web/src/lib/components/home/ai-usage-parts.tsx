@@ -52,7 +52,7 @@ export function UsageSegmented<Id extends string>({
 					onClick={() => onChange(option.id)}
 					className={
 						value === option.id
-							? 'bg-surface text-foreground rounded-lg px-2.5 py-1 text-[12.5px] shadow-[0_0_0_1px_var(--hairline)]'
+							? 'bg-surface dark:bg-panel-elevated text-foreground rounded-lg px-2.5 py-1 text-[12.5px] shadow-[0_0_0_1px_var(--hairline)]'
 							: 'text-muted-foreground hover:text-foreground cursor-pointer rounded-lg px-2.5 py-1 text-[12.5px] transition'
 					}
 				>

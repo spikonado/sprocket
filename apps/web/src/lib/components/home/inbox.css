@@ -134,7 +134,8 @@
 	padding: 6px;
 	border: 1px solid var(--hairline);
 	border-radius: 10px;
-	background: var(--background);
+	background: var(--popover);
+	color: var(--popover-foreground);
 	box-shadow: 0 8px 28px #0003;
 	font-size: 13px;
 	font-weight: 400;
@@ -222,7 +223,7 @@
 
 .inbox-primary-navigation,
 .inbox-primary-navigation:hover {
-	color: #000;
+	color: var(--foreground);
 	font-size: 14px;
 }
 
@@ -232,11 +233,6 @@
 	.inbox-primary-navigation:hover {
 		font-size: 16px;
 	}
-}
-
-[data-theme='dark'] .inbox-primary-navigation,
-[data-theme='dark'] .inbox-primary-navigation:hover {
-	color: var(--foreground);
 }
 
 .inbox-section-heading svg {
@@ -263,9 +259,9 @@
 	background: var(--hover-fill);
 }
 
-.inbox-row-selected {
-	border-color: var(--hairline);
-	background: var(--hover-fill);
+.inbox-row-selected,
+.inbox-row-selected:hover {
+	background: var(--hover-fill-strong);
 }
 
 .inbox-row-main {
@@ -385,8 +381,8 @@
 	padding: 4px;
 	border: 1px solid var(--hairline);
 	border-radius: 10px;
-	background: var(--background);
-	color: var(--foreground);
+	background: var(--popover);
+	color: var(--popover-foreground);
 	box-shadow: 0 12px 36px #0004;
 	font-size: 12px;
 	outline: none;
@@ -654,7 +650,8 @@
 	padding: 5px;
 	border: 1px solid var(--hairline);
 	border-radius: 10px;
-	background: var(--background);
+	background: var(--popover);
+	color: var(--popover-foreground);
 	box-shadow: 0 12px 36px #0004;
 }
 
