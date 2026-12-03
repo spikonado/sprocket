@@ -326,7 +326,8 @@ export default function SidePanel(props: Props) {
 
 	const startTabDrag = useCallback(
 		(tabId: string, sourcePaneId: string, event: ReactPointerEvent<HTMLButtonElement>) => {
-			if (event.button !== 0) return;
+			// Touch pointers scroll the overflowing tab strip instead of dragging tabs.
+			if (event.button !== 0 || event.pointerType === 'touch') return;
 
 			dragCleanup.current?.();
 
