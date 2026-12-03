@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -75,6 +76,8 @@ pub struct BrowserManager {
     signed_in_profile: PathBuf,
     state: watch::Sender<DashboardState>,
     supervisor: std::sync::Mutex<Supervisor>,
+    sessions: watch::Sender<Option<HashSet<String>>>,
+    session_poller: std::sync::Mutex<Supervisor>,
     dashboard_client: reqwest::Client,
     shutdown: WorkspaceCancellation,
 }
@@ -86,6 +89,8 @@ impl BrowserManager {
             signed_in_profile: data_dir.join("browser-profile"),
             state: watch::Sender::new(DashboardState::Stopped),
             supervisor: std::sync::Mutex::new(Supervisor::Idle),
+            sessions: watch::Sender::new(None),
+            session_poller: std::sync::Mutex::new(Supervisor::Idle),
             dashboard_client: reqwest::Client::builder()
                 .no_proxy()
                 .retry(reqwest::retry::never())
@@ -141,30 +146,40 @@ impl BrowserManager {
         session: String,
         poll_interval: Duration,
     ) -> BoxStream<'static, BrowserSessionStatus> {
-        let manager = Arc::clone(self);
+        let mut poller = self
+            .session_poller
+            .lock()
+            .expect("browser session poller lock");
+        let mut receiver = self.sessions.subscribe();
+        receiver.mark_changed();
+        if matches!(*poller, Supervisor::Idle) && !self.shutdown.is_cancelled() {
+            let manager = Arc::clone(self);
+            *poller = Supervisor::Running(tokio::spawn(async move {
+                manager.poll_sessions(poll_interval).await;
+            }));
+        }
+        let shutdown = self.shutdown.clone();
         futures::stream::unfold(
-            (manager, session, None::<bool>),
-            move |(manager, session, mut previous)| async move {
+            (receiver, session, None::<bool>, shutdown),
+            move |(mut receiver, session, mut previous, shutdown)| async move {
                 loop {
-                    if manager.shutdown.is_cancelled() {
-                        return None;
-                    }
-                    if previous.is_some() {
-                        tokio::select! {
-                            _ = manager.shutdown.cancelled() => return None,
-                            _ = tokio::time::sleep(poll_interval) => {}
-                        }
-                    }
-                    let active = tokio::select! {
+                    tokio::select! {
                         biased;
-                        _ = manager.shutdown.cancelled() => return None,
-                        active = manager.session_active(&session) => active,
+                        _ = shutdown.cancelled() => return None,
+                        changed = receiver.changed() => changed.ok()?,
+                    }
+                    let active = receiver
+                        .borrow_and_update()
+                        .as_ref()
+                        .map(|sessions| sessions.contains(&session));
+                    let Some(active) = active else {
+                        continue;
                     };
                     if previous != Some(active) {
                         previous = Some(active);
                         return Some((
                             BrowserSessionStatus { active },
-                            (manager, session, previous),
+                            (receiver, session, previous, shutdown),
                         ));
                     }
                 }
@@ -173,7 +188,40 @@ impl BrowserManager {
         .boxed()
     }
 
-    async fn session_active(&self, session: &str) -> bool {
+    async fn poll_sessions(&self, poll_interval: Duration) {
+        loop {
+            let sessions = tokio::select! {
+                biased;
+                _ = self.shutdown.cancelled() => return,
+                sessions = self.list_sessions() => sessions,
+            };
+            self.sessions.send_if_modified(|current| {
+                if current.as_ref() == Some(&sessions) {
+                    return false;
+                }
+                *current = Some(sessions);
+                true
+            });
+            tokio::select! {
+                _ = self.shutdown.cancelled() => return,
+                _ = tokio::time::sleep(poll_interval) => {}
+            }
+            let mut poller = self
+                .session_poller
+                .lock()
+                .expect("browser session poller lock");
+            if self.shutdown.is_cancelled() {
+                return;
+            }
+            if self.sessions.receiver_count() == 0 {
+                self.sessions.send_replace(None);
+                *poller = Supervisor::Idle;
+                return;
+            }
+        }
+    }
+
+    async fn list_sessions(&self) -> HashSet<String> {
         #[derive(Deserialize)]
         struct SessionListResponse {
             success: bool,
@@ -185,7 +233,7 @@ impl BrowserManager {
         }
 
         let Some(cli) = self.installer.cli_path() else {
-            return false;
+            return HashSet::new();
         };
         let mut command = Command::new(cli);
         command
@@ -195,16 +243,17 @@ impl BrowserManager {
             .kill_on_drop(true);
         let Ok(Ok(output)) = tokio::time::timeout(SESSION_LIST_TIMEOUT, command.output()).await
         else {
-            return false;
+            return HashSet::new();
         };
         if !output.status.success() {
-            return false;
+            return HashSet::new();
         }
         serde_json::from_slice::<SessionListResponse>(&output.stdout)
             .ok()
             .filter(|response| response.success)
             .and_then(|response| response.data)
-            .is_some_and(|data| data.sessions.iter().any(|candidate| candidate == session))
+            .map(|data| data.sessions.into_iter().collect())
+            .unwrap_or_default()
     }
 
     pub fn start(self: &Arc<Self>) -> BrowserStatus {
@@ -371,12 +420,22 @@ impl BrowserManager {
 
     pub async fn shutdown(&self) {
         self.shutdown.cancel();
+        let poller = std::mem::replace(
+            &mut *self
+                .session_poller
+                .lock()
+                .expect("browser session poller lock"),
+            Supervisor::ShutDown,
+        );
         let supervisor = std::mem::replace(
             &mut *self.supervisor.lock().expect("browser supervisor lock"),
             Supervisor::ShutDown,
         );
         self.state.send_replace(DashboardState::Stopped);
         if let Supervisor::Running(task) = supervisor {
+            let _ = task.await;
+        }
+        if let Supervisor::Running(task) = poller {
             let _ = task.await;
         }
     }
