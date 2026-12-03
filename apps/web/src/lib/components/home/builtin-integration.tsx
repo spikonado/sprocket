@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import blenderLogo from 'devicon/icons/blender/blender-original.svg';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
@@ -28,6 +29,8 @@ export type IntegrationSoftwareApi = Pick<
 
 export function integrationLogo(entry: IntegrationPackage) {
 	switch (entry.id) {
+		case 'blender':
+			return <img src={blenderLogo} alt="" />;
 		case 'github':
 			return <GitHubMark />;
 		case 'vercel':
