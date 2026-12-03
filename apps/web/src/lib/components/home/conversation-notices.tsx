@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import ComposerNotice from './composer-notice';
 import Button from '$lib/components/ui/button/button';
+import ProviderLogo from '$lib/components/provider-logo';
 import { CATALOG_UNAVAILABLE_MESSAGE } from '$lib/chat/model-catalog';
+import {
+	formatRunError,
+	parseMessageSegments,
+	type FormattedRunError
+} from '$lib/chat/provider-errors';
 
 type Props = {
 	error: string | null;
@@ -16,6 +22,7 @@ type Props = {
 	catalogError: boolean;
 	catalogLoading: boolean;
 	onRetryCatalog: () => void;
+	onOpenProviderSettings?: () => void;
 };
 
 export default function ConversationNotices({
@@ -26,8 +33,12 @@ export default function ConversationNotices({
 	syncing,
 	catalogError,
 	catalogLoading,
-	onRetryCatalog
+	onRetryCatalog,
+	onOpenProviderSettings
 }: Props) {
+	const formattedError = error ? formatRunError(error) : null;
+	const formattedRunError = runError && runError !== error ? formatRunError(runError) : null;
+
 	return (
 		<>
 			{authError ? (
@@ -39,15 +50,21 @@ export default function ConversationNotices({
 					{authError.message}
 				</ComposerNotice>
 			) : null}
-			{error ? (
-				<ComposerNotice title="Something went wrong" tone="error">
-					<ErrorMessage message={error} />
-				</ComposerNotice>
+			{formattedError ? (
+				<FormattedErrorNotice
+					formatted={
+						formattedError.category === 'generic'
+							? { ...formattedError, title: 'Something went wrong', tone: 'error' }
+							: formattedError
+					}
+					onOpenProviderSettings={onOpenProviderSettings}
+				/>
 			) : null}
-			{runError && runError !== error ? (
-				<ComposerNotice title="Run couldn't continue">
-					<ErrorMessage message={runError} />
-				</ComposerNotice>
+			{formattedRunError ? (
+				<FormattedErrorNotice
+					formatted={formattedRunError}
+					onOpenProviderSettings={onOpenProviderSettings}
+				/>
 			) : null}
 			{reconnecting ? (
 				<ComposerNotice title="Reconnecting" tone="status">
@@ -69,6 +86,60 @@ export default function ConversationNotices({
 	);
 }
 
+function FormattedErrorNotice({
+	formatted,
+	onOpenProviderSettings
+}: {
+	formatted: FormattedRunError;
+	onOpenProviderSettings?: () => void;
+}) {
+	const action =
+		formatted.showProviderSettingsAction && onOpenProviderSettings ? (
+			<Button variant="outline" className="h-8 px-3" onclick={onOpenProviderSettings}>
+				Open provider settings
+			</Button>
+		) : undefined;
+
+	return (
+		<ComposerNotice title={formatted.title} tone={formatted.tone} action={action}>
+			{formatted.entries ? (
+				<ul className="mt-1 space-y-1.5">
+					{formatted.entries.map((entry, index) => (
+						<li key={`${entry.label}-${index}`} className="flex items-start gap-2">
+							{entry.provider ? (
+								<ProviderLogo provider={entry.provider} className="mt-0.5 size-3.5 shrink-0" />
+							) : null}
+							<span className="min-w-0 flex-1">
+								<span className="font-medium">{entry.label}:</span>{' '}
+								<LinkedText text={entry.message} />
+							</span>
+						</li>
+					))}
+				</ul>
+			) : (
+				<LinkedText text={formatted.message} />
+			)}
+			{formatted.showDocsLink ? (
+				<>
+					{formatted.entries ? null : ' '}
+					<a
+						href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+						target="_blank"
+						rel="noreferrer"
+						className={
+							formatted.entries
+								? 'mt-1.5 inline-block underline underline-offset-2'
+								: 'underline underline-offset-2'
+						}
+					>
+						Learn more
+					</a>
+				</>
+			) : null}
+		</ComposerNotice>
+	);
+}
+
 function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
 	return (
 		<Button variant="outline" className="h-8 px-3" disabled={retrying} onclick={onRetry}>
@@ -77,23 +148,26 @@ function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => 
 	);
 }
 
-function ErrorMessage({ message }: { message: string }) {
+function LinkedText({ text }: { text: string }) {
+	const segments = parseMessageSegments(text);
+
 	return (
 		<>
-			{message}
-			{/usage limit|rate limit|at capacity/i.test(message) ? (
-				<>
-					{' '}
+			{segments.map((segment, index) =>
+				segment.type === 'link' ? (
 					<a
-						href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+						key={`${segment.href}-${index}`}
+						href={segment.href}
 						target="_blank"
 						rel="noreferrer"
 						className="underline underline-offset-2"
 					>
-						Learn more
+						{segment.label}
 					</a>
-				</>
-			) : null}
+				) : (
+					<span key={index}>{segment.value}</span>
+				)
+			)}
 		</>
 	);
 }

@@ -659,6 +659,10 @@ fn is_expected_model_failure(error: &(dyn std::error::Error + 'static)) -> bool 
 fn is_expected_error_report(report: &rig::ErrorReport) -> bool {
     report.kind == ErrorKind::Cancelled
         || matches!(report.http_status, Some(401 | 402 | 403 | 429))
+        || report
+            .provider_response
+            .as_ref()
+            .is_some_and(crate::provider_error::is_expected_provider_error)
         || report.code.as_deref().is_some_and(|code| {
             crate::chatgpt::usage_limit_message(code).is_some()
                 || matches!(
