@@ -15,7 +15,16 @@ import {
 	X,
 	type LucideIcon
 } from 'lucide-react';
-import { Activity, memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+	Activity,
+	memo,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+	type PointerEvent as ReactPointerEvent,
+	type ReactNode
+} from 'react';
 import ArtifactDisplay from '$lib/components/home/artifact-display';
 import BrowserView, { type BrowserApi } from '$lib/components/home/browser-view';
 import ConfirmDialog from '$lib/components/home/confirm-dialog';
@@ -28,6 +37,7 @@ import {
 	layoutRects,
 	leafName,
 	MIN_PANE_SIZE,
+	type DropSide,
 	type FractionalRect,
 	type SidePanelContentView,
 	type SidePanelPane,
@@ -60,6 +70,134 @@ const VIEWS: { id: Exclude<SidePanelContentView, 'file'>; label: string; icon: L
 
 const ICON_BUTTON =
 	'touch-target text-muted-foreground hover:text-foreground hover:bg-hover-fill focus-visible:ring-ring rounded-md p-1 transition focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40';
+
+const DRAG_THRESHOLD_PX = 6;
+const SPLIT_EDGE_RATIO = 0.25;
+
+const DROP_PREVIEW_POSITION: Record<DropSide, string> = {
+	left: 'inset-y-2 left-2 w-[calc(50%-0.75rem)]',
+	right: 'inset-y-2 right-2 w-[calc(50%-0.75rem)]',
+	top: 'inset-x-2 top-2 h-[calc(50%-0.75rem)]',
+	bottom: 'inset-x-2 bottom-2 h-[calc(50%-0.75rem)]'
+};
+
+type TabDropTarget =
+	| { type: 'tabbar'; paneId: string; gap: number }
+	| { type: 'pane'; paneId: string }
+	| { type: 'split'; paneId: string; side: DropSide };
+
+type ActiveTabDrag = {
+	tabId: string;
+	x: number;
+	y: number;
+	offsetX: number;
+	offsetY: number;
+	target: TabDropTarget | null;
+};
+
+function canSplitPane(
+	rect: FractionalRect,
+	size: { width: number; height: number } | null,
+	direction: SplitDirection
+) {
+	if (!size) return true;
+
+	return (
+		(direction === 'row' ? rect.width * size.width : rect.height * size.height) >=
+		2 * MIN_PANE_SIZE[direction]
+	);
+}
+
+function hitTestTabDrop(
+	containerEl: HTMLElement,
+	panes: { pane: SidePanelPane; rect: FractionalRect }[],
+	size: { width: number; height: number } | null,
+	tabId: string,
+	sourcePaneId: string,
+	clientX: number,
+	clientY: number
+): TabDropTarget | null {
+	for (const { pane, rect } of panes) {
+		const paneEl = containerEl.querySelector<HTMLElement>(`[data-side-panel-pane="${pane.id}"]`);
+
+		if (!paneEl) continue;
+		const paneRect = paneEl.getBoundingClientRect();
+
+		if (
+			clientX < paneRect.left ||
+			clientX > paneRect.right ||
+			clientY < paneRect.top ||
+			clientY > paneRect.bottom
+		) {
+			continue;
+		}
+
+		const headerEl = paneEl.querySelector<HTMLElement>(`[data-side-panel-header="${pane.id}"]`);
+		const headerRect = headerEl?.getBoundingClientRect();
+
+		if (headerEl && headerRect && clientY <= headerRect.bottom) {
+			const tabElements = headerEl.querySelectorAll<HTMLElement>('[data-side-panel-tab]');
+			let gap = pane.tabs.length;
+
+			for (let i = 0; i < tabElements.length; i++) {
+				const tabRect = tabElements[i]!.getBoundingClientRect();
+
+				if (clientX < tabRect.left + tabRect.width / 2) {
+					gap = i;
+					break;
+				}
+			}
+
+			if (pane.id === sourcePaneId) {
+				const sourceIndex = pane.tabs.findIndex((tab) => tab.id === tabId);
+
+				if (gap === sourceIndex || gap === sourceIndex + 1) return null;
+			}
+
+			return { type: 'tabbar', paneId: pane.id, gap };
+		}
+
+		const bodyTop = headerRect ? headerRect.bottom : paneRect.top;
+		const bodyHeight = paneRect.bottom - bodyTop;
+
+		if (
+			paneRect.width <= 0 ||
+			bodyHeight <= 0 ||
+			(pane.id === sourcePaneId && pane.tabs.length === 1)
+		) {
+			return null;
+		}
+
+		const rx = (clientX - paneRect.left) / paneRect.width;
+		const ry = (clientY - bodyTop) / bodyHeight;
+		const canSplitRight = canSplitPane(rect, size, 'row');
+		const canSplitDown = canSplitPane(rect, size, 'column');
+
+		const candidates: { side: DropSide; distance: number }[] = [];
+
+		if (canSplitRight) {
+			if (rx <= SPLIT_EDGE_RATIO) candidates.push({ side: 'left', distance: rx });
+
+			if (rx >= 1 - SPLIT_EDGE_RATIO) candidates.push({ side: 'right', distance: 1 - rx });
+		}
+
+		if (canSplitDown) {
+			if (ry <= SPLIT_EDGE_RATIO) candidates.push({ side: 'top', distance: ry });
+
+			if (ry >= 1 - SPLIT_EDGE_RATIO) candidates.push({ side: 'bottom', distance: 1 - ry });
+		}
+
+		if (candidates.length > 0) {
+			candidates.sort((a, b) => a.distance - b.distance);
+
+			return { type: 'split', paneId: pane.id, side: candidates[0]!.side };
+		}
+
+		return pane.id !== sourcePaneId ? { type: 'pane', paneId: pane.id } : null;
+	}
+
+	return null;
+}
 
 function tabIndexForKey(key: string, index: number, count: number) {
 	switch (key) {
@@ -101,11 +239,16 @@ export default function SidePanel(props: Props) {
 
 	const container = useRef<HTMLDivElement>(null);
 	const focusNewPane = useRef(false);
+	const suppressClick = useRef(false);
 	const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 	const [confirmCloseId, setConfirmCloseId] = useState<string | null>(null);
+	const [drag, setDrag] = useState<ActiveTabDrag | null>(null);
 	const { panes, splits } = layoutRects(panel.panel.layout);
 	const activeTabId = panes.find(({ pane }) => pane.id === activePaneId)?.pane.activeTabId;
 	const previousPaneCount = useRef(panes.length);
+	const latest = useRef({ panes, size, panel });
+	latest.current = { panes, size, panel };
+	const dragCleanup = useRef<(() => void) | null>(null);
 
 	const takeNewPaneFocus = useCallback(() => {
 		const take = focusNewPane.current;
@@ -155,12 +298,134 @@ export default function SidePanel(props: Props) {
 		}
 	}, [panes.length, activeTabId]);
 
+	useEffect(() => () => dragCleanup.current?.(), []);
+
+	const startTabDrag = useCallback(
+		(tabId: string, sourcePaneId: string, event: ReactPointerEvent<HTMLButtonElement>) => {
+			if (event.button !== 0) return;
+
+			dragCleanup.current?.();
+
+			const pointerId = event.pointerId;
+			const startX = event.clientX;
+			const startY = event.clientY;
+			const tabRect = event.currentTarget.getBoundingClientRect();
+			const offsetX = Math.max(0, Math.min(startX - tabRect.left, tabRect.width));
+			const offsetY = Math.max(0, Math.min(startY - tabRect.top, tabRect.height));
+			let current: ActiveTabDrag | null = null;
+
+			const cleanup = () => {
+				window.removeEventListener('pointermove', onPointerMove);
+				window.removeEventListener('pointerup', onPointerUp);
+				window.removeEventListener('pointercancel', finishDrag);
+				window.removeEventListener('keydown', onKeyDown);
+				window.removeEventListener('blur', finishDrag);
+				dragCleanup.current = null;
+			};
+
+			const finishDrag = () => {
+				const finished = current;
+				cleanup();
+				current = null;
+				setDrag(null);
+
+				if (finished) {
+					setTimeout(() => {
+						suppressClick.current = false;
+					}, 0);
+				}
+
+				return finished;
+			};
+
+			const onKeyDown = (keyEvent: KeyboardEvent) => {
+				if (keyEvent.key === 'Escape') {
+					keyEvent.preventDefault();
+					finishDrag();
+				}
+			};
+
+			const onPointerMove = (moveEvent: PointerEvent) => {
+				if (moveEvent.pointerId !== pointerId) return;
+
+				if (!current) {
+					const dx = moveEvent.clientX - startX;
+					const dy = moveEvent.clientY - startY;
+
+					if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+					suppressClick.current = true;
+				}
+
+				const containerEl = container.current;
+				const { panes: currentPanes, size: currentSize } = latest.current;
+
+				const target = containerEl
+					? hitTestTabDrop(
+							containerEl,
+							currentPanes,
+							currentSize,
+							tabId,
+							sourcePaneId,
+							moveEvent.clientX,
+							moveEvent.clientY
+						)
+					: null;
+
+				current = {
+					tabId,
+					x: moveEvent.clientX,
+					y: moveEvent.clientY,
+					offsetX,
+					offsetY,
+					target
+				};
+				setDrag(current);
+			};
+
+			const onPointerUp = (upEvent: PointerEvent) => {
+				if (upEvent.pointerId !== pointerId) return;
+				const target = finishDrag()?.target;
+				const { panes: currentPanes, panel: currentPanel } = latest.current;
+
+				if (!target) return;
+
+				if (target.type === 'tabbar') {
+					const sourcePane = currentPanes.find(({ pane }) => pane.id === sourcePaneId)?.pane;
+					const sourceIndex = sourcePane?.tabs.findIndex((tab) => tab.id === tabId) ?? -1;
+
+					const index =
+						target.paneId === sourcePaneId && sourceIndex !== -1 && sourceIndex < target.gap
+							? target.gap - 1
+							: target.gap;
+
+					currentPanel.moveTab(tabId, target.paneId, index);
+				} else if (target.type === 'pane') {
+					currentPanel.moveTab(tabId, target.paneId);
+				} else {
+					currentPanel.splitWithTab(tabId, target.paneId, target.side);
+				}
+			};
+
+			dragCleanup.current = cleanup;
+			window.addEventListener('pointermove', onPointerMove);
+			window.addEventListener('pointerup', onPointerUp);
+			window.addEventListener('pointercancel', finishDrag);
+			window.addEventListener('keydown', onKeyDown);
+			window.addEventListener('blur', finishDrag);
+		},
+		[]
+	);
+
 	function requestCloseTab(id: string) {
 		const tab = panes.flatMap(({ pane }) => pane.tabs).find((candidate) => candidate.id === id);
 
 		if (tab?.draft) setConfirmCloseId(id);
 		else panel.closeTab(id);
 	}
+
+	const draggedTab = drag ? panel.tabs.find((tab) => tab.id === drag.tabId) : undefined;
+
+	const draggedHeading = draggedTab ? tabHeading(draggedTab, props.artifacts) : null;
 
 	return (
 		<div ref={container} className="bg-background relative h-full min-h-0 w-full overflow-clip">
@@ -172,8 +437,12 @@ export default function SidePanel(props: Props) {
 					pane={pane}
 					rect={rect}
 					focused={panes.length === 1 || pane.id === activePaneId}
-					canSplitRight={!size || rect.width * size.width >= 2 * MIN_PANE_SIZE.row}
-					canSplitDown={!size || rect.height * size.height >= 2 * MIN_PANE_SIZE.column}
+					canSplitRight={canSplitPane(rect, size, 'row')}
+					canSplitDown={canSplitPane(rect, size, 'column')}
+					draggingTabId={drag?.tabId ?? null}
+					dropTarget={drag?.target?.paneId === pane.id ? drag.target : null}
+					onStartTabDrag={startTabDrag}
+					shouldSuppressClick={() => suppressClick.current}
 					onSplit={(direction) => {
 						focusNewPane.current = true;
 						panel.splitPane(pane.id, direction);
@@ -191,6 +460,19 @@ export default function SidePanel(props: Props) {
 					onResize={(ratio) => panel.resizeSplit(split.id, ratio)}
 				/>
 			))}
+			{drag && draggedHeading ? (
+				<>
+					<div className="fixed inset-0 z-40 cursor-grabbing select-none" />
+					<div
+						aria-hidden="true"
+						style={{ left: drag.x - drag.offsetX, top: drag.y - drag.offsetY }}
+						className="bg-popover text-popover-foreground border-border pointer-events-none fixed z-50 flex max-w-44 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs shadow-md"
+					>
+						<draggedHeading.icon className="size-3.5 shrink-0" aria-hidden="true" />
+						<span className="truncate">{draggedHeading.label}</span>
+					</div>
+				</>
+			) : null}
 			{confirmCloseId ? (
 				<ConfirmDialog
 					title="Discard unsaved changes?"
@@ -214,6 +496,10 @@ function Pane({
 	focused,
 	canSplitRight,
 	canSplitDown,
+	draggingTabId,
+	dropTarget,
+	onStartTabDrag,
+	shouldSuppressClick,
 	onSplit,
 	takeNewPaneFocus,
 	onRequestCloseTab,
@@ -224,6 +510,14 @@ function Pane({
 	focused: boolean;
 	canSplitRight: boolean;
 	canSplitDown: boolean;
+	draggingTabId: string | null;
+	dropTarget: TabDropTarget | null;
+	onStartTabDrag: (
+		tabId: string,
+		paneId: string,
+		event: ReactPointerEvent<HTMLButtonElement>
+	) => void;
+	shouldSuppressClick: () => boolean;
 	onSplit: (direction: SplitDirection) => void;
 	takeNewPaneFocus: () => boolean;
 	onRequestCloseTab: (id: string) => void;
@@ -232,6 +526,7 @@ function Pane({
 	const { panel, artifacts } = content;
 	const { tabs, activeTabId } = pane;
 	const floating = tabs.find((tab) => tab.id === activeTabId)?.view === 'transcript';
+	const dropGap = dropTarget?.type === 'tabbar' ? dropTarget.gap : null;
 
 	useEffect(() => {
 		const tab = document.getElementById(`side-panel-tab-${activeTabId}`);
@@ -260,6 +555,7 @@ function Pane({
 				<div className="transcript-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-16 rotate-180" />
 			)}
 			<div
+				data-side-panel-header={pane.id}
 				className={cn(
 					'flex h-10 shrink-0 items-center gap-1 px-2',
 					floating
@@ -289,20 +585,33 @@ function Pane({
 						panel.activateTab(next.id);
 					}}
 				>
-					{tabs.map((tab) => {
+					{tabs.map((tab, index) => {
 						const heading = tabHeading(tab, artifacts);
 						const active = tab.id === activeTabId;
 						const closable = tab.view !== 'transcript';
+						const dragging = draggingTabId === tab.id;
 
 						return (
 							<div
 								key={tab.id}
-								className={`group flex max-w-40 min-w-20 shrink items-center rounded-md text-xs transition ${
+								data-side-panel-tab={tab.id}
+								className={cn(
+									'group relative flex max-w-40 min-w-20 shrink items-center rounded-md text-xs transition',
 									active
 										? `text-foreground ${focused ? 'bg-muted' : 'bg-muted/50'}`
-										: 'text-muted-foreground hover:bg-hover-fill hover:text-foreground'
-								}`}
+										: 'text-muted-foreground hover:bg-hover-fill hover:text-foreground',
+									dragging && 'opacity-40'
+								)}
 							>
+								{dropGap === index ? (
+									<div
+										aria-hidden="true"
+										className={cn(
+											'bg-ring pointer-events-none absolute inset-y-1 z-20 w-0.5 rounded-full',
+											index === 0 ? 'left-0' : '-left-[3px]'
+										)}
+									/>
+								) : null}
 								<button
 									type="button"
 									role="tab"
@@ -311,11 +620,14 @@ function Pane({
 									aria-controls={`side-panel-tabpanel-${tab.id}`}
 									tabIndex={active ? 0 : -1}
 									title={'title' in heading ? heading.title : heading.label}
-									onClick={() => panel.activateTab(tab.id)}
+									onPointerDown={(event) => onStartTabDrag(tab.id, pane.id, event)}
+									onClick={() => {
+										if (!shouldSuppressClick()) panel.activateTab(tab.id);
+									}}
 									onAuxClick={(event) => {
 										if (event.button === 1) onRequestCloseTab(tab.id);
 									}}
-									className={`focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-2.5 focus-visible:ring-2 focus-visible:outline-none ${closable ? '' : 'pr-2.5'}`}
+									className={`focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-2.5 select-none focus-visible:ring-2 focus-visible:outline-none ${closable ? '' : 'pr-2.5'}`}
 								>
 									<heading.icon className="size-3.5 shrink-0" aria-hidden="true" />
 									<span className="truncate">{heading.label}</span>
@@ -340,6 +652,12 @@ function Pane({
 									>
 										<X className="size-3" aria-hidden="true" />
 									</button>
+								) : null}
+								{index === tabs.length - 1 && dropGap === tabs.length ? (
+									<div
+										aria-hidden="true"
+										className="bg-ring pointer-events-none absolute inset-y-1 right-0 z-20 w-0.5 rounded-full"
+									/>
 								) : null}
 							</div>
 						);
@@ -383,6 +701,20 @@ function Pane({
 			{tabs.map((tab) => (
 				<TabPanel key={tab.id} {...content} tab={tab} visible={tab.id === activeTabId} />
 			))}
+			{dropTarget && dropTarget.type !== 'tabbar' ? (
+				<div
+					aria-hidden="true"
+					data-side-panel-drop-preview={dropTarget.type === 'split' ? dropTarget.side : 'pane'}
+					className="pointer-events-none absolute inset-x-0 top-10 bottom-0 z-30"
+				>
+					<div
+						className={cn(
+							'border-ring/70 bg-ring/15 absolute rounded-lg border-2 transition-all duration-100',
+							dropTarget.type === 'split' ? DROP_PREVIEW_POSITION[dropTarget.side] : 'inset-2'
+						)}
+					/>
+				</div>
+			) : null}
 		</div>
 	);
 }

@@ -61,6 +61,8 @@ export type SidePanelPane = {
 
 export type SplitDirection = 'row' | 'column';
 
+export type DropSide = 'left' | 'right' | 'top' | 'bottom';
+
 export type SidePanelSplit = {
 	type: 'split';
 	id: string;

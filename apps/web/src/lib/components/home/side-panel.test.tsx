@@ -120,3 +120,109 @@ it('splits panes right and down, each with its own tabs, and closes empty panes'
 	expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Thread']);
 	expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Thread' }));
 });
+
+function rect(left: number, top: number, width: number, height: number): DOMRect {
+	return {
+		left,
+		top,
+		width,
+		height,
+		right: left + width,
+		bottom: top + height,
+		x: left,
+		y: top,
+		toJSON: () => ({})
+	};
+}
+
+it('reorders tabs, splits panes on edge drops, moves tabs across panes, and cancels on Escape', () => {
+	const { container } = render(<Harness />);
+	fireEvent.click(screen.getByRole('button', { name: 'New tab' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Browser' }));
+	fireEvent.click(screen.getByRole('button', { name: 'New tab' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+
+	const paneEl = container.querySelector<HTMLElement>('[data-side-panel-pane]')!;
+	const headerEl = container.querySelector<HTMLElement>('[data-side-panel-header]')!;
+	paneEl.getBoundingClientRect = () => rect(0, 0, 800, 600);
+	headerEl.getBoundingClientRect = () => rect(0, 0, 800, 40);
+
+	const assignTabRects = (root: ParentNode, startX = 0) => {
+		for (const [index, el] of [
+			...root.querySelectorAll<HTMLElement>('[data-side-panel-tab]')
+		].entries()) {
+			el.getBoundingClientRect = () => rect(startX + index * 100, 0, 100, 40);
+		}
+	};
+
+	assignTabRects(headerEl);
+
+	const filesTab = screen.getByRole('tab', { name: 'Files' });
+	fireEvent.pointerDown(filesTab, { button: 0, pointerId: 1, clientX: 250, clientY: 20 });
+	fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: 20 });
+	fireEvent.pointerUp(window, { pointerId: 1, clientX: 20, clientY: 20 });
+	expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+		'Files',
+		'Thread',
+		'Browser'
+	]);
+
+	assignTabRects(headerEl);
+	fireEvent.pointerDown(screen.getByRole('tab', { name: 'Browser' }), {
+		button: 0,
+		pointerId: 2,
+		clientX: 250,
+		clientY: 20
+	});
+	fireEvent.pointerMove(window, { pointerId: 2, clientX: 20, clientY: 20 });
+	fireEvent.keyDown(window, { key: 'Escape' });
+	fireEvent.pointerUp(window, { pointerId: 2, clientX: 20, clientY: 20 });
+	expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+		'Files',
+		'Thread',
+		'Browser'
+	]);
+
+	fireEvent.pointerDown(screen.getByRole('tab', { name: 'Browser' }), {
+		button: 0,
+		pointerId: 3,
+		clientX: 250,
+		clientY: 20
+	});
+	fireEvent.pointerMove(window, { pointerId: 3, clientX: 750, clientY: 300 });
+	expect(container.querySelector('[data-side-panel-drop-preview="right"]')).toBeTruthy();
+	fireEvent.pointerUp(window, { pointerId: 3, clientX: 750, clientY: 300 });
+	expect(screen.getAllByRole('tablist')).toHaveLength(2);
+	expect(screen.getAllByRole('tablist').map((list) => list.textContent)).toEqual([
+		'FilesThread',
+		'Browser'
+	]);
+
+	const [leftPane, rightPane] = [
+		...container.querySelectorAll<HTMLElement>('[data-side-panel-pane]')
+	];
+
+	const leftHeader = leftPane!.querySelector<HTMLElement>('[data-side-panel-header]')!;
+	const rightHeader = rightPane!.querySelector<HTMLElement>('[data-side-panel-header]')!;
+	leftPane!.getBoundingClientRect = () => rect(0, 0, 400, 600);
+	leftHeader.getBoundingClientRect = () => rect(0, 0, 400, 40);
+	rightPane!.getBoundingClientRect = () => rect(400, 0, 400, 600);
+	rightHeader.getBoundingClientRect = () => rect(400, 0, 400, 40);
+	assignTabRects(leftHeader, 0);
+	assignTabRects(rightHeader, 400);
+
+	fireEvent.pointerDown(screen.getByRole('tab', { name: 'Browser' }), {
+		button: 0,
+		pointerId: 4,
+		clientX: 450,
+		clientY: 20
+	});
+	fireEvent.pointerMove(window, { pointerId: 4, clientX: 110, clientY: 20 });
+	fireEvent.pointerUp(window, { pointerId: 4, clientX: 110, clientY: 20 });
+	expect(screen.getAllByRole('tablist')).toHaveLength(1);
+	expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+		'Files',
+		'Browser',
+		'Thread'
+	]);
+});
