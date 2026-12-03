@@ -49,7 +49,7 @@ impl Output {
     }
 
     pub fn start(&mut self, started: RunStarted) -> anyhow::Result<()> {
-        eprintln!("{}", run_header(&started));
+        let _ = writeln!(std::io::stderr().lock(), "{}", run_header(&started));
         self.started = Some(started);
         Ok(())
     }
@@ -106,7 +106,7 @@ impl Output {
             return;
         };
         if self.tools.insert(call_id.to_owned()) {
-            eprintln!("{name}");
+            let _ = writeln!(std::io::stderr().lock(), "{name}");
         }
     }
 
@@ -124,7 +124,7 @@ impl Output {
             stdout.flush()?;
         }
         if let Some(error) = error {
-            eprintln!("{error}");
+            let _ = writeln!(std::io::stderr().lock(), "{error}");
         }
         self.finished = true;
         Ok(())
