@@ -13,8 +13,8 @@ use tokio::process::Command;
 use crate::integration::{Installer, Software};
 use crate::node_install;
 use crate::tool_install::{
-    Activity, INSTALL_LOCK, Lifecycle, PinnedTool, SoftwareState, acquire_lock, newest_version,
-    remove_owned_contents, set_executable, version_lease,
+    Activity, INSTALL_LOCK, LEASE_LOCK, Lifecycle, PinnedTool, SoftwareState, acquire_lock,
+    newest_version, open_lock_file, remove_owned_contents, set_executable, shared_lease,
 };
 
 const PACKAGE_JSON: &str = include_str!("package.json");
@@ -118,7 +118,7 @@ impl ConvexIntegration {
             .installed_version()
             .context("Convex is not installed")?;
         let directory = self.root.join(version);
-        let lease = version_lease(&directory).await?;
+        let lease = shared_lease(&self.root).await?;
         let mut command = Command::new(node_install::executable(&self.node));
         command.arg(directory.join(CLI));
         Ok((command, lease))
@@ -227,7 +227,14 @@ impl Software for ConvexIntegration {
             }
             let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
             let root = self.root.clone();
-            tokio::task::spawn_blocking(move || remove_owned_contents(&root)).await?
+            tokio::task::spawn_blocking(move || {
+                let lease = open_lock_file(&root.join(LEASE_LOCK))?;
+                lease
+                    .try_lock()
+                    .map_err(|error| anyhow::anyhow!("Convex is still in use: {error}"))?;
+                remove_owned_contents(&root)
+            })
+            .await?
         }))
     }
 }

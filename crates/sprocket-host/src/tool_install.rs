@@ -16,7 +16,7 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const LOCK_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 pub(crate) const INSTALL_LOCK: &str = "install.lock";
-const LEASE_LOCK: &str = "in-use.lock";
+pub(crate) const LEASE_LOCK: &str = "in-use.lock";
 const TOMBSTONE_SUFFIX: &str = ".removing";
 
 pub(crate) type Unpack = fn(verified_download: &Path, empty_dir: &Path) -> anyhow::Result<()>;
@@ -513,12 +513,12 @@ pub(crate) async fn acquire_lock(path: PathBuf) -> anyhow::Result<File> {
 
 async fn lease_version(lease: &Mutex<Option<File>>, version_dir: &Path) -> anyhow::Result<()> {
     let mut lease = lease.lock().await;
-    *lease = Some(version_lease(version_dir).await?);
+    *lease = Some(shared_lease(version_dir).await?);
     Ok(())
 }
 
-pub(crate) async fn version_lease(version_dir: &Path) -> anyhow::Result<File> {
-    let path = version_dir.join(LEASE_LOCK);
+pub(crate) async fn shared_lease(directory: &Path) -> anyhow::Result<File> {
+    let path = directory.join(LEASE_LOCK);
     tokio::task::spawn_blocking(move || -> std::io::Result<File> {
         let file = open_lock_file(&path)?;
         file.lock_shared()?;
@@ -600,7 +600,7 @@ pub(crate) fn remove_owned_contents(root: &Path) -> anyhow::Result<()> {
     let mut failure = None;
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;
-        if entry.file_name() == INSTALL_LOCK {
+        if entry.file_name() == INSTALL_LOCK || entry.file_name() == LEASE_LOCK {
             continue;
         }
         let path = entry.path();

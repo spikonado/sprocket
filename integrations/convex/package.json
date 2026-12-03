@@ -3,5 +3,8 @@
 	"private": true,
 	"dependencies": {
 		"convex": "1.51.1"
+	},
+	"overrides": {
+		"ws": "8.23.1"
 	}
 }

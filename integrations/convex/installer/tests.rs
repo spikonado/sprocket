@@ -32,6 +32,7 @@ async fn failed_update_keeps_installed_cli_and_can_be_retried() {
         "previous CLI"
     );
 
+    let (_, lease) = integration.mcp_command().await.unwrap();
     std::fs::write(
         &executable,
         "#!/bin/sh\nmkdir -p node_modules/convex/bin\necho installed > node_modules/convex/bin/main.js\n",
@@ -44,8 +45,11 @@ async fn failed_update_keeps_installed_cli_and_can_be_retried() {
     );
     assert!(integration.bin_dir().join("convex").is_file());
 
-    let (_, lease) = integration.mcp_command().await.unwrap();
     assert!(integration.uninstall().await.is_err());
+    assert_eq!(
+        integration.install_dir(),
+        integration.root.join(&integration.version)
+    );
     assert!(integration.install_dir().join(CLI).is_file());
     drop(lease);
     integration.uninstall().await.unwrap();
