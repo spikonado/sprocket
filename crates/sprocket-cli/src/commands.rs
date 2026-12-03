@@ -1,7 +1,7 @@
 mod connection;
 mod output;
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -308,7 +308,7 @@ async fn login_connected(connection: &Connection, args: LoginArgs) -> anyhow::Re
             .call("auth", &connection.client_request())
             .await?
     {
-        eprintln!("Signed in as {}", user.email);
+        let _ = writeln!(std::io::stderr().lock(), "Signed in as {}", user.email);
         return Ok(0);
     }
     let authorization: DeviceLoginResponse = connection
@@ -320,9 +320,11 @@ async fn login_connected(connection: &Connection, args: LoginArgs) -> anyhow::Re
             },
         )
         .await?;
-    eprintln!(
+    let _ = writeln!(
+        std::io::stderr().lock(),
         "Open {} in a browser and approve code {}",
-        authorization.verification_uri, authorization.user_code
+        authorization.verification_uri,
+        authorization.user_code
     );
     let result = tokio::select! {
         code = interrupt() => Ok(code),
@@ -330,9 +332,9 @@ async fn login_connected(connection: &Connection, args: LoginArgs) -> anyhow::Re
             loop {
                 match connection.retry("auth", &connection.client_request()).await? {
                     LoginStatus::Authenticated { user, credential_store } => {
-                        eprintln!("Signed in as {}", user.email);
+                        let _ = writeln!(std::io::stderr().lock(), "Signed in as {}", user.email);
                         if credential_store == Some(CredentialStore::File) {
-                            eprintln!("{UNENCRYPTED_CREDENTIALS_NOTICE}");
+                            let _ = writeln!(std::io::stderr().lock(), "{UNENCRYPTED_CREDENTIALS_NOTICE}");
                         }
                         return Ok(0);
                     }
@@ -354,7 +356,10 @@ pub(crate) fn logout() -> anyhow::Result<u8> {
             .await;
         connection.close().await;
         result?;
-        eprintln!("Signed out of this local Sprocket profile.");
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "Signed out of this local Sprocket profile."
+        );
         Ok(0)
     })
 }

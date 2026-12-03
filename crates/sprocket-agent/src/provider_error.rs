@@ -153,6 +153,7 @@ const PERMISSION_CODES: &[&str] = &[
 const SERVER_FAILURE_CODES: &[&str] = &[
     crate::gateway::AT_CAPACITY_CODE,
     "gateway_stream_timeout",
+    "transport_error",
     "server_error",
     "api_error",
     "overloaded",

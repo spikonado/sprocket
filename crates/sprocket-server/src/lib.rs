@@ -13,7 +13,7 @@ pub use sprocket_host::profile::read_server_address;
 use static_dir::is_valid_static_dir;
 pub use static_dir::{INSTALLED_WEB_DIR, resolve_static_dir};
 
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -54,17 +54,18 @@ impl StartupInfo {
     }
 
     pub fn print_startup(&self, dev_web_url: Option<&str>) {
+        let mut stderr = std::io::stderr().lock();
         if let Some(dev_web_url) = dev_web_url {
-            eprintln!("Sprocket API is running at {}", self.listen_url);
-            eprintln!("Open the web app (Vite dev server):");
-            eprintln!("{dev_web_url}");
-            eprintln!("Open in your browser:");
-            eprintln!("{}", self.browser_url(dev_web_url));
+            let _ = writeln!(stderr, "Sprocket API is running at {}", self.listen_url);
+            let _ = writeln!(stderr, "Open the web app (Vite dev server):");
+            let _ = writeln!(stderr, "{dev_web_url}");
+            let _ = writeln!(stderr, "Open in your browser:");
+            let _ = writeln!(stderr, "{}", self.browser_url(dev_web_url));
             return;
         }
 
-        eprintln!("Sprocket is running. Open in your browser:");
-        eprintln!("{}", self.browser_url(&self.listen_url));
+        let _ = writeln!(stderr, "Sprocket is running. Open in your browser:");
+        let _ = writeln!(stderr, "{}", self.browser_url(&self.listen_url));
     }
 }
 
@@ -228,7 +229,11 @@ pub async fn run(config: ServerConfig, options: RunOptions) -> anyhow::Result<Se
             println!("SPROCKET_DEV_WEB_URL={dev_web_url}");
         }
     } else {
-        eprintln!("Data directory: {}", data_dir.display());
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "Data directory: {}",
+            data_dir.display()
+        );
         startup.print_startup(dev_web_url.as_deref());
     }
 
