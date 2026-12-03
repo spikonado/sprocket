@@ -115,6 +115,16 @@ Sprocket runs the live-session MCP server from the commit of the
 also downloads and enables the project's official Blender extension, pinned in
 `integrations/blender/releases.json`.
 
+## Godot
+
+Sprocket downloads unmodified official [Godot Engine](https://godotengine.org)
+releases from [godotengine/godot](https://github.com/godotengine/godot) when the
+user installs the integration. Godot Engine is licensed under the
+[MIT License](https://github.com/godotengine/godot/blob/master/LICENSE.txt), and
+its bundled third-party components keep their own licenses. The pinned Godot
+version, file sizes, and SHA256 checksums are recorded in
+`integrations/godot/releases.json`.
+
 ## KiCad
 
 The KiCad integration downloads [KiCad](https://www.kicad.org) nightly builds

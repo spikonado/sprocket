@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import blenderLogo from 'devicon/icons/blender/blender-original.svg';
+import godotLogo from 'devicon/icons/godot/godot-original.svg';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
@@ -31,6 +32,8 @@ export function integrationLogo(entry: IntegrationPackage) {
 	switch (entry.id) {
 		case 'blender':
 			return <img src={blenderLogo} alt="" />;
+		case 'godot':
+			return <img src={godotLogo} alt="" />;
 		case 'github':
 			return <GitHubMark />;
 		case 'vercel':

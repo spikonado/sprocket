@@ -20,6 +20,8 @@ mod gh_install;
 mod git_install;
 #[path = "../../../integrations/github/installer.rs"]
 pub mod github_integration;
+#[path = "../../../integrations/godot/installer.rs"]
+pub mod godot_integration;
 pub mod integration;
 pub mod integration_preferences;
 mod kicad_cache;
@@ -73,6 +75,7 @@ use crate::command_sessions::ThreadCommandSessions;
 use crate::convex_clients::ConvexClients;
 use crate::convex_integration::ConvexIntegration;
 use crate::github_integration::GitHubIntegration;
+use crate::godot_integration::GodotIntegration;
 use crate::kicad_integration::KiCadIntegration;
 use crate::kicad_scenes::KiCadScenes;
 use crate::lifetime::HostLifetime;
@@ -140,6 +143,7 @@ pub struct Host {
     pub package_updates: Arc<PackageUpdateManager>,
     pub browsers: Arc<BrowserManager>,
     pub blender: Arc<BlenderIntegration>,
+    pub godot: Arc<GodotIntegration>,
     pub kicad: Arc<KiCadIntegration>,
     pub solidcraft: Arc<SolidCraftIntegration>,
     pub cli_integrations: BTreeMap<&'static str, Arc<CliIntegration>>,
@@ -219,6 +223,7 @@ impl Host {
             package_updates,
             browsers: BrowserManager::new(data_dir.to_path_buf())?,
             blender: Arc::new(BlenderIntegration::new(data_dir)?),
+            godot: Arc::new(GodotIntegration::new(data_dir)?),
             kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
             solidcraft: Arc::new(SolidCraftIntegration::new(data_dir)?),
             cli_integrations: cli_integration::load_all(data_dir)?,
@@ -263,6 +268,7 @@ impl Host {
                 self.browsers.environment(),
                 [
                     self.blender.bin_dir(),
+                    self.godot.bin_dir(),
                     self.kicad.bin_dir(),
                     self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),

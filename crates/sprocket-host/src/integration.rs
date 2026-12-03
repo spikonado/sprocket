@@ -207,6 +207,7 @@ impl Host {
         match installer {
             "blender" => Some(self.blender.as_ref()),
             "convex" => Some(self.convex_integration.as_ref()),
+            "godot" => Some(self.godot.as_ref()),
             "vercel" => Some(self.vercel.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
             "solidcraft" => Some(self.solidcraft.as_ref()),

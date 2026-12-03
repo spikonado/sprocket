@@ -8,7 +8,7 @@ use crate::builtin_skills::BuiltinSkill;
 use crate::project_root::find_project_root;
 use crate::skill_name::validate_skill_name;
 
-const MAX_SKILLS: usize = 64;
+const MAX_SKILLS: usize = 128;
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceSkill {

@@ -16,6 +16,7 @@ import firecrawl from './firecrawl/integration.json' with { type: 'json' };
 import fly from './fly/integration.json' with { type: 'json' };
 import github from './github/integration.json' with { type: 'json' };
 import gitlab from './gitlab/integration.json' with { type: 'json' };
+import godot from './godot/integration.json' with { type: 'json' };
 import huggingface from './huggingface/integration.json' with { type: 'json' };
 import kicad from './kicad/integration.json' with { type: 'json' };
 import linear from './linear/integration.json' with { type: 'json' };
@@ -79,6 +80,7 @@ export const integrationCatalog = [
 	fly,
 	github,
 	gitlab,
+	godot,
 	huggingface,
 	kicad,
 	linear,

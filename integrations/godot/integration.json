@@ -1,0 +1,21 @@
+{
+	"id": "godot",
+	"name": "Godot",
+	"description": "Build, test, and run 2D and 3D games with Godot.",
+	"keywords": [
+		"godot",
+		"game engine",
+		"gamedev",
+		"gdscript",
+		"2d",
+		"3d",
+		"scenes",
+		"shaders",
+		"physics"
+	],
+	"components": [
+		{ "type": "cli", "command": "godot" },
+		{ "type": "skill", "name": "building-with-godot" }
+	],
+	"installer": "godot"
+}

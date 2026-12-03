@@ -15,6 +15,7 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
     for id in [
         "blender",
         "convex",
+        "godot",
         "kicad",
         "vercel",
         "solidcraft",
