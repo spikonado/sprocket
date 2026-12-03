@@ -15,6 +15,7 @@ test('integration search discovers capabilities kept in keywords alongside descr
 	for (const [id, keywords] of [
 		['atlassian', ['jira']],
 		['fly', ['managed', 'postgres']],
+		['godot', ['gamedev', 'gdscript']],
 		['kicad', ['drc']],
 		['solidcraft', ['cad', 'geometry']],
 		['composio', ['ai', 'agents', 'tool-calling']],
