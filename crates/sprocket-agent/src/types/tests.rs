@@ -47,6 +47,38 @@ fn providers_address_catalog_models_by_their_own_ids() {
 }
 
 #[test]
+fn provider_tiers_require_both_catalog_and_adapter_support() {
+    let mut route: ModelRoute =
+        serde_json::from_value(serde_json::json!({"provider": "anthropic"})).unwrap();
+    route.provider_model_ids = [("anthropic", "claude-opus-5-5".to_string())].into();
+    let gateway = vec!["standard".into(), "fast".into()];
+    let byok = gateway.clone();
+    let supports = |provider, model, tier: &str| {
+        CompletionProvider::supports_service_tier(provider, model, &route, tier, &gateway, &byok)
+    };
+    assert!(supports(
+        CompletionProvider::Anthropic,
+        "claude-opus-5-5",
+        "fast"
+    ));
+    assert!(!supports(
+        CompletionProvider::Anthropic,
+        "claude-other",
+        "fast"
+    ));
+    assert!(!supports(
+        CompletionProvider::Claude,
+        "claude-opus-5-5",
+        "fast"
+    ));
+    assert!(supports(
+        CompletionProvider::Claude,
+        "claude-opus-5-5",
+        "standard"
+    ));
+}
+
+#[test]
 fn the_gateway_skips_models_it_publishes_without_usage_weights() {
     let mut route: ModelRoute = serde_json::from_value(serde_json::json!({
         "provider": "moonshotai",
@@ -229,6 +261,23 @@ fn deserializes_a_pending_prompt_from_convex_numbers() {
     assert_eq!(attachment.name, "robot.png");
     assert_eq!(attachment.size, 42);
     assert_eq!(attachment.file_id.as_deref(), Some("file_1"));
+}
+
+#[test]
+fn canonical_service_tier_wins_over_legacy_fast_mode() {
+    let handoff: super::ProviderHandoff = serde_json::from_value(serde_json::json!({
+        "completionProvider": "spikonado", "selectedModel": "model",
+        "reasoningEffort": "high", "serviceTier": "ultrafast", "fastMode": true
+    }))
+    .unwrap();
+    assert_eq!(handoff.service_tier, "ultrafast");
+    let run: super::RunSnapshot = serde_json::from_value(serde_json::json!({
+        "_id": "run", "threadId": "thread", "userId": "user", "repositoryKey": "repo",
+        "selectedModel": "model", "reasoningEffort": "high", "startedAt": 1.0,
+        "serviceTier": "standard", "fastMode": true
+    }))
+    .unwrap();
+    assert_eq!(run.service_tier, "standard");
 }
 
 #[test]

@@ -18,7 +18,16 @@ const catalogPayload = {
 				autoCompactTokenLimit: 80_000,
 				reasoningEfforts: ['low', 'medium'],
 				defaultReasoningEffort: 'medium',
-				serviceTiers: ['standard', 'fast']
+				serviceTiers: ['standard', 'fast'],
+				byokServiceTiers: ['ultrafast'],
+				directApiPricing: {
+					input: 2,
+					cacheRead: 1,
+					cacheWrite: {},
+					output: 4,
+					longContext: null,
+					serviceTierMultipliers: { priority: 3 }
+				}
 			}
 		]
 	}
@@ -39,8 +48,9 @@ describe('gateway model catalog', () => {
 			catalogPayload.sprocket.models.map((model) => model.autoCompactTokenLimit)
 		);
 		expect(catalog.models[0]).not.toHaveProperty('autoCompactTokenLimit');
-		expect(catalog.models[0].supportsFastMode).toBe(true);
-		expect(catalog).not.toHaveProperty('tierAllowsFastMode');
+		expect(catalog.models[0].serviceTiers).toEqual(['standard', 'fast']);
+		expect(catalog.models[0].byokServiceTiers).toEqual(['ultrafast']);
+		expect(catalog.models[0].directApiPricing?.serviceTierMultipliers).toEqual({ priority: 3 });
 	});
 
 	it('falls back to the catalog default rather than the first model', async () => {
@@ -60,19 +70,21 @@ describe('gateway model catalog', () => {
 		expect(resolveCatalogModel(catalog, 'model-small')).toBe('model-small');
 	});
 
-	it('does not expose Fast mode when the model omits the fast gateway tier', async () => {
+	it('preserves gateway and BYOK service tiers', async () => {
 		const payload = structuredClone(catalogPayload);
 		payload.sprocket.models[0].serviceTiers = ['standard'];
+		payload.sprocket.models[0].byokServiceTiers = ['fast'];
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }))
 		);
 
 		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
-		expect(catalog.models[0].supportsFastMode).toBe(false);
+		expect(catalog.models[0].serviceTiers).toEqual(['standard']);
+		expect(catalog.models[0].byokServiceTiers).toEqual(['fast']);
 	});
 
-	it('parses featuredModelIds, aliases, BYOK-only status, and fastMultiplier', async () => {
+	it('parses featuredModelIds, aliases, and BYOK-only status', async () => {
 		const payload = {
 			sprocket: {
 				...catalogPayload.sprocket,
@@ -115,7 +127,6 @@ describe('gateway model catalog', () => {
 		expect(resolveCatalogModel(catalog, 'opus-5.5')).toBe('claude-opus-5-5');
 		expect(resolveCatalogModel(catalog, 'claude-opus-5.5')).toBe('claude-opus-5-5');
 		expect(resolveCatalogModel(catalog, 'anthropic/claude-opus-5-5')).toBe('claude-opus-5-5');
-		expect(getCatalogModel(catalog, 'opus-5.5')?.fastMultiplier).toBe(2);
 		expect(getCatalogModel(catalog, 'opus-5.5')?.byokOnly).toBe(false);
 		expect(getCatalogModel(catalog, 'google/gemini-4-neon')?.byokOnly).toBe(true);
 	});

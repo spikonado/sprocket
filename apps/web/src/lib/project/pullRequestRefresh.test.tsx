@@ -29,7 +29,7 @@ function thread(id: string, pullRequests: LinkedPullRequest[]): Doc<'threadRecor
 		repositoryKey: 'github.com/acme/widgets',
 		selectedModel: 'model',
 		reasoningEffort: 'high' as const,
-		fastMode: false,
+		serviceTier: 'standard',
 		title: id,
 		lastMessageAt: 1,
 		status: 'completed',

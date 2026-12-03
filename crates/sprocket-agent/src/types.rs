@@ -86,20 +86,32 @@ impl CompletionProvider {
         Some(id.strip_suffix("@default").unwrap_or(id))
     }
 
-    pub(crate) fn fast_service_tier(self) -> Option<&'static str> {
+    pub(crate) fn supports_service_tier(
+        self,
+        model: &str,
+        route: &ModelRoute,
+        tier: &str,
+        gateway: &[String],
+        byok: &[String],
+    ) -> bool {
+        if !self.serves(route) {
+            return false;
+        }
+        if self == Self::Spikonado {
+            return gateway.iter().any(|value| value == tier);
+        }
+        if tier == "standard" {
+            return true;
+        }
+        if !byok.iter().chain(gateway).any(|value| value == tier) {
+            return false;
+        }
         match self {
-            Self::Spikonado => Some("fast"),
-            Self::Openai | Self::Chatgpt => Some("priority"),
-            Self::Claude
-            | Self::OpencodeGo
-            | Self::Anthropic
-            | Self::Vercel
-            | Self::Openrouter
-            | Self::Opencode
-            | Self::Muse
-            | Self::Morph
-            | Self::Google
-            | Self::Vertex => None,
+            Self::Openai | Self::Chatgpt => matches!(tier, "fast" | "ultrafast"),
+            Self::Anthropic => {
+                tier == "fast" && matches!(model, "claude-fable-5-2" | "claude-opus-5-5")
+            }
+            _ => false,
         }
     }
 
@@ -214,7 +226,7 @@ pub struct RunAgentRequest {
     pub selected_model: String,
     pub completion_provider: CompletionProvider,
     pub reasoning_effort: String,
-    pub fast_mode: bool,
+    pub service_tier: String,
     pub workspace_path: String,
     pub installation_id: String,
     pub continuation_of_run_id: Option<String>,
@@ -324,11 +336,34 @@ impl Default for ProviderPreferences {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(from = "ProviderHandoffWire")]
 pub struct ProviderHandoff {
     pub completion_provider: CompletionProvider,
     pub selected_model: String,
     pub reasoning_effort: String,
-    pub fast_mode: bool,
+    pub service_tier: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderHandoffWire {
+    completion_provider: CompletionProvider,
+    selected_model: String,
+    reasoning_effort: String,
+    #[serde(default)]
+    service_tier: Option<String>,
+    #[serde(default)]
+    fast_mode: bool,
+}
+impl From<ProviderHandoffWire> for ProviderHandoff {
+    fn from(w: ProviderHandoffWire) -> Self {
+        Self {
+            completion_provider: w.completion_provider,
+            selected_model: w.selected_model,
+            reasoning_effort: w.reasoning_effort,
+            service_tier: w.service_tier.unwrap_or_else(|| legacy_tier(w.fast_mode)),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -349,7 +384,8 @@ pub struct CatalogModelCapabilities {
     pub route: ModelRoute,
     pub context_budget: ContextBudget,
     pub supports_images: bool,
-    pub supports_fast: bool,
+    pub service_tiers: Vec<String>,
+    pub byok_service_tiers: Vec<String>,
     pub usage_pricing: UsagePricing,
 }
 
@@ -360,15 +396,14 @@ pub struct UsagePricing {
 }
 
 /// The provider's own API list prices in USD per million tokens.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DirectApiPricing {
     pub input: f64,
     pub cache_read: f64,
     /// Keyed by cache lifetime, matching `UsagePricing::cache_write_ttl`.
     pub cache_write: HashMap<String, f64>,
     pub output: f64,
-    pub fast_multiplier: f64,
+    pub service_tier_multipliers: HashMap<String, f64>,
     pub long_context: Option<LongContextPricing>,
 }
 
@@ -454,6 +489,7 @@ pub enum AgentHistoryToolResultItem {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(from = "RunSnapshotWire")]
 pub struct RunSnapshot {
     #[serde(rename = "_id")]
     pub id: String,
@@ -464,13 +500,104 @@ pub struct RunSnapshot {
     #[serde(default)]
     pub completion_provider: CompletionProvider,
     pub reasoning_effort: String,
-    pub fast_mode: bool,
+    pub service_tier: String,
     #[serde(deserialize_with = "deserialize_convex_u64")]
     pub started_at: u64,
     #[serde(default)]
     pub continuation_of_run_id: Option<String>,
     #[serde(default)]
     pub parent_thread_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RunSnapshotWire {
+    #[serde(rename = "_id")]
+    id: String,
+    thread_id: String,
+    user_id: String,
+    repository_key: String,
+    selected_model: String,
+    #[serde(default)]
+    completion_provider: CompletionProvider,
+    reasoning_effort: String,
+    #[serde(default)]
+    service_tier: Option<String>,
+    #[serde(default)]
+    fast_mode: bool,
+    #[serde(deserialize_with = "deserialize_convex_u64")]
+    started_at: u64,
+    #[serde(default)]
+    continuation_of_run_id: Option<String>,
+    #[serde(default)]
+    parent_thread_id: Option<String>,
+}
+impl From<RunSnapshotWire> for RunSnapshot {
+    fn from(w: RunSnapshotWire) -> Self {
+        Self {
+            id: w.id,
+            thread_id: w.thread_id,
+            user_id: w.user_id,
+            repository_key: w.repository_key,
+            selected_model: w.selected_model,
+            completion_provider: w.completion_provider,
+            reasoning_effort: w.reasoning_effort,
+            service_tier: w.service_tier.unwrap_or_else(|| legacy_tier(w.fast_mode)),
+            started_at: w.started_at,
+            continuation_of_run_id: w.continuation_of_run_id,
+            parent_thread_id: w.parent_thread_id,
+        }
+    }
+}
+
+pub(crate) fn standard_tier() -> String {
+    "standard".to_string()
+}
+pub(crate) fn standard_tiers() -> Vec<String> {
+    vec![standard_tier()]
+}
+
+fn legacy_tier(fast: bool) -> String {
+    if fast { "fast".into() } else { standard_tier() }
+}
+
+impl<'de> Deserialize<'de> for DirectApiPricing {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Pricing {
+            input: f64,
+            cache_read: f64,
+            cache_write: HashMap<String, f64>,
+            output: f64,
+            #[serde(default)]
+            service_tier_multipliers: HashMap<String, f64>,
+            #[serde(default)]
+            fast_multiplier: Option<f64>,
+            #[serde(default)]
+            ultrafast_multiplier: Option<f64>,
+            long_context: Option<LongContextPricing>,
+        }
+        let mut p = Pricing::deserialize(deserializer)?;
+        if let Some(fast) = p.fast_multiplier {
+            p.service_tier_multipliers
+                .entry("fast".into())
+                .or_insert(fast);
+        }
+        if let Some(ultrafast) = p.ultrafast_multiplier {
+            p.service_tier_multipliers
+                .entry("ultrafast".into())
+                .or_insert(ultrafast);
+        }
+        Ok(Self {
+            input: p.input,
+            cache_read: p.cache_read,
+            cache_write: p.cache_write,
+            output: p.output,
+            service_tier_multipliers: p.service_tier_multipliers,
+            long_context: p.long_context,
+        })
+    }
 }
 
 fn require_non_empty<T>(items: Vec<T>, what: &str) -> anyhow::Result<Vec<T>> {

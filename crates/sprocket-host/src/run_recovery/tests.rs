@@ -51,7 +51,7 @@ async fn reload_preserves_capability_and_budget_but_releases_live_reservations()
     assert!(saved.request.file_ids.is_empty());
     assert_eq!(saved.request.workspace_path, "/work");
     assert_eq!(saved.request.reasoning_effort, "high");
-    assert!(saved.request.fast_mode);
+    assert_eq!(saved.request.service_tier, "fast");
     assert!(reloaded.reserve_exclusive(next.key()).is_some());
 }
 

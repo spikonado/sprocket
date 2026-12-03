@@ -11,6 +11,7 @@ import {
 } from '@convex/lib/artifactContents';
 import { transcriptContext } from '@convex/lib/contextHandoff';
 import { getRunExecutionState } from '@convex/lib/runExecution';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
 import { getOrCreateTranscriptState, withToolInvocationIds } from '@convex/lib/transcriptParts';
 import { isRunFinalStatus } from '@convex/lib/validators';
@@ -25,6 +26,16 @@ import {
 } from '../../../integrations/catalog';
 
 export const migrations = new Migrations(components.migrations, { schema, internalMutation });
+
+export const backfillThreadServiceTier = migrations.define({
+	table: 'threadRecords',
+	migrateOne: (_ctx, thread) => ({ serviceTier: requestedServiceTier(thread), fastMode: undefined })
+});
+
+export const backfillRunServiceTier = migrations.define({
+	table: 'runs',
+	migrateOne: (_ctx, run) => ({ serviceTier: requestedServiceTier(run), fastMode: undefined })
+});
 
 // Spreads the resync's Dodo list calls so up to ~14k customers stay under Dodo's 240 requests a minute.
 const DODO_RESYNC_SPREAD_MS = 60 * 60 * 1_000;
@@ -419,6 +430,8 @@ export const prefixIntegrationPreferences = migrations.define({
 });
 
 export const run = migrations.runner([
+	internal.migrations.backfillThreadServiceTier,
+	internal.migrations.backfillRunServiceTier,
 	internal.migrations.backfillToolInvocationIds,
 	internal.migrations.backfillCompletionToolInvocationIds,
 	internal.migrations.removeArtifactTypes,

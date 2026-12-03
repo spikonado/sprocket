@@ -69,6 +69,18 @@ fn multi_target_polls_keep_labels_commands_and_errors() {
 fn tool_labels_and_summaries() {
     for (name, input, expected_label, expected_summary) in [
         (
+            "spawn_subagent",
+            json!({"prompt": "Review code", "serviceTier": "priority"}),
+            Some("Delegated Tasks"),
+            "[priority] Review code",
+        ),
+        (
+            "control_subagent",
+            json!({"action": "send", "prompt": "Continue", "fast": true}),
+            Some("Controlled Subagents"),
+            "[fast] Continue",
+        ),
+        (
             "download_threads",
             json!({"threadIds": ["child", "sibling"]}),
             Some("Downloaded Threads"),
@@ -160,6 +172,33 @@ fn tool_labels_and_summaries() {
         assert_eq!(actual.label.as_deref(), expected_label, "{name}");
         assert_eq!(actual.summary, expected_summary, "{name}");
     }
+}
+
+#[test]
+fn subagent_summary_uses_returned_settings_when_tier_was_not_requested() {
+    for (settings, expected) in [
+        (json!({"serviceTier": "flex"}), "[flex] Continue"),
+        (json!({"fast": false}), "[standard] Continue"),
+    ] {
+        assert_eq!(
+            display(
+                "control_subagent",
+                json!({"action": "send", "prompt": "Continue"}),
+                Some(json!({"settings": settings}))
+            )
+            .summary,
+            expected
+        );
+    }
+    assert_eq!(
+        display(
+            "spawn_subagent",
+            json!({"prompt": "Review", "serviceTier": "priority", "fast": true}),
+            Some(json!({"settings": {"serviceTier": "standard"}}))
+        )
+        .summary,
+        "[priority] Review"
+    );
 }
 
 #[test]

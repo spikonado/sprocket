@@ -41,10 +41,15 @@ export const vAgentQuestionSnapshot = v.object({
 	timeoutAt: v.optional(v.number())
 });
 
-export const vProviderHandoff = schema
-	.doc('runs')
-	.pick('selectedModel', 'reasoningEffort', 'fastMode')
-	.extend({ completionProvider: vCompletionProvider });
+export const vThreadRecord = schema
+	.doc('threadRecords')
+	.extend({ serviceTier: v.string(), fastMode: v.boolean() });
+
+export const vProviderHandoff = schema.doc('runs').pick('selectedModel', 'reasoningEffort').extend({
+	completionProvider: vCompletionProvider,
+	serviceTier: v.string(),
+	fastMode: v.boolean()
+});
 
 export const vGetContextResult = v.object({
 	run: schema
@@ -60,6 +65,7 @@ export const vGetContextResult = v.object({
 		)
 		.extend({
 			startedAt: v.number(),
+			serviceTier: v.string(),
 			fastMode: v.boolean(),
 			parentThreadId: v.optional(v.id('threadRecords')),
 			repositoryKey: v.string()

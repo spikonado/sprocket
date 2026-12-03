@@ -4,7 +4,8 @@ import { query } from './_generated/server';
 import { getUserId } from './lib/auth';
 import { MAX_INBOX_REPOSITORIES, vInboxState } from './lib/inboxState';
 import { rootThreadsPage, searchRootThreads } from './lib/threadListing';
-import schema from './schema';
+import { vThreadRecord } from './lib/docs';
+import { withLegacyServiceTier } from './lib/serviceTier';
 
 export const list = query({
 	args: {
@@ -14,7 +15,7 @@ export const list = query({
 		query: v.optional(v.string()),
 		paginationOpts: paginationOptsValidator
 	},
-	returns: paginationResultValidator(schema.doc('threadRecords')),
+	returns: paginationResultValidator(vThreadRecord),
 	handler: async (ctx, args) => {
 		const userId = await getUserId(ctx);
 		const repositoryKeys = [...new Set(args.repositoryKeys)];
@@ -32,9 +33,17 @@ export const list = query({
 		if (search) {
 			const page = await searchRootThreads(ctx, userId, search, repositoryKeys, [args.state]);
 
-			return { page, isDone: true, continueCursor: '' };
+			return { page: page.map(withLegacyServiceTier), isDone: true, continueCursor: '' };
 		}
 
-		return await rootThreadsPage(ctx, userId, args.state, repositoryKeys, args.paginationOpts);
+		const page = await rootThreadsPage(
+			ctx,
+			userId,
+			args.state,
+			repositoryKeys,
+			args.paginationOpts
+		);
+
+		return { ...page, page: page.page.map(withLegacyServiceTier) };
 	}
 });

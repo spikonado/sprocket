@@ -16,12 +16,6 @@ const PRIMARY_PROVIDERS = ['google', 'anthropic', 'openai'] as const;
 
 const PRIMARY_PROVIDER_SET = new Set<string>(PRIMARY_PROVIDERS);
 
-export function fastModeDescription(model: CatalogModel): string {
-	return model.fastMultiplier && model.fastMultiplier > 1
-		? `Faster speeds at ${model.fastMultiplier}x the cost`
-		: 'Faster response speeds';
-}
-
 export function buildModelTabs(
 	models: readonly CatalogModel[],
 	featuredModelIds?: readonly string[]

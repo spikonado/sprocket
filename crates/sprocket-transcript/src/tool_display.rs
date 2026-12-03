@@ -387,14 +387,27 @@ impl<'a> ToolDisplayInput<'a> {
                 .unwrap_or_else(|| "Patch".into()),
             "ask_question" => field("question").unwrap_or("Question").into(),
             "await_question" | "poll_question" => "Waiting for answer".into(),
-            "spawn_subagent" => field("prompt").unwrap_or("Child agent").into(),
-            "control_subagent" => match field("action") {
-                Some("send") => field("prompt").unwrap_or("Message child agent"),
-                Some("stop") => "Stop child agent",
-                Some("answer_question") => "Answered question",
-                _ => field("threadId").unwrap_or("Child agent"),
+            "spawn_subagent" | "control_subagent" => {
+                let summary = if self.name == "spawn_subagent" {
+                    field("prompt").unwrap_or("Child agent")
+                } else {
+                    match field("action") {
+                        Some("send") => field("prompt").unwrap_or("Message child agent"),
+                        Some("stop") => "Stop child agent",
+                        Some("answer_question") => "Answered question",
+                        _ => field("threadId").unwrap_or("Child agent"),
+                    }
+                };
+                let tier = subagent_tier(input).or_else(|| {
+                    self.output
+                        .and_then(|output| output.get("settings"))
+                        .and_then(subagent_tier)
+                });
+                match tier {
+                    Some(tier) => format!("[{tier}] {summary}"),
+                    None => summary.into(),
+                }
             }
-            .into(),
             "poll_subagent" => field("threadId").unwrap_or("Child agent").into(),
             "list_subagents" | "list_subagent_models" => String::new(),
             "list_threads" => field("query").unwrap_or_default().into(),
@@ -615,6 +628,18 @@ impl SessionCommands {
         let history: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
         Some(string(&history, "command")?.to_owned())
     }
+}
+
+fn subagent_tier(value: &Value) -> Option<&str> {
+    string(value, "serviceTier")
+        .filter(|tier| !tier.is_empty())
+        .or_else(|| {
+            value.get("fast").and_then(Value::as_bool).map(
+                |fast| {
+                    if fast { "fast" } else { "standard" }
+                },
+            )
+        })
 }
 
 fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {

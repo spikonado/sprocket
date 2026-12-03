@@ -83,12 +83,19 @@ fn fast_mode_sends_each_providers_service_tier() {
         (CompletionProvider::Chatgpt, "priority"),
     ] {
         assert_eq!(
-            serde_json::Value::Object(super::service_tier_params(provider, true)),
+            serde_json::Value::Object(super::service_tier_params(provider, "fast")),
             serde_json::json!({ "service_tier": tier })
         );
-        assert!(super::service_tier_params(provider, false).is_empty());
     }
-    assert!(super::service_tier_params(CompletionProvider::Claude, true).is_empty());
+    assert_eq!(
+        super::service_tier_params(CompletionProvider::Chatgpt, "ultrafast")["service_tier"],
+        "ultrafast"
+    );
+    assert_eq!(
+        super::service_tier_params(CompletionProvider::Anthropic, "fast")["speed"],
+        "fast"
+    );
+    assert!(super::service_tier_params(CompletionProvider::Claude, "standard").is_empty());
 }
 
 #[test]

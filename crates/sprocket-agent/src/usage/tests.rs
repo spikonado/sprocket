@@ -8,7 +8,7 @@ fn source(fast: bool, long_context_threshold_tokens: Option<u64>) -> UsageSource
     UsageSource {
         provider: CompletionProvider::Spikonado,
         model: "gpt-6.1-sol".to_string(),
-        fast,
+        service_tier: if fast { "fast" } else { "standard" }.into(),
         pricing: UsagePricing {
             cache_write_ttl: Some("30m".to_string()),
             direct_api: Some(DirectApiPricing {
@@ -16,7 +16,7 @@ fn source(fast: bool, long_context_threshold_tokens: Option<u64>) -> UsageSource
                 cache_read: 0.1,
                 cache_write: [("30m".to_string(), 2.5)].into(),
                 output: 10.0,
-                fast_multiplier: 2.0,
+                service_tier_multipliers: [("fast".into(), 2.0)].into(),
                 long_context: long_context_threshold_tokens.map(|threshold_input_tokens| {
                     LongContextPricing {
                         threshold_input_tokens,
@@ -38,7 +38,9 @@ fn reports_the_call_breakdown_in_the_convex_shape() {
         .cache_creation_input_tokens(10_000)
         .reasoning_tokens(400);
 
-    let call = source(true, Some(272_000)).call_usage(usage).unwrap();
+    let call = source(true, Some(272_000))
+        .call_usage(usage, &json!(null))
+        .unwrap();
 
     assert_eq!(
         serde_json::to_value(call).unwrap(),
@@ -66,7 +68,7 @@ fn prices_the_call_like_the_web_usage_page() {
         .cache_creation_input_tokens(10_000)
         .reasoning_tokens(400);
     let source = source(true, Some(272_000));
-    let call = source.call_usage(usage).unwrap();
+    let call = source.call_usage(usage, &json!(null)).unwrap();
 
     let cost = source.cost_usd(&call).unwrap();
     assert!((cost - 0.547).abs() < 1e-9, "{cost}");
@@ -79,7 +81,7 @@ fn prices_the_call_like_the_web_usage_page() {
         ..source
     };
     assert_eq!(
-        unpriced_ttl.cost_usd(&unpriced_ttl.call_usage(usage).unwrap()),
+        unpriced_ttl.cost_usd(&unpriced_ttl.call_usage(usage, &json!(null)).unwrap()),
         None
     );
 }
@@ -88,7 +90,8 @@ fn prices_the_call_like_the_web_usage_page() {
 fn stays_in_the_standard_band_without_a_long_context_price() {
     let usage = Usage::new().input_tokens(300_000).output_tokens(10);
 
-    let call = serde_json::to_value(source(false, None).call_usage(usage).unwrap()).unwrap();
+    let call =
+        serde_json::to_value(source(false, None).call_usage(usage, &json!(null)).unwrap()).unwrap();
 
     assert_eq!(call["longContext"], false);
     assert_eq!(call["serviceTier"], "standard");
@@ -96,5 +99,33 @@ fn stays_in_the_standard_band_without_a_long_context_price() {
 
 #[test]
 fn skips_calls_without_token_counts() {
-    assert_eq!(source(false, None).call_usage(Usage::new()), None);
+    assert_eq!(
+        source(false, None).call_usage(Usage::new(), &json!(null)),
+        None
+    );
+}
+
+#[test]
+fn served_tier_controls_accounting_and_anthropic_speed_is_recognized() {
+    let usage = Usage::new().input_tokens(1_000_000);
+    let mut source = source(true, None);
+    let call = source
+        .call_usage(usage, &json!({"service_tier": "default"}))
+        .unwrap();
+    assert_eq!(call.served_service_tier.as_deref(), Some("standard"));
+    assert_eq!(source.cost_usd(&call), Some(2.0));
+    source.provider = CompletionProvider::Anthropic;
+    let call = source
+        .call_usage(
+            usage,
+            &json!({"usage": {"speed": "fast", "service_tier": "standard"}}),
+        )
+        .unwrap();
+    assert_eq!(call.served_service_tier.as_deref(), Some("fast"));
+    assert_eq!(source.cost_usd(&call), Some(4.0));
+    let call = source
+        .call_usage(usage, &json!({"usage": {"speed": "future-tier"}}))
+        .unwrap();
+    assert_eq!(call.served_service_tier.as_deref(), Some("future-tier"));
+    assert_eq!(source.cost_usd(&call), None);
 }

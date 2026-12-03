@@ -148,28 +148,28 @@ pub(crate) fn provider_failures(
 
 fn usage_source(
     target: &AgentProvider,
-    fast_mode: bool,
+    service_tier: &str,
     pricing: &UsagePricing,
     switch: Option<&ProviderSwitchHandoff>,
 ) -> UsageSource {
-    let (provider, model, fast, pricing) = match switch {
+    let (provider, model, tier, pricing) = match switch {
         Some(switch) => (
             switch.handoff.completion_provider,
             &switch.handoff.selected_model,
-            switch.handoff.fast_mode,
+            switch.handoff.service_tier.as_str(),
             &switch.usage_pricing,
         ),
         None => (
             target.completion_provider,
             &target.model,
-            fast_mode,
+            service_tier,
             pricing,
         ),
     };
     UsageSource {
         provider,
         model: model.clone(),
-        fast: fast && provider.fast_service_tier().is_some(),
+        service_tier: tier.to_string(),
         pricing: pricing.clone(),
     }
 }
@@ -187,6 +187,7 @@ pub(crate) struct AgentProvider {
     thread_id: String,
     model: String,
     model_route: ModelRoute,
+    tier_supported: bool,
     cache_write_ttl: Option<String>,
     chatgpt_client: Option<ChatGptClient>,
     chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
@@ -238,7 +239,7 @@ pub(crate) struct AgentProviderRequest {
     pub(crate) cwd: PathBuf,
     pub(crate) skills: Arc<[WorkspaceSkill]>,
     pub(crate) reasoning_effort: String,
-    pub(crate) fast_mode: bool,
+    pub(crate) service_tier: String,
     pub(crate) context_budget: ContextBudget,
     pub(crate) supports_images: bool,
     pub(crate) usage_pricing: UsagePricing,
@@ -291,7 +292,14 @@ impl AgentProvider {
             .iter()
             .copied()
             .filter(|provider| {
-                *provider != completion_provider && provider.serves(&capabilities.route)
+                *provider != completion_provider
+                    && provider.supports_service_tier(
+                        &context.run.selected_model,
+                        &capabilities.route,
+                        &context.run.service_tier,
+                        &capabilities.service_tiers,
+                        &capabilities.byok_service_tiers,
+                    )
             })
             .collect();
         Self {
@@ -301,6 +309,13 @@ impl AgentProvider {
             thread_id: context.run.thread_id.clone(),
             model: context.run.selected_model.clone(),
             model_route: capabilities.route.clone(),
+            tier_supported: completion_provider.supports_service_tier(
+                &context.run.selected_model,
+                &capabilities.route,
+                &context.run.service_tier,
+                &capabilities.service_tiers,
+                &capabilities.byok_service_tiers,
+            ),
             cache_write_ttl: capabilities.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client,
             chatgpt_credentials,
@@ -404,6 +419,7 @@ impl AgentProvider {
             thread_id: self.thread_id.clone(),
             model: switch.handoff.selected_model.clone(),
             model_route: switch.route.clone(),
+            tier_supported: true,
             cache_write_ttl: switch.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client: self.chatgpt_client.clone(),
             chatgpt_credentials: self.chatgpt_credentials.clone(),
@@ -430,7 +446,8 @@ impl AgentProvider {
         base_instructions: &str,
     ) -> anyhow::Result<DynModel<Completion>> {
         loop {
-            let error = if self.completion_provider.serves(&self.model_route) {
+            let error = if self.tier_supported && self.completion_provider.serves(&self.model_route)
+            {
                 match self
                     .completion_model(runtime, run_id, claim_id, base_instructions)
                     .await
@@ -440,7 +457,7 @@ impl AgentProvider {
                 }
             } else {
                 anyhow!(
-                    "{} does not serve {}",
+                    "{} does not serve {} at the requested service tier",
                     self.completion_provider.as_str(),
                     self.model
                 )
@@ -479,6 +496,7 @@ impl AgentProvider {
             return Err(RunNoLongerActive.into());
         }
         self.completion_provider = next;
+        self.tier_supported = true;
         Ok(true)
     }
 
@@ -644,12 +662,25 @@ fn generation_options(reasoning_effort: &str) -> anyhow::Result<GenerationOption
 // Tier names differ per provider, so they bypass Rig's portable tiers.
 fn service_tier_params(
     provider: CompletionProvider,
-    fast_mode: bool,
+    service_tier: &str,
 ) -> serde_json::Map<String, serde_json::Value> {
-    provider
-        .fast_service_tier()
-        .filter(|_| fast_mode)
-        .map(|tier| serde_json::Map::from_iter([("service_tier".to_string(), tier.into())]))
+    let entry = match (provider, service_tier) {
+        (CompletionProvider::Spikonado, "standard") => Some(("service_tier", "default")),
+        (CompletionProvider::Spikonado, tier) => Some(("service_tier", tier)),
+        (CompletionProvider::Openai | CompletionProvider::Chatgpt, "standard") => {
+            Some(("service_tier", "default"))
+        }
+        (CompletionProvider::Openai | CompletionProvider::Chatgpt, "fast") => {
+            Some(("service_tier", "priority"))
+        }
+        (CompletionProvider::Openai | CompletionProvider::Chatgpt, "ultrafast") => {
+            Some(("service_tier", "ultrafast"))
+        }
+        (CompletionProvider::Anthropic, "fast") => Some(("speed", "fast")),
+        _ => None,
+    };
+    entry
+        .map(|(key, value)| serde_json::Map::from_iter([(key.to_string(), value.into())]))
         .unwrap_or_default()
 }
 
@@ -737,18 +768,18 @@ async fn run_with_completion_model(
         Ok(options) => options,
         Err(error) => return without_summary(AgentProviderResult::Failed { error }),
     };
-    let fast_mode = request.fast_mode;
+    let service_tier = request.service_tier.clone();
     let target_params = |target: &AgentProvider| {
         (
             options.clone(),
-            service_tier_params(target.completion_provider, fast_mode),
+            service_tier_params(target.completion_provider, &service_tier),
         )
     };
     let mut additional_params = if let Some(ProviderSwitchHandoff { handoff, .. }) = &switch {
         match generation_options(&handoff.reasoning_effort) {
             Ok(options) => (
                 options,
-                service_tier_params(handoff.completion_provider, handoff.fast_mode),
+                service_tier_params(handoff.completion_provider, &handoff.service_tier),
             ),
             Err(error) => return without_summary(AgentProviderResult::Failed { error }),
         }
@@ -899,7 +930,7 @@ async fn run_with_completion_model(
         () => {
             usage_source(
                 &target,
-                request.fast_mode,
+                &request.service_tier,
                 &request.usage_pricing,
                 provider_switch
                     .as_ref()
@@ -1045,7 +1076,7 @@ async fn run_with_completion_model(
                             Some(Ok(rig::agent::MultiTurnStreamItem::CompletionCall(call))) => {
                                 transcript.finish_completion_call();
                                 let source = current_usage_source!();
-                                let call_usage = source.call_usage(call.usage);
+                                let call_usage = source.call_usage(call.usage, &call.raw);
                                 generation_tracker.capture(
                                     call.call_index + 1,
                                     &source,

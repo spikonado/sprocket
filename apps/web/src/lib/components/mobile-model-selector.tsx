@@ -1,17 +1,15 @@
-import { Check, Zap } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useId, useState, type RefObject } from 'react';
 import {
 	type CatalogModel,
 	findCatalogModel,
+	modelServiceTiers,
 	reasoningEffortLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
 import ProviderLogo from './provider-logo';
-import ProviderTabs, {
-	buildModelTabs,
-	fastModeDescription,
-	type ModelTabId
-} from './provider-tabs';
+import ProviderTabs, { buildModelTabs, type ModelTabId } from './provider-tabs';
+import ServiceTierSelector from './service-tier-selector';
 import MobileSelectorSheet from './ui/mobile-selector-sheet';
 import { cn } from '$lib/utils';
 
@@ -20,7 +18,7 @@ export default function MobileModelSelector({
 	featuredModelIds,
 	modelId,
 	reasoningEffort,
-	fastMode,
+	serviceTier,
 	onApply,
 	onDismiss,
 	returnFocusRef
@@ -29,18 +27,17 @@ export default function MobileModelSelector({
 	featuredModelIds?: readonly string[];
 	modelId: string;
 	reasoningEffort: string;
-	fastMode: boolean;
-	onApply: (model: CatalogModel, effort: string, fast: boolean) => void;
+	serviceTier: string;
+	onApply: (model: CatalogModel, effort: string, tier: string) => void;
 	onDismiss: () => void;
 	returnFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
 	const [draftId, setDraftId] = useState(modelId);
 	const [draftEffort, setDraftEffort] = useState(reasoningEffort);
-	const [draftFast, setDraftFast] = useState(fastMode);
+	const [draftServiceTier, setDraftServiceTier] = useState(serviceTier);
 	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
 	const panelId = useId();
 	const model = findCatalogModel(models, draftId) ?? models[0];
-	const fastAvailable = model?.supportsFastMode;
 	const tabs = buildModelTabs(models, featuredModelIds);
 	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
 
@@ -58,7 +55,7 @@ export default function MobileModelSelector({
 					data-ph-capture-attribute-reasoning_effort={draftEffort}
 					disabled={!model}
 					onClick={() => {
-						if (model) onApply(model, draftEffort, Boolean(fastAvailable && draftFast));
+						if (model) onApply(model, draftEffort, draftServiceTier);
 					}}
 				>
 					Done
@@ -96,7 +93,9 @@ export default function MobileModelSelector({
 								setDraftId(candidate.id);
 								setDraftEffort(candidate.defaultReasoningEffort);
 
-								if (!candidate.supportsFastMode) setDraftFast(false);
+								if (!modelServiceTiers(candidate).includes(draftServiceTier)) {
+									setDraftServiceTier('standard');
+								}
 							}}
 						>
 							<ProviderLogo provider={candidate.provider} className="size-4 shrink-0" />
@@ -143,36 +142,14 @@ export default function MobileModelSelector({
 					</div>
 				</div>
 			) : null}
-			{model && fastAvailable ? (
-				<button
-					type="button"
-					role="switch"
-					aria-checked={draftFast}
-					aria-label="Fast mode"
-					data-ph-capture-attribute-action="toggle_fast_mode"
-					className="focus-visible:ring-ring flex min-h-14 w-full items-center gap-3 border-t border-[var(--hairline)] px-1 py-4 text-left outline-none focus-visible:ring-2"
-					onClick={() => setDraftFast(!draftFast)}
-				>
-					<Zap className="size-5 shrink-0 text-amber-500" />
-					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-						<span className="text-sm font-semibold">Fast mode</span>
-						<span className="text-muted-foreground text-xs">{fastModeDescription(model)}</span>
-					</span>
-					<span
-						className={cn(
-							'inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5',
-							draftFast ? 'bg-accent-strong' : 'bg-hover-fill-strong'
-						)}
-						aria-hidden="true"
-					>
-						<span
-							className={cn(
-								'bg-background size-5 rounded-full transition-transform',
-								draftFast && 'translate-x-5'
-							)}
-						/>
-					</span>
-				</button>
+			{model ? (
+				<div className="border-t border-[var(--hairline)] px-1 py-4">
+					<ServiceTierSelector
+						model={model}
+						value={draftServiceTier}
+						onChange={setDraftServiceTier}
+					/>
+				</div>
 			) : null}
 		</MobileSelectorSheet>
 	);

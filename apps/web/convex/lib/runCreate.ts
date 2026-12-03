@@ -36,6 +36,7 @@ import {
 	type vReasoningEffort
 } from '@convex/lib/validators';
 import { withRunExecution, getRunExecutionState } from '@convex/lib/runExecution';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 
 export type QueuedRunRequest = {
 	userId: string;
@@ -48,7 +49,8 @@ export type QueuedRunRequest = {
 	selectedModel: string;
 	completionProvider: CompletionProvider;
 	reasoningEffort: Infer<typeof vReasoningEffort>;
-	fastMode: boolean;
+	serviceTier?: string;
+	fastMode?: boolean;
 	executionSecret: string;
 	agentVersion?: string;
 	client?: AnalyticsClient;
@@ -177,7 +179,7 @@ export async function createQueuedRunRecord(
 			selectedModel: args.selectedModel,
 			completionProvider: args.completionProvider,
 			reasoningEffort: args.reasoningEffort,
-			fastMode: args.fastMode,
+			serviceTier: requestedServiceTier(args),
 			cwd: parentThread?.cwd,
 			lastMessageAt: now
 		});
@@ -194,7 +196,7 @@ export async function createQueuedRunRecord(
 				model: args.selectedModel,
 				provider: args.completionProvider,
 				reasoning_effort: args.reasoningEffort,
-				fast_mode: args.fastMode,
+				requested_service_tier: requestedServiceTier(args),
 				client: args.client ?? null,
 				app_version: args.agentVersion ?? null
 			}
@@ -277,7 +279,7 @@ export async function createQueuedRunRecord(
 		selectedModel: args.selectedModel,
 		completionProvider: args.completionProvider,
 		reasoningEffort: args.reasoningEffort,
-		fastMode: args.fastMode
+		serviceTier: requestedServiceTier(args)
 	};
 
 	if (args.agentVersion) runRecord.agentVersion = args.agentVersion;
@@ -329,7 +331,8 @@ export async function createQueuedRunRecord(
 		selectedModel: args.selectedModel,
 		completionProvider: args.completionProvider,
 		reasoningEffort: args.reasoningEffort,
-		fastMode: args.fastMode,
+		serviceTier: requestedServiceTier(args),
+		fastMode: undefined,
 		lastMessageAt: Date.now()
 	};
 
@@ -393,7 +396,7 @@ async function reconcileExistingQueuedRun(
 			existingThread.repositoryKey !== args.repositoryKey.trim()) ||
 		existingRun.selectedModel !== args.selectedModel ||
 		existingRun.reasoningEffort !== args.reasoningEffort ||
-		existingRun.fastMode !== args.fastMode ||
+		requestedServiceTier(existingRun) !== requestedServiceTier(args) ||
 		!continuationMatches
 	) {
 		throw agentError('SUBMISSION_OWNED_BY_ANOTHER_RUN');
@@ -451,7 +454,8 @@ export async function finalizeFailedQueuedStart(
 		selectedModel: string;
 		completionProvider: CompletionProvider;
 		reasoningEffort: Infer<typeof vReasoningEffort>;
-		fastMode: boolean;
+		serviceTier?: string;
+		fastMode?: boolean;
 		lastError: string;
 		executionSecret: string;
 	}
@@ -466,7 +470,7 @@ export async function finalizeFailedQueuedStart(
 		run.selectedModel !== args.selectedModel ||
 		(run.completionProvider ?? 'spikonado') !== args.completionProvider ||
 		run.reasoningEffort !== args.reasoningEffort ||
-		run.fastMode !== args.fastMode
+		requestedServiceTier(run) !== requestedServiceTier(args)
 	) {
 		return 'standDown';
 	}

@@ -18,7 +18,7 @@ pub(crate) struct ThreadSettings {
     pub repository_key: String,
     selected_model: String,
     reasoning_effort: String,
-    fast_mode: bool,
+    service_tier: String,
     #[serde(default)]
     completion_provider: CompletionProvider,
 }
@@ -28,7 +28,7 @@ impl ThreadSettings {
         ModelSettings {
             model: self.selected_model,
             reasoning: self.reasoning_effort,
-            fast: self.fast_mode,
+            service_tier: self.service_tier,
             provider: self.completion_provider,
         }
     }

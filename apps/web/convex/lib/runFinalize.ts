@@ -1,4 +1,5 @@
 import type { Doc } from '@convex/_generated/dataModel';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 import type { MutationCtx } from '@convex/_generated/server';
 import { v, type Infer } from 'convex/values';
 import {
@@ -147,7 +148,7 @@ export async function finalizeRunRecord(
 		model: run.selectedModel,
 		provider: run.completionProvider ?? 'spikonado',
 		reasoning_effort: run.reasoningEffort,
-		fast_mode: run.fastMode,
+		requested_service_tier: requestedServiceTier(run),
 		client: run.client ?? null,
 		app_version: run.agentVersion ?? null
 	};

@@ -17,7 +17,7 @@ import {
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { INBOX_STATES, type InboxState } from '@convex/lib/inboxState';
-import schema from '@convex/schema';
+import { vThreadRecord } from '@convex/lib/docs';
 import { deleteThread, deleteThreadDataBatch } from '@convex/lib/threadDeletion';
 import {
 	listDirectChildrenPage,
@@ -33,6 +33,7 @@ import {
 	threadSummary
 } from '@convex/lib/threadListing';
 import { vListThreadsPayload, vListThreadsResult } from '@convex/lib/validators';
+import { withLegacyServiceTier } from '@convex/lib/serviceTier';
 
 const MAX_ATOMIC_MOVE_DESCENDANTS = 1000;
 const AGENT_LIST_PAGE_SIZE = 32;
@@ -60,9 +61,12 @@ export const getByThreadId = query({
 	args: {
 		threadId: v.id('threadRecords')
 	},
-	returns: v.union(schema.doc('threadRecords'), v.null()),
-	handler: async (ctx, args) =>
-		await findOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId)
+	returns: v.union(vThreadRecord, v.null()),
+	handler: async (ctx, args) => {
+		const thread = await findOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId);
+
+		return thread ? withLegacyServiceTier(thread) : null;
+	}
 });
 
 export const rename = mutation({
@@ -206,12 +210,14 @@ export const listChildren = query({
 		threadId: v.id('threadRecords'),
 		paginationOpts: paginationOptsValidator
 	},
-	returns: paginationResultValidator(schema.doc('threadRecords')),
+	returns: paginationResultValidator(vThreadRecord),
 	handler: async (ctx, args) => {
 		const userId = await getUserId(ctx);
 		await getOwnedThreadRecord(ctx.db, userId, args.threadId);
 
-		return await listDirectChildrenPage(ctx, userId, args.threadId, args.paginationOpts);
+		const page = await listDirectChildrenPage(ctx, userId, args.threadId, args.paginationOpts);
+
+		return { ...page, page: page.page.map(withLegacyServiceTier) };
 	}
 });
 

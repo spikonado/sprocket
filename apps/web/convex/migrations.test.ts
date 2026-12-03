@@ -13,6 +13,51 @@ import { getOrCreateTranscriptState, getTranscriptState } from '@convex/lib/tran
 
 const DAY = 86_400_000;
 
+test('service tier migrations preserve canonical tiers and replace legacy fast mode', async () => {
+	vi.useFakeTimers();
+	const t = initConvexTest();
+	const legacy = await seedThreadRecord(t, 'user_alice', 'legacy');
+	const canonical = await seedThreadRecord(t, 'user_alice', 'canonical');
+	await t.run(async (ctx) => {
+		for (const [threadId, serviceTier] of [
+			[legacy, undefined],
+			[canonical, 'priority']
+		] as const) {
+			await ctx.db.patch('threadRecords', threadId, { serviceTier, fastMode: true });
+
+			const runs = await ctx.db
+				.query('runs')
+				.withIndex('by_threadId', (q) => q.eq('threadId', threadId))
+				.collect();
+
+			for (const run of runs) await ctx.db.patch('runs', run._id, { serviceTier, fastMode: true });
+		}
+	});
+	await t.mutation(internal.migrations.backfillThreadServiceTier, {});
+	await t.mutation(internal.migrations.backfillRunServiceTier, {});
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	await t.run(async (ctx) => {
+		for (const [threadId, tier] of [
+			[legacy, 'fast'],
+			[canonical, 'priority']
+		] as const) {
+			const thread = await ctx.db.get('threadRecords', threadId);
+
+			const runs = await ctx.db
+				.query('runs')
+				.withIndex('by_threadId', (q) => q.eq('threadId', threadId))
+				.collect();
+
+			expect(thread).toMatchObject({ serviceTier: tier });
+			expect(thread).not.toHaveProperty('fastMode');
+			expect(runs).toHaveLength(1);
+			expect(runs[0]).toMatchObject({ serviceTier: tier });
+			expect(runs[0]).not.toHaveProperty('fastMode');
+		}
+	});
+	vi.useRealTimers();
+});
+
 test('run prefixes MCP server IDs and moves their preferences, policies and credentials', async () => {
 	vi.useFakeTimers();
 	vi.stubEnv('WORKOS_API_KEY', 'sk_workos_test');

@@ -1,4 +1,5 @@
 import type { Doc, Id } from '@convex/_generated/dataModel';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import type { Infer } from 'convex/values';
 import type { vProviderHandoff } from '@convex/lib/docs';
@@ -146,7 +147,8 @@ export async function getProviderHandoff(
 			completionProvider,
 			selectedModel: source.selectedModel,
 			reasoningEffort: source.reasoningEffort,
-			fastMode: source.fastMode
+			serviceTier: requestedServiceTier(source),
+			fastMode: requestedServiceTier(source) === 'fast'
 		};
 	}
 

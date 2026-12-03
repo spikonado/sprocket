@@ -44,12 +44,12 @@ export function resolveSubmissionId(args: {
 	prompt: string;
 	fileIds: Id<'files'>[];
 	reasoningEffort: AgentRunRequest['reasoningEffort'];
-	fastMode: AgentRunRequest['fastMode'];
+	serviceTier: AgentRunRequest['serviceTier'];
 	recoveredSubmission?: {
 		prompt: string;
 		fileIds?: Id<'files'>[];
 		reasoningEffort: AgentRunRequest['reasoningEffort'];
-		fastMode: AgentRunRequest['fastMode'];
+		serviceTier: AgentRunRequest['serviceTier'];
 		selectedModel: AgentRunRequest['selectedModel'];
 		submissionId: string;
 		continuationOfRunId?: Id<'runs'>;
@@ -76,7 +76,7 @@ export function resolveSubmissionId(args: {
 		recoveredSubmission?.prompt === args.prompt &&
 		recoveredSubmission.selectedModel === args.selectedModel &&
 		recoveredSubmission.reasoningEffort === args.reasoningEffort &&
-		recoveredSubmission.fastMode === args.fastMode &&
+		recoveredSubmission.serviceTier === args.serviceTier &&
 		recoveredSubmission.continuationOfRunId === args.continuationOfRunId &&
 		areFileIdsEqual(recoveredSubmission.fileIds, args.fileIds)
 		? recoveredSubmission.submissionId
@@ -109,7 +109,7 @@ export function launchAgentRun(args: {
 	fileIds: Id<'files'>[];
 	selectedModel: AgentRunRequest['selectedModel'];
 	reasoningEffort: AgentRunRequest['reasoningEffort'];
-	fastMode: AgentRunRequest['fastMode'];
+	serviceTier: AgentRunRequest['serviceTier'];
 	submissionId: string;
 	workspacePath: string;
 	continuationOfRunId?: Id<'runs'>;
@@ -120,7 +120,7 @@ export function launchAgentRun(args: {
 		fileIds: args.fileIds,
 		selectedModel: args.selectedModel,
 		reasoningEffort: args.reasoningEffort,
-		fastMode: args.fastMode,
+		serviceTier: args.serviceTier,
 		submissionId: args.submissionId,
 		workspacePath: args.workspacePath,
 		client: analyticsClient()

@@ -109,6 +109,7 @@ describe('provider handoff provenance', () => {
 				completionProvider: source,
 				selectedModel: 'old-model',
 				reasoningEffort: 'high',
+				serviceTier: 'fast',
 				fastMode: true
 			});
 			expect(context.run).toMatchObject({
@@ -152,6 +153,7 @@ describe('provider handoff provenance', () => {
 				completionProvider: provider,
 				selectedModel: 'old-model',
 				reasoningEffort: 'high',
+				serviceTier: 'fast',
 				fastMode: true
 			});
 			await t.run(async (ctx) => {

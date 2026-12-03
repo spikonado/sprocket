@@ -11,13 +11,39 @@ use crate::types::CompletionProvider;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(from = "SubagentSettingsWire")]
 pub struct SubagentSettings {
     pub model: String,
     pub reasoning: String,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub fast: bool,
+    pub service_tier: String,
     #[serde(skip_serializing)]
     pub completion_provider: CompletionProvider,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubagentSettingsWire {
+    model: String,
+    reasoning: String,
+    #[serde(default)]
+    service_tier: Option<String>,
+    #[serde(default)]
+    fast: bool,
+    #[serde(default)]
+    completion_provider: CompletionProvider,
+}
+
+impl From<SubagentSettingsWire> for SubagentSettings {
+    fn from(wire: SubagentSettingsWire) -> Self {
+        Self {
+            model: wire.model,
+            reasoning: wire.reasoning,
+            service_tier: wire
+                .service_tier
+                .unwrap_or_else(|| if wire.fast { "fast" } else { "standard" }.into()),
+            completion_provider: wire.completion_provider,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -110,7 +136,7 @@ pub struct SubagentLaunchRequest {
     pub selected_model: String,
     pub completion_provider: CompletionProvider,
     pub reasoning_effort: String,
-    pub fast_mode: bool,
+    pub service_tier: String,
     pub continuation_of_run_id: Option<String>,
     pub client: Option<String>,
     pub posthog_session_id: Option<String>,

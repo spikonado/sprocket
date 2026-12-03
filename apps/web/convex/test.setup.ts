@@ -332,7 +332,7 @@ export async function seedThreadRecord(
 			repositoryKey,
 			selectedModel: 'gpt-5.6-sol',
 			reasoningEffort: 'medium',
-			fastMode: false,
+			serviceTier: 'standard',
 			lastMessageAt: Date.now()
 		});
 
@@ -344,7 +344,7 @@ export async function seedThreadRecord(
 			executionSecretHash: 'fixture',
 			selectedModel: 'gpt-5.6-sol',
 			reasoningEffort: 'medium',
-			fastMode: false,
+			serviceTier: 'standard',
 			completedAt: Date.now()
 		});
 
@@ -377,6 +377,7 @@ export async function insertQueuedRun(
 		completionProvider?: CompletionProvider;
 		reasoningEffort?: 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 		fastMode?: boolean;
+		serviceTier?: string;
 		machineId?: string;
 		continuationOfRunId?: Id<'runs'>;
 		automaticRecovery?: boolean;
@@ -394,7 +395,8 @@ export async function insertQueuedRun(
 		selectedModel: args.selectedModel ?? 'gpt-5.6-sol',
 		completionProvider: args.completionProvider ?? 'spikonado',
 		reasoningEffort: args.reasoningEffort ?? 'medium',
-		fastMode: args.fastMode ?? false,
+		serviceTier: args.serviceTier ?? (args.fastMode === undefined ? 'standard' : undefined),
+		fastMode: args.fastMode,
 		executionSecret: args.executionSecret,
 		machineId: args.machineId
 	};

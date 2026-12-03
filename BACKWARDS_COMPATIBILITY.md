@@ -4,6 +4,10 @@ Clients older than v0.4.2 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
+### Service tiers
+
+Clients released through v0.5.3 send `fastMode` for runs and `fast` for subagents, and read those booleans from run context, handoffs, and thread settings. The API accepts them and derives them from `serviceTier` in responses. Remove those API shims once the minimum supported release uses `serviceTier`. Remove stored `fastMode` fields and their read fallback after that gate passes and both service tier backfills finish.
+
 ### Transcript part format
 
 Released v0.5.x agents send completion `work`, separate `toolInvocations`, and section metadata on `beginToolJob`. Keep accepting those arguments. Current agents put `toolInvocationId` on each completion call item and send no section data. Completion `sections` are ignored, as described in "Retired transcript section summaries".
@@ -279,12 +283,13 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - `numResults` on `web_search` payloads, which released agents still send. Search ignores it.
 - Single-target `poll_cmd` (`sessionId`), `poll_subagent` (`threadId`, `cursor`) and `poll_pr` (`repository`, `number`, `cursor`) payloads and their single-object results, from before each poll took a list of targets. Released agents still send them.
 - The retired `list_subagent_models` tool kind, including `defaultModelId`, `defaultFast`, and model `label`, `vendor` and `supportsImages` on its results.
-- `lastError: null`, empty `pendingQuestions`, `settings.fast: false` and `settings.completionProvider` on subagent tool results, and `hasMore` on `list_subagents` results.
+- `lastError: null`, empty `pendingQuestions`, `settings.fast` and `settings.completionProvider` on subagent tool results, and `hasMore` on `list_subagents` results. Historical subagent tool inputs and job results can use `fast` without `serviceTier`.
 - The retired `list_subagents` tool kind, with its payloads and results.
 - Completion items without `startedAt`, `completedAt` or `streamId`, and local parts without `createdAt`.
 - `completionProvider: 'chatgpt'` on threads and runs. Local SIWC runs use the same ID, so `chatgpt` stays in `completionProviderIds`.
 - Settled-tool output and section assignments of jobs without section metadata, which reconciliation preserves.
 - Local readers of `scrape_url` and `read_skill` `truncated`, `jobId` pairing and command parts without input.
 - `project-attachments.json` records without `lastMessageSentAt`, which load as 0 so those projects sort by `lastUsedAt`.
+- `run-recovery.json` launch requests with `fastMode`, decoded as service tier `fast` or `standard`.
 - Tool-output images cached before they were fitted for models, which `replay_image_output` fits on replay.
 - Prompt attachments with only a Convex `storageId`, and sometimes a `url`, from before attachments moved to R2. Convex and local transcript caches keep them, and the UI and agent treat them as deleted files.

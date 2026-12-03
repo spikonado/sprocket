@@ -20,7 +20,8 @@ const modelCatalog: ModelCatalog = {
 			autoHandoffTokenLimit: 80_000,
 			reasoningEfforts: ['low', 'medium'],
 			defaultReasoningEffort: 'medium',
-			supportsFastMode: true
+			serviceTiers: ['standard', 'fast'],
+			byokServiceTiers: ['priority']
 		},
 		{
 			id: 'model-two',
@@ -31,7 +32,8 @@ const modelCatalog: ModelCatalog = {
 			autoHandoffTokenLimit: 80_000,
 			reasoningEfforts: ['high'],
 			defaultReasoningEffort: 'high',
-			supportsFastMode: false
+			serviceTiers: ['standard'],
+			byokServiceTiers: []
 		}
 	]
 };
@@ -670,25 +672,27 @@ describe('PromptComposer mobile selectors', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('applies model, reasoning, and speed together after Done', async () => {
+	it('applies model, reasoning, and tier together after Done', async () => {
 		const { props } = renderComposer({
 			modelCatalog,
 			selectedModel: 'model-one',
 			selectedReasoningEffort: 'medium',
 			onSelectedModelChange: vi.fn(),
 			onSelectedReasoningEffortChange: vi.fn(),
-			onFastModeChange: vi.fn()
+			onServiceTierChange: vi.fn()
 		});
 
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		const sheet = screen.getByRole('dialog', { name: 'Model settings' });
 		await click(within(sheet).getByRole('button', { name: 'Low' }));
-		await click(within(sheet).getByRole('switch', { name: 'Fast mode' }));
+		await click(within(sheet).getByRole('button', { name: 'Fast' }));
 		expect(props.onSelectedModelChange).not.toHaveBeenCalled();
+		expect(props.onSelectedReasoningEffortChange).not.toHaveBeenCalled();
+		expect(props.onServiceTierChange).not.toHaveBeenCalled();
 		await click(within(sheet).getByRole('button', { name: 'Done' }));
 		expect(props.onSelectedModelChange).toHaveBeenCalledWith('model-one');
 		expect(props.onSelectedReasoningEffortChange).toHaveBeenCalledWith('low');
-		expect(props.onFastModeChange).toHaveBeenCalledWith(true);
+		expect(props.onServiceTierChange).toHaveBeenCalledWith('fast');
 	});
 
 	it('resets reasoning for a new model and discards edits on close', async () => {
@@ -700,13 +704,15 @@ describe('PromptComposer mobile selectors', () => {
 		});
 
 		await click(screen.getByRole('button', { name: 'Select model' }));
+		await click(screen.getByRole('button', { name: 'Fast' }));
 		await click(screen.getByRole('button', { name: 'Model Two' }));
 		expect(screen.getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
-		expect(screen.queryByRole('switch')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Standard', pressed: true })).toBeTruthy();
 		await click(screen.getByRole('button', { name: 'Close model settings' }));
 		expect(props.onSelectedModelChange).not.toHaveBeenCalled();
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		expect(screen.getByRole('button', { name: 'Model One', pressed: true })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Standard', pressed: true })).toBeTruthy();
 	});
 
 	it('switches tabs and keeps draft reasoning controls visible', async () => {
@@ -738,7 +744,9 @@ describe('PromptComposer model selection', () => {
 
 		rerender({ ...props, modelCatalog: { ...modelCatalog, defaultModelId: 'model-two' } });
 
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model Two · High');
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
+			'Model Two · High · Standard'
+		);
 	});
 
 	it('uses the fallback model default reasoning', async () => {
@@ -754,7 +762,9 @@ describe('PromptComposer model selection', () => {
 			selectedReasoningEffort: 'low'
 		});
 
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model One · Medium');
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
+			'Model One · Medium · Standard'
+		);
 	});
 
 	it("fills unset reasoning with the model's own default", () => {
@@ -775,13 +785,13 @@ describe('PromptComposer model selection', () => {
 			onSelectedReasoningEffortChange
 		});
 		const trigger = screen.getByRole('button', { name: 'Select model' });
-		expect(trigger.textContent).toBe('Model One · Medium');
+		expect(trigger.title).toBe('Model One · Medium · Standard');
 		await click(trigger);
 		const menu = screen.getByRole('dialog', { name: 'Model' });
 		await click(within(menu).getByRole('button', { name: 'Model Two' }));
 		expect(onSelectedModelChange).toHaveBeenCalledWith('model-two');
 		expect(onSelectedReasoningEffortChange).toHaveBeenCalledWith('high');
-		expect(trigger.textContent).toBe('Model Two · High');
+		expect(trigger.title).toBe('Model Two · High · Standard');
 		const settings = within(menu).getByRole('group', { name: 'Reasoning for Model Two' });
 		expect(within(settings).getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
 		await pressKey(document, { key: 'Escape' });
@@ -800,8 +810,8 @@ describe('PromptComposer model selection', () => {
 		const settings = screen.getByRole('group', { name: 'Reasoning for Model One' });
 		expect(within(settings).getByRole('button', { name: 'Low', pressed: true })).toBeTruthy();
 		await click(within(settings).getByRole('button', { name: 'Medium', pressed: false }));
-		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
-			'Model One · Medium'
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
+			'Model One · Medium · Standard'
 		);
 	});
 
@@ -821,8 +831,8 @@ describe('PromptComposer model selection', () => {
 		const menu = screen.getByRole('dialog', { name: 'Model' });
 		expect(document.activeElement).toBe(within(menu).getByRole('button', { name: 'Model One' }));
 		await click(within(menu).getByRole('button', { name: 'Model Two', pressed: false }));
-		expect(screen.getByRole('button', { name: 'Select model' }).textContent).toBe(
-			'Model Two · High'
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
+			'Model Two · High · Standard'
 		);
 		await pressKey(document, { key: 'Escape' });
 		await click(screen.getByRole('button', { name: 'Select model' }));
@@ -874,80 +884,75 @@ describe('PromptComposer model selection', () => {
 		expect(within(menu).queryByRole('button', { name: 'Model One' })).toBeNull();
 		await click(within(menu).getByRole('tab', { name: 'Google' }));
 		expect(within(menu).getByRole('button', { name: 'Gemini 4 Neon' })).toBeTruthy();
-		expect(within(menu).getByText('BYOK')).toBeTruthy();
+		expect(
+			within(within(menu).getByRole('button', { name: 'Gemini 4 Neon' })).getByText('BYOK')
+		).toBeTruthy();
 		await click(within(menu).getByRole('tab', { name: 'More' }));
 		expect(within(menu).getByRole('button', { name: 'Muse Wonder Full' })).toBeTruthy();
 	});
-
-	it.each([true, false])(
-		'shows provider-managed models with only their supported speed controls (Fast: %s)',
-		async (supportsFastMode) => {
-			renderComposer({
-				modelCatalog: {
-					...modelCatalog,
-					models: [
-						{
-							...modelCatalog.models[0],
-							reasoningEfforts: ['none'],
-							defaultReasoningEffort: 'none',
-							supportsFastMode,
-							fastMultiplier: 2
-						}
-					]
-				},
-				selectedModel: 'model-one',
-				selectedReasoningEffort: 'none'
-			});
-			const trigger = screen.getByRole('button', { name: 'Select model' });
-			expect(trigger.textContent).toBe('Model One');
-			await click(trigger);
-			const menu = screen.getByRole('dialog', { name: 'Model' });
-			expect(within(menu).getAllByRole('button')).toHaveLength(1);
-
-			if (supportsFastMode) {
-				expect(within(menu).getByText('Faster speeds at 2x the cost')).toBeTruthy();
-				await click(within(menu).getByRole('switch', { name: 'Fast mode' }));
-				expect(trigger.textContent).toBe('Model One · Fast');
-			} else {
-				expect(within(menu).getByRole('button', { name: 'Model One', pressed: true })).toBeTruthy();
-			}
-		}
-	);
 });
 
-describe('PromptComposer Fast mode', () => {
-	it('offers and toggles Fast for a supported model', async () => {
-		const onFastModeChange = vi.fn();
+describe('PromptComposer service tiers', () => {
+	it('offers gateway and BYOK tiers and selects either', async () => {
+		const onServiceTierChange = vi.fn();
 		renderComposer({
 			modelCatalog,
 			selectedModel: 'model-one',
 			selectedReasoningEffort: 'medium',
-			onFastModeChange
+			onServiceTierChange
 		});
 
 		const trigger = screen.getByRole('button', { name: 'Select model' });
 		await click(trigger);
-		const toggle = screen.getByRole('switch', { name: 'Fast mode' });
-		expect(toggle.getAttribute('aria-checked')).toBe('false');
-		await click(toggle);
-		expect(onFastModeChange).toHaveBeenCalledWith(true);
-		expect(toggle.getAttribute('aria-checked')).toBe('true');
-		expect(trigger.textContent).toBe('Model One · Medium · Fast');
+		const tiers = screen.getByRole('group', { name: 'Service tier for Model One' });
+		await click(within(tiers).getByRole('button', { name: 'Fast' }));
+		expect(onServiceTierChange).toHaveBeenCalledWith('fast');
+		expect(trigger.title).toBe('Model One · Medium · Fast');
+		await click(within(tiers).getByRole('button', { name: /Priority\s*BYOK/ }));
+		expect(onServiceTierChange).toHaveBeenCalledWith('priority');
+		expect(trigger.title).toBe('Model One · Medium · Priority');
 	});
 
-	it('turns Fast off only when the model does not support it', async () => {
-		const onFastModeChange = vi.fn();
+	it('resets an unsupported tier when switching models', async () => {
+		const onServiceTierChange = vi.fn();
 		renderComposer({
 			modelCatalog,
-			selectedModel: 'model-two',
-			selectedReasoningEffort: 'high',
-			fastMode: true,
-			onFastModeChange
+			selectedModel: 'model-one',
+			selectedReasoningEffort: 'medium',
+			serviceTier: 'priority',
+			onServiceTierChange
 		});
 
-		expect(onFastModeChange).toHaveBeenCalledWith(false);
 		await click(screen.getByRole('button', { name: 'Select model' }));
-		expect(screen.queryByRole('switch')).toBeNull();
+		await click(screen.getByRole('button', { name: 'Model Two' }));
+		expect(onServiceTierChange).toHaveBeenCalledWith('standard');
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
+			'Model Two · High · Standard'
+		);
+	});
+
+	it('resets a tier removed from the catalog', () => {
+		const onServiceTierChange = vi.fn();
+
+		const { props, rerender } = renderComposer({
+			modelCatalog,
+			selectedModel: 'model-one',
+			selectedReasoningEffort: 'medium',
+			serviceTier: 'priority',
+			onServiceTierChange
+		});
+
+		rerender({
+			...props,
+			modelCatalog: {
+				...modelCatalog,
+				models: [{ ...modelCatalog.models[0], byokServiceTiers: [] }, modelCatalog.models[1]]
+			}
+		});
+		expect(onServiceTierChange).toHaveBeenCalledWith('standard');
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
+			'Model One · Medium · Standard'
+		);
 	});
 });
 

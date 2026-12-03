@@ -195,7 +195,7 @@ struct ModelCall<'a> {
     model: &'a str,
     turn: Option<usize>,
     reasoning_effort: &'a str,
-    fast_mode: bool,
+    requested_service_tier: &'a str,
     usage: Option<&'a ModelCallUsage>,
     cost_usd: Option<f64>,
     finish_reason: Option<&'a FinishReason>,
@@ -347,7 +347,7 @@ impl GenerationTracker {
             model: &source.model,
             turn: None,
             reasoning_effort,
-            fast_mode: source.fast,
+            requested_service_tier: &source.service_tier,
             usage: None,
             cost_usd: None,
             finish_reason: None,
@@ -552,8 +552,9 @@ fn model_call_properties(
     set("provider", to_json(call.provider));
     set("turn", json!(call.turn));
     set("reasoning_effort", json!(call.reasoning_effort));
-    set("fast_mode", json!(call.fast_mode));
+    set("requested_service_tier", json!(call.requested_service_tier));
     if let Some(usage) = call.usage {
+        set("served_service_tier", json!(usage.served_service_tier));
         set("input_tokens", json!(usage.input_tokens));
         set("cache_read_tokens", json!(usage.cache_read_tokens));
         set("cache_write_tokens", json!(usage.cache_write_tokens));

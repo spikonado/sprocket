@@ -32,18 +32,21 @@ fn model_call_properties_describe_the_call() {
     let source = UsageSource {
         provider: CompletionProvider::Spikonado,
         model: "gpt-5".to_string(),
-        fast: false,
+        service_tier: "standard".into(),
         pricing: UsagePricing::default(),
     };
     let usage = source
-        .call_usage(Usage::new().input_tokens(120).output_tokens(30))
+        .call_usage(
+            Usage::new().input_tokens(120).output_tokens(30),
+            &json!(null),
+        )
         .unwrap();
     let call = ModelCall {
         provider: CompletionProvider::Spikonado,
         model: "gpt-5",
         turn: Some(2),
         reasoning_effort: "high",
-        fast_mode: true,
+        requested_service_tier: "fast",
         usage: Some(&usage),
         cost_usd: Some(0.25),
         finish_reason: None,
@@ -59,7 +62,7 @@ fn model_call_properties_describe_the_call() {
     assert_eq!(properties["provider"], "spikonado");
     assert_eq!(properties["turn"], 2);
     assert_eq!(properties["reasoning_effort"], "high");
-    assert_eq!(properties["fast_mode"], true);
+    assert_eq!(properties["requested_service_tier"], "fast");
     assert_eq!(properties["input_tokens"], 120);
     assert_eq!(properties["output_tokens"], 30);
     assert_eq!(properties["cost_usd"], 0.25);
@@ -85,18 +88,21 @@ fn handoff_properties_total_the_writing_calls() {
     let source = UsageSource {
         provider: CompletionProvider::Claude,
         model: "claude-opus".to_string(),
-        fast: false,
+        service_tier: "standard".into(),
         pricing: UsagePricing::default(),
     };
     let usage = source
-        .call_usage(Usage::new().input_tokens(200_000).output_tokens(3_000))
+        .call_usage(
+            Usage::new().input_tokens(200_000).output_tokens(3_000),
+            &json!(null),
+        )
         .unwrap();
     let call = |cost_usd| ModelCall {
         provider: source.provider,
         model: &source.model,
         turn: Some(1),
         reasoning_effort: "medium",
-        fast_mode: false,
+        requested_service_tier: "standard",
         usage: Some(&usage),
         cost_usd,
         finish_reason: None,
@@ -226,7 +232,7 @@ fn run_totals_summarize_priced_and_unpriced_calls() {
     let source = UsageSource {
         provider: CompletionProvider::Spikonado,
         model: "gpt-5".to_string(),
-        fast: false,
+        service_tier: "standard".into(),
         pricing: UsagePricing::default(),
     };
     let usage = source
@@ -235,6 +241,7 @@ fn run_totals_summarize_priced_and_unpriced_calls() {
                 .input_tokens(100)
                 .output_tokens(40)
                 .cached_input_tokens(25),
+            &json!(null),
         )
         .unwrap();
     let mut totals = RunTotals::default();

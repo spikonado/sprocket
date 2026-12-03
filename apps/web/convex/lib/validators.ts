@@ -38,7 +38,7 @@ export type CompletionProvider = (typeof completionProviderIds)[number];
 
 export const vCompletionProvider = v.union(...literals(completionProviderIds));
 
-export const vServiceTier = v.union(v.literal('standard'), v.literal('fast'));
+export const vServiceTier = v.string();
 
 /** Provider-reported tokens. Cache counts are part of `inputTokens`; reasoning is part of `outputTokens`. */
 export const vTokenCounts = v.object({
@@ -483,6 +483,7 @@ export const vSubagentPayload = v.object({
 	prompt: v.string(),
 	model: v.optional(v.string()),
 	reasoning: v.optional(v.string()),
+	serviceTier: v.optional(v.string()),
 	fast: v.optional(v.boolean()),
 	yieldTimeMs: v.optional(v.number()),
 	timeoutMs: v.optional(v.number())
@@ -907,6 +908,7 @@ export type RunFailureKind = Infer<typeof vRunFailureKind>;
 export const vSubagentSettings = v.object({
 	model: v.string(),
 	reasoning: vReasoningEffort,
+	serviceTier: v.optional(v.string()),
 	fast: v.boolean(),
 	completionProvider: vCompletionProvider
 });
@@ -948,6 +950,7 @@ export const vPollSubagentsResult = vPollEntries(vPolledSubagentTarget, vSubagen
 const vSubagentResultSettings = v.object({
 	model: v.string(),
 	reasoning: vReasoningEffort,
+	serviceTier: v.optional(v.string()),
 	fast: v.optional(v.boolean()),
 	completionProvider: v.optional(vCompletionProvider)
 });

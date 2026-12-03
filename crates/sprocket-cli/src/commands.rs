@@ -32,14 +32,12 @@ pub(crate) struct RunArgs {
     model: Option<String>,
     #[arg(long)]
     reasoning: Option<String>,
-    #[arg(long, conflicts_with = "no_fast")]
-    fast: bool,
     #[arg(long)]
-    no_fast: bool,
+    service_tier: Option<String>,
     /// Cancel after a duration such as 30s, 10m, or 2h
     #[arg(long, value_parser = parse_duration)]
     timeout: Option<Duration>,
-    /// List models available to this account and their reasoning efforts
+    /// List models, reasoning efforts, and service tiers
     #[arg(
         long,
         conflicts_with_all = [
@@ -49,8 +47,7 @@ pub(crate) struct RunArgs {
             "thread",
             "model",
             "reasoning",
-            "fast",
-            "no_fast",
+            "service_tier",
             "timeout"
         ]
     )]
@@ -189,6 +186,20 @@ fn models_text(response: &CliModelsResponse) -> String {
             .collect::<Vec<_>>()
             .join(", ");
         output.push_str(&format!("  Reasoning: {efforts}\n"));
+        let tiers = model
+            .service_tiers
+            .iter()
+            .cloned()
+            .chain(
+                model
+                    .byok_service_tiers
+                    .iter()
+                    .filter(|tier| !model.service_tiers.contains(tier))
+                    .map(|tier| format!("{tier} (BYOK)")),
+            )
+            .collect::<Vec<_>>()
+            .join(", ");
+        output.push_str(&format!("  Service tiers: {tiers}\n"));
     }
     output
 }
@@ -208,13 +219,7 @@ async fn run_connected(
         thread_id: args.thread.clone(),
         model: args.model.clone(),
         reasoning: args.reasoning.clone(),
-        fast: if args.fast {
-            Some(true)
-        } else if args.no_fast {
-            Some(false)
-        } else {
-            None
-        },
+        service_tier: args.service_tier.clone(),
     };
     let interrupted = {
         let operation = execute_run(connection, &request, output);

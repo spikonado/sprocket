@@ -68,7 +68,7 @@ function thread(settled = false, status: ThreadStatus = 'completed') {
 		repositoryKey: 'repo',
 		selectedModel: 'model',
 		reasoningEffort: 'high' as const,
-		fastMode: false,
+		serviceTier: 'standard',
 		title: 'Thread',
 		lastMessageAt: Date.now(),
 		status

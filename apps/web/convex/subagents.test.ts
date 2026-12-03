@@ -503,6 +503,7 @@ describe('subagents.createOrSend', () => {
 		expect(followUp.settings).toMatchObject({
 			model: 'gpt-5.6-sol',
 			reasoning: 'high',
+			serviceTier: 'fast',
 			fast: true,
 			completionProvider: 'openai'
 		});
