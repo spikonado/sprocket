@@ -319,6 +319,60 @@ fn classifies_openrouter_vercel_and_opencode_gateway_errors() {
         ProviderErrorKind::RateLimit
     );
     assert!(!is_transient_server_failure(&opencode_go_limit));
+
+    // Unmatched 4xx statuses (e.g., 405) must not classify as transient server failures
+    // even when the body contains `server_error` or an empty JSON object.
+    let method_not_allowed = response(
+        Some(StatusCode::METHOD_NOT_ALLOWED),
+        json!({"error": {"type": "server_error", "message": "Method not allowed"}}).to_string(),
+    );
+    assert_ne!(
+        classify_response(&method_not_allowed).map(|c| c.kind),
+        Some(ProviderErrorKind::Unavailable)
+    );
+    assert!(!is_transient_server_failure(&method_not_allowed));
+
+    let empty_405 = response(Some(StatusCode::METHOD_NOT_ALLOWED), "{}".to_string());
+    assert_eq!(classify_response(&empty_405), None);
+    assert!(!is_transient_server_failure(&empty_405));
+
+    // OpenRouter Responses API can send `response.error_type="invalid_prompt"` with
+    // `response.error.code="server_error"` in a statusless `response.failed` event.
+    let openrouter_invalid_prompt = response(
+        None,
+        json!({
+            "type": "response.failed",
+            "response": {
+                "error_type": "invalid_prompt",
+                "error": {
+                    "code": "server_error",
+                    "message": "Invalid prompt format"
+                }
+            }
+        })
+        .to_string(),
+    );
+    assert_eq!(
+        classify_response(&openrouter_invalid_prompt).unwrap().kind,
+        ProviderErrorKind::InvalidRequest
+    );
+    assert!(!is_transient_server_failure(&openrouter_invalid_prompt));
+
+    // Generic `invalid_request_error` still refines via message hints.
+    let statusless_context_length = response(
+        None,
+        json!({
+            "error": {
+                "type": "invalid_request_error",
+                "message": "prompt is too long: 210000 tokens > 200000 maximum"
+            }
+        })
+        .to_string(),
+    );
+    assert_eq!(
+        classify_response(&statusless_context_length).unwrap().kind,
+        ProviderErrorKind::ContextLength
+    );
 }
 
 #[test]

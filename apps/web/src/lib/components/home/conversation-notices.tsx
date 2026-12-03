@@ -117,23 +117,25 @@ function FormattedErrorNotice({
 					))}
 				</ul>
 			) : (
-				<>
-					<LinkedText text={formatted.message} />
-					{formatted.showDocsLink ? (
-						<>
-							{' '}
-							<a
-								href="https://usesprocket.dev/docs/use/models-and-providers#providers"
-								target="_blank"
-								rel="noreferrer"
-								className="underline underline-offset-2"
-							>
-								Learn more
-							</a>
-						</>
-					) : null}
-				</>
+				<LinkedText text={formatted.message} />
 			)}
+			{formatted.showDocsLink ? (
+				<>
+					{formatted.entries ? null : ' '}
+					<a
+						href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+						target="_blank"
+						rel="noreferrer"
+						className={
+							formatted.entries
+								? 'mt-1.5 inline-block underline underline-offset-2'
+								: 'underline underline-offset-2'
+						}
+					>
+						Learn more
+					</a>
+				</>
+			) : null}
 		</ComposerNotice>
 	);
 }

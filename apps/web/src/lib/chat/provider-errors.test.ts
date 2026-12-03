@@ -15,6 +15,28 @@ describe('formatRunError', () => {
 		});
 
 		expect(
+			formatRunError(
+				'Google Gemini: API key not valid. Please pass a valid API key. Update your credentials in Settings > Providers.'
+			)
+		).toMatchObject({
+			category: 'authentication',
+			title: 'Authentication failed',
+			tone: 'error',
+			showProviderSettingsAction: true
+		});
+
+		expect(
+			formatRunError(
+				'OpenRouter: Invalid credentials. Update your credentials in Settings > Providers.'
+			)
+		).toMatchObject({
+			category: 'authentication',
+			title: 'Authentication failed',
+			tone: 'error',
+			showProviderSettingsAction: true
+		});
+
+		expect(
 			formatRunError('Anthropic API: Your credit balance is too low to access the Anthropic API.')
 		).toMatchObject({
 			category: 'billing',
@@ -130,5 +152,11 @@ describe('parseMessageSegments', () => {
 			},
 			{ type: 'text', value: ', or switch to another provider.' }
 		]);
+	});
+
+	it('leaves untrusted https URLs as plain text', () => {
+		expect(parseMessageSegments('Visit https://untrusted.example/phish for more details.')).toEqual(
+			[{ type: 'text', value: 'Visit https://untrusted.example/phish for more details.' }]
+		);
 	});
 });

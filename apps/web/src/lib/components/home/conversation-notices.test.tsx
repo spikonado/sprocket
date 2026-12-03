@@ -154,6 +154,7 @@ describe('Conversation notices', () => {
 		);
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toContain('Authentication failed');
+		expect(within(alert).queryByRole('link', { name: 'Learn more' })).toBeNull();
 		fireEvent.click(within(alert).getByRole('button', { name: 'Open provider settings' }));
 		expect(openSettings).toHaveBeenCalledOnce();
 	});
@@ -176,5 +177,8 @@ describe('Conversation notices', () => {
 		});
 
 		expect(link.getAttribute('href')).toBe('https://platform.openai.com/account/billing');
+		expect(within(alert).getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
+			'https://usesprocket.dev/docs/use/models-and-providers#providers'
+		);
 	});
 });

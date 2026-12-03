@@ -458,18 +458,9 @@ pub(crate) fn classify_response(
     }
 
     // Without a non-success HTTP status (e.g., SSE stream error events), inspect server failure codes.
-    for code in specific_codes.iter().chain(machine_code.iter()) {
-        if code_in(code, SERVER_FAILURE_CODES) {
-            return Some(make(ProviderErrorKind::Unavailable));
-        }
-    }
-
-    if is_empty_error_event(doc.as_ref()) {
-        return Some(make(ProviderErrorKind::Unavailable));
-    }
-
-    // Local CLI error codes (`claude_code_error`, `muse_code_error`) and generic 4xx codes
-    // delivered without an HTTP status.
+    // Local CLI error codes (`claude_code_error`, `muse_code_error`) and canonical request codes
+    // (e.g., OpenRouter `invalid_prompt` paired with `error.code: "server_error"`) take precedence
+    // over generic server-failure codes.
     for code in specific_codes.iter().chain(machine_code.iter()) {
         if code_in(
             code,
@@ -481,6 +472,19 @@ pub(crate) fn classify_response(
                 .and_then(classify_by_message_hints)
                 .unwrap_or(ProviderErrorKind::InvalidRequest);
             return Some(make(kind));
+        }
+    }
+
+    // Unmatched 4xx HTTP statuses (e.g., 405) must not be treated as transient server failures.
+    if !status.is_some_and(|s| s.is_client_error()) {
+        for code in specific_codes.iter().chain(machine_code.iter()) {
+            if code_in(code, SERVER_FAILURE_CODES) {
+                return Some(make(ProviderErrorKind::Unavailable));
+            }
+        }
+
+        if is_empty_error_event(doc.as_ref()) {
+            return Some(make(ProviderErrorKind::Unavailable));
         }
     }
 

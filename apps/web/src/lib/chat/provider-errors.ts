@@ -211,7 +211,7 @@ function classifyMessage(
 
 	if (
 		status === 401 ||
-		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(invalid|rejected|expired|leaked)|rejected your credentials|rejected the subscription token|isn't signed in|not connected|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
+		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(not valid|invalid|rejected|expired|leaked)|invalid credentials|rejected your credentials|update your credentials in settings|rejected the subscription token|isn't signed in|not connected|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
 			combined
 		)
 	) {
@@ -427,19 +427,50 @@ export function formatRunError(raw: string): FormattedRunError {
 const URL_PATTERN = /https:\/\/[^\s<>()]+/g;
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
 
+const TRUSTED_LINK_DOMAINS = [
+	'usesprocket.dev',
+	'openai.com',
+	'chatgpt.com',
+	'anthropic.com',
+	'claude.ai',
+	'claude.com',
+	'google.com',
+	'googleapis.com',
+	'openrouter.ai',
+	'vercel.com',
+	'opencode.ai',
+	'morphllm.com'
+] as const;
+
+function isTrustedLinkUrl(urlString: string): boolean {
+	try {
+		const parsed = new URL(urlString);
+
+		if (parsed.protocol !== 'https:') return false;
+
+		const host = parsed.hostname.toLowerCase();
+
+		return TRUSTED_LINK_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+	} catch {
+		return false;
+	}
+}
+
 export function parseMessageSegments(text: string): MessageSegment[] {
 	const segments: MessageSegment[] = [];
 	let lastIndex = 0;
 
 	for (const match of text.matchAll(URL_PATTERN)) {
 		const start = match.index ?? 0;
+		const rawUrl = match[0];
+		const trimmedUrl = rawUrl.replace(TRAILING_PUNCTUATION, '');
+
+		if (!isTrustedLinkUrl(trimmedUrl)) continue;
 
 		if (start > lastIndex) {
 			segments.push({ type: 'text', value: text.slice(lastIndex, start) });
 		}
 
-		const rawUrl = match[0];
-		const trimmedUrl = rawUrl.replace(TRAILING_PUNCTUATION, '');
 		segments.push({ type: 'link', href: trimmedUrl, label: trimmedUrl });
 		lastIndex = start + trimmedUrl.length;
 	}
