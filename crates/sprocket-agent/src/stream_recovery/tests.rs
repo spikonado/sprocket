@@ -93,10 +93,11 @@ fn retries_server_failures_and_empty_error_events() {
     const OVERLOADED: &str = r#"{"type":"response.failed","response":{"status":"failed","error":{"type":"server_error","message":"Overloaded"}}}"#;
     const EMPTY_ERROR: &str =
         r#"{"type":"error","message":"{}","code":null,"param":null,"sequence_number":0}"#;
+    const TRANSPORT_ERROR: &str = r#"{"type":"error","message":"The model provider could not be reached.","code":"transport_error","param":null,"sequence_number":0}"#;
     fn status(status: http::StatusCode, body: &str) -> ProviderError {
         ProviderError::ProviderResponse(rig::ProviderResponseError::new(status, body))
     }
-    let cases: [(fn() -> ProviderError, bool); 7] = [
+    let cases: [(fn() -> ProviderError, bool); 9] = [
         (|| ProviderError::from_provider_body(OVERLOADED), true),
         (
             || status(http::StatusCode::SERVICE_UNAVAILABLE, "busy"),
@@ -104,6 +105,8 @@ fn retries_server_failures_and_empty_error_events() {
         ),
         (|| ProviderError::from_provider_body(EMPTY_ERROR), true),
         (|| status(http::StatusCode::OK, EMPTY_ERROR), true),
+        (|| ProviderError::from_provider_body(TRANSPORT_ERROR), true),
+        (|| status(http::StatusCode::OK, TRANSPORT_ERROR), true),
         (
             || status(http::StatusCode::TOO_MANY_REQUESTS, OVERLOADED),
             false,
