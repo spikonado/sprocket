@@ -275,3 +275,33 @@ it('tells the desktop app when unsaved file edits appear and go away', () => {
 
 	expect(setUnsavedChanges.mock.calls).toEqual([[false], [true], [false]]);
 });
+
+it('opens the browser in a right split, reuses an existing split, and focuses an existing browser tab', () => {
+	const panel = new ArtifactPanel();
+
+	expect(panel.isBrowserVisible).toBe(false);
+
+	panel.openBrowser();
+	expect(panel.panel.layout).toMatchObject({ type: 'split', direction: 'row' });
+	expect(panel.panes).toHaveLength(2);
+	expect(panel.activeTab.view).toBe('browser');
+	expect(panel.isBrowserVisible).toBe(true);
+
+	const browserTabId = panel.activeTab.id;
+	panel.openFile({ workspacePath: '/repo', path: 'README.md' });
+	expect(panel.isBrowserVisible).toBe(false);
+	panel.openBrowser();
+	expect(panel.panes).toHaveLength(2);
+	expect(panel.activeTab.id).toBe(browserTabId);
+	expect(panel.isBrowserVisible).toBe(true);
+
+	panel.closeTab(browserTabId);
+	expect(panel.panes).toHaveLength(2);
+	expect(panel.isBrowserVisible).toBe(false);
+	panel.focusPane(panel.panes[0]!.id);
+	panel.openBrowser();
+	expect(panel.panes).toHaveLength(2);
+	expect(panel.activePane.id).toBe(panel.panes[1]!.id);
+	expect(panel.activeTab.view).toBe('browser');
+	expect(panel.isBrowserVisible).toBe(true);
+});

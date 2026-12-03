@@ -126,6 +126,14 @@ export class ArtifactPanel implements Store<number> {
 		return pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0]!;
 	}
 
+	get isBrowserVisible() {
+		return this.panes.some((pane) => {
+			const tab = pane.tabs.find((candidate) => candidate.id === pane.activeTabId);
+
+			return tab?.view === 'browser';
+		});
+	}
+
 	get hasFileDrafts() {
 		const hasDraft = (panel: SidePanelSnapshot) =>
 			panesOf(panel.layout).some((pane) => pane.tabs.some((tab) => tab.draft));
@@ -193,8 +201,8 @@ export class ArtifactPanel implements Store<number> {
 		this.#emit();
 	}
 
-	splitPane(id: string, direction: SplitDirection) {
-		const tab = this.#createTab();
+	splitPane(id: string, direction: SplitDirection, content?: SidePanelTabPatch) {
+		const tab: SidePanelTab = { ...this.#createTab(), ...content };
 
 		const pane: SidePanelPane = {
 			type: 'pane',
@@ -297,6 +305,29 @@ export class ArtifactPanel implements Store<number> {
 		);
 	}
 
+	openBrowser() {
+		const existing = this.tabs.find((tab) => tab.view === 'browser');
+
+		if (existing) {
+			this.activateTab(existing.id);
+
+			return;
+		}
+
+		if (this.panes.length === 1) {
+			this.splitPane(this.activePane.id, 'row', { view: 'browser', selectedKey: null });
+
+			return;
+		}
+
+		const targetPane =
+			this.panes.find((pane) => !pane.tabs.some((tab) => tab.view === 'transcript')) ??
+			this.panes.find((pane) => pane.id !== this.panel.activePaneId) ??
+			this.activePane;
+
+		this.#show(undefined, { view: 'browser', selectedKey: null }, targetPane);
+	}
+
 	renameFile(workspacePath: string, from: string, to: string) {
 		let changed = false;
 
@@ -354,16 +385,16 @@ export class ArtifactPanel implements Store<number> {
 		this.panel = { ...this.panel, activePaneId: pane.id };
 	}
 
-	#show(existing: SidePanelTab | undefined, content: SidePanelTabPatch) {
-		const active = this.activeTab;
+	#show(existing: SidePanelTab | undefined, content: SidePanelTabPatch, pane = this.activePane) {
+		const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0]!;
 		const target = existing ?? (active.view === null ? active : this.#createTab());
 		const tab = { ...target, ...content };
-		const pane = this.#paneOf(target.id) ?? this.activePane;
+		const targetPane = this.#paneOf(target.id) ?? pane;
 
-		this.#focus(pane, {
-			tabs: pane.tabs.includes(target)
-				? pane.tabs.map((item) => (item === target ? tab : item))
-				: [...pane.tabs, tab],
+		this.#focus(targetPane, {
+			tabs: targetPane.tabs.includes(target)
+				? targetPane.tabs.map((item) => (item === target ? tab : item))
+				: [...targetPane.tabs, tab],
 			activeTabId: tab.id
 		});
 		this.#emit();

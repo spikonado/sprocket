@@ -22,6 +22,10 @@ const browserStatusSchema = z.object({
 	error: z.string().nullable()
 });
 
+const browserSessionStatusSchema = z.object({
+	active: z.boolean()
+});
+
 const pullRequestStatesSchema = z.array(
 	z.object({
 		repository: z.string(),
@@ -509,6 +513,12 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				browserStatusSchema,
 				handlers.signal,
 				handlers.onEvent
+			),
+		watchBrowserSession: (requestBody, handlers) =>
+			socket.subscribe(
+				{ kind: 'browserSession', params: requestBody },
+				browserSessionStatusSchema,
+				handlers
 			),
 		browseFilesystem: (input) => {
 			const body = input.cwd

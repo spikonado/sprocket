@@ -1,4 +1,5 @@
 use super::*;
+use std::os::unix::fs::PermissionsExt;
 
 #[tokio::test]
 async fn reuses_a_running_dashboard_and_reports_its_exit() {
@@ -26,4 +27,52 @@ async fn reuses_a_running_dashboard_and_reports_its_exit() {
     assert!(manager.port().is_err());
     manager.shutdown().await;
     assert_eq!(statuses.next().await.unwrap().state, "installing");
+}
+
+#[tokio::test]
+async fn tracks_when_a_browser_session_opens_and_closes() {
+    let directory = tempfile::tempdir().unwrap();
+    let manager = BrowserManager::new(directory.path().into()).unwrap();
+    let state_file = directory.path().join("sessions.json");
+    std::fs::write(&state_file, r#"{"success":true,"data":{"sessions":[]}}"#).unwrap();
+
+    let bin_dir = manager.bin_dir();
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let cli = bin_dir.join("agent-browser");
+    std::fs::write(
+        &cli,
+        format!("#!/bin/sh\ncat \"{}\"\n", state_file.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut events =
+        manager.session_events_with_interval("thread-1".into(), Duration::from_millis(10));
+    assert_eq!(
+        events.next().await,
+        Some(BrowserSessionStatus { active: false })
+    );
+
+    std::fs::write(
+        &state_file,
+        r#"{"success":true,"data":{"sessions":["other","thread-1"]}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        events.next().await,
+        Some(BrowserSessionStatus { active: true })
+    );
+
+    std::fs::write(
+        &state_file,
+        r#"{"success":true,"data":{"sessions":["other"]}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        events.next().await,
+        Some(BrowserSessionStatus { active: false })
+    );
+
+    manager.shutdown().await;
+    assert_eq!(events.next().await, None);
 }

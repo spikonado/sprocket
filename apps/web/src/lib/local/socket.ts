@@ -17,6 +17,7 @@ export type LocalTopic =
 	| { kind: 'commands'; params: TranscriptScopeRequest }
 	| { kind: 'authChanges' }
 	| { kind: 'browserStatus' }
+	| { kind: 'browserSession'; params: TranscriptScopeRequest }
 	| { kind: 'packageUpdate' }
 	| { kind: 'workspaceFiles'; params: { workspacePath: string } }
 	| { kind: 'workspaceFile'; params: WorkspaceFileTarget };

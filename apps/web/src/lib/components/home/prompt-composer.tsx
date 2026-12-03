@@ -17,6 +17,9 @@ import {
 	type ModelCatalog
 } from '$lib/chat/model-catalog';
 import AgentQuestion, { type QuestionConnectorSetup } from '$lib/components/home/agent-question';
+import ActiveBrowserSession, {
+	type ActiveBrowserSessionProps
+} from '$lib/components/home/active-browser-session';
 import RunningCommands from '$lib/components/home/running-commands';
 import ComposerAttachments from '$lib/components/home/composer-attachments';
 import ComposerSkillMenu from '$lib/components/home/composer-skill-menu';
@@ -62,6 +65,7 @@ export type PromptComposerProps = {
 	runEnded?: boolean;
 	showContinueWorking?: boolean;
 	onContinueWorking?: () => void;
+	browserSession?: ActiveBrowserSessionProps | null;
 	runningCommands?: { api: CommandApi; scope: TranscriptScopeRequest } | null;
 	usageThreadId?: Id<'threadRecords'> | null;
 	selectedQuestionOptionId?: string | null;
@@ -114,6 +118,7 @@ export default function PromptComposer({
 	runEnded = false,
 	showContinueWorking = false,
 	onContinueWorking,
+	browserSession = null,
 	runningCommands = null,
 	usageThreadId = null,
 	selectedQuestionOptionId = null,
@@ -575,6 +580,8 @@ export default function PromptComposer({
 					{runningCommands && (
 						<RunningCommands {...runningCommands} collapseWhen={continueWorkingVisible} />
 					)}
+
+					{browserSession && <ActiveBrowserSession {...browserSession} />}
 
 					{continueWorkingVisible ? (
 						<div className="mx-auto mb-3 w-full max-w-[48rem] px-4">

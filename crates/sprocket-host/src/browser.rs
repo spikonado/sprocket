@@ -6,7 +6,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use futures::StreamExt;
 use futures::stream::BoxStream;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sprocket_workspace::WorkspaceCancellation;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
@@ -17,12 +17,20 @@ use crate::browser_install::{AGENT_BROWSER_USE_SYSTEM_CA, BrowserInstaller};
 use crate::tool_install::prepend_path;
 
 const DASHBOARD_STOPPED: &str = "The browser dashboard stopped. Retry setup to restart it.";
+const SESSION_POLL_INTERVAL: Duration = Duration::from_secs(1);
+const SESSION_LIST_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserStatus {
     pub state: &'static str,
     pub error: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserSessionStatus {
+    pub active: bool,
 }
 
 struct Dashboard {
@@ -119,6 +127,84 @@ impl BrowserManager {
             Some((status, receiver))
         })
         .boxed()
+    }
+
+    pub fn session_events(
+        self: &Arc<Self>,
+        session: String,
+    ) -> BoxStream<'static, BrowserSessionStatus> {
+        self.session_events_with_interval(session, SESSION_POLL_INTERVAL)
+    }
+
+    fn session_events_with_interval(
+        self: &Arc<Self>,
+        session: String,
+        poll_interval: Duration,
+    ) -> BoxStream<'static, BrowserSessionStatus> {
+        let manager = Arc::clone(self);
+        futures::stream::unfold(
+            (manager, session, None::<bool>),
+            move |(manager, session, mut previous)| async move {
+                loop {
+                    if manager.shutdown.is_cancelled() {
+                        return None;
+                    }
+                    if previous.is_some() {
+                        tokio::select! {
+                            _ = manager.shutdown.cancelled() => return None,
+                            _ = tokio::time::sleep(poll_interval) => {}
+                        }
+                    }
+                    let active = tokio::select! {
+                        biased;
+                        _ = manager.shutdown.cancelled() => return None,
+                        active = manager.session_active(&session) => active,
+                    };
+                    if previous != Some(active) {
+                        previous = Some(active);
+                        return Some((
+                            BrowserSessionStatus { active },
+                            (manager, session, previous),
+                        ));
+                    }
+                }
+            },
+        )
+        .boxed()
+    }
+
+    async fn session_active(&self, session: &str) -> bool {
+        #[derive(Deserialize)]
+        struct SessionListResponse {
+            success: bool,
+            data: Option<SessionListData>,
+        }
+        #[derive(Deserialize)]
+        struct SessionListData {
+            sessions: Vec<String>,
+        }
+
+        let Some(cli) = self.installer.cli_path() else {
+            return false;
+        };
+        let mut command = Command::new(cli);
+        command
+            .args(["session", "list", "--json"])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let Ok(Ok(output)) = tokio::time::timeout(SESSION_LIST_TIMEOUT, command.output()).await
+        else {
+            return false;
+        };
+        if !output.status.success() {
+            return false;
+        }
+        serde_json::from_slice::<SessionListResponse>(&output.stdout)
+            .ok()
+            .filter(|response| response.success)
+            .and_then(|response| response.data)
+            .is_some_and(|data| data.sessions.iter().any(|candidate| candidate == session))
     }
 
     pub fn start(self: &Arc<Self>) -> BrowserStatus {

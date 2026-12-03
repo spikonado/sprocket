@@ -11,12 +11,27 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, post};
 use axum_extra::extract::CookieJar;
 use futures::{SinkExt, StreamExt};
+use serde::Deserialize;
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use crate::AppState;
 use crate::auth::{cookie_request_is_csrf_safe, require_session};
 use crate::routes::api_error::{ApiError, no_store};
+use crate::routes::session::UserScoped;
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BrowserSessionRequest {
+    user_id: String,
+    pub(crate) thread_id: String,
+}
+
+impl UserScoped for BrowserSessionRequest {
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+}
 
 const DASHBOARD_PATH: &str = "/api/browser/dashboard/";
 const MAX_ASSET_BYTES: usize = 16 * 1024 * 1024;

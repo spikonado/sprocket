@@ -99,6 +99,7 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 
 			return new Promise<void>(() => {});
 		},
+		watchBrowserSession: vi.fn(() => new Promise<void>(() => {})),
 		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
 		terminateCommand: vi.fn(async () => ({ terminated: true })),
 		browseFilesystem: unused,

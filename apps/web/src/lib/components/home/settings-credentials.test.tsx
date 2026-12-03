@@ -79,6 +79,7 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		ensureBrowser: unused,
 		browserDashboardUrl: 'https://sprocket.test/api/browser/dashboard/',
 		watchBrowserStatus: unused,
+		watchBrowserSession: vi.fn(() => new Promise<void>(() => {})),
 		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
 		terminateCommand: vi.fn(async () => ({ terminated: true })),
 		browseFilesystem: unused,
