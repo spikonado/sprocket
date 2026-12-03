@@ -8,6 +8,7 @@ import {
 	mapSplit,
 	panesOf,
 	renamedPath,
+	type DropSide,
 	type FileDraft,
 	type SidePanelContentView,
 	type SidePanelLayout,
@@ -36,28 +37,41 @@ function mapTabs(snapshot: SidePanelSnapshot, map: (tab: SidePanelTab) => SidePa
 	};
 }
 
-function withoutTabs(snapshot: SidePanelSnapshot, matches: (tab: SidePanelTab) => boolean) {
-	function prune(node: SidePanelLayout): SidePanelLayout | null {
-		if (node.type === 'split') {
-			const first = prune(node.first);
-			const second = prune(node.second);
+function pruneLayout(
+	node: SidePanelLayout,
+	updatePane: (pane: SidePanelPane) => SidePanelPane | null
+): SidePanelLayout | null {
+	if (node.type === 'split') {
+		const first = pruneLayout(node.first, updatePane);
+		const second = pruneLayout(node.second, updatePane);
 
-			return first && second ? { ...node, first, second } : (first ?? second);
-		}
-
-		const tabs = node.tabs.filter((tab) => tab.view === 'transcript' || !matches(tab));
-
-		if (!tabs.length) return null;
-		const index = node.tabs.findIndex((tab) => tab.id === node.activeTabId);
-
-		const activeTabId = tabs.some((tab) => tab.id === node.activeTabId)
-			? node.activeTabId
-			: tabs[Math.min(index, tabs.length - 1)]!.id;
-
-		return { ...node, tabs, activeTabId };
+		return first && second ? { ...node, first, second } : (first ?? second);
 	}
 
-	const layout = prune(snapshot.layout)!;
+	return updatePane(node);
+}
+
+function removeTabs(
+	pane: SidePanelPane,
+	remove: (tab: SidePanelTab) => boolean
+): SidePanelPane | null {
+	const tabs = pane.tabs.filter((tab) => !remove(tab));
+
+	if (!tabs.length) return null;
+	const index = pane.tabs.findIndex((tab) => tab.id === pane.activeTabId);
+
+	const activeTabId = tabs.some((tab) => tab.id === pane.activeTabId)
+		? pane.activeTabId
+		: tabs[Math.min(index, tabs.length - 1)]!.id;
+
+	return { ...pane, tabs, activeTabId };
+}
+
+function withoutTabs(snapshot: SidePanelSnapshot, matches: (tab: SidePanelTab) => boolean) {
+	const layout = pruneLayout(snapshot.layout, (pane) =>
+		removeTabs(pane, (tab) => tab.view !== 'transcript' && matches(tab))
+	)!;
+
 	const panes = panesOf(layout);
 
 	const activePaneId = panes.some((pane) => pane.id === snapshot.activePaneId)
@@ -202,23 +216,73 @@ export class ArtifactPanel implements Store<number> {
 	}
 
 	splitPane(id: string, direction: SplitDirection, content?: SidePanelTabPatch) {
-		const tab: SidePanelTab = { ...this.#createTab(), ...content };
-
-		const pane: SidePanelPane = {
-			type: 'pane',
-			id: `pane-${this.#nextId++}`,
-			tabs: [tab],
-			activeTabId: tab.id
-		};
-
-		const splitId = `split-${this.#nextId++}`;
-
-		this.#setPanes((candidate) =>
-			candidate.id === id
-				? { type: 'split', id: splitId, direction, ratio: 0.5, first: candidate, second: pane }
-				: candidate
+		this.panel = this.#split(
+			this.panel.layout,
+			id,
+			{ ...this.#createTab(), ...content },
+			direction === 'row' ? 'right' : 'bottom'
 		);
-		this.panel = { ...this.panel, activePaneId: pane.id };
+		this.#emit();
+	}
+
+	moveTab(tabId: string, targetPaneId: string, index?: number) {
+		const sourcePane = this.#paneOf(tabId);
+		const targetPane = this.panes.find((pane) => pane.id === targetPaneId);
+		const tab = sourcePane?.tabs.find((candidate) => candidate.id === tabId);
+
+		if (!sourcePane || !targetPane || !tab) return;
+
+		if (sourcePane.id === targetPane.id) {
+			const fromIndex = sourcePane.tabs.indexOf(tab);
+			const tabs = sourcePane.tabs.filter((candidate) => candidate.id !== tabId);
+			const toIndex = Math.max(0, Math.min(index ?? tabs.length, tabs.length));
+
+			if (fromIndex === toIndex) {
+				this.activateTab(tabId);
+
+				return;
+			}
+
+			tabs.splice(toIndex, 0, tab);
+			this.#focus(sourcePane, { tabs, activeTabId: tabId });
+			this.#emit();
+
+			return;
+		}
+
+		const toIndex = Math.max(0, Math.min(index ?? targetPane.tabs.length, targetPane.tabs.length));
+
+		const layout = pruneLayout(this.panel.layout, (pane) => {
+			if (pane.id === sourcePane.id) return removeTabs(pane, (candidate) => candidate.id === tabId);
+
+			if (pane.id === targetPane.id) {
+				const tabs = [...pane.tabs];
+				tabs.splice(toIndex, 0, tab);
+
+				return { ...pane, tabs, activeTabId: tabId };
+			}
+
+			return pane;
+		})!;
+
+		this.panel = { layout, activePaneId: targetPane.id };
+		this.#emit();
+	}
+
+	splitWithTab(tabId: string, targetPaneId: string, side: DropSide) {
+		const sourcePane = this.#paneOf(tabId);
+		const targetPane = this.panes.find((pane) => pane.id === targetPaneId);
+		const tab = sourcePane?.tabs.find((candidate) => candidate.id === tabId);
+
+		if (!sourcePane || !targetPane || !tab) return;
+
+		if (sourcePane.id === targetPane.id && sourcePane.tabs.length === 1) return;
+
+		const withoutSource = pruneLayout(this.panel.layout, (pane) =>
+			pane.id === sourcePane.id ? removeTabs(pane, (candidate) => candidate.id === tabId) : pane
+		)!;
+
+		this.panel = this.#split(withoutSource, targetPane.id, tab, side);
 		this.#emit();
 	}
 
@@ -358,6 +422,40 @@ export class ArtifactPanel implements Store<number> {
 
 	#createTab(): SidePanelTab {
 		return { id: `tab-${this.#nextId++}`, view: null, selectedKey: null };
+	}
+
+	#split(
+		layout: SidePanelLayout,
+		targetPaneId: string,
+		tab: SidePanelTab,
+		side: DropSide
+	): SidePanelSnapshot {
+		const newPane: SidePanelPane = {
+			type: 'pane',
+			id: `pane-${this.#nextId++}`,
+			tabs: [tab],
+			activeTabId: tab.id
+		};
+
+		const splitId = `split-${this.#nextId++}`;
+		const direction: SplitDirection = side === 'left' || side === 'right' ? 'row' : 'column';
+		const before = side === 'left' || side === 'top';
+
+		return {
+			layout: mapPanes(layout, (pane) =>
+				pane.id === targetPaneId
+					? {
+							type: 'split',
+							id: splitId,
+							direction,
+							ratio: 0.5,
+							first: before ? newPane : pane,
+							second: before ? pane : newPane
+						}
+					: pane
+			),
+			activePaneId: newPane.id
+		};
 	}
 
 	#paneOf(tabId: string) {

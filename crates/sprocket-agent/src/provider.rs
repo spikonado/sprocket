@@ -94,40 +94,8 @@ fn incomplete_completion_error(reason: Option<&FinishReason>) -> Option<anyhow::
     }
 }
 
-/// Errors with messages suitable for display without SDK diagnostics.
-const USER_FACING_CODES: &[&str] = &[
-    crate::claude_code::USAGE_LIMIT_CODE,
-    crate::claude_code::ERROR_CODE,
-    crate::muse::USAGE_LIMIT_CODE,
-    crate::muse::ERROR_CODE,
-    crate::gateway::AT_CAPACITY_CODE,
-    "rate_limit_exceeded",
-    "rate_limit_error",
-];
-
 pub(crate) fn user_facing_error(error: anyhow::Error) -> anyhow::Error {
-    if error.is::<ProviderFailures>() {
-        return error;
-    }
-    let message = error.chain().find_map(|cause| {
-        let response = crate::stream_recovery::provider_response(cause)?;
-        let code = response.machine_code()?;
-        if let Some(message) = crate::chatgpt::usage_limit_message(&code) {
-            return Some(message.to_string());
-        }
-        if !USER_FACING_CODES.contains(&code.as_str()) {
-            return None;
-        }
-        let envelope = response.envelope_json()?;
-        envelope["error"]["message"]
-            .as_str()
-            .or_else(|| envelope["message"].as_str())
-            .map(str::to_string)
-    });
-    match message {
-        Some(message) => error.context(message),
-        None => error,
-    }
+    crate::provider_error::user_facing_error(None, false, error)
 }
 
 #[derive(Debug)]
@@ -161,12 +129,18 @@ pub(crate) fn provider_failures(
     mut failures: Vec<(CompletionProvider, anyhow::Error)>,
 ) -> anyhow::Error {
     if failures.len() == 1 {
-        return failures.remove(0).1;
+        let (provider, error) = failures.remove(0);
+        return crate::provider_error::user_facing_error(Some(provider), true, error);
     }
     ProviderFailures(
         failures
             .into_iter()
-            .map(|(provider, error)| (provider, user_facing_error(error)))
+            .map(|(provider, error)| {
+                (
+                    provider,
+                    crate::provider_error::user_facing_error(Some(provider), false, error),
+                )
+            })
             .collect(),
     )
     .into()

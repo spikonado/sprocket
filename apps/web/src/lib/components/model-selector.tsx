@@ -253,7 +253,7 @@ export default function ModelSelector({
 													className={cn(
 														'focus-visible:ring-ring/60 flex-1 rounded-[8px] px-1.5 py-1.5 text-center text-xs font-medium transition outline-none focus-visible:ring-2',
 														active
-															? 'bg-card text-foreground shadow-xs'
+															? 'bg-surface dark:bg-panel-elevated text-foreground ring-hairline shadow-xs ring-1'
 															: 'text-muted-foreground hover:text-foreground'
 													)}
 													onClick={() => selectModel(selectedModel, effort)}
@@ -275,7 +275,7 @@ export default function ModelSelector({
 									data-ph-capture-attribute-action="toggle_fast_mode"
 									onClick={() => onFastModeChange?.(!fastMode)}
 								>
-									<Zap className="size-3.5 shrink-0 text-amber-400" />
+									<Zap className="size-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
 									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 										<span className="text-[13px] leading-tight font-medium">Fast mode</span>
 										<span className="text-muted-foreground text-[11.5px] leading-tight">

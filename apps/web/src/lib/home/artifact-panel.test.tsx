@@ -305,3 +305,73 @@ it('opens the browser in a right split, reuses an existing split, and focuses an
 	expect(panel.activeTab.view).toBe('browser');
 	expect(panel.isBrowserVisible).toBe(true);
 });
+
+it('reorders tabs within a pane, moves them across panes, and collapses emptied panes', () => {
+	const panel = new ArtifactPanel();
+	const transcript = panel.activeTab;
+	panel.openArtifact('a');
+	const tabA = panel.activeTab;
+	panel.openArtifact('b');
+	const tabB = panel.activeTab;
+	const firstPaneId = panel.activePane.id;
+
+	panel.moveTab(tabB.id, firstPaneId, 0);
+	expect(panel.activePane.tabs.map((tab) => tab.id)).toEqual([tabB.id, transcript.id, tabA.id]);
+	expect(panel.activeTab.id).toBe(tabB.id);
+
+	panel.moveTab(tabB.id, firstPaneId, 2);
+	expect(panel.activePane.tabs.map((tab) => tab.id)).toEqual([transcript.id, tabA.id, tabB.id]);
+
+	panel.splitPane(firstPaneId, 'row');
+	const secondPaneId = panel.activePane.id;
+	const emptyTab = panel.activeTab;
+
+	panel.moveTab(transcript.id, secondPaneId, 0);
+	expect(panel.panes.map((pane) => pane.tabs.map((tab) => tab.id))).toEqual([
+		[tabA.id, tabB.id],
+		[transcript.id, emptyTab.id]
+	]);
+	expect(panel.activePane.id).toBe(secondPaneId);
+	expect(panel.activeTab.id).toBe(transcript.id);
+
+	panel.moveTab(tabA.id, secondPaneId);
+	panel.moveTab(tabB.id, secondPaneId);
+	expect(panel.panes).toHaveLength(1);
+	expect(panel.activePane.id).toBe(secondPaneId);
+	expect(panel.activePane.tabs.map((tab) => tab.id)).toEqual([
+		transcript.id,
+		emptyTab.id,
+		tabA.id,
+		tabB.id
+	]);
+});
+
+it('splits panes by dropping a tab on an edge and refuses to split a single-tab pane with itself', () => {
+	const panel = new ArtifactPanel();
+	const transcript = panel.activeTab;
+	const firstPaneId = panel.activePane.id;
+
+	panel.splitWithTab(transcript.id, firstPaneId, 'right');
+	expect(panel.panes).toHaveLength(1);
+
+	panel.openArtifact('a');
+	const tabA = panel.activeTab;
+
+	panel.splitWithTab(tabA.id, firstPaneId, 'left');
+	expect(panel.panel.layout).toMatchObject({
+		type: 'split',
+		direction: 'row',
+		first: { type: 'pane', tabs: [tabA] },
+		second: { type: 'pane', id: firstPaneId, tabs: [transcript] }
+	});
+	expect(panel.activeTab.id).toBe(tabA.id);
+
+	panel.splitWithTab(tabA.id, firstPaneId, 'bottom');
+	expect(panel.panel.layout).toMatchObject({
+		type: 'split',
+		direction: 'column',
+		first: { type: 'pane', id: firstPaneId, tabs: [transcript] },
+		second: { type: 'pane', tabs: [tabA] }
+	});
+	expect(panel.activeTab.id).toBe(tabA.id);
+});

@@ -238,28 +238,26 @@ fn unannotated_tools_need_approval_and_saved_policy_wins() {
 }
 
 #[tokio::test]
-async fn runtime_backed_integrations_are_discoverable_without_a_separate_installer() {
+async fn convex_is_discoverable_after_its_managed_install() {
     let directory = tempfile::tempdir().unwrap();
     let host = test_host(&directory);
-    let bin = host.bun.bin_dir();
-    std::fs::create_dir_all(&bin).unwrap();
-    let executable = if cfg!(windows) { "bunx.exe" } else { "bunx" };
-    let bunx = bin.join(executable);
-    std::fs::write(&bunx, "").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&bunx, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
     let hub = RunServiceHub::new(&host, "user");
     let bundle = integration::bundle("convex").unwrap();
     let id = bundle.integration_id.as_str();
+    let cli = host
+        .convex_integration
+        .bin_dir()
+        .parent()
+        .unwrap()
+        .join("node_modules/convex/bin/main.js");
+    std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+    std::fs::write(cli, "").unwrap();
 
     let bundles = hub.ready_bundles(&[]).await;
     let (lines, ready) = ready_integrations(&[], bundles, &[], &[]);
     assert!(ready.iter().any(|integration| integration == id));
     let line = lines.iter().find(|line| line.contains(id)).unwrap();
-    assert!(line.contains("CLI `bunx --bun convex`"));
+    assert!(line.contains("CLI `convex`"));
     assert!(line.contains(&mcp_access_line(id)));
     assert!(hub.server(id).await.is_ok());
     let keywords = ["convex".into()];

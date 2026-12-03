@@ -35,7 +35,7 @@ export default function ModalDialog({
 			aria-labelledby={`${id}-title`}
 			aria-describedby={`${id}-description`}
 			className={cn(
-				'bg-background text-foreground fixed inset-0 m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl border p-6 shadow-xl backdrop:bg-black/40',
+				'bg-popover text-popover-foreground fixed inset-0 m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl border p-6 shadow-xl backdrop:bg-black/40',
 				className
 			)}
 			onCancel={onCancel}

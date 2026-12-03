@@ -15,6 +15,7 @@ pub mod muse;
 mod openai;
 mod output;
 mod provider;
+mod provider_error;
 mod reasoning;
 mod request_compression;
 mod responses_gateway;
