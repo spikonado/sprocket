@@ -26,6 +26,11 @@ pub fn resolve_settings(
 ) -> anyhow::Result<ModelSettings> {
     let find = |id: &str| catalog.find_model(id);
     let saved_provider = saved.map(|saved| saved.provider);
+    let tier = overrides
+        .service_tier
+        .as_deref()
+        .or_else(|| saved.map(|s| s.service_tier.as_str()))
+        .unwrap_or("standard");
     let saved = saved.filter(|saved| find(&saved.model).is_some());
     let model_id = overrides
         .model
@@ -43,11 +48,6 @@ pub fn resolve_settings(
             ids.join(", ")
         )
     })?;
-    let tier = overrides
-        .service_tier
-        .as_deref()
-        .or_else(|| saved.map(|s| s.service_tier.as_str()))
-        .unwrap_or("standard");
     let provider = saved_provider
         .filter(|provider| providers.contains(provider))
         .into_iter()

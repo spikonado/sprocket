@@ -84,9 +84,7 @@ function countsCost(
 }
 
 function serviceTierMultiplier(pricing: DirectApiPricing, tier: string): number | undefined {
-	const multiplier = pricing.serviceTierMultipliers?.[tier];
-
-	if (multiplier !== undefined) return multiplier;
+	if (pricing.serviceTierMultipliers) return pricing.serviceTierMultipliers[tier];
 
 	switch (tier) {
 		case 'standard':

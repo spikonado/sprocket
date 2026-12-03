@@ -112,6 +112,7 @@ describe('apiCost', () => {
 		expect(apiCost(row, tierCatalog)).toBe(6);
 		expect(apiCost({ ...row, serviceTier: 'fast' }, tierCatalog)).toBe(8);
 		expect(apiCost({ ...row, serviceTier: 'ultrafast' }, catalog)).toBe(12);
+		expect(apiCost({ ...row, serviceTier: 'ultrafast' }, tierCatalog)).toBeNull();
 		expect(apiCost({ ...row, serviceTier: 'unpriced' }, tierCatalog)).toBeNull();
 	});
 });

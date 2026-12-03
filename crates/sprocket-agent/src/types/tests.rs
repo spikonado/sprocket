@@ -76,6 +76,42 @@ fn provider_tiers_require_both_catalog_and_adapter_support() {
         "claude-opus-5-5",
         "standard"
     ));
+
+    route.vendor = "openai".into();
+    let flex = vec!["flex".into()];
+    for provider in CompletionProvider::ALL {
+        assert_eq!(
+            provider.supports_service_tier("gpt-6.1-sol", &route, "flex", &[], &flex),
+            provider == CompletionProvider::Openai,
+            "{}",
+            provider.as_str()
+        );
+    }
+    assert!(!CompletionProvider::Openai.supports_service_tier(
+        "gpt-6.2-sol",
+        &route,
+        "flex",
+        &gateway,
+        &[],
+    ));
+}
+
+#[test]
+fn tier_pricing_map_takes_precedence_over_legacy_scalars() {
+    let mut pricing = serde_json::json!({
+        "input": 1, "cacheRead": 0.1, "cacheWrite": {}, "output": 2,
+        "longContext": null, "fastMultiplier": 1,
+        "serviceTierMultipliers": { "standard": 1 }
+    });
+    let current: super::DirectApiPricing = serde_json::from_value(pricing.clone()).unwrap();
+    assert!(!current.service_tier_multipliers.contains_key("fast"));
+
+    pricing
+        .as_object_mut()
+        .unwrap()
+        .remove("serviceTierMultipliers");
+    let legacy: super::DirectApiPricing = serde_json::from_value(pricing).unwrap();
+    assert_eq!(legacy.service_tier_multipliers.get("fast"), Some(&1.0));
 }
 
 #[test]

@@ -107,7 +107,8 @@ impl CompletionProvider {
             return false;
         }
         match self {
-            Self::Openai | Self::Chatgpt => matches!(tier, "fast" | "ultrafast"),
+            Self::Openai => matches!(tier, "fast" | "ultrafast" | "flex"),
+            Self::Chatgpt => matches!(tier, "fast" | "ultrafast"),
             Self::Anthropic => {
                 tier == "fast" && matches!(model, "claude-fable-5-2" | "claude-opus-5-5")
             }
@@ -570,31 +571,30 @@ impl<'de> Deserialize<'de> for DirectApiPricing {
             cache_read: f64,
             cache_write: HashMap<String, f64>,
             output: f64,
-            #[serde(default)]
-            service_tier_multipliers: HashMap<String, f64>,
+            service_tier_multipliers: Option<HashMap<String, f64>>,
             #[serde(default)]
             fast_multiplier: Option<f64>,
             #[serde(default)]
             ultrafast_multiplier: Option<f64>,
             long_context: Option<LongContextPricing>,
         }
-        let mut p = Pricing::deserialize(deserializer)?;
-        if let Some(fast) = p.fast_multiplier {
-            p.service_tier_multipliers
-                .entry("fast".into())
-                .or_insert(fast);
-        }
-        if let Some(ultrafast) = p.ultrafast_multiplier {
-            p.service_tier_multipliers
-                .entry("ultrafast".into())
-                .or_insert(ultrafast);
-        }
+        let p = Pricing::deserialize(deserializer)?;
+        let multipliers = p.service_tier_multipliers.unwrap_or_else(|| {
+            let mut legacy = HashMap::new();
+            if let Some(fast) = p.fast_multiplier {
+                legacy.insert("fast".into(), fast);
+            }
+            if let Some(ultrafast) = p.ultrafast_multiplier {
+                legacy.insert("ultrafast".into(), ultrafast);
+            }
+            legacy
+        });
         Ok(Self {
             input: p.input,
             cache_read: p.cache_read,
             cache_write: p.cache_write,
             output: p.output,
-            service_tier_multipliers: p.service_tier_multipliers,
+            service_tier_multipliers: multipliers,
             long_context: p.long_context,
         })
     }

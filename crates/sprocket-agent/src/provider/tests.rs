@@ -99,6 +99,29 @@ fn fast_mode_sends_each_providers_service_tier() {
 }
 
 #[test]
+fn flex_requests_keep_the_requested_tier_on_the_wire() {
+    use rig::completion::CompletionRequest;
+    use rig::providers::openai::OpenAIConfig;
+    use rig::providers::openai::responses_api::wire::Responses;
+    use rig::wire::{Body, Mode, Wire};
+
+    let mut request = CompletionRequest::new("next");
+    request.additional_params = Some(serde_json::Value::Object(super::service_tier_params(
+        crate::types::CompletionProvider::Openai,
+        "flex",
+    )));
+    let encoded =
+        crate::openai::stateless(Responses::new(OpenAIConfig::new("test"), "gpt-6.1-sol"))
+            .encode(request, Mode::Streaming)
+            .unwrap();
+    let Body::Bytes(bytes) = encoded.request.into_body() else {
+        panic!("Responses uses JSON");
+    };
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["service_tier"], "flex");
+}
+
+#[test]
 fn live_projection_omits_empty_reasoning_without_removing_durable_state() {
     let parts = vec![
         LiveAssistantPart::Reasoning {

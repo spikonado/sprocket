@@ -1,5 +1,5 @@
 use super::*;
-use crate::types::CompletionProvider::{Anthropic, Chatgpt, Openrouter, Spikonado, Vercel};
+use crate::types::CompletionProvider::{Anthropic, Chatgpt, Openai, Openrouter, Spikonado, Vercel};
 
 fn catalog() -> ModelCatalog {
     let mut catalog: ModelCatalog = serde_json::from_value(serde_json::json!({
@@ -7,7 +7,7 @@ fn catalog() -> ModelCatalog {
         "models": [
             {"id": "default", "aliases": ["legacy-default"], "label": "Default", "provider": "anthropic", "reasoningEfforts": ["medium", "high"], "defaultReasoningEffort": "high", "serviceTiers": ["standard", "fast"]},
             {"id": "pro", "label": "Pro", "provider": "anthropic", "reasoningEfforts": ["max"], "defaultReasoningEffort": "max", "serviceTiers": ["standard"]},
-            {"id": "gpt", "label": "GPT", "provider": "openai", "reasoningEfforts": ["low", "xhigh"], "defaultReasoningEffort": "xhigh", "serviceTiers": ["standard"], "byokServiceTiers": ["standard", "fast", "ultrafast"]}
+            {"id": "gpt", "label": "GPT", "provider": "openai", "reasoningEfforts": ["low", "xhigh"], "defaultReasoningEffort": "xhigh", "serviceTiers": ["standard"], "byokServiceTiers": ["standard", "fast", "ultrafast", "flex"]}
         ]
     }))
     .unwrap();
@@ -143,6 +143,35 @@ fn provider_selection_preserves_the_requested_tier() {
 }
 
 #[test]
+fn flex_selects_direct_openai_without_downgrading() {
+    let requested = SettingsOverrides {
+        service_tier: Some("flex".into()),
+        ..model("gpt")
+    };
+    let resolved = resolve(&[Spikonado, Chatgpt, Openai], None, requested.clone()).unwrap();
+    assert_eq!(resolved.provider, Openai);
+    assert_eq!(resolved.service_tier, "flex");
+
+    let error = resolve(&[Spikonado, Chatgpt], None, requested).unwrap_err();
+    assert!(error.to_string().contains("at service tier flex"));
+
+    let error = resolve(
+        &[Spikonado, Chatgpt],
+        Some(resolved.clone()),
+        SettingsOverrides::default(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("at service tier flex"));
+
+    let removed = ModelSettings {
+        model: "removed".into(),
+        ..resolved
+    };
+    let error = resolve(&[Openai, Spikonado], Some(removed), Default::default()).unwrap_err();
+    assert!(error.to_string().contains("at service tier flex"));
+}
+
+#[test]
 fn a_model_change_resets_reasoning_and_keeps_supported_fast() {
     let resolved = resolve(
         &[Spikonado],
@@ -155,7 +184,7 @@ fn a_model_change_resets_reasoning_and_keeps_supported_fast() {
 }
 
 #[test]
-fn unsupported_saved_settings_fall_back_quietly() {
+fn removed_models_reset_reasoning_without_downgrading_tier() {
     let removed = resolve(
         &[Anthropic, Spikonado],
         Some(saved("removed", "max", true)),
@@ -166,7 +195,7 @@ fn unsupported_saved_settings_fall_back_quietly() {
         (removed.model.as_str(), removed.reasoning.as_str()),
         ("default", "high")
     );
-    assert_eq!(removed.service_tier, "standard");
+    assert_eq!(removed.service_tier, "fast");
     assert_eq!(removed.provider, Spikonado);
 
     let no_fast_model = resolve(
