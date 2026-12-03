@@ -37,9 +37,11 @@ import {
 	layoutRects,
 	leafName,
 	MIN_PANE_SIZE,
+	removePane,
 	type DropSide,
 	type FractionalRect,
 	type SidePanelContentView,
+	type SidePanelLayout,
 	type SidePanelPane,
 	type SidePanelTab,
 	type SplitDirection
@@ -110,6 +112,7 @@ function canSplitPane(
 
 function hitTestTabDrop(
 	containerEl: HTMLElement,
+	layout: SidePanelLayout,
 	panes: { pane: SidePanelPane; rect: FractionalRect }[],
 	size: { width: number; height: number } | null,
 	tabId: string,
@@ -170,8 +173,20 @@ function hitTestTabDrop(
 
 		const rx = (clientX - paneRect.left) / paneRect.width;
 		const ry = (clientY - bodyTop) / bodyHeight;
-		const canSplitRight = canSplitPane(rect, size, 'row');
-		const canSplitDown = canSplitPane(rect, size, 'column');
+		const sourcePane = panes.find((entry) => entry.pane.id === sourcePaneId)?.pane;
+		let splitRect = rect;
+
+		if (sourcePane?.tabs.length === 1 && pane.id !== sourcePaneId) {
+			const projected = removePane(layout, sourcePaneId);
+
+			splitRect =
+				(projected &&
+					layoutRects(projected).panes.find((entry) => entry.pane.id === pane.id)?.rect) ??
+				rect;
+		}
+
+		const canSplitRight = canSplitPane(splitRect, size, 'row');
+		const canSplitDown = canSplitPane(splitRect, size, 'column');
 
 		const candidates: { side: DropSide; distance: number }[] = [];
 
@@ -239,6 +254,7 @@ export default function SidePanel(props: Props) {
 
 	const container = useRef<HTMLDivElement>(null);
 	const focusNewPane = useRef(false);
+	const focusDroppedTabId = useRef<string | null>(null);
 	const suppressClick = useRef(false);
 	const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 	const [confirmCloseId, setConfirmCloseId] = useState<string | null>(null);
@@ -297,6 +313,14 @@ export default function SidePanel(props: Props) {
 			document.getElementById(`side-panel-tab-${activeTabId}`)?.focus();
 		}
 	}, [panes.length, activeTabId]);
+
+	useEffect(() => {
+		const id = focusDroppedTabId.current;
+
+		if (!id) return;
+		focusDroppedTabId.current = null;
+		document.getElementById(`side-panel-tab-${id}`)?.focus();
+	}, [panel.panel]);
 
 	useEffect(() => () => dragCleanup.current?.(), []);
 
@@ -357,11 +381,12 @@ export default function SidePanel(props: Props) {
 				}
 
 				const containerEl = container.current;
-				const { panes: currentPanes, size: currentSize } = latest.current;
+				const { panes: currentPanes, size: currentSize, panel: currentPanel } = latest.current;
 
 				const target = containerEl
 					? hitTestTabDrop(
 							containerEl,
+							currentPanel.panel.layout,
 							currentPanes,
 							currentSize,
 							tabId,
@@ -388,6 +413,10 @@ export default function SidePanel(props: Props) {
 				const { panes: currentPanes, panel: currentPanel } = latest.current;
 
 				if (!target) return;
+
+				if (target.type === 'split' || target.paneId !== sourcePaneId) {
+					focusDroppedTabId.current = tabId;
+				}
 
 				if (target.type === 'tabbar') {
 					const sourcePane = currentPanes.find(({ pane }) => pane.id === sourcePaneId)?.pane;

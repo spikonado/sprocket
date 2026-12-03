@@ -197,6 +197,7 @@ it('reorders tabs, splits panes on edge drops, moves tabs across panes, and canc
 		'FilesThread',
 		'Browser'
 	]);
+	expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Browser' }));
 
 	const [leftPane, rightPane] = [
 		...container.querySelectorAll<HTMLElement>('[data-side-panel-pane]')
@@ -225,4 +226,62 @@ it('reorders tabs, splits panes on edge drops, moves tabs across panes, and canc
 		'Browser',
 		'Thread'
 	]);
+	expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Browser' }));
+});
+
+it('allows edge-splitting a half-width pane when dragging the only tab from its sibling pane', () => {
+	let onResize: (() => void) | null = null;
+	const originalResizeObserver = globalThis.ResizeObserver;
+
+	class StubResizeObserver implements ResizeObserver {
+		constructor(callback: ResizeObserverCallback) {
+			onResize = () => callback([], this);
+		}
+
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+
+	globalThis.ResizeObserver = StubResizeObserver;
+
+	try {
+		const { container } = render(<Harness />);
+		const root = container.firstElementChild!;
+		Object.defineProperty(root, 'clientWidth', { value: 800, configurable: true });
+		Object.defineProperty(root, 'clientHeight', { value: 600, configurable: true });
+		act(() => onResize?.());
+
+		fireEvent.click(screen.getByRole('button', { name: 'Split right' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Browser' }));
+
+		const [leftPane, rightPane] = [
+			...container.querySelectorAll<HTMLElement>('[data-side-panel-pane]')
+		];
+
+		const leftHeader = leftPane!.querySelector<HTMLElement>('[data-side-panel-header]')!;
+		const rightHeader = rightPane!.querySelector<HTMLElement>('[data-side-panel-header]')!;
+		leftPane!.getBoundingClientRect = () => rect(0, 0, 400, 600);
+		leftHeader.getBoundingClientRect = () => rect(0, 0, 400, 40);
+		rightPane!.getBoundingClientRect = () => rect(400, 0, 400, 600);
+		rightHeader.getBoundingClientRect = () => rect(400, 0, 400, 40);
+
+		fireEvent.pointerDown(screen.getByRole('tab', { name: 'Browser' }), {
+			button: 0,
+			pointerId: 1,
+			clientX: 450,
+			clientY: 20
+		});
+		fireEvent.pointerMove(window, { pointerId: 1, clientX: 30, clientY: 300 });
+		expect(container.querySelector('[data-side-panel-drop-preview="left"]')).toBeTruthy();
+		fireEvent.pointerUp(window, { pointerId: 1, clientX: 30, clientY: 300 });
+
+		expect(screen.getAllByRole('tablist').map((list) => list.textContent)).toEqual([
+			'Browser',
+			'Thread'
+		]);
+		expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Browser' }));
+	} finally {
+		globalThis.ResizeObserver = originalResizeObserver;
+	}
 });
