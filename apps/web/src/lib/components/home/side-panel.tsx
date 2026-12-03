@@ -75,6 +75,8 @@ const ICON_BUTTON =
 
 const DRAG_THRESHOLD_PX = 6;
 const SPLIT_EDGE_RATIO = 0.25;
+const TABBAR_EDGE_SCROLL_PX = 28;
+const TABBAR_SCROLL_STEP_PX = 8;
 
 const DROP_PREVIEW_POSITION: Record<DropSide, string> = {
 	left: 'inset-y-2 left-2 w-[calc(50%-0.75rem)]',
@@ -338,8 +340,17 @@ export default function SidePanel(props: Props) {
 			const offsetX = Math.max(0, Math.min(startX - tabRect.left, tabRect.width));
 			const offsetY = Math.max(0, Math.min(startY - tabRect.top, tabRect.height));
 			let current: ActiveTabDrag | null = null;
+			let scrollFrame: number | null = null;
+
+			const stopScroll = () => {
+				if (scrollFrame !== null) {
+					cancelAnimationFrame(scrollFrame);
+					scrollFrame = null;
+				}
+			};
 
 			const cleanup = () => {
+				stopScroll();
 				window.removeEventListener('pointermove', onPointerMove);
 				window.removeEventListener('pointerup', onPointerUp);
 				window.removeEventListener('pointercancel', finishDrag);
@@ -370,17 +381,7 @@ export default function SidePanel(props: Props) {
 				}
 			};
 
-			const onPointerMove = (moveEvent: PointerEvent) => {
-				if (moveEvent.pointerId !== pointerId) return;
-
-				if (!current) {
-					const dx = moveEvent.clientX - startX;
-					const dy = moveEvent.clientY - startY;
-
-					if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-					suppressClick.current = true;
-				}
-
+			const updateDrag = (clientX: number, clientY: number) => {
 				const containerEl = container.current;
 				const { panes: currentPanes, size: currentSize, panel: currentPanel } = latest.current;
 
@@ -392,20 +393,79 @@ export default function SidePanel(props: Props) {
 							currentSize,
 							tabId,
 							sourcePaneId,
-							moveEvent.clientX,
-							moveEvent.clientY
+							clientX,
+							clientY
 						)
 					: null;
 
 				current = {
 					tabId,
-					x: moveEvent.clientX,
-					y: moveEvent.clientY,
+					x: clientX,
+					y: clientY,
 					offsetX,
 					offsetY,
 					target
 				};
 				setDrag(current);
+
+				const tablist = containerEl
+					? [...containerEl.querySelectorAll<HTMLElement>('[data-side-panel-header]')]
+							.find((header) => {
+								const headerRect = header.getBoundingClientRect();
+
+								return (
+									clientX >= headerRect.left &&
+									clientX <= headerRect.right &&
+									clientY >= headerRect.top &&
+									clientY <= headerRect.bottom
+								);
+							})
+							?.querySelector<HTMLElement>('[role="tablist"]')
+					: null;
+
+				if (tablist && tablist.scrollWidth > tablist.clientWidth) {
+					const stripRect = tablist.getBoundingClientRect();
+					let delta = 0;
+
+					if (clientX < stripRect.left + TABBAR_EDGE_SCROLL_PX && tablist.scrollLeft > 0) {
+						delta = -TABBAR_SCROLL_STEP_PX;
+					} else if (
+						clientX > stripRect.right - TABBAR_EDGE_SCROLL_PX &&
+						tablist.scrollLeft + tablist.clientWidth < tablist.scrollWidth
+					) {
+						delta = TABBAR_SCROLL_STEP_PX;
+					}
+
+					if (delta !== 0) {
+						if (scrollFrame === null) {
+							scrollFrame = requestAnimationFrame(() => {
+								scrollFrame = null;
+
+								if (!current) return;
+								tablist.scrollLeft += delta;
+								updateDrag(current.x, current.y);
+							});
+						}
+
+						return;
+					}
+				}
+
+				stopScroll();
+			};
+
+			const onPointerMove = (moveEvent: PointerEvent) => {
+				if (moveEvent.pointerId !== pointerId) return;
+
+				if (!current) {
+					const dx = moveEvent.clientX - startX;
+					const dy = moveEvent.clientY - startY;
+
+					if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+					suppressClick.current = true;
+				}
+
+				updateDrag(moveEvent.clientX, moveEvent.clientY);
 			};
 
 			const onPointerUp = (upEvent: PointerEvent) => {
