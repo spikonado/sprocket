@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(unix)]
 #[tokio::test]
 async fn failed_update_keeps_installed_cli_and_can_be_retried() {
     let directory = tempfile::tempdir().unwrap();

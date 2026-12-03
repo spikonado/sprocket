@@ -20,7 +20,7 @@ const PACKAGE_JSON: &str = include_str!("package.json");
 const PACKAGE_LOCK: &str = include_str!("package-lock.json");
 const CLI: &str = "node_modules/convex/bin/main.js";
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "installer/tests.rs"]
 mod tests;
 
