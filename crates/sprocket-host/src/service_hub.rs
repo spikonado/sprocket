@@ -318,9 +318,18 @@ impl RunServiceHub {
             return false;
         }
         let Some(installer) = self.host.integration_installer(bundle) else {
-            return bundle.local_mcp_command().is_some_and(|command| {
-                crate::mcp_client::resolve_command(command, &self.host.tool_environment()).is_ok()
-            });
+            return bundle
+                .local_mcp_command()
+                .or_else(|| {
+                    bundle
+                        .setup_url
+                        .as_ref()
+                        .and_then(|_| bundle.cli_commands().next())
+                })
+                .is_some_and(|command| {
+                    crate::mcp_client::resolve_command(command, &self.host.tool_environment())
+                        .is_ok()
+                });
         };
         tokio::time::timeout(CLI_STATUS_TIMEOUT, installer.ready())
             .await

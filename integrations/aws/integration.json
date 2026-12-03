@@ -1,0 +1,11 @@
+{
+	"id": "aws",
+	"name": "AWS",
+	"description": "Deploy and manage AWS resources with the AWS CLI.",
+	"keywords": ["amazon web services", "aws", "cloud", "infrastructure", "deployments", "logs"],
+	"setupUrl": "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html",
+	"components": [
+		{ "type": "cli", "command": "aws" },
+		{ "type": "skill", "name": "managing-aws" }
+	]
+}

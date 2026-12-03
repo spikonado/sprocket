@@ -1,0 +1,11 @@
+{
+	"id": "google-cloud",
+	"name": "Google Cloud",
+	"description": "Deploy and manage Google Cloud resources with the gcloud CLI.",
+	"keywords": ["google cloud", "gcp", "gcloud", "cloud", "infrastructure", "deployments", "logs"],
+	"setupUrl": "https://docs.cloud.google.com/sdk/docs/install-sdk",
+	"components": [
+		{ "type": "cli", "command": "gcloud" },
+		{ "type": "skill", "name": "managing-google-cloud" }
+	]
+}

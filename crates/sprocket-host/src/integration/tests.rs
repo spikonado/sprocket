@@ -53,3 +53,28 @@ async fn bundle_status_does_not_wait_for_account_readiness() {
     assert_eq!(status.state, SetupState::Installed);
     assert_eq!(status.version.as_deref(), Some("1.0.0"));
 }
+
+#[test]
+fn external_cloud_cli_status_reflects_the_tool_environment() {
+    let directory = tempfile::tempdir().unwrap();
+    let environment = vec![("PATH".into(), directory.path().as_os_str().to_owned())];
+    let aws = bundle("aws").unwrap();
+    assert_eq!(
+        external_cli_status(aws, &environment).state,
+        SetupState::NotInstalled
+    );
+
+    let binary = directory
+        .path()
+        .join(if cfg!(windows) { "aws.exe" } else { "aws" });
+    std::fs::write(&binary, "test").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    assert_eq!(
+        external_cli_status(aws, &environment).state,
+        SetupState::Installed
+    );
+}

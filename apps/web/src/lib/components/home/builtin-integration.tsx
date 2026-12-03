@@ -131,7 +131,7 @@ export function BuiltinIntegration({
 
 	const software = installsSoftware(entry);
 	const installed = bundle?.state === 'installed';
-	const ready = !entry.installer || installed;
+	const ready = (!entry.installer && !entry.setupUrl) || installed;
 	useOnConnected(!AccountPanel && ready, onConnected);
 
 	const actions = (
@@ -168,6 +168,26 @@ export function BuiltinIntegration({
 			error={loadError}
 			actions={actions}
 		>
+			{entry.setupUrl && (
+				<PanelSection title="Setup">
+					<p>
+						Install the official CLI on this computer and sign in with your cloud account. Sprocket
+						uses the CLI's existing credentials and your account's permissions.
+					</p>
+					<a
+						href={entry.setupUrl}
+						target="_blank"
+						rel="noreferrer"
+						className="text-primary underline"
+					>
+						CLI installation instructions
+					</a>
+					<p>
+						After installation, restart Sprocket if the CLI is not found. Ask an agent to help with
+						sign-in and selecting the right account.
+					</p>
+				</PanelSection>
+			)}
 			{ready && hasLocalMcp(entry) && (
 				<PanelSection title="Tools">
 					<McpToolList userId={userId} localApi={localApi} integrationId={builtInId(entry)} />

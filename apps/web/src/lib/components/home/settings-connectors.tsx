@@ -245,7 +245,8 @@ function ConnectorList({
 	});
 
 	const addedLocal = local.filter(
-		({ entry, bundle }) => !entry.installer || (bundle && bundle.state !== 'notInstalled')
+		({ entry, bundle }) =>
+			(!entry.installer && !entry.setupUrl) || (bundle && bundle.state !== 'notInstalled')
 	);
 
 	const availableLocal = local.filter(

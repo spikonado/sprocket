@@ -1,0 +1,11 @@
+{
+	"id": "azure",
+	"name": "Microsoft Azure",
+	"description": "Deploy and manage Azure resources with the Azure CLI.",
+	"keywords": ["microsoft", "azure", "cloud", "infrastructure", "deployments", "logs"],
+	"setupUrl": "https://learn.microsoft.com/en-us/cli/azure/install-azure-cli",
+	"components": [
+		{ "type": "cli", "command": "az" },
+		{ "type": "skill", "name": "managing-azure" }
+	]
+}

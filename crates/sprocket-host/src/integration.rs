@@ -34,11 +34,12 @@ pub struct Bundle {
     pub keywords: Vec<String>,
     pub components: Vec<Component>,
     pub installer: Option<String>,
+    pub setup_url: Option<String>,
 }
 
 impl Bundle {
     pub fn has_local_access(&self) -> bool {
-        self.installer.is_some() || self.has_local_mcp()
+        self.installer.is_some() || self.setup_url.is_some() || self.has_local_mcp()
     }
 
     pub fn cli_commands(&self) -> impl Iterator<Item = &str> {
@@ -219,10 +220,18 @@ impl Host {
     }
 
     pub async fn integration_bundle_statuses(&self) -> Vec<BundleStatus> {
-        join_all(bundles().iter().filter_map(|bundle| {
-            let installer = self.integration_installer(bundle)?;
-            Some(bundle_status(bundle, installer))
-        }))
+        join_all(
+            bundles()
+                .iter()
+                .filter(|bundle| bundle.installer.is_some() || bundle.setup_url.is_some())
+                .map(|bundle| async move {
+                    if let Some(installer) = self.integration_installer(bundle) {
+                        bundle_status(bundle, installer).await
+                    } else {
+                        external_cli_status(bundle, &self.tool_environment())
+                    }
+                }),
+        )
         .await
     }
 
@@ -251,6 +260,29 @@ impl Host {
         bundle(id)
             .and_then(|bundle| self.software(bundle.installer.as_deref()?))
             .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local software."))
+    }
+}
+
+fn external_cli_status(
+    bundle: &'static Bundle,
+    environment: &[(std::ffi::OsString, std::ffi::OsString)],
+) -> BundleStatus {
+    let installed = bundle
+        .cli_commands()
+        .next()
+        .is_some_and(|command| crate::mcp_client::resolve_command(command, environment).is_ok());
+    BundleStatus {
+        id: &bundle.id,
+        name: &bundle.name,
+        description: &bundle.description,
+        state: if installed {
+            SetupState::Installed
+        } else {
+            SetupState::NotInstalled
+        },
+        error: None,
+        update_available: false,
+        version: None,
     }
 }
 
