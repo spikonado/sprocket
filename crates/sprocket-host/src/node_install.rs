@@ -23,6 +23,10 @@ pub(crate) fn path_dir(node: &PinnedTool) -> PathBuf {
     path_dir_in(&node.bin_dir())
 }
 
+pub(crate) fn executable(node: &PinnedTool) -> PathBuf {
+    path_dir(node).join(NODE)
+}
+
 /// `npm` is a symlink into `lib/node_modules`, so the whole tree is unpacked, minus its
 /// top-level directory.
 fn unpack(archive: &Path, root: &Path) -> anyhow::Result<()> {
@@ -90,7 +94,3 @@ fn unpack_zip(archive: &Path, root: &Path) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests;
-
-pub(crate) fn executable(node: &PinnedTool) -> PathBuf {
-    path_dir(node).join(NODE)
-}

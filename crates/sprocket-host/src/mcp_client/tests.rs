@@ -659,13 +659,19 @@ fn managed_stdio_command_does_not_fall_back_to_unmanaged_path() {
     let environment = vec![("PATH".into(), unmanaged.clone().into_os_string())];
     let managed = host.solidcraft.bin_dir().join(&executable);
     assert_eq!(
-        resolve_stdio_command(&host, &server, &command, &environment).unwrap(),
-        managed
+        stdio_command(&host, &server, &command, &environment)
+            .unwrap()
+            .as_std()
+            .get_program(),
+        managed.as_os_str()
     );
     assert!(!managed.exists());
     server.connector.id = "custom:local:solidcraft".into();
     assert_eq!(
-        resolve_stdio_command(&host, &server, &command, &environment).unwrap(),
-        unmanaged.join(executable)
+        stdio_command(&host, &server, &command, &environment)
+            .unwrap()
+            .as_std()
+            .get_program(),
+        unmanaged.join(executable).as_os_str()
     );
 }

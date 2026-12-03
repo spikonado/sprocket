@@ -137,7 +137,11 @@ impl ConvexIntegration {
             staging.path().join(CLI).is_file(),
             "Convex package has no CLI"
         );
-        tokio::fs::rename(staging.path(), self.root.join(&self.version)).await?;
+        let destination = self.root.join(&self.version);
+        if tokio::fs::try_exists(&destination).await? {
+            tokio::fs::remove_dir_all(&destination).await?;
+        }
+        tokio::fs::rename(staging.path(), destination).await?;
         Ok(())
     }
 }
@@ -163,7 +167,9 @@ impl Software for ConvexIntegration {
 
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.lifecycle.run(async {
-            tokio::fs::create_dir_all(&self.root).await?;
+            if !tokio::fs::try_exists(&self.root).await? {
+                return Ok(());
+            }
             let _lock = acquire_lock(self.root.join(INSTALL_LOCK)).await?;
             let root = self.root.clone();
             tokio::task::spawn_blocking(move || remove_owned_contents(&root)).await?

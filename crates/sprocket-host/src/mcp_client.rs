@@ -47,19 +47,7 @@ impl McpClient {
                     let mut environment = host.tool_environment();
                     environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
-                    let mut command = if crate::integration::built_in(&server.connector.id)
-                        .and_then(|bundle| bundle.installer.as_deref())
-                        == Some("convex")
-                    {
-                        host.convex_integration.mcp_command()
-                    } else {
-                        tokio::process::Command::new(resolve_stdio_command(
-                            host,
-                            server,
-                            command,
-                            &environment,
-                        )?)
-                    };
+                    let mut command = stdio_command(host, server, command, &environment)?;
                     command.args(args).envs(environment);
                     let (process, transport) = spawn_process(command)?;
                     Self::serve(transport, Some(process)).await
@@ -743,22 +731,23 @@ fn environment_value(environment: &[(OsString, OsString)], name: &str) -> Option
         .or_else(|| std::env::var_os(name))
 }
 
-fn resolve_stdio_command(
+fn stdio_command(
     host: &Host,
     server: &McpServer,
     command: &str,
     environment: &[(OsString, OsString)],
-) -> anyhow::Result<PathBuf> {
-    if crate::integration::built_in(&server.connector.id)
-        .and_then(|bundle| bundle.installer.as_deref())
-        == Some("solidcraft")
-    {
-        return Ok(host
+) -> anyhow::Result<tokio::process::Command> {
+    let installer = crate::integration::built_in(&server.connector.id)
+        .and_then(|bundle| bundle.installer.as_deref());
+    let executable = match installer {
+        Some("convex") => return Ok(host.convex_integration.mcp_command()),
+        Some("solidcraft") => host
             .solidcraft
             .bin_dir()
-            .join(format!("{command}{}", std::env::consts::EXE_SUFFIX)));
-    }
-    resolve_command(command, environment)
+            .join(format!("{command}{}", std::env::consts::EXE_SUFFIX)),
+        _ => resolve_command(command, environment)?,
+    };
+    Ok(tokio::process::Command::new(executable))
 }
 
 pub(crate) fn resolve_command(

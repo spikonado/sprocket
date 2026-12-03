@@ -9,6 +9,13 @@ async fn failed_update_keeps_installed_cli_and_can_be_retried() {
     std::fs::write(&executable, "#!/bin/sh\necho offline >&2\nexit 1\n").unwrap();
     crate::tool_install::set_executable(&executable).unwrap();
     let integration = ConvexIntegration::new(directory.path(), node).unwrap();
+    std::fs::create_dir_all(
+        integration
+            .root
+            .join(&integration.version)
+            .join("node_modules"),
+    )
+    .unwrap();
     let previous = integration.root.join("1.0.0");
     std::fs::create_dir_all(previous.join("node_modules/convex/bin")).unwrap();
     std::fs::write(previous.join(CLI), "previous CLI").unwrap();
