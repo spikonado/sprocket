@@ -145,6 +145,7 @@ export default function MobileModelSelector({
 			{model ? (
 				<div className="border-t border-[var(--hairline)] px-1 py-4">
 					<ServiceTierSelector
+						mobile
 						model={model}
 						value={draftServiceTier}
 						onChange={setDraftServiceTier}

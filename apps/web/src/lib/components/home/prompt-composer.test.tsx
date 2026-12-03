@@ -908,7 +908,7 @@ describe('PromptComposer service tiers', () => {
 		await click(within(tiers).getByRole('button', { name: 'Fast' }));
 		expect(onServiceTierChange).toHaveBeenCalledWith('fast');
 		expect(trigger.title).toBe('Model One · Medium · Fast');
-		await click(within(tiers).getByRole('button', { name: /Priority\s*BYOK/ }));
+		await click(within(tiers).getByRole('button', { name: 'Priority' }));
 		expect(onServiceTierChange).toHaveBeenCalledWith('priority');
 		expect(trigger.title).toBe('Model One · Medium · Priority');
 	});
