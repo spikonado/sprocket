@@ -61,6 +61,8 @@ export type SidePanelPane = {
 
 export type SplitDirection = 'row' | 'column';
 
+export type DropSide = 'left' | 'right' | 'top' | 'bottom';
+
 export type SidePanelSplit = {
 	type: 'split';
 	id: string;
@@ -118,6 +120,15 @@ export function mapSplit(
 	if (node.id === id) return map(node);
 
 	return { ...node, first: mapSplit(node.first, id, map), second: mapSplit(node.second, id, map) };
+}
+
+export function removePane(node: SidePanelLayout, paneId: string): SidePanelLayout | null {
+	if (node.type === 'pane') return node.id === paneId ? null : node;
+
+	const first = removePane(node.first, paneId);
+	const second = removePane(node.second, paneId);
+
+	return first && second ? { ...node, first, second } : (first ?? second);
 }
 
 export function layoutRects(
