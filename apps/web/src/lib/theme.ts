@@ -22,7 +22,7 @@ let entryThemeDepth = 0;
 
 let themeBeforeEntry: SprocketTheme | null = null;
 
-const BROWSER_CHROME_COLOR: Record<SprocketTheme, string> = { light: '#eff3ea', dark: '#0e1013' };
+const BROWSER_CHROME_COLOR: Record<SprocketTheme, string> = { light: '#f2f7ed', dark: '#0b1019' };
 
 function writeTheme(theme: SprocketTheme): void {
 	document.documentElement.dataset.theme = theme;
