@@ -60,6 +60,11 @@ impl BrowserInstaller {
         self.tool.bin_dir()
     }
 
+    pub fn cli_path(&self) -> Option<PathBuf> {
+        let path = self.tool.bin_dir().join(CLI);
+        path.is_file().then_some(path)
+    }
+
     pub fn skills_directory(&self) -> PathBuf {
         self.tool.version_dir().join("skill-data")
     }

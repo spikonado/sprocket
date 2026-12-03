@@ -35,6 +35,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		ensureBrowser: unusedDesktopCall,
 		browserDashboardUrl: 'https://sprocket.test/api/browser/dashboard/',
 		watchBrowserStatus: unusedDesktopCall,
+		watchBrowserSession: vi.fn(() => new Promise<void>(() => {})),
 		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
 		terminateCommand: vi.fn(async () => ({ terminated: true })),
 		browseFilesystem: unusedDesktopCall,

@@ -369,10 +369,18 @@ export type BrowserStatus = {
 	error: string | null;
 };
 
+export type BrowserSessionStatus = {
+	active: boolean;
+};
+
 export type LocalApi = {
 	ensureBrowser: (signal?: AbortSignal) => Promise<BrowserStatus>;
 	browserDashboardUrl: string;
 	watchBrowserStatus: (handlers: WatchHandlers<BrowserStatus>) => Promise<void>;
+	watchBrowserSession: (
+		request: TranscriptScopeRequest,
+		handlers: SubscriptionHandlers<BrowserSessionStatus>
+	) => Promise<void>;
 	watchRunningCommands: (
 		request: TranscriptScopeRequest,
 		handlers: SubscriptionHandlers<RunningCommand[]>

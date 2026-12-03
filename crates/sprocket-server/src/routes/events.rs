@@ -47,6 +47,7 @@ pub(crate) enum Topic {
     Commands(agent::CommandsRequest),
     AuthChanges,
     BrowserStatus,
+    BrowserSession(browser::BrowserSessionRequest),
     PackageUpdate,
     WorkspaceFiles(workspace::WorkspaceFilesWatchRequest),
     WorkspaceFile(workspace::WorkspaceEntryRequest),
@@ -60,6 +61,7 @@ impl Topic {
             Self::TranscriptItem(scope) => Some(scope.user_id()),
             Self::ArtifactSync(request) => Some(request.user_id()),
             Self::Commands(request) => Some(request.user_id()),
+            Self::BrowserSession(request) => Some(request.user_id()),
             Self::AuthChanges
             | Self::BrowserStatus
             | Self::PackageUpdate
@@ -319,6 +321,9 @@ pub(crate) async fn open(
         Topic::Commands(request) => json(agent::command_events(state, Authorized(request))),
         Topic::AuthChanges => json(auth::session_change_events(state, Authorized(()))?),
         Topic::BrowserStatus => json(state.host.browsers.status_events()),
+        Topic::BrowserSession(request) => {
+            json(state.host.browsers.session_events(request.thread_id))
+        }
         Topic::PackageUpdate => json(state.host.package_updates.watch()),
         Topic::WorkspaceFiles(request) => json(workspace::file_list_events(state, request)),
         Topic::WorkspaceFile(request) => json(workspace::file_events(request)),

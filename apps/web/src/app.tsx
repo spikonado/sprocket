@@ -2772,6 +2772,16 @@ export default function App({
 													runEnded={runEnded}
 													showContinueWorking={canContinueWorking}
 													onContinueWorking={() => void continueWorking()}
+													browserSession={
+														currentThreadId && signedInUserId && localApi && authReady
+															? {
+																	api: localApi,
+																	scope: { userId: signedInUserId, threadId: currentThreadId },
+																	browserVisible: artifactPanel.isBrowserVisible,
+																	onOpenBrowser: () => artifactPanel.openBrowser()
+																}
+															: null
+													}
 													runningCommands={
 														currentThreadId && signedInUserId && localApi && authReady
 															? {
