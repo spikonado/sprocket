@@ -5,12 +5,12 @@ description: Use when creating, editing, testing, or running Godot 4 games and p
 
 # Godot
 
-Use `godot` on `PATH` together with the upstream [Godot documentation](https://docs.godotengine.org/en/stable/) and [CLI reference](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html).
+Use `godot` on `PATH`. Run `godot --version` and `godot --help` for the installed build, and match that version in the [Godot documentation](https://docs.godotengine.org/en/stable/).
 
 ## Workflow
 
-- Edit `.gd`, `.tscn`, `.tres`, `.gdshader`, and `project.godot` directly as plain text.
-- Run `godot --headless --path . --import` after creating a project or adding assets so `.godot/` caches and UIDs are generated before running scripts or tests.
-- Validate GDScript with `godot --headless --path . --check-only -s <script.gd>` and run headless `SceneTree` verification or test scripts with `godot --headless --path . -s <script.gd>`.
-- Verify visual changes by rendering and inspecting screenshots with `parse_file` before handing off. Capture a viewport after a few frames settle with `get_viewport().get_texture().get_image().save_png(...)`, or render frames with `--write-movie` and `--quit-after`.
-- When opening the Godot Editor with `godot --editor --path .` or launching the game with `godot --path .` for the user, detach the process so exiting the shell command does not close the window.
+1. Edit project text files directly. Open the editor when the task needs visual tools.
+2. After creating a project or adding assets, run a headless editor import before running scripts or tests so generated import data exists.
+3. Check changed GDScript for parse errors, then run the affected scenes or tests to verify behavior.
+4. For visual changes, render and inspect screenshots with `parse_file` before handing off. Let the scene settle before capture. Use the [CLI reference](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html) or rendering docs for capture options.
+5. When leaving the editor or game open for the user, detach the process so the window stays open after the command exits.
