@@ -1,0 +1,7 @@
+{
+	"name": "sprocket-convex-integration",
+	"private": true,
+	"dependencies": {
+		"convex": "1.51.1"
+	}
+}

@@ -90,3 +90,7 @@ fn unpack_zip(archive: &Path, root: &Path) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn executable(node: &PinnedTool) -> PathBuf {
+    path_dir(node).join(NODE)
+}

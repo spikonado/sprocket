@@ -15,8 +15,8 @@
 		"insights"
 	],
 	"components": [
-		{ "type": "cli", "command": "bunx --bun convex" },
-		{ "type": "mcp", "command": "bunx", "args": ["--bun", "convex", "mcp", "start"] },
+		{ "type": "cli", "command": "convex" },
+		{ "type": "mcp", "command": "convex", "args": ["mcp", "start"] },
 		{ "type": "skill", "name": "convex" },
 		{ "type": "skill", "name": "convex-advisor" },
 		{ "type": "skill", "name": "convex-agent" },
@@ -48,5 +48,6 @@
 		{ "type": "skill", "name": "convex-suggest" },
 		{ "type": "skill", "name": "convex-test" },
 		{ "type": "skill", "name": "convex-verify" }
-	]
+	],
+	"installer": "convex"
 }

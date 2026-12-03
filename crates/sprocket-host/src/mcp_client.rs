@@ -47,12 +47,19 @@ impl McpClient {
                     let mut environment = host.tool_environment();
                     environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
-                    let mut command = tokio::process::Command::new(resolve_stdio_command(
-                        host,
-                        server,
-                        command,
-                        &environment,
-                    )?);
+                    let mut command = if crate::integration::built_in(&server.connector.id)
+                        .and_then(|bundle| bundle.installer.as_deref())
+                        == Some("convex")
+                    {
+                        host.convex_integration.mcp_command()
+                    } else {
+                        tokio::process::Command::new(resolve_stdio_command(
+                            host,
+                            server,
+                            command,
+                            &environment,
+                        )?)
+                    };
                     command.args(args).envs(environment);
                     let (process, transport) = spawn_process(command)?;
                     Self::serve(transport, Some(process)).await
