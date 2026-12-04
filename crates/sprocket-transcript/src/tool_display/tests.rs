@@ -72,13 +72,13 @@ fn tool_labels_and_summaries() {
             "spawn_subagent",
             json!({"prompt": "Review code", "serviceTier": "priority"}),
             Some("Delegated Tasks"),
-            "[priority] Review code",
+            "Review code",
         ),
         (
             "control_subagent",
             json!({"action": "send", "prompt": "Continue", "fast": true}),
             Some("Controlled Subagents"),
-            "[fast] Continue",
+            "Continue",
         ),
         (
             "download_threads",
@@ -175,11 +175,8 @@ fn tool_labels_and_summaries() {
 }
 
 #[test]
-fn subagent_summary_uses_returned_settings_when_tier_was_not_requested() {
-    for (settings, expected) in [
-        (json!({"serviceTier": "ultrafast"}), "[ultrafast] Continue"),
-        (json!({"fast": false}), "[standard] Continue"),
-    ] {
+fn subagent_summary_shows_task_with_returned_settings() {
+    for settings in [json!({"serviceTier": "ultrafast"}), json!({"fast": false})] {
         assert_eq!(
             display(
                 "control_subagent",
@@ -187,7 +184,7 @@ fn subagent_summary_uses_returned_settings_when_tier_was_not_requested() {
                 Some(json!({"settings": settings}))
             )
             .summary,
-            expected
+            "Continue"
         );
     }
     assert_eq!(
@@ -197,7 +194,7 @@ fn subagent_summary_uses_returned_settings_when_tier_was_not_requested() {
             Some(json!({"settings": {"serviceTier": "standard"}}))
         )
         .summary,
-        "[priority] Review"
+        "Review"
     );
 }
 
