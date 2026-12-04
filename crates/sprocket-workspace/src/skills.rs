@@ -8,8 +8,6 @@ use crate::builtin_skills::BuiltinSkill;
 use crate::project_root::find_project_root;
 use crate::skill_name::validate_skill_name;
 
-const MAX_SKILLS: usize = 128;
-
 #[derive(Debug, Clone)]
 pub struct WorkspaceSkill {
     pub name: String,
@@ -94,12 +92,6 @@ pub fn load_workspace_skills(
 
     for builtin in builtin {
         let table_name = builtin.name;
-        if by_name.len() >= MAX_SKILLS && !by_name.contains_key(table_name) {
-            warnings.push(format!(
-                "skipped built-in skill '{table_name}': skill registry is full ({MAX_SKILLS})"
-            ));
-            continue;
-        }
         if by_name.contains_key(table_name) {
             continue;
         }
@@ -236,14 +228,6 @@ fn scan_skills_dir(
     dirs.sort();
 
     for skill_dir in dirs {
-        if by_name.len() >= MAX_SKILLS {
-            warnings.push(format!(
-                "skipped remaining skills in {} ({source_label}): skill registry is full ({MAX_SKILLS})",
-                dir.display()
-            ));
-            break;
-        }
-
         let dir_name = match skill_dir.file_name().and_then(|name| name.to_str()) {
             Some(name) => name.to_string(),
             None => {

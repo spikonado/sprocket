@@ -126,6 +126,31 @@ fn discovers_across_sources_with_precedence_and_sorts() {
 }
 
 #[test]
+fn loads_builtin_skills_after_many_user_skills() {
+    let root = temp_workspace();
+    let user_skills = root.join("user-skills");
+    for i in 0..130 {
+        write_skill(&user_skills, &format!("skill-{i}"), "user skill", "body");
+    }
+    let builtin = [BuiltinSkill {
+        name: "builtin",
+        contents: "---\nname: builtin\ndescription: built-in\n---\nbuiltin body\n",
+        integration: None,
+    }];
+
+    let loaded = load_workspace_skills(&root, &[user_skills], &builtin);
+    let skill = loaded
+        .skills
+        .iter()
+        .find(|skill| skill.name == "builtin")
+        .unwrap();
+    assert_eq!(read_skill_content(skill).unwrap().content, "builtin body\n");
+    assert_eq!(loaded.skills.len(), 131);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    fs::remove_dir_all(root).ok();
+}
+
+#[test]
 fn skips_invalid_skills_with_warnings() {
     let root = temp_workspace();
     let skills = root.join(".sprocket/skills");
