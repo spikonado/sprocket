@@ -906,16 +906,6 @@ async fn run_with_completion_model(
     if let Some(origin) = &legacy_origin {
         crate::types::assign_unidentified_legacy_history_origin(&mut history, origin);
     }
-    let initial_provider = switch
-        .as_ref()
-        .map_or(target.completion_provider, |switch| {
-            switch.handoff.completion_provider
-        });
-    if initial_provider == CompletionProvider::Chatgpt
-        && let Some(client) = &target.chatgpt_client
-    {
-        history = client.prepare_history(history);
-    }
     let mut prompt = request.prompt;
     let mut pending_begin = Some(request.begin_prompts);
     let mut deferred_prompt = None;
@@ -1083,13 +1073,8 @@ async fn run_with_completion_model(
                         tokio::time::sleep_until(ready_at).await;
                         stream.next().await
                     } => {
-                        if let Some(mut origin) = pending_origin_turn.and_then(|turn| completion_origin.take_for(turn))
+                        if let Some(origin) = pending_origin_turn.and_then(|turn| completion_origin.take_for(turn))
                         {
-                            if current_usage_source!().provider == CompletionProvider::Chatgpt
-                                && let Some(client) = &target.chatgpt_client
-                            {
-                                client.record_origin(&mut origin);
-                            }
                             transcript.record_origin(&origin);
                             pending_origin_turn = None;
                         }

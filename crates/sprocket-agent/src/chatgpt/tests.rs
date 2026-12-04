@@ -94,48 +94,6 @@ async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
     assert_eq!(first.connection.borrow().as_deref(), Some("first"));
 }
 
-#[test]
-fn reloaded_reasoning_only_replays_on_the_subscription_that_produced_it() {
-    let (_, first) = stub_client("first");
-    let (_, second) = stub_client("second");
-    let mut origin = rig::message::Origin::new("openai.responses", "openai", "gpt-5");
-    first.record_origin(&mut origin);
-    let mut assistant = AssistantMessage::new(vec![
-        AssistantContent::Reasoning(Reasoning::new("reasoning")),
-        AssistantContent::text("answer"),
-    ]);
-    assistant.origin = Some(origin);
-    let persisted = serde_json::to_string(&vec![Message::Assistant(assistant)]).unwrap();
-    let reload = || serde_json::from_str::<Vec<Message>>(&persisted).unwrap();
-
-    let same_account = first.prepare_history(reload());
-    let mut legacy = reload();
-    if let Message::Assistant(assistant) = &mut legacy[0] {
-        assistant.origin.as_mut().unwrap().provider = "openai".into();
-    }
-    let Message::Assistant(same) = &same_account[0] else {
-        panic!("assistant turn")
-    };
-    assert_eq!(same.origin.as_ref().unwrap().provider, "openai");
-    assert!(
-        same.content
-            .iter()
-            .any(|part| matches!(part, AssistantContent::Reasoning(_)))
-    );
-    for stripped in [
-        second.prepare_history(reload()),
-        first.prepare_history(legacy),
-    ] {
-        let Message::Assistant(other) = &stripped[0] else {
-            panic!("assistant turn")
-        };
-        assert_eq!(
-            other.content.iter().cloned().collect::<Vec<_>>(),
-            vec![AssistantContent::text("answer")]
-        );
-    }
-}
-
 fn stub_client(connection: &str) -> (Arc<StubCredentials>, ChatGptClient) {
     let credentials = StubCredentials::connected(connection);
     let client = ChatGptClient::new(credentials.clone()).unwrap();
