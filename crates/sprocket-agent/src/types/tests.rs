@@ -76,24 +76,6 @@ fn provider_tiers_require_both_catalog_and_adapter_support() {
         "claude-opus-5-5",
         "standard"
     ));
-
-    route.vendor = "openai".into();
-    let flex = vec!["flex".into()];
-    for provider in CompletionProvider::ALL {
-        assert_eq!(
-            provider.supports_service_tier("gpt-6.1-sol", &route, "flex", &[], &flex),
-            provider == CompletionProvider::Openai,
-            "{}",
-            provider.as_str()
-        );
-    }
-    assert!(!CompletionProvider::Openai.supports_service_tier(
-        "gpt-6.2-sol",
-        &route,
-        "flex",
-        &gateway,
-        &[],
-    ));
 }
 
 #[test]

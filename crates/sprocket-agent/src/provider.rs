@@ -676,7 +676,6 @@ fn service_tier_params(
         (CompletionProvider::Openai | CompletionProvider::Chatgpt, "ultrafast") => {
             Some(("service_tier", "ultrafast"))
         }
-        (CompletionProvider::Openai, "flex") => Some(("service_tier", "flex")),
         (CompletionProvider::Anthropic, "fast") => Some(("speed", "fast")),
         _ => None,
     };

@@ -177,7 +177,7 @@ fn tool_labels_and_summaries() {
 #[test]
 fn subagent_summary_uses_returned_settings_when_tier_was_not_requested() {
     for (settings, expected) in [
-        (json!({"serviceTier": "flex"}), "[flex] Continue"),
+        (json!({"serviceTier": "ultrafast"}), "[ultrafast] Continue"),
         (json!({"fast": false}), "[standard] Continue"),
     ] {
         assert_eq!(

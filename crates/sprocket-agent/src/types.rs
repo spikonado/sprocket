@@ -107,7 +107,7 @@ impl CompletionProvider {
             return false;
         }
         match self {
-            Self::Openai => matches!(tier, "fast" | "ultrafast" | "flex"),
+            Self::Openai => matches!(tier, "fast" | "ultrafast"),
             Self::Chatgpt => matches!(tier, "fast" | "ultrafast"),
             Self::Anthropic => {
                 tier == "fast" && matches!(model, "claude-fable-5-2" | "claude-opus-5-5")

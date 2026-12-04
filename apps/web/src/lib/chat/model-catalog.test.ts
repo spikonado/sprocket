@@ -78,7 +78,7 @@ describe('gateway model catalog', () => {
 	it('preserves gateway and BYOK service tiers', async () => {
 		const payload = structuredClone(catalogPayload);
 		payload.sprocket.models[0].serviceTiers = ['standard'];
-		payload.sprocket.models[0].byokServiceTiers = ['fast', 'flex'];
+		payload.sprocket.models[0].byokServiceTiers = ['fast', 'ultrafast'];
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }))
@@ -86,8 +86,8 @@ describe('gateway model catalog', () => {
 
 		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
 		expect(catalog.models[0].serviceTiers).toEqual(['standard']);
-		expect(catalog.models[0].byokServiceTiers).toEqual(['fast', 'flex']);
-		expect(modelServiceTiers(catalog.models[0])).toEqual(['standard', 'fast', 'flex']);
+		expect(catalog.models[0].byokServiceTiers).toEqual(['fast', 'ultrafast']);
+		expect(modelServiceTiers(catalog.models[0])).toEqual(['standard', 'fast', 'ultrafast']);
 	});
 
 	it('parses featuredModelIds, aliases, and BYOK-only status', async () => {

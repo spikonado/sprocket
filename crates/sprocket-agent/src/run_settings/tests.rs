@@ -7,7 +7,7 @@ fn catalog() -> ModelCatalog {
         "models": [
             {"id": "default", "aliases": ["legacy-default"], "label": "Default", "provider": "anthropic", "reasoningEfforts": ["medium", "high"], "defaultReasoningEffort": "high", "serviceTiers": ["standard", "fast"]},
             {"id": "pro", "label": "Pro", "provider": "anthropic", "reasoningEfforts": ["max"], "defaultReasoningEffort": "max", "serviceTiers": ["standard"]},
-            {"id": "gpt", "label": "GPT", "provider": "openai", "reasoningEfforts": ["low", "xhigh"], "defaultReasoningEffort": "xhigh", "serviceTiers": ["standard"], "byokServiceTiers": ["standard", "fast", "ultrafast", "flex"]}
+            {"id": "gpt", "label": "GPT", "provider": "openai", "reasoningEfforts": ["low", "xhigh"], "defaultReasoningEffort": "xhigh", "serviceTiers": ["standard"], "byokServiceTiers": ["standard", "fast", "ultrafast"]}
         ]
     }))
     .unwrap();
@@ -143,32 +143,11 @@ fn provider_selection_preserves_the_requested_tier() {
 }
 
 #[test]
-fn flex_selects_direct_openai_without_downgrading() {
-    let requested = SettingsOverrides {
-        service_tier: Some("flex".into()),
-        ..model("gpt")
-    };
-    let resolved = resolve(&[Spikonado, Chatgpt, Openai], None, requested.clone()).unwrap();
-    assert_eq!(resolved.provider, Openai);
-    assert_eq!(resolved.service_tier, "flex");
-
-    let error = resolve(&[Spikonado, Chatgpt], None, requested).unwrap_err();
-    assert!(error.to_string().contains("at service tier flex"));
-
-    let error = resolve(
-        &[Spikonado, Chatgpt],
-        Some(resolved.clone()),
-        SettingsOverrides::default(),
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("at service tier flex"));
-
-    let removed = ModelSettings {
-        model: "removed".into(),
-        ..resolved
-    };
+fn removed_model_does_not_silently_downgrade_the_requested_tier() {
+    let mut removed = saved("removed", "xhigh", true);
+    removed.service_tier = "ultrafast".into();
     let error = resolve(&[Openai, Spikonado], Some(removed), Default::default()).unwrap_err();
-    assert!(error.to_string().contains("at service tier flex"));
+    assert!(error.to_string().contains("at service tier ultrafast"));
 }
 
 #[test]
