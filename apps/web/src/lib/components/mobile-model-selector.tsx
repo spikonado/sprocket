@@ -142,7 +142,7 @@ export default function MobileModelSelector({
 					</div>
 				</div>
 			) : null}
-			{model ? (
+			{model && modelServiceTiers(model).length > 1 ? (
 				<div className="border-t border-[var(--hairline)] px-1 py-4">
 					<ServiceTierSelector
 						mobile

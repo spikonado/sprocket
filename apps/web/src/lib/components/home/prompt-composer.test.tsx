@@ -707,6 +707,8 @@ describe('PromptComposer mobile selectors', () => {
 		await click(screen.getByRole('button', { name: 'Fast' }));
 		await click(screen.getByRole('button', { name: 'Model Two' }));
 		expect(screen.getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
+		expect(screen.queryByRole('group', { name: 'Service tier for Model Two' })).toBeNull();
+		await click(screen.getByRole('button', { name: 'Model One' }));
 		expect(screen.getByRole('button', { name: 'Standard', pressed: true })).toBeTruthy();
 		await click(screen.getByRole('button', { name: 'Close model settings' }));
 		expect(props.onSelectedModelChange).not.toHaveBeenCalled();

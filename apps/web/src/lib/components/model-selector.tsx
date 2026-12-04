@@ -239,7 +239,7 @@ export default function ModelSelector({
 							);
 						})}
 					</div>
-					{selectedModel ? (
+					{selectedModel && (showReasoning || modelServiceTiers(selectedModel).length > 1) ? (
 						<div className="bg-surface/60 shrink-0 space-y-2.5 border-t border-[var(--hairline)] px-3 py-2.5">
 							{showReasoning ? (
 								<div role="group" aria-label={`Reasoning for ${selectedModel.label}`}>
@@ -268,11 +268,13 @@ export default function ModelSelector({
 									</div>
 								</div>
 							) : null}
-							<ServiceTierSelector
-								model={selectedModel}
-								value={serviceTier}
-								onChange={(tier) => onServiceTierChange?.(tier)}
-							/>
+							{modelServiceTiers(selectedModel).length > 1 ? (
+								<ServiceTierSelector
+									model={selectedModel}
+									value={serviceTier}
+									onChange={(tier) => onServiceTierChange?.(tier)}
+								/>
+							) : null}
 						</div>
 					) : null}
 				</div>
