@@ -143,6 +143,7 @@ async fn access_token(
 pub(crate) struct ChatGptClient {
     credentials: Arc<dyn ChatGptCredentials>,
     connection: SharedConnection,
+    attempted: Vec<String>,
     http: reqwest::Client,
 }
 
@@ -151,6 +152,7 @@ impl ChatGptClient {
         let connection = PinnedConnection::pin(&*credentials)?;
         Ok(Self {
             credentials,
+            attempted: vec![connection.pinned.clone()],
             connection: Arc::new(Mutex::new(connection)),
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
@@ -159,6 +161,47 @@ impl ChatGptClient {
                 .read_timeout(std::time::Duration::from_secs(120))
                 .build()?,
         })
+    }
+
+    pub(crate) async fn fall_back(&self) -> anyhow::Result<Option<Self>> {
+        let Some(credentials) = self.credentials.fallback(self.attempted.clone()).await? else {
+            return Ok(None);
+        };
+        let mut next = Self::new(credentials)?;
+        anyhow::ensure!(
+            !self.attempted.contains(&next.attempted[0]),
+            "ChatGPT fallback returned an account already attempted."
+        );
+        next.attempted.splice(0..0, self.attempted.clone());
+        Ok(Some(next))
+    }
+
+    fn replay_provider(&self) -> String {
+        format!("chatgpt:{}", lock_connection(&self.connection).pinned)
+    }
+
+    pub(crate) fn record_origin(&self, origin: &mut rig::message::Origin) {
+        origin.provider = self.replay_provider();
+    }
+
+    pub(crate) fn prepare_history(
+        &self,
+        history: Vec<rig::completion::Message>,
+    ) -> Vec<rig::completion::Message> {
+        let provider = self.replay_provider();
+        history
+            .into_iter()
+            .flat_map(|mut message| {
+                if let rig::completion::Message::Assistant(assistant) = &mut message
+                    && let Some(origin) = &mut assistant.origin
+                    && origin.provider == provider
+                {
+                    origin.provider = "openai".to_string();
+                    return vec![message];
+                }
+                crate::history::without_reasoning_traces(vec![message])
+            })
+            .collect()
     }
 }
 

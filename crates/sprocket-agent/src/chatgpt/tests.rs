@@ -27,6 +27,7 @@ struct StubCredentials {
     connection: tokio::sync::watch::Sender<Option<String>>,
     calls: AtomicUsize,
     issued_connection: Mutex<String>,
+    next: Mutex<Option<Arc<StubCredentials>>>,
 }
 
 impl StubCredentials {
@@ -36,6 +37,7 @@ impl StubCredentials {
             connection: sender,
             calls: AtomicUsize::new(0),
             issued_connection: Mutex::new(connection.to_string()),
+            next: Mutex::new(None),
         })
     }
 }
@@ -54,6 +56,83 @@ impl ChatGptCredentials for StubCredentials {
                 expires_at: now_ms() + 60_000,
             })
         })
+    }
+
+    fn fallback(
+        &self,
+        attempted: Vec<String>,
+    ) -> BoxFuture<'_, anyhow::Result<Option<Arc<dyn ChatGptCredentials>>>> {
+        Box::pin(async move {
+            Ok(self.next.lock().unwrap().clone().map(|next| {
+                assert!(attempted.contains(self.connection.borrow().as_ref().unwrap()));
+                next as Arc<dyn ChatGptCredentials>
+            }))
+        })
+    }
+}
+
+#[tokio::test]
+async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
+    let (first, client) = stub_client("first");
+    let second = StubCredentials::connected("second");
+    let third = StubCredentials::connected("third");
+    *first.next.lock().unwrap() = Some(second.clone());
+    *second.next.lock().unwrap() = Some(third.clone());
+
+    let next = client.fall_back().await.unwrap().unwrap();
+    let last = next.fall_back().await.unwrap().unwrap();
+    assert_eq!(last.attempted, ["first", "second", "third"]);
+    for client in [&client, &next, &last] {
+        assert_eq!(
+            access_token(&client.credentials, &client.connection)
+                .await
+                .unwrap(),
+            "token-0"
+        );
+    }
+    assert!(last.fall_back().await.unwrap().is_none());
+    assert_eq!(first.connection.borrow().as_deref(), Some("first"));
+}
+
+#[test]
+fn reloaded_reasoning_only_replays_on_the_subscription_that_produced_it() {
+    let (_, first) = stub_client("first");
+    let (_, second) = stub_client("second");
+    let mut origin = rig::message::Origin::new("openai.responses", "openai", "gpt-5");
+    first.record_origin(&mut origin);
+    let mut assistant = AssistantMessage::new(vec![
+        AssistantContent::Reasoning(Reasoning::new("reasoning")),
+        AssistantContent::text("answer"),
+    ]);
+    assistant.origin = Some(origin);
+    let persisted = serde_json::to_string(&vec![Message::Assistant(assistant)]).unwrap();
+    let reload = || serde_json::from_str::<Vec<Message>>(&persisted).unwrap();
+
+    let same_account = first.prepare_history(reload());
+    let mut legacy = reload();
+    if let Message::Assistant(assistant) = &mut legacy[0] {
+        assistant.origin.as_mut().unwrap().provider = "openai".into();
+    }
+    let Message::Assistant(same) = &same_account[0] else {
+        panic!("assistant turn")
+    };
+    assert_eq!(same.origin.as_ref().unwrap().provider, "openai");
+    assert!(
+        same.content
+            .iter()
+            .any(|part| matches!(part, AssistantContent::Reasoning(_)))
+    );
+    for stripped in [
+        second.prepare_history(reload()),
+        first.prepare_history(legacy),
+    ] {
+        let Message::Assistant(other) = &stripped[0] else {
+            panic!("assistant turn")
+        };
+        assert_eq!(
+            other.content.iter().cloned().collect::<Vec<_>>(),
+            vec![AssistantContent::text("answer")]
+        );
     }
 }
 
