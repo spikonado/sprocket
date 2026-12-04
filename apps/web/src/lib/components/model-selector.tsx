@@ -52,7 +52,7 @@ export default function ModelSelector({
 
 	const summary = [
 		showReasoning ? reasoningEffortLabel(reasoningEffort) : null,
-		serviceTierLabel(serviceTier)
+		serviceTier !== 'standard' ? serviceTierLabel(serviceTier) : null
 	]
 		.filter(Boolean)
 		.join(' · ');
@@ -148,7 +148,9 @@ export default function ModelSelector({
 						<span className="hidden sm:inline"> · {reasoningEffortLabel(reasoningEffort)}</span>
 					) : null}
 				</span>
-				<span className="text-muted-foreground shrink-0">· {serviceTierLabel(serviceTier)}</span>
+				{serviceTier !== 'standard' ? (
+					<span className="text-muted-foreground shrink-0">· {serviceTierLabel(serviceTier)}</span>
+				) : null}
 				<ChevronDown
 					className={cn('text-muted-foreground size-3 shrink-0', isOpen && 'rotate-180')}
 				/>

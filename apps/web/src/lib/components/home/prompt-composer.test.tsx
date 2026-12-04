@@ -744,9 +744,7 @@ describe('PromptComposer model selection', () => {
 
 		rerender({ ...props, modelCatalog: { ...modelCatalog, defaultModelId: 'model-two' } });
 
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
-			'Model Two · High · Standard'
-		);
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model Two · High');
 	});
 
 	it('uses the fallback model default reasoning', async () => {
@@ -762,9 +760,7 @@ describe('PromptComposer model selection', () => {
 			selectedReasoningEffort: 'low'
 		});
 
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
-			'Model One · Medium · Standard'
-		);
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model One · Medium');
 	});
 
 	it("fills unset reasoning with the model's own default", () => {
@@ -785,13 +781,13 @@ describe('PromptComposer model selection', () => {
 			onSelectedReasoningEffortChange
 		});
 		const trigger = screen.getByRole('button', { name: 'Select model' });
-		expect(trigger.title).toBe('Model One · Medium · Standard');
+		expect(trigger.title).toBe('Model One · Medium');
 		await click(trigger);
 		const menu = screen.getByRole('dialog', { name: 'Model' });
 		await click(within(menu).getByRole('button', { name: 'Model Two' }));
 		expect(onSelectedModelChange).toHaveBeenCalledWith('model-two');
 		expect(onSelectedReasoningEffortChange).toHaveBeenCalledWith('high');
-		expect(trigger.title).toBe('Model Two · High · Standard');
+		expect(trigger.title).toBe('Model Two · High');
 		const settings = within(menu).getByRole('group', { name: 'Reasoning for Model Two' });
 		expect(within(settings).getByRole('button', { name: 'High', pressed: true })).toBeTruthy();
 		await pressKey(document, { key: 'Escape' });
@@ -810,9 +806,7 @@ describe('PromptComposer model selection', () => {
 		const settings = screen.getByRole('group', { name: 'Reasoning for Model One' });
 		expect(within(settings).getByRole('button', { name: 'Low', pressed: true })).toBeTruthy();
 		await click(within(settings).getByRole('button', { name: 'Medium', pressed: false }));
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
-			'Model One · Medium · Standard'
-		);
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model One · Medium');
 	});
 
 	it('navigates model rows with arrow keys', async () => {
@@ -831,9 +825,7 @@ describe('PromptComposer model selection', () => {
 		const menu = screen.getByRole('dialog', { name: 'Model' });
 		expect(document.activeElement).toBe(within(menu).getByRole('button', { name: 'Model One' }));
 		await click(within(menu).getByRole('button', { name: 'Model Two', pressed: false }));
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
-			'Model Two · High · Standard'
-		);
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model Two · High');
 		await pressKey(document, { key: 'Escape' });
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		const reopenedMenu = screen.getByRole('dialog', { name: 'Model' });
@@ -903,11 +895,13 @@ describe('PromptComposer service tiers', () => {
 		});
 
 		const trigger = screen.getByRole('button', { name: 'Select model' });
+		expect(trigger.textContent).not.toContain('Standard');
 		await click(trigger);
 		const tiers = screen.getByRole('group', { name: 'Service tier for Model One' });
 		await click(within(tiers).getByRole('button', { name: 'Fast' }));
 		expect(onServiceTierChange).toHaveBeenCalledWith('fast');
 		expect(trigger.title).toBe('Model One · Medium · Fast');
+		expect(trigger.textContent).toContain('Fast');
 		await click(within(tiers).getByRole('button', { name: 'Priority' }));
 		expect(onServiceTierChange).toHaveBeenCalledWith('priority');
 		expect(trigger.title).toBe('Model One · Medium · Priority');
@@ -926,9 +920,7 @@ describe('PromptComposer service tiers', () => {
 		await click(screen.getByRole('button', { name: 'Select model' }));
 		await click(screen.getByRole('button', { name: 'Model Two' }));
 		expect(onServiceTierChange).toHaveBeenCalledWith('standard');
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
-			'Model Two · High · Standard'
-		);
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model Two · High');
 	});
 
 	it('resets a tier removed from the catalog', () => {
@@ -950,9 +942,7 @@ describe('PromptComposer service tiers', () => {
 			}
 		});
 		expect(onServiceTierChange).toHaveBeenCalledWith('standard');
-		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe(
-			'Model One · Medium · Standard'
-		);
+		expect(screen.getByRole('button', { name: 'Select model' }).title).toBe('Model One · Medium');
 	});
 });
 
