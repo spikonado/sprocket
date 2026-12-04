@@ -405,14 +405,14 @@ impl AgentProvider {
     }
 
     async fn handoff_model(
-        &self,
+        &mut self,
         runtime: &RuntimeClient,
         run_id: &str,
         claim_id: &str,
         base_instructions: &str,
         switch: &ProviderSwitchHandoff,
     ) -> anyhow::Result<DynModel<Completion>> {
-        let source = Self {
+        let mut source = Self {
             completion_provider: switch.handoff.completion_provider,
             fallback_providers: VecDeque::new(),
             gateway_url: self.gateway_url.clone(),
@@ -476,6 +476,30 @@ impl AgentProvider {
         error: anyhow::Error,
     ) -> anyhow::Result<bool> {
         let failed = self.completion_provider;
+        let next_chatgpt = if failed == CompletionProvider::Chatgpt
+            && let Some(client) = &self.chatgpt_client
+        {
+            match client.fall_back().await {
+                Ok(next) => next,
+                Err(error) => {
+                    tracing::warn!(
+                        "ChatGPT subscription fallback unavailable for run {run_id}: {error:#}"
+                    );
+                    self.failures.push((failed, error));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if let Some(next) = next_chatgpt {
+            tracing::warn!(
+                "ChatGPT failed for run {run_id} ({error:#}); trying another connected subscription"
+            );
+            self.failures.push((failed, error));
+            self.chatgpt_client = Some(next);
+            return Ok(true);
+        }
         let next = self.fallback_providers.pop_front();
         if let Some(next) = next {
             tracing::warn!(
@@ -510,7 +534,7 @@ impl AgentProvider {
     }
 
     async fn completion_model(
-        &self,
+        &mut self,
         runtime: &RuntimeClient,
         run_id: &str,
         claim_id: &str,
@@ -614,15 +638,13 @@ impl AgentProvider {
                 )
             }
             CompletionProvider::Chatgpt => {
-                let completion_client = match (&self.chatgpt_client, &self.chatgpt_credentials) {
-                    (Some(client), _) => client.clone(),
-                    (None, Some(credentials)) => ChatGptClient::new(Arc::clone(credentials))?,
-                    (None, None) => {
-                        return Err(anyhow!(
-                            "ChatGPT runs require the local ChatGPT credential service."
-                        ));
-                    }
-                };
+                if self.chatgpt_client.is_none() {
+                    let credentials = self.chatgpt_credentials.as_ref().ok_or_else(|| {
+                        anyhow!("ChatGPT runs require the local ChatGPT credential service.")
+                    })?;
+                    self.chatgpt_client = Some(ChatGptClient::new(Arc::clone(credentials))?);
+                }
+                let completion_client = self.chatgpt_client.as_ref().expect("initialized above");
                 Ok(completion_client.completion_model(model, base_instructions, &self.thread_id))
             }
             CompletionProvider::Claude => {
@@ -1267,20 +1289,24 @@ async fn run_with_completion_model(
                                     continue 'generations;
                                 }
                                 if provider_switch.is_none()
-                                    && !target.fallback_providers.is_empty()
+                                    && (target.completion_provider == CompletionProvider::Chatgpt
+                                        || !target.fallback_providers.is_empty())
                                     && is_provider_failure(&error)
                                     && let Some((next_history, next_prompt)) = stream_recovery.take_input()
                                 {
                                     drop(stream);
                                     let next_model = async {
-                                        target.fall_back(&runtime, &request.run_id, &request.claim_id, anyhow!(error)).await?;
+                                        if !target.fall_back(&runtime, &request.run_id, &request.claim_id, anyhow!(error)).await? {
+                                            return Ok(None);
+                                        }
                                         target.start_model(
                                             &runtime, &request.run_id, &request.claim_id,
                                             &request.base_instructions,
-                                        ).await
+                                        ).await.map(Some)
                                     };
                                     match next_model.await {
-                                        Ok(model) => agent.set_model(model),
+                                        Ok(Some(model)) => agent.set_model(model),
+                                        Ok(None) => break 'agent_run transcript_error(provider_failures(std::mem::take(&mut target.failures))),
                                         Err(error) => break 'agent_run transcript_error(error),
                                     }
                                     history = without_reasoning_traces(next_history);

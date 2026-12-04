@@ -143,6 +143,7 @@ async fn access_token(
 pub(crate) struct ChatGptClient {
     credentials: Arc<dyn ChatGptCredentials>,
     connection: SharedConnection,
+    attempted: Vec<String>,
     http: reqwest::Client,
 }
 
@@ -151,6 +152,7 @@ impl ChatGptClient {
         let connection = PinnedConnection::pin(&*credentials)?;
         Ok(Self {
             credentials,
+            attempted: vec![connection.pinned.clone()],
             connection: Arc::new(Mutex::new(connection)),
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
@@ -159,6 +161,19 @@ impl ChatGptClient {
                 .read_timeout(std::time::Duration::from_secs(120))
                 .build()?,
         })
+    }
+
+    pub(crate) async fn fall_back(&self) -> anyhow::Result<Option<Self>> {
+        let Some(credentials) = self.credentials.fallback(self.attempted.clone()).await? else {
+            return Ok(None);
+        };
+        let mut next = Self::new(credentials)?;
+        anyhow::ensure!(
+            !self.attempted.contains(&next.attempted[0]),
+            "ChatGPT fallback returned an account already attempted."
+        );
+        next.attempted.splice(0..0, self.attempted.clone());
+        Ok(Some(next))
     }
 }
 

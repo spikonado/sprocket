@@ -27,6 +27,7 @@ struct StubCredentials {
     connection: tokio::sync::watch::Sender<Option<String>>,
     calls: AtomicUsize,
     issued_connection: Mutex<String>,
+    next: Mutex<Option<Arc<StubCredentials>>>,
 }
 
 impl StubCredentials {
@@ -36,6 +37,7 @@ impl StubCredentials {
             connection: sender,
             calls: AtomicUsize::new(0),
             issued_connection: Mutex::new(connection.to_string()),
+            next: Mutex::new(None),
         })
     }
 }
@@ -55,6 +57,41 @@ impl ChatGptCredentials for StubCredentials {
             })
         })
     }
+
+    fn fallback(
+        &self,
+        attempted: Vec<String>,
+    ) -> BoxFuture<'_, anyhow::Result<Option<Arc<dyn ChatGptCredentials>>>> {
+        Box::pin(async move {
+            Ok(self.next.lock().unwrap().clone().map(|next| {
+                assert!(attempted.contains(self.connection.borrow().as_ref().unwrap()));
+                next as Arc<dyn ChatGptCredentials>
+            }))
+        })
+    }
+}
+
+#[tokio::test]
+async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
+    let (first, client) = stub_client("first");
+    let second = StubCredentials::connected("second");
+    let third = StubCredentials::connected("third");
+    *first.next.lock().unwrap() = Some(second.clone());
+    *second.next.lock().unwrap() = Some(third.clone());
+
+    let next = client.fall_back().await.unwrap().unwrap();
+    let last = next.fall_back().await.unwrap().unwrap();
+    assert_eq!(last.attempted, ["first", "second", "third"]);
+    for client in [&client, &next, &last] {
+        assert_eq!(
+            access_token(&client.credentials, &client.connection)
+                .await
+                .unwrap(),
+            "token-0"
+        );
+    }
+    assert!(last.fall_back().await.unwrap().is_none());
+    assert_eq!(first.connection.borrow().as_deref(), Some("first"));
 }
 
 fn stub_client(connection: &str) -> (Arc<StubCredentials>, ChatGptClient) {

@@ -297,6 +297,30 @@ async fn insert(service: &ChatGptService, user: &str, account: Account) {
     service.persist(&state).await.unwrap();
 }
 
+async fn insert_connected(
+    fixture: &Fixture,
+    user: &str,
+    connection: &str,
+    expires_at: u64,
+) -> String {
+    let account = account(
+        connection,
+        "client-1",
+        connection,
+        Some(tokens(
+            fixture,
+            "client-1",
+            connection,
+            connection,
+            &format!("refresh-{connection}"),
+            expires_at,
+        )),
+    );
+    let session_id = account.session_id.clone();
+    insert(&fixture.service, user, account).await;
+    session_id
+}
+
 fn token_response(
     access: &str,
     refresh: &str,
@@ -736,6 +760,48 @@ async fn refresh_terminal_error_disconnects_and_rotates_the_session() {
 }
 
 #[tokio::test]
+async fn fallback_refresh_disconnect_leaves_selected_credentials_valid() {
+    let fixture = fixture().await;
+    let selected_session = insert_connected(&fixture, "user-a", "selected", now() + 3600).await;
+    let fallback_session = insert_connected(&fixture, "user-a", "expired", now() - 10).await;
+    let selected = fixture.service.for_user("user-a".into());
+    let fallback = selected
+        .fallback(vec![selected_session.clone()])
+        .await
+        .unwrap()
+        .unwrap();
+    fixture.provider.set_token(
+        400,
+        serde_json::json!({"error": "invalid_grant"}).to_string(),
+    );
+
+    assert!(fallback.credential().await.is_err());
+    assert_eq!(fallback.connection().borrow().as_deref(), None);
+    assert!(
+        selected
+            .fallback(vec![selected_session.clone(), fallback_session])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        selected.connection().borrow().as_deref(),
+        Some(selected_session.as_str())
+    );
+    assert_eq!(
+        selected.credential().await.unwrap().access_token,
+        "selected"
+    );
+    let reloaded = ChatGptService::test_load(fixture.directory.path(), &fixture.provider.issuer);
+    assert_eq!(
+        reloaded.state.lock().await.users["user-a"]
+            .active
+            .as_deref(),
+        Some("selected")
+    );
+}
+
+#[tokio::test]
 async fn refresh_rejects_a_different_returned_identity() {
     let fixture = fixture().await;
     insert(
@@ -953,6 +1019,140 @@ async fn select_rotates_the_watch_session_and_persists_it() {
     assert_eq!(
         session(&state.users["user-a"]).as_deref(),
         Some(session_id.as_str())
+    );
+}
+
+#[tokio::test]
+async fn fallback_uses_saved_order_and_session_ids_without_changing_selection() {
+    let fixture = fixture().await;
+    let first = insert_connected(&fixture, "user-a", "first", now() + 3600).await;
+    insert(
+        &fixture.service,
+        "user-a",
+        account("disconnected", "client-1", "disconnected", None),
+    )
+    .await;
+    let second = insert_connected(&fixture, "user-a", "second", now() + 3600).await;
+    insert_connected(&fixture, "user-a", "selected", now() + 3600).await;
+    insert_connected(&fixture, "user-b", "other-user", now() + 3600).await;
+    fixture.service.select("user-a", "selected").await.unwrap();
+    let selected = fixture.service.for_user("user-a".into());
+    let selected_watch = selected.connection();
+    let selected_session = selected_watch.borrow().clone().unwrap();
+    let mut attempted = vec![selected_session.clone(), "first".into()];
+
+    let fallback = selected.fallback(attempted.clone()).await.unwrap().unwrap();
+    assert_eq!(
+        fallback.connection().borrow().as_deref(),
+        Some(first.as_str())
+    );
+    assert_eq!(fallback.credential().await.unwrap().access_token, "first");
+    attempted.push(first);
+    let next = fallback.fallback(attempted.clone()).await.unwrap().unwrap();
+    assert_eq!(next.credential().await.unwrap().connection_id, second);
+    attempted.push(second);
+    assert!(next.fallback(attempted).await.unwrap().is_none());
+    assert!(
+        fixture
+            .service
+            .for_user("unknown".into())
+            .fallback(Vec::new())
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    assert_eq!(
+        selected.credential().await.unwrap().access_token,
+        "selected"
+    );
+    assert_eq!(
+        selected_watch.borrow().as_deref(),
+        Some(selected_session.as_str())
+    );
+    let reloaded = ChatGptService::test_load(fixture.directory.path(), &fixture.provider.issuer);
+    assert_eq!(
+        reloaded.state.lock().await.users["user-a"]
+            .active
+            .as_deref(),
+        Some("selected")
+    );
+
+    fixture.service.select("user-a", "second").await.unwrap();
+    assert_ne!(
+        selected_watch.borrow().as_deref(),
+        Some(selected_session.as_str())
+    );
+    assert_eq!(fallback.credential().await.unwrap().access_token, "first");
+    assert_eq!(next.connection().borrow().as_deref(), None);
+    assert!(next.credential().await.is_err());
+}
+
+#[tokio::test]
+async fn fallback_watches_invalidate_on_reconnect_and_disconnect_without_affecting_other_runs() {
+    let fixture = fixture().await;
+    let selected_session = insert_connected(&fixture, "user-a", "selected", now() + 3600).await;
+    let old_session = insert_connected(&fixture, "user-a", "reconnected", now() + 3600).await;
+    let other_session = insert_connected(&fixture, "user-a", "other", now() + 3600).await;
+    let selected = fixture.service.for_user("user-a".into());
+    let old = selected
+        .fallback(vec![selected_session.clone()])
+        .await
+        .unwrap()
+        .unwrap();
+    let other = old
+        .fallback(vec![selected_session.clone(), old_session.clone()])
+        .await
+        .unwrap()
+        .unwrap();
+
+    fixture
+        .service
+        .commit(
+            "user-a",
+            PendingGrant {
+                user: "user-a".into(),
+                expected_connection: Some("reconnected".into()),
+                expected_session: Some(old_session.clone()),
+                client_id: "client-1".into(),
+                subject: "reconnected".into(),
+                email: None,
+                tokens: tokens(
+                    &fixture,
+                    "client-1",
+                    "reconnected",
+                    "new-access",
+                    "new-refresh",
+                    now() + 3600,
+                ),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(old.connection().borrow().as_deref(), None);
+    assert!(old.credential().await.is_err());
+    assert_eq!(
+        other.connection().borrow().as_deref(),
+        Some(other_session.as_str())
+    );
+    assert_eq!(other.credential().await.unwrap().access_token, "other");
+    let reconnected = selected
+        .fallback(vec![selected_session, old_session])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reconnected.credential().await.unwrap().access_token,
+        "new-access"
+    );
+
+    fixture.service.disconnect("user-a", "other").await.unwrap();
+    assert_eq!(other.connection().borrow().as_deref(), None);
+    assert!(other.credential().await.is_err());
+    assert_eq!(
+        reconnected.credential().await.unwrap().access_token,
+        "new-access"
     );
 }
 
@@ -1732,8 +1932,9 @@ async fn refresh_timeout_preserves_refresh_credentials_for_retry() {
 }
 
 #[tokio::test]
-async fn rotated_credentials_retry_persistence_before_use() {
+async fn fallback_rotated_credentials_retry_persistence_before_use() {
     let fixture = fixture().await;
+    let selected_session = insert_connected(&fixture, "user-a", "selected", now() + 3600).await;
     insert(
         &fixture.service,
         "user-a",
@@ -1757,7 +1958,13 @@ async fn rotated_credentials_retry_persistence_before_use() {
         token_response("access-new", "refresh-new", None, None, 3600),
     );
     fixture.provider.hold_token(true);
-    let credentials = fixture.service.for_user("user-a".into());
+    let credentials = fixture
+        .service
+        .for_user("user-a".into())
+        .fallback(vec![selected_session])
+        .await
+        .unwrap()
+        .unwrap();
     let refresh = tokio::spawn({
         let credentials = Arc::clone(&credentials);
         async move { credentials.credential().await }
@@ -1787,8 +1994,9 @@ async fn rotated_credentials_retry_persistence_before_use() {
 }
 
 #[tokio::test]
-async fn concurrent_refresh_requests_serialize_on_the_state_lock() {
+async fn fallback_concurrent_refresh_requests_serialize_on_the_state_lock() {
     let fixture = fixture().await;
+    let selected_session = insert_connected(&fixture, "user-a", "selected", now() + 3600).await;
     insert(
         &fixture.service,
         "user-a",
@@ -1813,7 +2021,13 @@ async fn concurrent_refresh_requests_serialize_on_the_state_lock() {
     );
     fixture.provider.hold_token(true);
 
-    let credentials = fixture.service.for_user("user-a".into());
+    let selected = fixture.service.for_user("user-a".into());
+    let credentials = selected
+        .fallback(vec![selected_session.clone()])
+        .await
+        .unwrap()
+        .unwrap();
+    let fallback_session = credentials.connection().borrow().clone().unwrap();
     let first = tokio::spawn({
         let credentials = Arc::clone(&credentials);
         async move { credentials.credential().await }
@@ -1824,7 +2038,14 @@ async fn concurrent_refresh_requests_serialize_on_the_state_lock() {
     )
     .unwrap();
     assert!(
-        disk.users["user-a"].accounts[0]
+        disk.users["user-a"].accounts[1]
+            .tokens
+            .as_ref()
+            .unwrap()
+            .refresh_in_flight
+    );
+    assert!(
+        !disk.users["user-a"].accounts[0]
             .tokens
             .as_ref()
             .unwrap()
@@ -1840,6 +2061,29 @@ async fn concurrent_refresh_requests_serialize_on_the_state_lock() {
     let (first, second) = tokio::join!(first, second);
     assert_eq!(first.unwrap().unwrap().access_token, "access-new");
     assert_eq!(second.unwrap().unwrap().access_token, "access-new");
+    assert_eq!(
+        credentials.connection().borrow().as_deref(),
+        Some(fallback_session.as_str())
+    );
+    assert_eq!(
+        selected.connection().borrow().as_deref(),
+        Some(selected_session.as_str())
+    );
+    assert_eq!(
+        selected.credential().await.unwrap().access_token,
+        "selected"
+    );
+    let reloaded = ChatGptService::test_load(fixture.directory.path(), &fixture.provider.issuer);
+    let state = reloaded.state.lock().await;
+    assert_eq!(state.users["user-a"].active.as_deref(), Some("selected"));
+    assert_eq!(
+        state.users["user-a"].accounts[1]
+            .tokens
+            .as_ref()
+            .unwrap()
+            .refresh_token,
+        "refresh-new"
+    );
     assert_eq!(
         fixture.provider.posts("/api/accounts/oauth/token").len(),
         1,

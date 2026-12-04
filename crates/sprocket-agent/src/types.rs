@@ -198,6 +198,14 @@ pub trait ChatGptCredentials: Send + Sync {
 
     /// Expiry uses Unix milliseconds.
     fn credential(&self) -> BoxFuture<'_, anyhow::Result<ChatGptAccess>>;
+
+    /// Returns another connected session, excluding session IDs already attempted.
+    fn fallback(
+        &self,
+        _attempted: Vec<String>,
+    ) -> BoxFuture<'_, anyhow::Result<Option<Arc<dyn ChatGptCredentials>>>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 pub trait CliLocator: Send + Sync {

@@ -29,7 +29,7 @@ pub struct ChatGptService {
     issuer: String,
     token_endpoint: String,
     client: reqwest::Client,
-    watches: Arc<StdMutex<HashMap<String, watch::Sender<Option<String>>>>>,
+    watches: Arc<StdMutex<HashMap<String, UserWatches>>>,
     memory_ahead_of_disk: Arc<AtomicBool>,
     storage_error: Option<String>,
     #[cfg(test)]
@@ -49,6 +49,20 @@ struct Store {
 struct UserAccounts {
     accounts: Vec<Account>,
     active: Option<String>,
+}
+
+struct UserWatches {
+    selected: watch::Sender<Option<String>>,
+    sessions: HashMap<String, watch::Sender<Option<String>>>,
+}
+
+impl Default for UserWatches {
+    fn default() -> Self {
+        Self {
+            selected: watch::channel(None).0,
+            sessions: HashMap::new(),
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -125,11 +139,22 @@ fn session(accounts: &UserAccounts) -> Option<String> {
     account.tokens.as_ref().map(|_| account.session_id.clone())
 }
 
-fn active_account<'a>(state: &'a mut Store, user: &str) -> anyhow::Result<&'a mut Account> {
+fn credential_account<'a>(
+    state: &'a mut Store,
+    user: &str,
+    pinned_session: Option<&str>,
+) -> anyhow::Result<&'a mut Account> {
     let accounts = state
         .users
         .get_mut(user)
         .context("Connect ChatGPT locally in Settings before starting a run.")?;
+    if let Some(pinned) = pinned_session {
+        return accounts
+            .accounts
+            .iter_mut()
+            .find(|account| account.session_id == pinned && account.tokens.is_some())
+            .context("ChatGPT account changed. Start a new run.");
+    }
     let active = accounts
         .active
         .as_deref()
@@ -237,8 +262,13 @@ impl ChatGptService {
             .users
             .iter()
             .map(|(user, accounts)| {
-                let (sender, _) = watch::channel(session(accounts));
-                (user.clone(), sender)
+                (
+                    user.clone(),
+                    UserWatches {
+                        selected: watch::channel(session(accounts)).0,
+                        sessions: HashMap::new(),
+                    },
+                )
             })
             .collect();
         Ok(Arc::new(Self {
@@ -284,9 +314,14 @@ impl ChatGptService {
         Ok(())
     }
 
-    async fn persist_refresh_in_flight(&self, state: &Store, user: &str) -> anyhow::Result<()> {
+    async fn persist_refresh_in_flight(
+        &self,
+        state: &Store,
+        user: &str,
+        pinned_session: Option<&str>,
+    ) -> anyhow::Result<()> {
         let mut on_disk = state.clone();
-        active_account(&mut on_disk, user)?
+        credential_account(&mut on_disk, user, pinned_session)?
             .tokens
             .as_mut()
             .context("Reconnect ChatGPT locally in Settings.")?
@@ -299,17 +334,60 @@ impl ChatGptService {
             .watches
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let sender = watches
-            .entry(user.to_owned())
-            .or_insert_with(|| watch::channel(None).0);
-        sender.send_replace(session(accounts));
+        let watches = watches.entry(user.to_owned()).or_default();
+        watches.selected.send_replace(session(accounts));
+        watches.sessions.retain(|pinned, sender| {
+            if sender.receiver_count() == 0 {
+                return false;
+            }
+            let connected = accounts
+                .accounts
+                .iter()
+                .any(|account| &account.session_id == pinned && account.tokens.is_some());
+            sender.send_replace(connected.then(|| pinned.clone()));
+            true
+        });
     }
 
     pub fn for_user(self: &Arc<Self>, user: String) -> Arc<dyn ChatGptCredentials> {
         Arc::new(UserCredentials {
             service: Arc::clone(self),
             user,
+            pinned: None,
         })
+    }
+
+    async fn fallback(
+        self: &Arc<Self>,
+        user: &str,
+        attempted: &[String],
+    ) -> anyhow::Result<Option<Arc<dyn ChatGptCredentials>>> {
+        self.require_storage()?;
+        let state = self.state.lock().await;
+        let Some(account) = state.users.get(user).and_then(|accounts| {
+            accounts.accounts.iter().find(|account| {
+                account.tokens.is_some() && !attempted.contains(&account.session_id)
+            })
+        }) else {
+            return Ok(None);
+        };
+        let session_id = account.session_id.clone();
+        let mut watches = self
+            .watches
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let connection = watches
+            .entry(user.to_owned())
+            .or_default()
+            .sessions
+            .entry(session_id.clone())
+            .or_insert_with(|| watch::channel(Some(session_id.clone())).0)
+            .subscribe();
+        Ok(Some(Arc::new(UserCredentials {
+            service: Arc::clone(self),
+            user: user.to_owned(),
+            pinned: Some((session_id, connection)),
+        })))
     }
 
     pub async fn authorization(&self, sign_in: &SignIn, state: &str) -> anyhow::Result<String> {
@@ -608,12 +686,20 @@ impl ChatGptService {
     }
 
     async fn access(&self, user: &str) -> anyhow::Result<ChatGptAccess> {
+        self.access_session(user, None).await
+    }
+
+    async fn access_session(
+        &self,
+        user: &str,
+        pinned_session: Option<&str>,
+    ) -> anyhow::Result<ChatGptAccess> {
         self.require_storage()?;
         let mut state = self.state.lock().await;
         if self.memory_ahead_of_disk.load(Ordering::Acquire) {
             self.persist(&state).await?;
         }
-        let account = active_account(&mut state, user)?;
+        let account = credential_account(&mut state, user, pinned_session)?;
         let tokens = account
             .tokens
             .clone()
@@ -632,9 +718,10 @@ impl ChatGptService {
         );
         let client_id = account.client_id.clone();
         let subject = account.subject.clone();
-        self.persist_refresh_in_flight(&state, user).await?;
+        self.persist_refresh_in_flight(&state, user, pinned_session)
+            .await?;
         let outcome = self.refresh(&client_id, &subject, &tokens).await;
-        let account = active_account(&mut state, user)?;
+        let account = credential_account(&mut state, user, pinned_session)?;
         let result = match outcome {
             Refresh::Refreshed(refreshed) => {
                 let access = ChatGptAccess {
@@ -745,10 +832,14 @@ impl ChatGptService {
 struct UserCredentials {
     service: Arc<ChatGptService>,
     user: String,
+    pinned: Option<(String, watch::Receiver<Option<String>>)>,
 }
 
 impl ChatGptCredentials for UserCredentials {
     fn connection(&self) -> watch::Receiver<Option<String>> {
+        if let Some((_, connection)) = &self.pinned {
+            return connection.clone();
+        }
         let mut watches = self
             .service
             .watches
@@ -756,18 +847,31 @@ impl ChatGptCredentials for UserCredentials {
             .unwrap_or_else(|error| error.into_inner());
         watches
             .entry(self.user.clone())
-            .or_insert_with(|| watch::channel(None).0)
+            .or_default()
+            .selected
             .subscribe()
     }
 
     fn credential(&self) -> BoxFuture<'_, anyhow::Result<ChatGptAccess>> {
         let service = Arc::clone(&self.service);
         let user = self.user.clone();
+        let pinned_session = self.pinned.as_ref().map(|(session, _)| session.clone());
         Box::pin(async move {
-            crate::run_to_completion(async move { service.access(&user).await })
-                .await
-                .context("ChatGPT refresh task stopped.")?
+            crate::run_to_completion(async move {
+                service
+                    .access_session(&user, pinned_session.as_deref())
+                    .await
+            })
+            .await
+            .context("ChatGPT refresh task stopped.")?
         })
+    }
+
+    fn fallback(
+        &self,
+        attempted: Vec<String>,
+    ) -> BoxFuture<'_, anyhow::Result<Option<Arc<dyn ChatGptCredentials>>>> {
+        Box::pin(async move { self.service.fallback(&self.user, &attempted).await })
     }
 }
 
