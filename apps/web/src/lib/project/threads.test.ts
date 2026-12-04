@@ -52,7 +52,7 @@ function makeThreadSummary(overrides: Partial<ThreadSummary> = {}): ThreadSummar
 		title: 'Thread',
 		selectedModel: overrides.selectedModel ?? 'model-one',
 		reasoningEffort: overrides.reasoningEffort ?? 'medium',
-		fastMode: overrides.fastMode ?? false,
+		serviceTier: overrides.serviceTier ?? 'standard',
 		lastMessageAt: 0,
 		threadStatus: 'active',
 		status: 'completed',

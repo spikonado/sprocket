@@ -146,7 +146,8 @@ export async function getProviderHandoff(
 			completionProvider,
 			selectedModel: source.selectedModel,
 			reasoningEffort: source.reasoningEffort,
-			fastMode: source.fastMode
+			serviceTier: 'standard',
+			fastMode: false
 		};
 	}
 

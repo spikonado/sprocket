@@ -8,6 +8,7 @@ import {
 } from '@convex/_generated/server';
 import type { Doc } from '@convex/_generated/dataModel';
 import { internal } from '@convex/_generated/api';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 import schema from '@convex/schema';
 import { ConvexError, v, type Infer, type ObjectType } from 'convex/values';
 import { getOwnedRun, getOwnedThreadRecord } from '@convex/lib/access';
@@ -164,7 +165,8 @@ export const insertGatewayRun = internalMutation({
 		selectedModel: v.string(),
 		completionProvider: vCompletionProvider,
 		reasoningEffort: vReasoningEffort,
-		fastMode: v.boolean(),
+		serviceTier: v.optional(v.string()),
+		fastMode: v.optional(v.boolean()),
 		executionSecret: v.string(),
 		agentVersion: v.optional(v.string()),
 		client: v.optional(vAnalyticsClient),
@@ -190,7 +192,8 @@ export const createGatewayRun = action({
 		selectedModel: v.string(),
 		completionProvider: vCompletionProvider,
 		reasoningEffort: vReasoningEffort,
-		fastMode: v.boolean(),
+		serviceTier: v.optional(v.string()),
+		fastMode: v.optional(v.boolean()),
 		executionSecret: v.string(),
 		agentVersion: v.optional(v.string()),
 		client: v.optional(vAnalyticsClient),
@@ -217,7 +220,7 @@ export const createGatewayRun = action({
 			selectedModel: args.selectedModel,
 			completionProvider: args.completionProvider,
 			reasoningEffort: args.reasoningEffort,
-			fastMode: args.fastMode,
+			serviceTier: requestedServiceTier(args),
 			executionSecret: args.executionSecret,
 			agentVersion: args.agentVersion,
 			client: args.client,
@@ -365,7 +368,8 @@ function getContextResult(args: {
 			selectedModel: args.run.selectedModel,
 			completionProvider: args.run.completionProvider,
 			reasoningEffort: args.run.reasoningEffort,
-			fastMode: args.run.fastMode,
+			serviceTier: requestedServiceTier(args.run),
+			fastMode: requestedServiceTier(args.run) === 'fast',
 			startedAt: runStartedAt(args.run),
 			continuationOfRunId: args.run.continuationOfRunId,
 			parentThreadId: args.thread.parentThreadId,
@@ -1068,7 +1072,8 @@ export const finalizeFailedStart = mutation({
 		selectedModel: v.string(),
 		completionProvider: vCompletionProvider,
 		reasoningEffort: vReasoningEffort,
-		fastMode: v.boolean(),
+		serviceTier: v.optional(v.string()),
+		fastMode: v.optional(v.boolean()),
 		text: v.optional(v.string()),
 		lastError: v.string(),
 		executionSecret: v.string()

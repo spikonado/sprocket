@@ -9,7 +9,7 @@ export type ComposerRecovery = {
 	attachments?: ComposerAttachment[];
 	fileIds?: Id<'files'>[];
 	reasoningEffort?: string;
-	fastMode?: boolean;
+	serviceTier?: string;
 	selectedModel?: CatalogModelId;
 	submissionId?: string;
 	continuationOfRunId?: Id<'runs'>;
@@ -20,7 +20,7 @@ type RecoveredSubmission = {
 	prompt: string;
 	fileIds: Id<'files'>[];
 	reasoningEffort: string;
-	fastMode: boolean;
+	serviceTier: string;
 	selectedModel: CatalogModelId;
 	submissionId: string;
 	continuationOfRunId?: Id<'runs'>;
@@ -46,7 +46,7 @@ function resubmittable(recovery: ComposerRecovery): RecoveredSubmission | null {
 		prompt: recovery.prompt,
 		fileIds: recovery.fileIds ?? [],
 		reasoningEffort,
-		fastMode: recovery.fastMode ?? false,
+		serviceTier: recovery.serviceTier ?? 'standard',
 		selectedModel,
 		submissionId,
 		continuationOfRunId: recovery.continuationOfRunId

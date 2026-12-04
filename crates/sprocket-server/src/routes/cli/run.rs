@@ -50,6 +50,8 @@ pub(super) async fn list_models(
                 label: model.label,
                 reasoning_efforts: model.reasoning_efforts,
                 default_reasoning_effort: model.default_reasoning_effort,
+                service_tiers: model.service_tiers,
+                byok_service_tiers: model.byok_service_tiers,
             })
             .collect(),
     }))
@@ -158,7 +160,7 @@ async fn prepare_run(
     let overrides = SettingsOverrides {
         model: request.model.clone(),
         reasoning: request.reasoning.clone(),
-        fast: request.fast,
+        service_tier: request.service_tier.clone(),
     };
     let settings = run_settings::resolve(&rpc, saved.as_ref(), &overrides).await?;
     let is_new_thread = request.thread_id.is_none();
@@ -178,7 +180,7 @@ async fn prepare_run(
         selected_model: settings.model,
         completion_provider: settings.provider,
         reasoning_effort: settings.reasoning,
-        fast_mode: settings.fast,
+        service_tier: settings.service_tier,
         workspace_path: attachment.workspace_path,
         continuation_of_run_id: None,
         execution_secret: None,

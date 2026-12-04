@@ -45,16 +45,16 @@ describe('agentRuntime.insertGatewayRun', () => {
 			repositoryKey: 'alpha',
 			status: 'queued',
 			completionProvider: 'spikonado',
-			fastMode: false
+			serviceTier: 'standard'
 		});
 		expect(run).toMatchObject({
 			threadId: created.threadId,
 			status: 'queued',
 			completionProvider: 'spikonado',
-			fastMode: false
+			serviceTier: 'standard'
 		});
-		expect(thread).not.toHaveProperty('serviceTier');
-		expect(run).not.toHaveProperty('serviceTier');
+		expect(thread).not.toHaveProperty('fastMode');
+		expect(run).not.toHaveProperty('fastMode');
 	});
 
 	it('updates the thread model and provider when the next run is submitted', async () => {
@@ -312,6 +312,73 @@ describe('agentRuntime.insertGatewayRun', () => {
 		expect(await t.run(async (ctx) => (await ctx.db.get('runs', created.runId))?.status)).toBe(
 			'failed'
 		);
+	});
+
+	it('reconciles legacy fast retries and refuses a different tier', async () => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+
+		const args = {
+			threadId,
+			submissionId: 'tier-retry',
+			prompt: 'Run',
+			selectedModel: 'model',
+			completionProvider: 'spikonado' as const,
+			reasoningEffort: 'medium' as const,
+			executionSecret: 'secret'
+		};
+
+		const created = await insertQueuedRun(t, asUser, { ...args, fastMode: true });
+		expect(await insertQueuedRun(t, asUser, { ...args, serviceTier: 'fast' })).toMatchObject({
+			created: false,
+			runId: created.runId
+		});
+		await expect(
+			insertQueuedRun(t, asUser, { ...args, serviceTier: 'priority' })
+		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_OWNED_BY_ANOTHER_RUN });
+		await expect(
+			t.mutation(api.agentRuntime.finalizeFailedStart, {
+				...args,
+				serviceTier: 'priority',
+				lastError: 'failed'
+			})
+		).resolves.toBe('standDown');
+		expect((await t.run((ctx) => ctx.db.get('runs', created.runId)))?.status).toBe('queued');
+	});
+
+	it('returns an open tier in run context and thread queries', async () => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+
+		const created = await insertQueuedRun(t, asUser, {
+			threadId,
+			submissionId: 'priority',
+			prompt: 'Run',
+			executionSecret: 'secret',
+			serviceTier: 'priority'
+		});
+
+		const context = await asUser.query(api.agentRuntime.getContext, {
+			runId: created.runId,
+			executionSecret: 'secret'
+		});
+
+		expect(context.run).toMatchObject({ serviceTier: 'priority', fastMode: false });
+		expect(await asUser.query(api.threads.getByThreadId, { threadId })).toMatchObject({
+			serviceTier: 'priority',
+			fastMode: false
+		});
+
+		const inbox = await asUser.query(api.inbox.list, {
+			state: 'unsettled',
+			repositoryKeys: ['alpha'],
+			paginationOpts: { numItems: 10, cursor: null }
+		});
+
+		expect(inbox.page.find((thread) => thread._id === threadId)).toMatchObject({
+			serviceTier: 'priority',
+			fastMode: false
+		});
 	});
 
 	it('reports pending while the submission has no run yet', async () => {

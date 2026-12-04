@@ -127,7 +127,7 @@ export class DemoState implements Store<number> {
 				title: thread.title,
 				selectedModel: thread.model,
 				reasoningEffort: thread.effort,
-				fastMode: false,
+				serviceTier: 'standard',
 				lastMessageAt
 			};
 
@@ -394,7 +394,7 @@ export class DemoState implements Store<number> {
 				title,
 				selectedModel: model,
 				reasoningEffort: reasoningEffort(effort),
-				fastMode: false,
+				serviceTier: 'standard',
 				lastMessageAt: now
 			}
 		});

@@ -34,11 +34,20 @@ fn defaults_older_requests_to_spikonado() {
 }
 
 #[test]
-fn requires_fast_mode() {
+fn reads_legacy_recovery_tiers_and_writes_the_selected_tier() {
+    for (fast, tier) in [(false, "standard"), (true, "fast")] {
+        let mut json = base_request();
+        json["fastMode"] = fast.into();
+        let recovered = request(json);
+        assert_eq!(recovered.service_tier, tier);
+        let saved = serde_json::to_value(recovered).unwrap();
+        assert_eq!(saved["serviceTier"], tier);
+        assert!(saved.get("fastMode").is_none());
+    }
     let mut json = base_request();
     json.as_object_mut().unwrap().remove("fastMode");
-    json["serviceTier"] = "fast".into();
-    assert!(serde_json::from_value::<AgentLaunchRequest>(json).is_err());
+    json["serviceTier"] = "ultrafast".into();
+    assert_eq!(request(json).service_tier, "ultrafast");
 }
 
 #[tokio::test]

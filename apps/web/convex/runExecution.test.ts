@@ -45,6 +45,47 @@ async function startedRun(depth = 0) {
 }
 
 describe('run execution state', () => {
+	it('keeps released list_threads results readable after the tier migration', async () => {
+		const { asUser, threadId, auth } = await startedRun();
+
+		const { jobId } = await asUser.mutation(api.agentRuntime.beginToolJob, {
+			...auth,
+			...toolTranscriptAssignment(auth.runId, auth.claimId),
+			kind: 'list_threads',
+			payload: {}
+		});
+
+		const result = {
+			threads: [
+				{
+					threadId,
+					status: 'running' as const,
+					repositoryKey: 'github.com/acme/robot',
+					lastMessageAt: '2026-12-03T00:00:00Z',
+					settled: false,
+					descendantCount: 0,
+					settings: {
+						model: 'gpt-6.1-sol',
+						reasoning: 'high' as const,
+						fast: true,
+						completionProvider: 'openai' as const
+					}
+				}
+			],
+			nextCursor: null
+		};
+
+		expect(await asUser.mutation(api.executor.complete, { ...auth, jobId, result })).toBe(true);
+
+		const job = await asUser.query(api.executor.getJob, {
+			runId: auth.runId,
+			executionSecret: auth.executionSecret,
+			jobId
+		});
+
+		expect(job?.result).toEqual(result);
+	});
+
 	it.each([1, 2])(
 		'preserves ordinary tools while excluding payment jobs at depth %i',
 		async (depth) => {
@@ -309,6 +350,7 @@ describe('run execution state', () => {
 				'reasoningEffort',
 				'repositoryKey',
 				'selectedModel',
+				'serviceTier',
 				'startedAt',
 				'threadId',
 				'userId'

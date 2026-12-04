@@ -83,6 +83,21 @@ function countsCost(
 	};
 }
 
+function serviceTierMultiplier(pricing: DirectApiPricing, tier: string): number | undefined {
+	if (tier === 'standard') return 1;
+
+	if (pricing.serviceTierMultipliers) return pricing.serviceTierMultipliers[tier];
+
+	switch (tier) {
+		case 'fast':
+			return pricing.fastMultiplier;
+		case 'ultrafast':
+			return pricing.ultrafastMultiplier;
+		default:
+			return undefined;
+	}
+}
+
 export function apiCostByType(
 	row: TokenUsageTotals,
 	catalog: ModelCatalog | undefined
@@ -98,7 +113,10 @@ export function apiCostByType(
 
 	if (cacheWritePrice === undefined && writes > 0) return null;
 
-	const tier = row.serviceTier === 'fast' ? pricing.fastMultiplier : 1;
+	const tier = serviceTierMultiplier(pricing, row.serviceTier);
+
+	if (tier === undefined) return null;
+
 	const longContext = pricing.longContext ?? { inputMultiplier: 1, outputMultiplier: 1 };
 
 	const standard = countsCost(row.standard, pricing, cacheWritePrice ?? 0, 1, 1);

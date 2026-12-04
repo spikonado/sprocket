@@ -7,7 +7,9 @@ export type DirectApiPricing = {
 	/** Keyed by cache lifetime, matching each usage row's `cacheWriteTtl`. */
 	cacheWrite: Readonly<Record<string, number>>;
 	output: number;
-	fastMultiplier: number;
+	serviceTierMultipliers?: Readonly<Record<string, number>>;
+	fastMultiplier?: number;
+	ultrafastMultiplier?: number;
 	longContext: { inputMultiplier: number; outputMultiplier: number } | null;
 };
 
@@ -21,8 +23,8 @@ export type CatalogModel = {
 	autoHandoffTokenLimit: number;
 	reasoningEfforts: readonly string[];
 	defaultReasoningEffort: string;
-	supportsFastMode: boolean;
-	fastMultiplier?: number;
+	serviceTiers: string[];
+	byokServiceTiers: string[];
 	byokOnly?: boolean;
 	usagePolicy?: UsagePolicy;
 	directApiPricing?: DirectApiPricing | null;

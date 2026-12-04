@@ -113,7 +113,7 @@ async fn run_agent_handler(
     let overrides = sprocket_agent::SettingsOverrides {
         model: Some(payload.selected_model.clone()),
         reasoning: Some(payload.reasoning_effort.clone()),
-        fast: Some(payload.fast_mode),
+        service_tier: Some(payload.service_tier.clone()),
     };
     let saved = match &payload.thread_id {
         Some(thread_id) => Some(
@@ -151,7 +151,7 @@ pub(crate) async fn launch_run(
     let settings = CliRunSettings {
         model: payload.selected_model.clone(),
         reasoning: payload.reasoning_effort.clone(),
-        fast: payload.fast_mode,
+        service_tier: payload.service_tier.clone(),
     };
     let launched = launch_agent(
         host,

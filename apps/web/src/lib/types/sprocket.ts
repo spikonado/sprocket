@@ -27,7 +27,7 @@ export type ThreadSummary = {
 	title: string;
 	selectedModel: string;
 	reasoningEffort: string;
-	fastMode: boolean;
+	serviceTier: string;
 	lastMessageAt: number;
 	threadStatus: 'active' | 'archived';
 	status: RunStatus;
@@ -50,7 +50,7 @@ export type AgentRunRequest = {
 	fileIds: Id<'files'>[];
 	selectedModel: string;
 	reasoningEffort: string;
-	fastMode: boolean;
+	serviceTier: string;
 	workspacePath: string;
 	continuationOfRunId?: Id<'runs'>;
 	client?: 'desktop' | 'web' | 'cli';

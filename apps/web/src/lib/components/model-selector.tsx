@@ -1,19 +1,18 @@
-import { Check, ChevronDown, Zap } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
 	type CatalogModel,
 	findCatalogModel,
+	modelServiceTiers,
 	reasoningEffortLabel,
+	serviceTierLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
 import MobileModelSelector from './mobile-model-selector';
 import { useMobileSelector } from './ui/use-mobile-selector';
 import ProviderLogo from './provider-logo';
-import ProviderTabs, {
-	buildModelTabs,
-	fastModeDescription,
-	type ModelTabId
-} from './provider-tabs';
+import ProviderTabs, { buildModelTabs, type ModelTabId } from './provider-tabs';
+import ServiceTierSelector from './service-tier-selector';
 import { listenOpenMenuDismiss } from './ui/menu-dismiss';
 import { cn } from '$lib/utils';
 
@@ -22,19 +21,19 @@ export default function ModelSelector({
 	featuredModelIds,
 	modelId,
 	reasoningEffort,
-	fastMode,
+	serviceTier,
 	disabled,
 	onSelect,
-	onFastModeChange
+	onServiceTierChange
 }: {
 	models: readonly CatalogModel[];
 	featuredModelIds?: readonly string[];
 	modelId: string;
 	reasoningEffort: string;
-	fastMode: boolean;
+	serviceTier: string;
 	disabled: boolean;
 	onSelect: (modelId: string, effort: string) => void;
-	onFastModeChange?: (fastMode: boolean) => void;
+	onServiceTierChange?: (tier: string) => void;
 }) {
 	const [isOpen, setIsOpen] = useState(false);
 	const mobile = useMobileSelector();
@@ -46,7 +45,6 @@ export default function ModelSelector({
 	const menuRef = useRef<HTMLDivElement>(null);
 	const modelButtons = useRef(new Map<string, HTMLButtonElement>());
 	const selectedModel = findCatalogModel(models, modelId);
-	const fastModeAvailable = Boolean(selectedModel?.supportsFastMode);
 	const showReasoning = Boolean(selectedModel && showsReasoningControl(selectedModel));
 	const tabs = buildModelTabs(models, featuredModelIds);
 	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
@@ -54,7 +52,7 @@ export default function ModelSelector({
 
 	const summary = [
 		showReasoning ? reasoningEffortLabel(reasoningEffort) : null,
-		fastModeAvailable && fastMode ? 'Fast' : null
+		serviceTierLabel(serviceTier)
 	]
 		.filter(Boolean)
 		.join(' · ');
@@ -67,7 +65,7 @@ export default function ModelSelector({
 	function selectModel(model: CatalogModel, effort = model.defaultReasoningEffort) {
 		onSelect(model.id, effort);
 
-		if (!model.supportsFastMode && fastMode) onFastModeChange?.(false);
+		if (!modelServiceTiers(model).includes(serviceTier)) onServiceTierChange?.('standard');
 	}
 
 	function focusModel(index: number) {
@@ -146,8 +144,11 @@ export default function ModelSelector({
 				) : null}
 				<span className="truncate">
 					{selectedModel?.label ?? modelId}
-					{summary ? <span className="hidden sm:inline"> · {summary}</span> : null}
+					{showReasoning ? (
+						<span className="hidden sm:inline"> · {reasoningEffortLabel(reasoningEffort)}</span>
+					) : null}
 				</span>
+				<span className="text-muted-foreground shrink-0">· {serviceTierLabel(serviceTier)}</span>
 				<ChevronDown
 					className={cn('text-muted-foreground size-3 shrink-0', isOpen && 'rotate-180')}
 				/>
@@ -158,12 +159,12 @@ export default function ModelSelector({
 					featuredModelIds={featuredModelIds}
 					modelId={modelId}
 					reasoningEffort={reasoningEffort}
-					fastMode={fastMode}
+					serviceTier={serviceTier}
 					onDismiss={closeMenu}
 					returnFocusRef={triggerRef}
-					onApply={(model, effort, fast) => {
+					onApply={(model, effort, tier) => {
 						onSelect(model.id, effort);
-						onFastModeChange?.(fast);
+						onServiceTierChange?.(tier);
 						closeMenu();
 						triggerRef.current?.focus();
 					}}
@@ -236,7 +237,7 @@ export default function ModelSelector({
 							);
 						})}
 					</div>
-					{selectedModel && (showReasoning || fastModeAvailable) ? (
+					{selectedModel ? (
 						<div className="bg-surface/60 shrink-0 space-y-2.5 border-t border-[var(--hairline)] px-3 py-2.5">
 							{showReasoning ? (
 								<div role="group" aria-label={`Reasoning for ${selectedModel.label}`}>
@@ -265,39 +266,11 @@ export default function ModelSelector({
 									</div>
 								</div>
 							) : null}
-							{fastModeAvailable ? (
-								<button
-									type="button"
-									role="switch"
-									aria-label="Fast mode"
-									className="focus-visible:ring-ring/60 text-foreground flex w-full items-center gap-2.5 rounded-lg p-0.5 text-left outline-none focus-visible:ring-2"
-									aria-checked={fastMode}
-									data-ph-capture-attribute-action="toggle_fast_mode"
-									onClick={() => onFastModeChange?.(!fastMode)}
-								>
-									<Zap className="size-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
-									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-										<span className="text-[13px] leading-tight font-medium">Fast mode</span>
-										<span className="text-muted-foreground text-[11.5px] leading-tight">
-											{fastModeDescription(selectedModel)}
-										</span>
-									</span>
-									<span
-										className={cn(
-											'relative ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full transition',
-											fastMode ? 'bg-accent-strong' : 'bg-hover-fill-strong'
-										)}
-										aria-hidden="true"
-									>
-										<span
-											className={cn(
-												'bg-background inline-block size-3.5 rounded-full transition',
-												fastMode ? 'translate-x-[18px]' : 'translate-x-[3px]'
-											)}
-										/>
-									</span>
-								</button>
-							) : null}
+							<ServiceTierSelector
+								model={selectedModel}
+								value={serviceTier}
+								onChange={(tier) => onServiceTierChange?.(tier)}
+							/>
 						</div>
 					) : null}
 				</div>

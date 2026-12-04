@@ -33,6 +33,14 @@ export function showsReasoningControl(model: CatalogModel): boolean {
 	return model.reasoningEfforts.length !== 1 || model.reasoningEfforts[0] !== 'none';
 }
 
+export function modelServiceTiers(model: CatalogModel): string[] {
+	return [...new Set([...model.serviceTiers, ...model.byokServiceTiers])];
+}
+
+export function serviceTierLabel(tier: string): string {
+	return tier.charAt(0).toUpperCase() + tier.slice(1);
+}
+
 export function resolveCatalogModel(
 	catalog: ModelCatalog,
 	modelId: CatalogModelId | undefined
@@ -72,7 +80,9 @@ const directApiPricingSchema = z.object({
 	cacheRead: price,
 	cacheWrite: z.record(z.string(), price),
 	output: price,
-	fastMultiplier: multiplier,
+	serviceTierMultipliers: z.record(z.string(), multiplier).optional(),
+	fastMultiplier: multiplier.optional(),
+	ultrafastMultiplier: multiplier.optional(),
 	longContext: z.object({ inputMultiplier: multiplier, outputMultiplier: multiplier }).nullable()
 });
 
@@ -86,8 +96,9 @@ const gatewayModelSchema = z.looseObject({
 	autoCompactTokenLimit: z.int(),
 	reasoningEfforts: z.array(z.string()).min(1),
 	defaultReasoningEffort: z.string().min(1),
-	serviceTiers: z.array(z.string()).min(1),
-	usageWeights: z.looseObject({ fastMultiplier: multiplier.optional() }).nullable().optional(),
+	serviceTiers: z.array(z.string()),
+	byokServiceTiers: z.array(z.string()).default([]),
+	usageWeights: z.looseObject({}).nullable().optional(),
 	usagePolicy: z.literal('unlimited').optional(),
 	directApiPricing: directApiPricingSchema.nullable().catch(null)
 });
@@ -132,9 +143,8 @@ function catalogFromGatewayPayload(
 				autoHandoffTokenLimit: model.autoCompactTokenLimit,
 				reasoningEfforts: model.reasoningEfforts,
 				defaultReasoningEffort: model.defaultReasoningEffort,
-				supportsFastMode: model.serviceTiers.includes('fast'),
-				fastMultiplier:
-					model.usageWeights?.fastMultiplier ?? model.directApiPricing?.fastMultiplier,
+				serviceTiers: model.serviceTiers,
+				byokServiceTiers: model.byokServiceTiers,
 				byokOnly: model.usageWeights === null,
 				usagePolicy: model.usagePolicy,
 				directApiPricing: model.directApiPricing

@@ -10,7 +10,7 @@ import {
 } from '$lib/project/inbox';
 import { fixtureId } from '$lib/convex-test-client';
 
-function threadRecord(): Doc<'threadRecords'> {
+function threadRecord(): Doc<'threadRecords'> & { serviceTier: string; fastMode: boolean } {
 	return {
 		_id: fixtureId<'threadRecords'>('thread-1'),
 		_creationTime: 1,
@@ -18,6 +18,7 @@ function threadRecord(): Doc<'threadRecords'> {
 		repositoryKey: 'alpha',
 		selectedModel: 'model',
 		reasoningEffort: 'high' as const,
+		serviceTier: 'standard',
 		fastMode: false,
 		title: 'Thread',
 		lastMessageAt: 1,
@@ -27,7 +28,7 @@ function threadRecord(): Doc<'threadRecords'> {
 
 function inboxQuery(
 	overrides: {
-		data?: Doc<'threadRecords'>[];
+		data?: ReturnType<typeof threadRecord>[];
 		canLoadMore?: boolean;
 		error?: Error;
 		loadMore?: (numItems: number) => void;

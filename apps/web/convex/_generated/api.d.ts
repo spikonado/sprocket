@@ -78,6 +78,7 @@ import type * as lib_runRecovery from "../lib/runRecovery.js";
 import type * as lib_runResume from "../lib/runResume.js";
 import type * as lib_runTerminal from "../lib/runTerminal.js";
 import type * as lib_runs from "../lib/runs.js";
+import type * as lib_serviceTier from "../lib/serviceTier.js";
 import type * as lib_threadDeletion from "../lib/threadDeletion.js";
 import type * as lib_threadHierarchy from "../lib/threadHierarchy.js";
 import type * as lib_threadListing from "../lib/threadListing.js";
@@ -199,6 +200,7 @@ declare const fullApi: ApiFromModules<{
   "lib/runResume": typeof lib_runResume;
   "lib/runTerminal": typeof lib_runTerminal;
   "lib/runs": typeof lib_runs;
+  "lib/serviceTier": typeof lib_serviceTier;
   "lib/threadDeletion": typeof lib_threadDeletion;
   "lib/threadHierarchy": typeof lib_threadHierarchy;
   "lib/threadListing": typeof lib_threadListing;

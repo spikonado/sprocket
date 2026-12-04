@@ -12,6 +12,7 @@ import { applyPathSelection, getActiveAtMention } from '$lib/chat/at-paths';
 import { applySkillSelection, filterSkills, getActiveSkillMention } from '$lib/chat/skill-mentions';
 import {
 	getCatalogModel,
+	modelServiceTiers,
 	resolveCatalogModel,
 	type CatalogModelId,
 	type ModelCatalog
@@ -59,8 +60,8 @@ export type PromptComposerProps = {
 	onSelectedModelChange?: (modelId: CatalogModelId) => void;
 	selectedReasoningEffort?: string;
 	onSelectedReasoningEffortChange?: (effort: string) => void;
-	fastMode?: boolean;
-	onFastModeChange?: (fastMode: boolean) => void;
+	serviceTier?: string;
+	onServiceTierChange?: (tier: string) => void;
 	pendingQuestion?: PendingAgentQuestion | null;
 	runEnded?: boolean;
 	showContinueWorking?: boolean;
@@ -112,8 +113,8 @@ export default function PromptComposer({
 	onSelectedModelChange,
 	selectedReasoningEffort,
 	onSelectedReasoningEffortChange,
-	fastMode = false,
-	onFastModeChange,
+	serviceTier = 'standard',
+	onServiceTierChange,
 	pendingQuestion = null,
 	runEnded = false,
 	showContinueWorking = false,
@@ -479,15 +480,8 @@ export default function PromptComposer({
 			onSelectedReasoningEffortChange?.(
 				model?.defaultReasoningEffort ?? modelCatalog.defaultReasoningEffort
 			);
-			onFastModeChange?.(false);
 		}
-	}, [
-		modelCatalog,
-		selectedModel,
-		onSelectedModelChange,
-		onSelectedReasoningEffortChange,
-		onFastModeChange
-	]);
+	}, [modelCatalog, selectedModel, onSelectedModelChange, onSelectedReasoningEffortChange]);
 
 	useEffect(() => {
 		if (!selectedCatalogModel) return;
@@ -499,15 +493,15 @@ export default function PromptComposer({
 			onSelectedReasoningEffortChange?.(selectedCatalogModel.defaultReasoningEffort);
 		}
 
-		if (fastMode && !selectedCatalogModel.supportsFastMode) {
-			onFastModeChange?.(false);
+		if (!modelServiceTiers(selectedCatalogModel).includes(serviceTier)) {
+			onServiceTierChange?.('standard');
 		}
 	}, [
 		selectedCatalogModel,
 		selectedReasoningEffort,
 		onSelectedReasoningEffortChange,
-		fastMode,
-		onFastModeChange
+		serviceTier,
+		onServiceTierChange
 	]);
 
 	useEffect(() => {
@@ -748,10 +742,10 @@ export default function PromptComposer({
 													models={modelCatalog.models}
 													featuredModelIds={modelCatalog.featuredModelIds}
 													reasoningEffort={selectedReasoningEffort}
-													fastMode={fastMode}
+													serviceTier={serviceTier}
 													disabled={composerLocked || answeringQuestion}
 													onSelect={handleModelChange}
-													onFastModeChange={onFastModeChange}
+													onServiceTierChange={onServiceTierChange}
 												/>
 											</>
 										) : null}

@@ -24,7 +24,7 @@ const recoveredSubmission = {
 	prompt: 'Inspect the robot',
 	fileIds: [fileId('file-1')],
 	reasoningEffort: 'medium' as const,
-	fastMode: false,
+	serviceTier: 'standard',
 	selectedModel: 'gpt-5.6-sol' as const,
 	submissionId: 'recovered-id',
 	continuationOfRunId: runId('parent-run')
@@ -139,7 +139,7 @@ function launchArgs(
 		fileIds: [fileId('file-1')],
 		selectedModel: 'gpt-5.6-sol',
 		reasoningEffort: 'medium',
-		fastMode: false,
+		serviceTier: 'standard',
 		submissionId: 'submission-1',
 		workspacePath: '/workspaces/workspace-1',
 		...overrides
@@ -171,7 +171,7 @@ function resolveRecoveredSubmission(
 		prompt: recoveredSubmission.prompt,
 		fileIds: recoveredSubmission.fileIds,
 		reasoningEffort: recoveredSubmission.reasoningEffort,
-		fastMode: recoveredSubmission.fastMode,
+		serviceTier: recoveredSubmission.serviceTier,
 		continuationOfRunId: recoveredSubmission.continuationOfRunId,
 		recoveredSubmission,
 		selectedModel: recoveredSubmission.selectedModel,
@@ -195,7 +195,7 @@ describe('launchAgentRun', () => {
 			selectedModel: 'gpt-5.6-sol',
 			submissionId: 'submission-1',
 			reasoningEffort: 'medium',
-			fastMode: false,
+			serviceTier: 'standard',
 			workspacePath: '/workspaces/workspace-1',
 			client: 'web'
 		});
@@ -223,7 +223,7 @@ describe('launchAgentRun', () => {
 			selectedModel: 'gpt-5.6-sol',
 			submissionId: 'submission-1',
 			reasoningEffort: 'medium',
-			fastMode: false,
+			serviceTier: 'standard',
 			workspacePath: '/workspaces/workspace-1',
 			continuationOfRunId: 'run-1',
 			client: 'web'
@@ -246,7 +246,7 @@ describe('resolveSubmissionId', () => {
 		expect(resolveRecoveredSubmission()).toBe('recovered-id');
 		expect(resolveRecoveredSubmission({ prompt: 'Inspect and fix the robot' })).toBe('new-id');
 		expect(resolveRecoveredSubmission({ reasoningEffort: 'high' })).toBe('new-id');
-		expect(resolveRecoveredSubmission({ fastMode: true })).toBe('new-id');
+		expect(resolveRecoveredSubmission({ serviceTier: 'fast' })).toBe('new-id');
 		expect(resolveRecoveredSubmission({ continuationOfRunId: undefined })).toBe('new-id');
 	});
 

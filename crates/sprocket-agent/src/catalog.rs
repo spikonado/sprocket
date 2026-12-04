@@ -61,6 +61,8 @@ struct GatewayCatalogModel {
     reasoning_efforts: Vec<String>,
     default_reasoning_effort: String,
     service_tiers: Vec<String>,
+    #[serde(default = "crate::types::standard_tiers")]
+    byok_service_tiers: Vec<String>,
     context_window_tokens: u64,
     #[serde(rename = "autoCompactTokenLimit")]
     auto_handoff_token_limit: u64,
@@ -89,11 +91,19 @@ pub struct CatalogModel {
     pub reasoning_efforts: Vec<String>,
     pub default_reasoning_effort: String,
     pub service_tiers: Vec<String>,
+    #[serde(default = "crate::types::standard_tiers")]
+    pub byok_service_tiers: Vec<String>,
 }
 
 impl CatalogModel {
-    pub fn supports_fast(&self) -> bool {
-        lists_fast_tier(&self.service_tiers)
+    pub fn supports_tier(&self, provider: CompletionProvider, tier: &str) -> bool {
+        provider.supports_service_tier(
+            &self.id,
+            &self.route,
+            tier,
+            &self.service_tiers,
+            &self.byok_service_tiers,
+        )
     }
 }
 
@@ -133,14 +143,10 @@ impl GatewaySprocketCatalog {
     }
 }
 
-fn lists_fast_tier(service_tiers: &[String]) -> bool {
-    service_tiers.iter().any(|tier| tier == "fast")
-}
-
 pub(crate) struct SubagentModelChoice {
     pub(crate) id: String,
     pub(crate) reasoning_efforts: Vec<String>,
-    pub(crate) fast: bool,
+    pub(crate) service_tiers: Vec<String>,
 }
 
 fn subagent_model_choices(
@@ -161,7 +167,27 @@ fn subagent_model_choices(
         .map(|model| SubagentModelChoice {
             id: model.id.clone(),
             reasoning_efforts: model.reasoning_efforts.clone(),
-            fast: lists_fast_tier(&model.service_tiers),
+            service_tiers: model
+                .service_tiers
+                .iter()
+                .chain(&model.byok_service_tiers)
+                .filter(|tier| {
+                    enabled_providers.iter().any(|provider| {
+                        provider.supports_service_tier(
+                            &model.id,
+                            &model.route,
+                            tier,
+                            &model.service_tiers,
+                            &model.byok_service_tiers,
+                        )
+                    })
+                })
+                .fold(Vec::new(), |mut tiers, tier| {
+                    if !tiers.contains(tier) {
+                        tiers.push(tier.clone());
+                    }
+                    tiers
+                }),
         })
         .collect()
 }
@@ -213,6 +239,7 @@ pub async fn model_catalog(gateway_url: &str) -> anyhow::Result<ModelCatalog> {
                 reasoning_efforts: model.reasoning_efforts,
                 default_reasoning_effort: model.default_reasoning_effort,
                 service_tiers: model.service_tiers,
+                byok_service_tiers: model.byok_service_tiers,
             })
             .collect(),
     })
@@ -233,7 +260,8 @@ fn select_catalog_model(
             auto_handoff_token_limit: model.auto_handoff_token_limit,
         },
         supports_images: model.supports_images,
-        supports_fast: lists_fast_tier(&model.service_tiers),
+        service_tiers: model.service_tiers.clone(),
+        byok_service_tiers: model.byok_service_tiers.clone(),
         usage_pricing: UsagePricing {
             cache_write_ttl: model.cache_write_ttl.clone(),
             // Like the web catalog, a price shape this build can't read leaves the model unpriced.
@@ -283,8 +311,15 @@ fn select_handoff_model(
         handoff.selected_model = model.id.clone();
         false
     } else {
-        let eligible =
-            |model: &&GatewayCatalogModel| handoff.completion_provider.serves(&model.route);
+        let eligible = |model: &&GatewayCatalogModel| {
+            handoff.completion_provider.supports_service_tier(
+                &model.id,
+                &model.route,
+                &handoff.service_tier,
+                &model.service_tiers,
+                &model.byok_service_tiers,
+            )
+        };
         let model = catalog
             .models
             .iter()
@@ -301,7 +336,16 @@ fn select_handoff_model(
         true
     };
     let capabilities = select_catalog_model(catalog, &handoff.selected_model)?;
-    handoff.fast_mode &= capabilities.supports_fast;
+    anyhow::ensure!(
+        handoff.completion_provider.supports_service_tier(
+            &handoff.selected_model,
+            &capabilities.route,
+            &handoff.service_tier,
+            &capabilities.service_tiers,
+            &capabilities.byok_service_tiers
+        ),
+        "previous provider cannot serve the requested service tier"
+    );
     Ok((replaced_by_fallback
         || handoff.completion_provider != target_provider
         || capabilities.route.vendor != target_vendor)

@@ -22,13 +22,15 @@ const catalog: ModelCatalog = {
 			autoHandoffTokenLimit: 252_000,
 			reasoningEfforts: ['medium'],
 			defaultReasoningEffort: 'medium',
-			supportsFastMode: true,
+			serviceTiers: ['standard', 'fast'],
+			byokServiceTiers: [],
 			directApiPricing: {
 				input: 2,
 				cacheRead: 0.1,
 				cacheWrite: { '30m': 2.5, '12h': 5 },
 				output: 10,
 				fastMultiplier: 2,
+				ultrafastMultiplier: 6,
 				longContext: { inputMultiplier: 2, outputMultiplier: 1.5 }
 			}
 		}
@@ -73,6 +75,64 @@ describe('apiCost', () => {
 			else expect(cost).toBeCloseTo(usd);
 		}
 	);
+	it('uses the catalog multiplier for an arbitrary service tier', () => {
+		const tokens = {
+			inputTokens: 1_000_000,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+			outputTokens: 0,
+			reasoningTokens: 0
+		};
+
+		const model = catalog.models[0];
+
+		const tierCatalog = {
+			...catalog,
+			models: [
+				{
+					...model,
+					directApiPricing: {
+						...model.directApiPricing!,
+						serviceTierMultipliers: { priority: 3, fast: 4 }
+					}
+				}
+			]
+		};
+
+		const row = {
+			provider: 'chatgpt' as const,
+			model: 'sol',
+			serviceTier: 'priority',
+			cacheWriteTtl: '30m',
+			calls: 1,
+			standard: tokens,
+			longContext: { ...tokens, inputTokens: 0 }
+		};
+
+		expect(apiCost(row, tierCatalog)).toBe(6);
+		expect(apiCost({ ...row, serviceTier: 'standard' }, tierCatalog)).toBe(2);
+		expect(
+			apiCost(
+				{ ...row, serviceTier: 'standard' },
+				{
+					...tierCatalog,
+					models: [
+						{
+							...tierCatalog.models[0],
+							directApiPricing: {
+								...tierCatalog.models[0].directApiPricing,
+								serviceTierMultipliers: { standard: 4 }
+							}
+						}
+					]
+				}
+			)
+		).toBe(2);
+		expect(apiCost({ ...row, serviceTier: 'fast' }, tierCatalog)).toBe(8);
+		expect(apiCost({ ...row, serviceTier: 'ultrafast' }, catalog)).toBe(12);
+		expect(apiCost({ ...row, serviceTier: 'ultrafast' }, tierCatalog)).toBeNull();
+		expect(apiCost({ ...row, serviceTier: 'unpriced' }, tierCatalog)).toBeNull();
+	});
 });
 
 describe('apiCostByType', () => {

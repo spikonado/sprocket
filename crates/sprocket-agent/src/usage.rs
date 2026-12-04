@@ -7,7 +7,7 @@ use crate::types::{CompletionProvider, LongContextPricing, UsagePricing};
 pub(crate) struct UsageSource {
     pub(crate) provider: CompletionProvider,
     pub(crate) model: String,
-    pub(crate) fast: bool,
+    pub(crate) service_tier: String,
     pub(crate) pricing: UsagePricing,
 }
 
@@ -16,7 +16,9 @@ pub(crate) struct UsageSource {
 pub(crate) struct ModelCallUsage {
     provider: CompletionProvider,
     model: String,
-    service_tier: &'static str,
+    service_tier: String,
+    #[serde(skip)]
+    pub(crate) served_service_tier: Option<String>,
     long_context: bool,
     cache_write_ttl: Option<String>,
     pub(crate) input_tokens: u64,
@@ -27,7 +29,11 @@ pub(crate) struct ModelCallUsage {
 }
 
 impl UsageSource {
-    pub(crate) fn call_usage(&self, usage: Usage) -> Option<ModelCallUsage> {
+    pub(crate) fn call_usage(
+        &self,
+        usage: Usage,
+        raw: &serde_json::Value,
+    ) -> Option<ModelCallUsage> {
         if usage.input_tokens.is_none() && usage.output_tokens.is_none() {
             return None;
         }
@@ -39,10 +45,14 @@ impl UsageSource {
             .cache_creation_input_tokens
             .unwrap_or(0)
             .min(input_tokens - cache_read_tokens);
+        let served_service_tier = served_service_tier(self.provider, raw);
         Some(ModelCallUsage {
             provider: self.provider,
             model: self.model.clone(),
-            service_tier: if self.fast { "fast" } else { "standard" },
+            service_tier: served_service_tier
+                .clone()
+                .unwrap_or_else(|| self.service_tier.clone()),
+            served_service_tier,
             long_context: self.long_context_pricing(input_tokens).is_some(),
             cache_write_ttl: self.pricing.cache_write_ttl.clone(),
             input_tokens,
@@ -73,10 +83,10 @@ impl UsageSource {
                     long_context.output_multiplier,
                 )
             });
-        let tier_multiplier = if self.fast {
-            pricing.fast_multiplier
-        } else {
+        let tier_multiplier = if call.service_tier == "standard" {
             1.0
+        } else {
+            *pricing.service_tier_multipliers.get(&call.service_tier)?
         };
         let uncached_input = call.input_tokens - call.cache_read_tokens - call.cache_write_tokens;
         let input = uncached_input as f64 * pricing.input
@@ -95,6 +105,21 @@ impl UsageSource {
             .long_context
             .as_ref()
             .filter(|long_context| input_tokens > long_context.threshold_input_tokens)
+    }
+}
+
+fn served_service_tier(provider: CompletionProvider, raw: &serde_json::Value) -> Option<String> {
+    let value = if provider == CompletionProvider::Anthropic {
+        raw.pointer("/usage/speed")
+    } else {
+        raw.get("service_tier")
+    }?
+    .as_str()?;
+    match value {
+        "default" | "standard" => Some("standard".into()),
+        "priority" | "fast" => Some("fast".into()),
+        "auto" | "" => None,
+        tier => Some(tier.into()),
     }
 }
 

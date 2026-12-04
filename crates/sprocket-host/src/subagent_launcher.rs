@@ -29,7 +29,7 @@ impl SubagentLauncher for NativeSubagentLauncher {
                 selected_model: request.selected_model,
                 completion_provider: request.completion_provider,
                 reasoning_effort: request.reasoning_effort,
-                fast_mode: request.fast_mode,
+                service_tier: request.service_tier,
                 workspace_path: request.workspace_path,
                 continuation_of_run_id: request.continuation_of_run_id,
                 execution_secret: Some(request.execution_secret),

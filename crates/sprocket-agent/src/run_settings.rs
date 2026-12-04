@@ -7,7 +7,7 @@ use crate::types::CompletionProvider;
 pub struct ModelSettings {
     pub model: String,
     pub reasoning: String,
-    pub fast: bool,
+    pub service_tier: String,
     pub provider: CompletionProvider,
 }
 
@@ -15,7 +15,7 @@ pub struct ModelSettings {
 pub struct SettingsOverrides {
     pub model: Option<String>,
     pub reasoning: Option<String>,
-    pub fast: Option<bool>,
+    pub service_tier: Option<String>,
 }
 
 pub fn resolve_settings(
@@ -26,6 +26,11 @@ pub fn resolve_settings(
 ) -> anyhow::Result<ModelSettings> {
     let find = |id: &str| catalog.find_model(id);
     let saved_provider = saved.map(|saved| saved.provider);
+    let tier = overrides
+        .service_tier
+        .as_deref()
+        .or_else(|| saved.map(|s| s.service_tier.as_str()))
+        .unwrap_or("standard");
     let saved = saved.filter(|saved| find(&saved.model).is_some());
     let model_id = overrides
         .model
@@ -47,10 +52,10 @@ pub fn resolve_settings(
         .filter(|provider| providers.contains(provider))
         .into_iter()
         .chain(providers.iter().copied())
-        .find(|provider| provider.serves(&model.route))
+        .find(|provider| model.supports_tier(*provider, tier))
         .with_context(|| {
             format!(
-                "no enabled provider offers {model_id}; check your providers in Settings → Providers"
+                "no enabled provider offers {model_id} at service tier {tier}; check your providers in Settings → Providers"
             )
         })?;
     let reasoning = match &overrides.reasoning {
@@ -70,21 +75,10 @@ pub fn resolve_settings(
             .filter(|reasoning| model.reasoning_efforts.contains(reasoning))
             .unwrap_or(&model.default_reasoning_effort),
     };
-    let fast = match overrides.fast {
-        Some(true) => {
-            anyhow::ensure!(
-                model.supports_fast(),
-                "fast mode is unavailable for {model_id}"
-            );
-            true
-        }
-        Some(false) => false,
-        None => saved.is_some_and(|saved| saved.fast) && model.supports_fast(),
-    };
     Ok(ModelSettings {
         model: model.id.clone(),
         reasoning: reasoning.clone(),
-        fast,
+        service_tier: tier.to_string(),
         provider,
     })
 }

@@ -838,7 +838,7 @@ pub async fn run_agent(
     );
 
     let reasoning_effort = context.run.reasoning_effort.clone();
-    let fast_mode = context.run.fast_mode && capabilities.supports_fast;
+    let service_tier = context.run.service_tier.clone();
     let prepare_history = load_prior_history(
         &runtime,
         &store,
@@ -1026,7 +1026,7 @@ pub async fn run_agent(
                     cwd,
                     skills,
                     reasoning_effort,
-                    fast_mode,
+                    service_tier,
                     context_budget: capabilities.context_budget,
                     supports_images: capabilities.supports_images,
                     usage_pricing: capabilities.usage_pricing.clone(),

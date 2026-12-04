@@ -46,7 +46,8 @@ pub struct AgentLaunchRequest {
     #[serde(default)]
     pub completion_provider: CompletionProvider,
     pub reasoning_effort: String,
-    pub fast_mode: bool,
+    #[serde(alias = "fastMode", deserialize_with = "deserialize_service_tier")]
+    pub service_tier: String,
     pub workspace_path: String,
     #[serde(default)]
     pub continuation_of_run_id: Option<String>,
@@ -63,6 +64,21 @@ pub struct AgentLaunchRequest {
 pub struct LaunchedRun {
     pub run_id: String,
     pub thread_id: String,
+}
+
+fn deserialize_service_tier<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StoredTier {
+        Tier(String),
+        Fast(bool),
+    }
+    Ok(match StoredTier::deserialize(deserializer)? {
+        StoredTier::Tier(tier) => tier,
+        StoredTier::Fast(fast) => if fast { "fast" } else { "standard" }.to_owned(),
+    })
 }
 
 #[derive(Debug)]
@@ -230,7 +246,7 @@ async fn launch_agent_inner(
         selected_model: payload.selected_model,
         completion_provider: payload.completion_provider,
         reasoning_effort: payload.reasoning_effort,
-        fast_mode: payload.fast_mode,
+        service_tier: payload.service_tier,
         workspace_path,
         installation_id: host.machine_identity.installation_id.clone(),
         continuation_of_run_id: payload.continuation_of_run_id,

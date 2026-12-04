@@ -18,7 +18,9 @@ fn run_requires_one_explicit_prompt_source() {
     assert!(Cli::try_parse_from(["sprocket", "run", "task", "--list-models"]).is_err());
     assert!(Cli::try_parse_from(["sprocket", "run", "task", "--json"]).is_err());
     assert!(Cli::try_parse_from(["sprocket", "run", "task", "--stream-json"]).is_err());
-    assert!(Cli::try_parse_from(["sprocket", "run", "task", "--fast", "--no-fast"]).is_err());
+    assert!(
+        Cli::try_parse_from(["sprocket", "run", "task", "--service-tier", "ultrafast"]).is_ok()
+    );
 }
 
 #[test]

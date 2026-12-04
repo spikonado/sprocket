@@ -12,6 +12,7 @@ import type {
 	vSubagentSettings
 } from '@convex/lib/validators';
 import schema from '@convex/schema';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 
 type ReadCtx = QueryCtx | MutationCtx;
 
@@ -24,7 +25,8 @@ export function threadSettings(
 	return {
 		model: source.selectedModel,
 		reasoning: source.reasoningEffort,
-		fast: source.fastMode,
+		serviceTier: requestedServiceTier(source),
+		fast: requestedServiceTier(source) === 'fast',
 		completionProvider: source.completionProvider ?? 'spikonado'
 	};
 }

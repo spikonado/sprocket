@@ -8,7 +8,7 @@
 - `run-followup` continues a thread with `--thread <id>`.
 - `run-prompt-file` reads the prompt from `--prompt-file <path>` or `--prompt-file -` (stdin).
 - `run-directory` works in `-C <dir>` instead of the current directory.
-- `run-settings` applies `--model`, `--reasoning`, `--fast` and `--no-fast`.
+- `run-settings` applies `--model`, `--reasoning` and `--service-tier`.
 - `run-list-models` lists models and reasoning efforts with `--list-models`.
 - `run-timeout` cancels after `--timeout` and exits 124.
 - `run-interrupt` cancels on Ctrl+C, SIGTERM or SIGHUP and exits 130, 143 or 129.
@@ -22,11 +22,11 @@ Preconditions:
 - Doctor reports `host signed in`.
 
 - **List models.** `$C/record.sh $OUT/01-models $C/cli.sh run --list-models`. Exit 0. Stdout lists each model with its reasoning efforts and marks the defaults.
-- **New thread.** `$C/record.sh $OUT/02-run $C/cli.sh run "Reply with exactly: pong"`. Exit 0. The stderr header names the thread and run ids, then the model, reasoning and Fast setting. Stdout is `pong`.
+- **New thread.** `$C/record.sh $OUT/02-run $C/cli.sh run "Reply with exactly: pong"`. Exit 0. The stderr header names the thread and run ids, then the model, reasoning and service tier. Stdout is `pong`.
 - **Attached project.** `grep -F "$SCRATCH" ~/.sprocket-dev-verify/project-attachments.json > $OUT/02-attachment.txt`. The scratch path is there.
 - **Follow-up.** Take the thread id from `02-run.err`, then `$C/record.sh $OUT/03-followup $C/cli.sh run --thread <thread-id> "What word did you reply with before? One word."`. Exit 0, the same thread id with a new run id, and stdout `pong`. This recall is the second view of the first run.
 - **Prompt from stdin.** `echo "Reply with exactly: stdin" | $C/record.sh $OUT/04-stdin $C/cli.sh run --prompt-file -`. Exit 0, stdout `stdin`.
-- **Other directory.** From `/tmp`, `$C/record.sh $OUT/05-dir $C/cli.sh run -C $SCRATCH --no-fast "Reply with exactly: dir"`. Exit 0, Fast off in the header, stdout `dir`.
+- **Other directory.** From `/tmp`, `$C/record.sh $OUT/05-dir $C/cli.sh run -C $SCRATCH --service-tier standard "Reply with exactly: dir"`. Exit 0, Standard tier in the header, stdout `dir`.
 - **Settings.** Pick a non-default id and effort from `01-models.out`, then run with `--model <id> --reasoning <effort>`. The header names both.
 - **Timeout.** `$C/record.sh $OUT/06-timeout $C/cli.sh run --timeout 1s "Count slowly from 1 to 50, one number per line."`. Exit 124, the header on stderr and no answer on stdout.
 - **Interrupt.** Start `$C/cli.sh run "Count slowly from 1 to 50, one number per line."` as a background session, wait for its header, then send `\u0003` with `control_cmd write`. Exit 130.

@@ -1,4 +1,5 @@
 import { internal } from '@convex/_generated/api';
+import { requestedServiceTier } from '@convex/lib/serviceTier';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import {
 	internalMutation,
@@ -159,7 +160,8 @@ export const createOrSend = mutation({
 		prompt: v.string(),
 		model: v.string(),
 		reasoning: vReasoningEffort,
-		fast: v.boolean(),
+		serviceTier: v.optional(v.string()),
+		fast: v.optional(v.boolean()),
 		completionProvider: vCompletionProvider,
 		timeoutMs: v.optional(v.number()),
 		deferPrompt: v.optional(v.boolean())
@@ -227,7 +229,7 @@ export const createOrSend = mutation({
 				selectedModel: args.model,
 				completionProvider: args.completionProvider,
 				reasoningEffort: args.reasoning,
-				fastMode: args.fast,
+				serviceTier: requestedServiceTier({ serviceTier: args.serviceTier, fastMode: args.fast }),
 				machineId: callerRun.machineId,
 				continuationOfRunId,
 				executionSecret: args.childExecutionSecret,

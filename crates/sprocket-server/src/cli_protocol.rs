@@ -90,7 +90,7 @@ pub struct CliRunRequest {
     pub thread_id: Option<String>,
     pub model: Option<String>,
     pub reasoning: Option<String>,
-    pub fast: Option<bool>,
+    pub service_tier: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -100,6 +100,8 @@ pub struct CliModel {
     pub label: String,
     pub reasoning_efforts: Vec<String>,
     pub default_reasoning_effort: String,
+    pub service_tiers: Vec<String>,
+    pub byok_service_tiers: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -122,7 +124,7 @@ pub struct RunStarted {
 pub struct CliRunSettings {
     pub model: String,
     pub reasoning: String,
-    pub fast: bool,
+    pub service_tier: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

@@ -35,7 +35,8 @@ const modelCatalog: ModelCatalog = {
 			autoHandoffTokenLimit: 80_000,
 			reasoningEfforts: ['low', 'medium'],
 			defaultReasoningEffort: 'medium',
-			supportsFastMode: true
+			serviceTiers: ['standard', 'fast'],
+			byokServiceTiers: []
 		}
 	]
 };
@@ -64,7 +65,11 @@ function projectAttachment(
 	};
 }
 
-function threadRecord(id: string, repositoryKey: string, title: string): Doc<'threadRecords'> {
+function threadRecord(
+	id: string,
+	repositoryKey: string,
+	title: string
+): Doc<'threadRecords'> & { serviceTier: string; fastMode: boolean } {
 	return {
 		_id: fixtureId<'threadRecords'>(id),
 		_creationTime: 1,
@@ -74,6 +79,7 @@ function threadRecord(id: string, repositoryKey: string, title: string): Doc<'th
 		title,
 		selectedModel: modelCatalog.defaultModelId,
 		reasoningEffort: 'medium',
+		serviceTier: 'standard',
 		fastMode: false,
 		lastMessageAt: 1
 	};

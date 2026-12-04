@@ -28,17 +28,17 @@ Runs an agent task and waits for the result.
 sprocket run [OPTIONS] [PROMPT]
 ```
 
-| Option                    | Effect                                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| `PROMPT`                  | The task to send.                                                                            |
-| `--prompt-file <PATH>`    | Reads the task from a UTF-8 file, or from stdin with `-`. Cannot be combined with `PROMPT`.  |
-| `-C`, `--directory <DIR>` | Working directory. Defaults to the current directory.                                        |
-| `--thread <ID>`           | Sends a follow-up to an existing thread instead of starting a new one.                       |
-| `--model <ID>`            | Model to use.                                                                                |
-| `--reasoning <LEVEL>`     | Reasoning level, such as `low` or `high`.                                                    |
-| `--fast`, `--no-fast`     | Turns fast mode on or off.                                                                   |
-| `--timeout <DURATION>`    | Cancels the run after a duration such as `30s`, `10m`, or `2h`. A bare number means seconds. |
-| `--list-models`           | Lists the models your account can use with their reasoning levels, then exits.               |
+| Option                    | Effect                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `PROMPT`                  | The task to send.                                                                                         |
+| `--prompt-file <PATH>`    | Reads the task from a UTF-8 file, or from stdin with `-`. Cannot be combined with `PROMPT`.               |
+| `-C`, `--directory <DIR>` | Working directory. Defaults to the current directory.                                                     |
+| `--thread <ID>`           | Sends a follow-up to an existing thread instead of starting a new one.                                    |
+| `--model <ID>`            | Model to use.                                                                                             |
+| `--reasoning <LEVEL>`     | Reasoning level, such as `low` or `high`.                                                                 |
+| `--service-tier <ID>`     | Service tier, such as `standard`, `fast`, or `ultrafast`. Availability depends on the model and provider. |
+| `--timeout <DURATION>`    | Cancels the run after a duration such as `30s`, `10m`, or `2h`. A bare number means seconds.              |
+| `--list-models`           | Lists models with reasoning levels and service tiers, then exits.                                         |
 
 Prompts must be non-empty and at most 1 MiB, whether passed as an argument or read from a file or stdin.
 
