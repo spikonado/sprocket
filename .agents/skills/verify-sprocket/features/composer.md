@@ -20,7 +20,7 @@ The controls around the prompt box: the model and reasoning picker, file attachm
 
 Precondition: the composer is idle, on project `verify-sprocket-scratch`.
 
-- **Model menu.** Click `button "Select model"`. Its title reads `<model> · <effort> · <tier>`, including Standard; models without a reasoning control omit the effort. In `dialog "Model"`, click a model to select it and show `group "Reasoning for <model>"`. Click an effort. The dialog closes and the trigger title reflects the model, effort and tier. Escape closes the dialog.
+- **Model menu.** Click `button "Select model"`. Its title reads `<model> · <effort> · <tier>`, including Standard; models without a reasoning control omit the effort. In `dialog "Model"`, click a model to select it and show `group "Reasoning for <model>"`. Click an effort and check that the trigger title reflects the model, effort and tier. Press Escape to close the dialog before restoring the selection.
 - **Restore model.** The choice is saved for the account. Reopen the menu, select the original model, and restore its effort and tier.
 - **Service tier.** Select a model with nonstandard tiers. `group "Service tier for <model>"` lists tier buttons, with BYOK badges where required. Select Fast or Ultrafast; its `aria-pressed` becomes `true` and the trigger title includes the tier. Switching to a model that supports the tier preserves it; switching to one that does not resets it to Standard. At mobile width, use `dialog "Model settings"` and scroll to the tier controls, then click Done.
 - **Attach.** `agent-browser upload 'input[type=file]' <file>`. `list "Attached files"` appears above the prompt with `listitem "<name> · <size>"`, `status "Uploading <name>"` until the upload finishes, and `button "Remove <name>"`.
@@ -33,5 +33,8 @@ Precondition: the composer is idle, on project `verify-sprocket-scratch`.
 
 ## Gotchas
 
-- Tier choices come from the configured gateway catalog. Verifying unpublished tiers requires running the gateway branch locally and setting `PUBLIC_MODEL_GATEWAY_URL` in the verify worktree's `apps/web/.env.local` before launch.
+- Tier choices come from the configured gateway catalog. To verify unpublished tiers:
+  1. If the verify worktree lacks `apps/web/.env.local`, copy the main checkout's dev env file there first, preserving `VITE_CONVEX_URL`.
+  2. Record the previous `PUBLIC_MODEL_GATEWAY_URL` value, if any. Run the gateway branch locally and set the override in the worktree's env file before launch.
+  3. After verification, stop the local gateway and restore the previous value, or remove the override if none existed.
 - `button "Attach files"` opens a native file chooser that agent-browser can't drive, so Attach uploads into the hidden input.

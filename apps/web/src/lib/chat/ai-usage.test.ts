@@ -110,6 +110,24 @@ describe('apiCost', () => {
 		};
 
 		expect(apiCost(row, tierCatalog)).toBe(6);
+		expect(apiCost({ ...row, serviceTier: 'standard' }, tierCatalog)).toBe(2);
+		expect(
+			apiCost(
+				{ ...row, serviceTier: 'standard' },
+				{
+					...tierCatalog,
+					models: [
+						{
+							...tierCatalog.models[0],
+							directApiPricing: {
+								...tierCatalog.models[0].directApiPricing,
+								serviceTierMultipliers: { standard: 4 }
+							}
+						}
+					]
+				}
+			)
+		).toBe(2);
 		expect(apiCost({ ...row, serviceTier: 'fast' }, tierCatalog)).toBe(8);
 		expect(apiCost({ ...row, serviceTier: 'ultrafast' }, catalog)).toBe(12);
 		expect(apiCost({ ...row, serviceTier: 'ultrafast' }, tierCatalog)).toBeNull();

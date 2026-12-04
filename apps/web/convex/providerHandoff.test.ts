@@ -69,7 +69,8 @@ async function historicalRun(
 async function currentRun(
 	t: ConvexTestInstance,
 	threadId: Id<'threadRecords'>,
-	completionProvider: Provider
+	completionProvider: Provider,
+	settings: Pick<Doc<'runs'>, 'serviceTier' | 'fastMode'> = { fastMode: false }
 ) {
 	const asUser = t.withIdentity({ subject: 'user_alice' });
 
@@ -79,7 +80,7 @@ async function currentRun(
 		completionProvider,
 		selectedModel: 'new-model',
 		reasoningEffort: 'low',
-		fastMode: false,
+		...settings,
 		prompt: 'Continue on the new provider',
 		executionSecret: 'secret'
 	});
@@ -95,7 +96,7 @@ const switches = providers.flatMap((source) =>
 
 describe('provider handoff provenance', () => {
 	it.each(switches)(
-		'uses the completion run settings for $source to $target',
+		'uses the completion model and reasoning at Standard for $source to $target',
 		async ({ source, target }) => {
 			const t = initConvexTest();
 			const { threadId } = await seedOwnedThread(t);
@@ -109,8 +110,8 @@ describe('provider handoff provenance', () => {
 				completionProvider: source,
 				selectedModel: 'old-model',
 				reasoningEffort: 'high',
-				serviceTier: 'fast',
-				fastMode: true
+				serviceTier: 'standard',
+				fastMode: false
 			});
 			expect(context.run).toMatchObject({
 				completionProvider: target,
@@ -120,6 +121,24 @@ describe('provider handoff provenance', () => {
 			});
 		}
 	);
+
+	it.each([
+		{ sourceTier: 'ultrafast', targetTier: 'standard' },
+		{ sourceTier: 'ultrafast', targetTier: 'fast' },
+		{ sourceTier: 'fast', targetTier: 'ultrafast' }
+	])('hands off $sourceTier to $targetTier at Standard', async ({ sourceTier, targetTier }) => {
+		const t = initConvexTest();
+		const { threadId } = await seedOwnedThread(t);
+		const sourceRunId = await historicalRun(t, threadId, 'openai');
+		await t.run(async (ctx) => {
+			await ctx.db.patch('runs', sourceRunId, { serviceTier: sourceTier, fastMode: undefined });
+		});
+		const run = await currentRun(t, threadId, 'chatgpt', { serviceTier: targetTier });
+		const context = await t.query(api.agentRuntime.getContext, run);
+
+		expect(context.providerHandoff).toMatchObject({ serviceTier: 'standard', fastMode: false });
+		expect(context.run).toMatchObject({ serviceTier: targetTier, fastMode: targetTier === 'fast' });
+	});
 
 	it('defaults missing historical provider to Spikonado without execution state', async () => {
 		const t = initConvexTest();
@@ -153,8 +172,8 @@ describe('provider handoff provenance', () => {
 				completionProvider: provider,
 				selectedModel: 'old-model',
 				reasoningEffort: 'high',
-				serviceTier: 'fast',
-				fastMode: true
+				serviceTier: 'standard',
+				fastMode: false
 			});
 			await t.run(async (ctx) => {
 				await ctx.db.patch('runs', run.runId, { selectedModel: 'old-model' });

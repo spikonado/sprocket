@@ -84,11 +84,11 @@ function countsCost(
 }
 
 function serviceTierMultiplier(pricing: DirectApiPricing, tier: string): number | undefined {
+	if (tier === 'standard') return 1;
+
 	if (pricing.serviceTierMultipliers) return pricing.serviceTierMultipliers[tier];
 
 	switch (tier) {
-		case 'standard':
-			return 1;
 		case 'fast':
 			return pricing.fastMultiplier;
 		case 'ultrafast':

@@ -8,6 +8,8 @@ Clients older than v0.4.2 are unsupported. Each shim below is temporary code wit
 
 Clients released through v0.5.3 send `fastMode` for runs and `fast` for subagents, and read those booleans from run context, handoffs, and thread settings. The API accepts them and derives them from `serviceTier` in responses. Remove those API shims once the minimum supported release uses `serviceTier`. Remove stored `fastMode` fields and their read fallback after that gate passes and both service tier backfills finish.
 
+Once tier-aware writes begin, rolling back to the previous backend requires a coordinated conversion of run and thread settings and usage records, including usage totals, or a tier-aware rollback target. Stopping the backfills alone is insufficient. Ultrafast cannot be represented faithfully by the old boolean or usage schema. Older hosts also cannot decode tier-aware `run-recovery.json` entries and may fail to start; recover or safely preserve pending entries before downgrading a host.
+
 ### Transcript part format
 
 Released v0.5.x agents send completion `work`, separate `toolInvocations`, and section metadata on `beginToolJob`. Keep accepting those arguments. Current agents put `toolInvocationId` on each completion call item and send no section data. Completion `sections` are ignored, as described in "Retired transcript section summaries".
