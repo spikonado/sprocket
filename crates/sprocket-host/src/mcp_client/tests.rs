@@ -5,9 +5,55 @@ use std::sync::Mutex;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
+use crate::integration::Installer;
+
 struct Wire {
     stream: BufReader<DuplexStream>,
     subscription_id: Option<Value>,
+}
+
+#[tokio::test]
+async fn uninstall_stops_all_local_mcp_processes_before_removing_software() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::load(crate::HostConfig {
+        data_dir: directory.path().into(),
+        convex_deployment_url: "https://example.convex.cloud".into(),
+        native_login_callback_url: "http://localhost/auth/callback".into(),
+        browser_sessions: None,
+        temporary: true,
+    })
+    .unwrap();
+    let installed = directory
+        .path()
+        .join("tools/convex/1.0.0/node_modules/convex/bin/main.js");
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(&installed, "installed CLI").unwrap();
+    let mut processes = Vec::new();
+    for _ in 0..2 {
+        #[cfg(unix)]
+        let mut command = tokio::process::Command::new("sh");
+        #[cfg(unix)]
+        command.args(["-c", "exec sleep 300"]);
+        #[cfg(windows)]
+        let mut command = tokio::process::Command::new("cmd.exe");
+        #[cfg(windows)]
+        command.args(["/C", "ping -n 300 127.0.0.1 > nul"]);
+        let (process, _transport) = spawn_process(command).unwrap();
+        let process = Arc::new(tokio::sync::Mutex::new(process));
+        host.local_mcp_processes
+            .lock("built-in:local:convex")
+            .await
+            .register(&process);
+        processes.push(process);
+    }
+
+    host.uninstall_integration("convex").await.unwrap();
+
+    for process in processes {
+        assert!(process.lock().await.child.try_wait().unwrap().is_some());
+    }
+    assert!(!installed.exists());
+    assert!(!host.convex_integration.ready().await);
 }
 
 impl Wire {
@@ -660,9 +706,7 @@ async fn managed_stdio_command_does_not_fall_back_to_unmanaged_path() {
     let managed = host.solidcraft.bin_dir().join(&executable);
     assert_eq!(
         stdio_command(&host, &server, &command, &environment)
-            .await
             .unwrap()
-            .0
             .as_std()
             .get_program(),
         managed.as_os_str()
@@ -671,9 +715,7 @@ async fn managed_stdio_command_does_not_fall_back_to_unmanaged_path() {
     server.connector.id = "custom:local:solidcraft".into();
     assert_eq!(
         stdio_command(&host, &server, &command, &environment)
-            .await
             .unwrap()
-            .0
             .as_std()
             .get_program(),
         unmanaged.join(executable).as_os_str()

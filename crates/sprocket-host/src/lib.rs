@@ -129,6 +129,7 @@ pub struct Host {
     pub github: Arc<GitHubIntegration>,
     pub vercel: Arc<VercelIntegration>,
     pub convex_integration: Arc<ConvexIntegration>,
+    pub(crate) local_mcp_processes: Arc<mcp_client::LocalMcpProcesses>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
     pub transcript: Arc<TranscriptStore>,
     pub transcript_watchers: Arc<TranscriptWatchers>,
@@ -201,6 +202,7 @@ impl Host {
             github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
             vercel: Arc::new(VercelIntegration::new(data_dir)?),
             convex_integration: Arc::new(ConvexIntegration::new(data_dir, Arc::clone(&node))?),
+            local_mcp_processes: Arc::default(),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
             transcript_watchers: TranscriptWatchers::new(
                 Arc::clone(&convex),
