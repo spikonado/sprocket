@@ -62,11 +62,6 @@ const capabilities = [
 		icon: 'branch',
 		name: 'Parallel work and code review',
 		body: 'Agents delegate tasks to subagents, work in Git branches, and open pull requests with checks & reviews.'
-	},
-	{
-		icon: 'panel',
-		name: 'Inspect the work',
-		body: 'Rotate 3D models, explore KiCad boards and schematics, and read & edit project files.'
 	}
 ] as const satisfies readonly { icon: LineIconName; name: string; body: string }[];
 
