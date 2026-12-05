@@ -15,7 +15,7 @@ const release = await fetchLatestSprocketRelease();
 
 const capabilities = [
 	{
-		icon: 'layers',
+		icon: 'cube',
 		name: '3D parts and enclosures',
 		body: 'Design parametric 3D models for your hardware projects.'
 	},
@@ -60,13 +60,6 @@ const capabilities = [
 		body: 'Agents delegate tasks to subagents, work in Git branches, and open pull requests with checks & reviews.'
 	}
 ] as const satisfies readonly { icon: LineIconName; name: string; body: string }[];
-
-const integrations = [
-	{ name: 'Design and games', tools: 'SolidCraft, Blender, KiCad, Godot' },
-	{ name: 'Build and deploy', tools: 'Convex, Supabase, GitHub, GitLab, Vercel, Railway' },
-	{ name: 'Measure and debug', tools: 'PostHog, Sentry, Amplitude, Statsig, New Relic' },
-	{ name: 'Connect your work', tools: 'Stripe, PayPal, Linear, Notion, Atlassian, Zapier' }
-];
 
 const softwareLd = {
 	'@type': 'SoftwareApplication',
@@ -150,32 +143,6 @@ const subheadingClass =
 										{body}
 									</dd>
 								</div>
-							</div>
-						))
-					}
-				</dl>
-			</div>
-		</section>
-
-		<section
-			class="border-t border-border/70 px-4 py-20 sm:px-6 lg:px-8 lg:py-28"
-			aria-labelledby="integrations-heading"
-			data-ph-capture-attribute-section="sprocket_integrations"
-		>
-			<div class="mx-auto max-w-6xl">
-				<h2 id="integrations-heading" class={subheadingClass}>Integrations</h2>
-				<p class="mt-4 max-w-3xl text-lg text-foreground/80">
-					Choose integrations in Settings to give Sprocket access to your tools and accounts.
-					The catalog includes these and more. You can also add custom MCP servers.
-				</p>
-				<dl class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
-					{
-						integrations.map(({ name, tools }) => (
-							<div>
-								<dt class="text-[1.0625rem] font-medium text-foreground">{name}</dt>
-								<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">
-									{tools}
-								</dd>
 							</div>
 						))
 					}
