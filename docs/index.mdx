@@ -3,7 +3,9 @@ title: Get started
 description: Install Sprocket, the AI agent for hardware and software, and run your first task with the desktop app or CLI.
 ---
 
-Sprocket is an AI agent for hardware and software. It designs electronics, writes and tests code, and can buy what your project needs with your approval. It works in a folder on your computer, using shell commands, browsers, desktop apps, and connected services.
+Sprocket is an AI agent for hardware and software. Design parts and circuit boards, build apps and firmware, test your work, and order what your project needs with your approval.
+
+It works in a folder on your computer. Connect tools such as SolidCraft, KiCad, Blender, Convex, and GitHub when your project needs them.
 
 <Warning>The agent runs as your user on your real files. Its commands aren't sandboxed.</Warning>
 
@@ -17,14 +19,14 @@ Sprocket is an AI agent for hardware and software. It designs electronics, write
     npx usesprocket --web
     ```
 
-    Both use a local server on your machine. See [Install](/install) for supported platforms, updates, and release channels.
+    See [Install](/install) for supported platforms and updates.
 
   </Step>
   <Step title="Sign in">
     Sign in with your Sprocket account. The Free plan includes monthly AI usage. You don't need an API key.
   </Step>
   <Step title="Open a project">
-    Choose **Add project → Local folder** and pick a folder. Clones with the same git `origin` remote share a thread list.
+    Choose **Add project → Local folder** and pick a folder.
   </Step>
   <Step title="Send a task">
     Describe what you want in the composer, then press Enter or click the send button. For example:
@@ -33,7 +35,7 @@ Sprocket is an AI agent for hardware and software. It designs electronics, write
     Find out why the tests in this repo fail and fix them.
     ```
 
-    The agent replies and shows its tool calls in the thread. Press **Stop generation** to end a run early.
+    Follow the work in the thread. Use **Stop generation** to end a run early.
 
   </Step>
 </Steps>
@@ -50,14 +52,24 @@ sprocket run "Fix the failing tests"
 
 `sprocket run` prints the final answer to stdout. See the [CLI reference](/reference/cli) for options.
 
-## Next steps
+## What do you want to build?
 
-- [Projects and threads](/use/projects-and-threads) covers managing conversations and viewing files, artifacts, and the agent's browser.
-- [Instructions and skills](/use/instructions-and-skills) explains how to give the agent project rules.
-- [Models and providers](/use/models-and-providers) covers API keys and ChatGPT or Claude subscriptions.
-- [Agent tools and integrations](/use/agent-tools) covers builds, browser testing, desktop apps, integrations, and subagents.
-- [Hardware](/use/hardware) covers parts, circuit boards, wiring, and assembly.
-- [Data storage and privacy](/account/data-and-privacy) explains what stays on your computer and what syncs to the cloud.
+<CardGroup cols={2}>
+	<Card title="Hardware" href="/use/hardware">
+		Design enclosures and PCBs, choose parts, wire modules, and write firmware.
+	</Card>
+	<Card title="Apps and connected tools" href="/use/integrations">
+		Connect development, deployment, design, and work accounts.
+	</Card>
+	<Card title="Your workspace" href="/use/projects-and-threads">
+		Keep conversations, files, design previews, and the browser side by side.
+	</Card>
+	<Card title="Models and subscriptions" href="/use/models-and-providers">
+		Use included AI usage or connect your own keys and subscriptions.
+	</Card>
+</CardGroup>
+
+Set project rules with [instructions and skills](/use/instructions-and-skills). Read [Data storage and privacy](/account/data-and-privacy) before working with sensitive files.
 
 ## Get help
 
