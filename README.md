@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>The best AI agent for hardware and software.</strong><br />
-  Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
+  Sprocket designs 3D parts and electronics, writes and tests software, and helps you build and assemble your project.
 </p>
 
 <p align="center">
@@ -29,6 +29,23 @@
 </p>
 
 [![Sprocket app with project threads and the agent's work](./assets/sprocket.webp)](https://usesprocket.dev)
+
+## What you can build
+
+- Design parts, enclosures, and assemblies with SolidCraft. Export files for 3D printing and manufacturing.
+- Create 3D models, animation, and renders with Blender. Rotate and inspect 3D files inside Sprocket.
+- Design schematics and circuit boards in KiCad, check electrical and layout rules, and export fabrication files.
+- Build with boards and modules using step-by-step wiring diagrams, assembly guides, and firmware.
+- Write and test apps, build backends with Convex, and make 2D and 3D games with Godot.
+- Choose parts with live JLCPCB and LCSC stock and prices. Sprocket asks for approval before each purchase.
+
+Sprocket works in your project files, terminal, browser, and desktop apps. It can delegate tasks to subagents, open pull requests, and respond to checks and reviews. Inspect its work beside the conversation, including interactive 3D models, KiCad projects, and wiring diagrams.
+
+## Connect your tools
+
+Choose integrations in Settings to connect tools and accounts. The catalog includes SolidCraft, Blender, KiCad, Godot, Convex, GitHub, GitLab, Vercel, Supabase, Railway, PostHog, Sentry, Stripe, Linear, Notion, and more. You can also add custom MCP servers.
+
+Use a Sprocket plan or bring your own AI API keys and supported subscriptions. Reuse project instructions with `AGENTS.md` and skills.
 
 ## Get started
 

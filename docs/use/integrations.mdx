@@ -1,0 +1,59 @@
+---
+title: Integrations
+description: Connect design tools, deployment services, databases, and work accounts to Sprocket.
+---
+
+Integrations let Sprocket work with your design tools and service accounts. Browse the catalog in **Settings → Integrations**, or ask the agent to find the tool you need.
+
+## Connect a tool
+
+<Steps>
+	<Step title="Find the integration">
+		Search by name or task, such as CAD, deployment, or database. Open a result to see its setup
+		options.
+	</Step>
+	<Step title="Install or connect">
+		Choose **Install** when software is needed, then sign in if prompted. Follow the integration's
+		setup instructions. Repeat local installations on each computer that will run the agent.
+	</Step>
+	<Step title="Ask Sprocket to use it">
+		Name the tool and what you want done. The agent can also request an integration during a task.
+	</Step>
+</Steps>
+
+## What can I connect?
+
+These are examples from the built-in catalog. Search in the app for the full list and each service's sign-in requirements.
+
+| Task                                   | Integrations                                     |
+| -------------------------------------- | ------------------------------------------------ |
+| Design hardware and 3D models          | KiCad, SolidCraft, Blender                       |
+| Build games                            | Godot                                            |
+| Build and deploy apps                  | Convex, Vercel, Railway, Fly.io, DigitalOcean    |
+| Work with databases and authentication | Supabase, Neon, Clerk                            |
+| Review code and manage work            | GitHub, GitLab, Linear, Atlassian, Notion        |
+| Investigate errors and usage           | Sentry, PostHog, New Relic, Amplitude, Statsig   |
+| Work with payments and email           | Stripe, PayPal, Resend                           |
+| Create content and automate tasks      | Canva, Webflow, Sanity, ElevenLabs, Zapier, Make |
+
+For hardware examples, see [Hardware development](/use/hardware).
+
+## Enable, update, or remove
+
+The enable switch applies across your account. Installation applies to the current computer. Turning an integration off hides its tools and skills from the agent, but doesn't block shell commands or access to your files.
+
+- Use the main app's **Update available** button to update Sprocket and installed integrations.
+- **Uninstall** removes software and configuration Sprocket installed on this computer. It keeps your sign-in and enable setting.
+- **Sign out** removes a login. Disconnect remote services separately when needed.
+- If installation or an update fails, retry with **Install**. A failed update can remove the previous installation.
+
+<Info>
+	Integrations are experimental. Available actions depend on the tool, your operating system, and
+	your service account's permissions.
+</Info>
+
+## Add a custom connection
+
+Use **Settings → Integrations** to add a custom MCP server. Sprocket supports remote services and local servers. Only connect servers you trust with the data and actions they can access.
+
+You can also [add a skill](/use/instructions-and-skills#add-a-skill) for a workflow you use often.

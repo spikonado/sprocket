@@ -1,73 +1,69 @@
 ---
 title: Hardware development
-description: Choose parts, design PCBs, write firmware, and prepare wiring diagrams, assembly instructions, and manufacturing files with Sprocket.
+description: Design mechanical parts, PCBs, and wiring, choose components, write firmware, and prepare files for manufacturing.
 ---
 
-Sprocket can help build a device with off-the-shelf boards and modules or design a custom PCB. It can write and test firmware and control apps, and run builds and flashing tools on your computer.
+Sprocket can work on the electronics, mechanical parts, and software in the same project. Ask for a complete device or bring an existing design.
 
-## Parts and assembly
+## Choose the tools for your build
 
-Ask the agent to compare parts, read datasheets, write a bill of materials, and prepare assembly instructions. It can check live JLCPCB and LCSC stock and prices, and make step-by-step [wiring diagrams](#wiring-diagrams) for boards and modules. To order parts or pay for manufacturing, see [Purchases](/use/purchases).
+Install these in **Settings → Integrations** on the computer running the agent. See [Integrations](/use/integrations) for setup.
 
-## KiCad integration
+| Tool       | Use it for                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| SolidCraft | Parametric parts, enclosures, assemblies, fit checks, and manufacturing exports           |
+| KiCad      | Schematics, PCB layout, routing, electrical and design rule checks, and fabrication files |
+| Blender    | 3D modeling, materials, renders, and animation                                            |
 
-The KiCad integration lets the agent create and edit schematics and boards, run electrical and design rule checks, and export Gerbers, renders, and bills of materials. It includes KiCad, its Python API, libraries, and PCB design skills. Routing tools are included except on Windows Arm.
+Parts research, wiring diagrams, and the built-in design viewers don't need a CAD integration. KiCad component models need the KiCad integration.
 
-<Steps>
-	<Step title="Open Settings → Integrations">Open KiCad from the integration list.</Step>
-	<Step title="Install KiCad">
-		On the computer that will run the agent, click **Install**. Allow 10 GiB of free disk space if
-		the integration needs to download KiCad. KiCad doesn't require sign-in.
-	</Step>
-</Steps>
+## Mechanical design
 
-The integration runs on macOS on Apple silicon and Intel, Windows on x64 and Arm, and Linux x64. It uses an existing KiCad installation if it finds version 10.99 or newer with API server support. Otherwise it downloads a KiCad nightly build. If you uninstall or downgrade the KiCad installation it uses, reinstall the integration.
+Ask Sprocket to design around your actual parts. Include dimensions or datasheets, mounting points, connector access, and how you plan to make the part.
 
-Use the app's **Update available** button for updates. See [Integrations](/use/agent-tools#integrations) for disabling, uninstalling, and retrying a failed installation. Uninstalling the integration keeps independently installed KiCad and shared Python and uv.
+```text
+Design a 3D-printable enclosure for this board in SolidCraft.
+Use its mounting holes, leave room for the USB cable, and make the lid removable.
+Check the fit and export STEP and STL files.
+```
 
-<Info>Integrations are experimental.</Info>
+SolidCraft supports assemblies and interference checks. Use Blender when you need a rendered scene or animation.
+
+## Electronics and firmware
+
+Sprocket can compare components, read datasheets, and check live JLCPCB and LCSC stock and prices. Ask it to keep a bill of materials and assembly instructions with the design.
+
+For custom boards, use KiCad to create the schematic and layout, run checks, and export Gerbers, pick-and-place files, and a BOM. For a build with dev boards and modules, ask for a wiring diagram instead.
+
+Sprocket can also write firmware and control apps, run builds and tests, and use flashing tools on your computer. Tell it which board you have and how it's connected.
+
+<Warning>
+	Review the design before powering hardware or ordering manufacturing. Automated checks don't
+	verify every electrical, mechanical, or safety requirement.
+</Warning>
 
 ## View designs
 
-When the agent works on a KiCad project, it can add a project card to its reply. The card opens the project's schematics. If the project has a board, pick **PCB** to see the board or **3D** to see it in 3D. A `.kicad_pcb` file opened from the file browser shows the board with **2D** and **3D** views.
+Open a design from **Files** or click a design card in the conversation. Keep it beside the thread while you ask for changes.
 
-In the board view:
+- KiCad project cards open schematics, PCB layout, and a 3D board view. Use **Layers** to inspect the board and click an item for its details.
+- 3D models open as interactive previews. Rotate, pan, and zoom to inspect them. Supported formats include STEP, IGES, BREP, STL, OBJ, 3MF, GLB, glTF, and PLY.
+- Wiring diagrams show build steps and a connection checklist. Select a part to focus on its wires, or use **Show all** to see the complete circuit.
 
-- Drag to pan. Scroll or pinch to zoom at the pointer.
-- Use **Layers** to show or hide board layers.
-- Zoom in on a pad to see its number and net name.
-- **Fit board** zooms to the whole board. **Flip board** shows the back side, mirrored, with the back layers on top.
-- Click an item to select it and see its reference, value, net, layer, and position. Selecting a pad also shows its footprint. Press Escape or click empty space to clear the selection.
-- When the board file changes, the view reloads and keeps your zoom and layers. The selection clears.
-
-In the 3D view:
-
-- Drag to orbit. Right-drag, middle-drag, or Shift-drag to pan. Scroll or pinch to zoom at the pointer.
-- The board, copper, solder mask, silkscreen, and holes show right away. Component models load in the background and need the KiCad integration.
-- **Components** shows or hides the component models. **Fit board** fits the whole board in view. **Flip board** turns the board over.
-- When the board file changes, the board updates at the same camera angle.
-
-The board view doesn't draw images or barcodes yet.
+Open a viewer fullscreen when labels or small details are hard to read.
 
 ## Wiring diagrams
 
-For projects built from modules and dev boards, the agent can save a wiring diagram as a `.wiring.json` artifact. You don't need the KiCad integration to view it.
+Ask for a step-by-step diagram when building with boards and modules. Tick off connections as you wire them, and use the parts list for purchase links when available.
 
-- Pick a build step to see its wires, with earlier wires faded, or pick **Show all**.
-- Click a part to focus its connections. Click it again to go back to the steps.
-- Tick off wires in the checklist as you connect them. Hover over a row to highlight its wire.
-- The parts list includes photos and purchase links when available.
+Sprocket checks for invalid pins, some shorts, and voltage conflicts using the diagram's data. Those checks don't verify the physical circuit or each pin's tolerances. If a wire appears dashed with a warning, use its checklist entry to confirm the connection.
 
-Sprocket checks the diagram for invalid parts and pins, some shorts, and voltage conflicts using pin names and the voltage information in the file. It also warns about steps with more than 6 wires. The agent receives validation results when it uses the patch or artifact tools. These checks don't verify the physical circuit or individual pin tolerances.
+## Build and order
 
-If a wire can't find a free path, it shows as a dashed straight line with a warning. Use the checklist for that wire.
+Ask for the files your manufacturer needs and a separate assembly guide. Sprocket can help order parts, tools, and manufacturing after you [approve each purchase](/use/purchases).
 
-In a narrow workspace panel, the diagram shrinks to fit. Open it fullscreen to read the pin names.
-
-## Hardware skills
-
-Sprocket's [built-in skills](/use/instructions-and-skills#built-in-skills) cover these hardware tasks:
-
-- `designing-pcbs` for schematics, boards, and exports.
-- `selecting-hardware-parts` for picking parts and suppliers and writing a BOM.
-- `designing-wiring-diagram` for projects built from modules and dev boards rather than a custom PCB.
+```text
+Review this design for manufacturing. Update the BOM with available parts,
+export the fabrication files, and write assembly and bring-up instructions.
+Ask me before placing any orders.
+```

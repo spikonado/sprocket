@@ -18,9 +18,7 @@ Open a folder with **Add project → Local folder**, or run `sprocket path/to/fo
 
 Choose a destination folder. Sprocket clones into a new subfolder named after the repository. GitHub authentication uses your sign-in from **Settings → Integrations**. Creating a repository needs a token with permission to do so.
 
-Sprocket identifies a project by its git `origin` remote. Every clone and worktree of the same repository shares one project and one thread list, even on different machines. A repository without an `origin` remote, or a folder outside git, is identified by its folder name, so two such folders with the same name share a project.
-
-When you or the agent add an `origin` remote to a project that didn't have one, Sprocket moves the project's threads and artifacts to the remote's project. Threads from other folders with the same name move too, since they shared the project.
+Clones and worktrees with the same git `origin` remote share one project and thread list, even on different machines. Folders without an `origin` share a project when their folder names match. Adding an `origin` moves the shared threads and artifacts to that repository's project.
 
 Switch projects from the project menu. **Remove** takes a project off the list without touching its files.
 
@@ -28,7 +26,7 @@ Switch projects from the project menu. **Remove** takes a project off the list w
 
 A thread is one conversation with the agent. The sidebar groups threads into **Unsettled** and **Settled Threads**.
 
-Open a thread's menu to settle or unsettle it, rename it, regenerate its title, move it to another project, copy its ID, or delete it. You can't settle, move, or delete a thread while it or its subagents are running. Deleting a thread also deletes its subagents and attachments, and you can't undo it.
+Use a thread's menu to rename, settle, move, or delete it. You can't settle, move, or delete a thread while it or its subagents are running. Deleting a thread also deletes its subagents and attachments, and you can't undo it.
 
 Sprocket names new threads for you unless you turn this off in [Settings → General](/reference/configuration#general). It can also [settle threads when their pull requests merge](/use/github#pull-requests-in-threads).
 
@@ -56,7 +54,7 @@ If a run fails or the server restarts, **Continue working** resumes the thread. 
 
 ### Read the agent's work
 
-Work blocks summarize the agent's activity. Open a block to inspect tool calls, then click a row for details. Reasoning stays collapsed until you open it. Use **Show earlier** to load older items in a long block.
+Open a work block to inspect tool calls and reasoning. Click a tool row for details.
 
 ### Subagents
 
@@ -64,31 +62,19 @@ The agent can delegate tasks to [subagents](/use/agent-tools#subagents). Each ha
 
 ## Workspace tabs and panels
 
-Each thread starts with a **Thread** tab for the conversation and composer. You can't close this tab. Tabs opened before your first message stay with the new thread.
+Use **New tab** to open **Files**, **Artifacts**, or **Browser** beside your conversation. Split panels right or down, drag tabs to rearrange or move them between panels, and drag dividers to resize.
 
-Use **New tab** to open a view, or **Split right** and **Split down** to add panels. Drag a divider to resize panels. Each thread keeps its own tabs and panel sizes until you reload the app.
-
-New tabs offer three views:
-
-- **Artifacts** shows files the agent linked to the project. See [Artifacts](#artifacts).
-- **Files** is a file tree where you can search, create, rename, delete, and edit files. The editor asks before it discards unsaved changes.
-- **Browser** shows the browser the agent controls.
+The **Thread** tab stays open. Each thread keeps its layout until you reload the app. The file editor asks before discarding unsaved changes.
 
 ### Artifacts
 
-An artifact is a file the agent linked to the project for you to view. Edits to the file show up in the artifact. Sprocket chooses how to render it from its title, which defaults to the file name:
+Artifacts are files the agent links to your project for viewing and editing. They can be documents, web previews, interactive visuals, or [wiring diagrams](/use/hardware#wiring-diagrams). File changes update the linked artifact.
 
-| Title ends with   | Renders as                                                               |
-| ----------------- | ------------------------------------------------------------------------ |
-| `.html` or `.htm` | A web page                                                               |
-| `.jsx`            | A React component                                                        |
-| `.render.json`    | A [json-render](https://json-render.dev) spec using the app's components |
-| `.wiring.json`    | A [wiring diagram](/use/hardware#wiring-diagrams)                        |
-| Anything else     | Markdown                                                                 |
+Documents and wiring diagrams also render when opened from **Files**.
 
 ### Rich replies
 
-Agent replies support GitHub-flavored Markdown, HTML and React visuals, Mermaid diagrams, math, and artifact cards. [KiCad cards](/use/hardware#view-designs) open schematic, PCB, and 3D views. Code blocks have syntax highlighting and a copy button.
+Replies can include images, charts, diagrams, interactive previews, and artifact cards. [Design previews](/use/hardware#view-designs) let you inspect 3D models and KiCad projects without leaving Sprocket.
 
 ### Usage per thread
 
