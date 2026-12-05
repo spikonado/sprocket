@@ -21,7 +21,7 @@ const capabilities = [
 	{
 		icon: 'layers',
 		name: '3D parts and enclosures',
-		body: 'Design parts and assemblies in SolidCraft. Export files for 3D printing and manufacturing.'
+		body: 'Design parts and assemblies. Export files for 3D printing and manufacturing.'
 	},
 	{
 		icon: 'image',
@@ -30,38 +30,43 @@ const capabilities = [
 	},
 	{
 		icon: 'chip',
-		name: 'PCB design in KiCad',
+		name: 'PCB design',
 		body: 'Create schematics and routed boards, check electrical and layout rules, and export fabrication files.'
 	},
 	{
 		icon: 'wrench',
-		name: 'Wiring and firmware',
-		body: 'Build with boards and modules using step-by-step wiring diagrams, assembly guides, and firmware.'
+		name: 'Wiring and assembly',
+		body: 'Get step-by-step wiring diagrams, assembly guides, and firmware for every project.'
 	},
 	{
 		icon: 'card',
-		name: 'Parts and purchasing',
-		body: 'Choose parts with live JLCPCB and LCSC stock and prices. Approve each purchase before checkout.'
+		name: 'Purchasing',
+		body: 'Agents browse the web and buy the best parts and services for your project.'
 	},
 	{
 		icon: 'code',
-		name: 'Apps, backends, and games',
-		body: 'Write and test software, build backends with Convex, and make 2D and 3D games with Godot.'
+		name: 'Apps, websites, and games',
+		body: 'Create apps, websites, and 2D & 3D games.'
+	},
+	{
+		icon: 'pointer',
+		name: 'Search and Scrape',
+		body: 'Agents conduct research on the web to stay up-to-date, use signed-in sites, and work in native apps on your computer.'
 	},
 	{
 		icon: 'pointer',
 		name: 'Your browser and desktop',
-		body: 'Research on the web, use signed-in sites, and work in native apps on your computer.'
+		body: 'Agents can use signed-in sites and work in native apps on your computer when asked.'
 	},
 	{
 		icon: 'branch',
 		name: 'Parallel work and code review',
-		body: 'Delegate tasks to subagents, work in Git branches, and open pull requests with checks and reviews.'
+		body: 'Agents delegate tasks to subagents, work in Git branches, and open pull requests with checks and reviews.'
 	},
 	{
 		icon: 'panel',
 		name: 'Inspect the work',
-		body: 'Rotate 3D models, explore KiCad boards and schematics, and read project files beside the conversation.'
+		body: 'Rotate 3D models, explore KiCad boards and schematics, and read & edit project files.'
 	}
 ] as const satisfies readonly { icon: LineIconName; name: string; body: string }[];
 
