@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>The best AI agent for hardware and software.</strong><br />
-  Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
+  Sprocket designs electronics and 3D models, writes and tests code, and can buy what your project needs with your approval.
 </p>
 
 <p align="center">
@@ -29,6 +29,8 @@
 </p>
 
 [![Sprocket app with project threads and the agent's work](./assets/sprocket.webp)](https://usesprocket.dev)
+
+Sprocket works in your project folder and can use your computer's tools, browser, and desktop apps. Connect integrations such as KiCad for circuit boards, SolidCraft for mechanical CAD, Blender for 3D scenes, GitHub for pull requests, and Convex or Vercel for app development and deployment. The agent can also research parts, create wiring diagrams and assembly instructions, and prepare manufacturing files.
 
 ## Get started
 

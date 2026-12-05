@@ -1,0 +1,25 @@
+---
+import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
+
+export type Capability = { icon: LineIconName; name: string; body: string };
+
+interface Props {
+	items: readonly Capability[];
+}
+
+const { items } = Astro.props;
+---
+
+<dl class="mt-10 grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
+	{
+		items.map(({ icon, name, body }) => (
+			<div class="flex gap-4">
+				<LineIcon name={icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground/70" />
+				<div>
+					<dt class="text-[1.0625rem] font-medium text-foreground">{name}</dt>
+					<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
+				</div>
+			</div>
+		))
+	}
+</dl>

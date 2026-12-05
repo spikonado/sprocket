@@ -1,6 +1,6 @@
 ---
 import Footer from '@/components/footer.astro';
-import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
+import CapabilityList, { type Capability } from '@/components/sprocket/capability-list.astro';
 import InstallRow from '@/components/sprocket/install-row.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
 import ReleaseBadge from '@/components/sprocket/release-badge.astro';
@@ -11,38 +11,50 @@ import {
 	SPROCKET_NPM_URL,
 	SPROCKET_RELEASES_LATEST_URL
 } from '@/lib/sprocket-releases';
-import { DEFAULT_DESCRIPTION, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
-import { marketingButtonPrimaryClass, marketingSectionBodyClass } from '@/styles/marketing';
+import { DEFAULT_DESCRIPTION, HOME_SUMMARY, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
+import {
+	marketingButtonPrimaryClass,
+	marketingSectionBodyClass,
+	marketingTextLinkClass
+} from '@/styles/marketing';
 import { cn } from '@/utils';
 
 const release = await fetchLatestSprocketRelease();
 
-const capabilities = [
+const hardware = [
 	{
 		icon: 'chip',
-		name: 'PCB design in KiCad',
-		body: 'Schematics and routed multi-layer boards in your KiCad projects, checked with ERC and DRC and shown in 3D'
+		name: 'Schematics and PCBs',
+		body: 'Draw schematics and lay out boards in KiCad. Run electrical and design rule checks, then export Gerbers and bills of materials.'
 	},
 	{
-		icon: 'list',
-		name: 'Parts and fab files',
-		body: 'BOMs from live JLCPCB and LCSC stock and prices, plus Gerbers and pick-and-place files'
+		icon: 'cube',
+		name: 'Enclosures and assemblies',
+		body: 'Build parametric CAD models in SolidCraft, check parts for interference, and export STEP, STL, or 3MF files.'
 	},
 	{
-		icon: 'card',
-		name: 'Purchasing',
-		body: 'Buys anything your project needs after you approve each purchase'
+		icon: 'monitor',
+		name: 'Interactive design previews',
+		body: 'Inspect PCB layers and boards in 2D or 3D. Open CAD and mesh files such as STEP and STL in the workspace or directly in a reply.'
 	},
 	{
 		icon: 'wrench',
 		name: 'Wiring and assembly',
-		body: 'Step-by-step build guides with drawings of the real boards and modules'
+		body: 'Generate interactive wiring diagrams for dev boards and modules, with pin labels, build steps, and a checklist for each connection.'
+	},
+	{
+		icon: 'list',
+		name: 'Parts and ordering',
+		body: 'Check live JLCPCB and LCSC stock and prices, build a bill of materials, and use Agentcard for supported online checkouts.'
 	},
 	{
 		icon: 'code',
 		name: 'Firmware and apps',
-		body: 'Writes and tests code across your whole system'
-	},
+		body: 'Write and test firmware and companion apps. Run your build and flashing tools on the machine connected to your hardware.'
+	}
+] satisfies readonly Capability[];
+
+const agentTools = [
 	{
 		icon: 'terminal-box',
 		name: 'Terminal',
@@ -65,11 +77,6 @@ const capabilities = [
 		body: 'Works in branches and worktrees, opens pull requests, and fixes what CI and reviewers find'
 	},
 	{
-		icon: 'plug',
-		name: 'Connectors',
-		body: 'Gives agents the tools and accounts you already use, set up once in Settings'
-	},
-	{
 		icon: 'layers',
 		name: 'Subagents',
 		body: 'Runs background agents for research, building, and review'
@@ -77,7 +84,7 @@ const capabilities = [
 	{
 		icon: 'panel',
 		name: 'Artifacts',
-		body: 'Docs, schematics, previews, and interactive KiCad projects in a side panel'
+		body: 'Opens generated docs, diagrams, and previews alongside your conversation'
 	},
 	{ icon: 'image', name: 'Visuals', body: 'Charts, diagrams, and mockups in replies' },
 	{
@@ -118,7 +125,22 @@ const capabilities = [
 		body: 'Token use and API cost per run, thread, and account'
 	},
 	{ icon: 'shield', name: 'Fair source', body: 'Read the code, and self-host anytime' }
-] as const satisfies readonly { icon: LineIconName; name: string; body: string }[];
+] satisfies readonly Capability[];
+
+const integrationGroups = [
+	{
+		name: 'Hardware design',
+		body: 'KiCad for schematics and board layout. SolidCraft for mechanical CAD.'
+	},
+	{
+		name: '3D and game development',
+		body: 'Blender for modeling, animation, and rendering. Godot for building and testing 2D and 3D games.'
+	},
+	{
+		name: 'Software services',
+		body: 'GitHub for pull requests, Vercel for deployments, Convex for backends, and PostHog for analytics and experiments.'
+	}
+];
 
 const softwareLd = {
 	'@type': 'SoftwareApplication',
@@ -129,7 +151,9 @@ const softwareLd = {
 	description: DEFAULT_DESCRIPTION,
 	downloadUrl: release.htmlUrl,
 	installUrl: SPROCKET_NPM_URL,
-	featureList: capabilities.map(({ name, body }) => `${name}: ${body}`),
+	featureList: [...hardware, ...integrationGroups, ...agentTools].map(
+		({ name, body }) => `${name}: ${body}`
+	),
 	softwareVersion: release.version,
 	publisher: { '@id': ORGANIZATION_ID }
 };
@@ -138,6 +162,8 @@ const chipClass =
 	'inline-flex items-center gap-1 rounded-full bg-foreground/6 px-3.5 py-1.5 font-sans text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none';
 
 const chips = [
+	{ label: 'Hardware', href: '#hardware', external: false },
+	{ label: 'Integrations', href: '#integrations', external: false },
 	{ label: 'GitHub', href: SPROCKET_GITHUB_URL, external: true },
 	{ label: 'Releases', href: SPROCKET_RELEASES_LATEST_URL, external: true },
 	{ label: 'Pricing', href: '/pricing', external: false }
@@ -145,6 +171,8 @@ const chips = [
 
 const subheadingClass =
 	'text-3xl font-semibold tracking-tight text-foreground sm:text-4xl';
+
+const sectionClass = 'scroll-mt-14 border-t border-border/70 px-4 py-20 sm:px-6 lg:px-8 lg:py-28';
 ---
 
 <BaseLayout jsonLd={[softwareLd]}>
@@ -162,8 +190,7 @@ const subheadingClass =
 					The best AI agent for hardware and software.
 				</h1>
 				<p class={cn(marketingSectionBodyClass, 'mx-auto mt-6')}>
-					Sprocket designs electronics, writes and tests code, and can buy anything that's needed
-					for your project.
+					{HOME_SUMMARY}
 				</p>
 
 				<InstallRow release={release} class="mt-10" />
@@ -190,41 +217,72 @@ const subheadingClass =
 		</section>
 
 		<section
-			class="border-t border-border/70 px-4 py-20 sm:px-6 lg:px-8 lg:py-28"
+			id="hardware"
+			class={sectionClass}
+			aria-labelledby="hardware-heading"
+			data-ph-capture-attribute-section="sprocket_hardware"
+		>
+			<div class="mx-auto max-w-6xl">
+				<h2 id="hardware-heading" class={subheadingClass}>
+					Design and build hardware
+				</h2>
+				<CapabilityList items={hardware} />
+				<a href="/docs/use/hardware" class={cn(marketingTextLinkClass, 'mt-10 inline-block')}>
+					Read the hardware guide
+				</a>
+			</div>
+		</section>
+
+		<section
+			id="integrations"
+			class={sectionClass}
+			aria-labelledby="integrations-heading"
+			data-ph-capture-attribute-section="sprocket_integrations"
+		>
+			<div class="@container mx-auto max-w-6xl">
+				<div class="grid gap-8 @3xl:grid-cols-[2fr_3fr] @3xl:gap-16">
+					<div>
+						<h2 id="integrations-heading" class={subheadingClass}>Integrations</h2>
+						<p class="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
+							Set up tools in <strong class="font-medium text-foreground">Settings → Integrations</strong>
+							 on the machine that runs your agent. Install what you need, sign in where required,
+							and add your own MCP servers.
+						</p>
+						<a
+							href="/docs/use/agent-tools#integrations"
+							class={cn(marketingTextLinkClass, 'mt-5 inline-block')}
+						>
+							Read the integration setup guide
+						</a>
+					</div>
+					<dl class="divide-y divide-border/70 border-y border-border/70">
+						{
+								integrationGroups.map(({ name, body }) => (
+									<div class="py-4">
+										<dt class="font-medium text-foreground">{name}</dt>
+										<dd class="mt-1 leading-relaxed text-muted-foreground">{body}</dd>
+									</div>
+							))
+						}
+					</dl>
+				</div>
+			</div>
+		</section>
+
+		<section
+			class={sectionClass}
 			aria-labelledby="capabilities-heading"
 			data-ph-capture-attribute-section="sprocket_capabilities"
 		>
 			<div class="mx-auto max-w-6xl">
-				<h2
-					id="capabilities-heading"
-					class="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
-				>
-					Everything you need to invent
-				</h2>
-				<p class="mt-4 text-lg text-foreground/80">
-					One agent for the whole build, from the first idea to a working device.
-				</p>
-				<dl class="mt-14 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-					{
-						capabilities.map(({ icon, name, body }) => (
-							<div class="flex gap-4">
-								<LineIcon name={icon} class="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground/70" />
-								<div>
-									<dt class="text-[1.0625rem] font-medium text-foreground">{name}</dt>
-									<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">
-										{body}
-									</dd>
-								</div>
-							</div>
-						))
-					}
-				</dl>
+				<h2 id="capabilities-heading" class={subheadingClass}>Tools for the rest of the build</h2>
+				<CapabilityList items={agentTools} />
 			</div>
 		</section>
 
 		<section
 			id="download"
-			class="border-t border-border/70 px-4 py-20 text-center sm:px-6 lg:px-8 lg:py-28"
+			class={cn(sectionClass, 'text-center')}
 			aria-labelledby="sprocket-install-heading"
 			data-ph-capture-attribute-section="sprocket_install"
 		>

@@ -57,9 +57,13 @@ The agent can buy parts, tools, and subscriptions at online checkouts with your 
 
 ## Integrations
 
-An integration bundles the CLIs, MCP servers, skills, and supporting software for a service or tool. Open **Settings → Integrations** to set up GitHub for pull requests, Vercel for deployments and build logs, or KiCad for [schematics and PCB work](/use/hardware#kicad-integration). The agent can also ask you to set up an integration during a task.
+An integration provides tools for a service or application. Depending on the integration, it can include a CLI, MCP server, skills, or supporting software. Open **Settings → Integrations** to browse the catalog, or let the agent ask you to set one up during a task.
 
-Integrations are enabled by default, and the enable switch applies across your account. On each computer that will run the agent, install the integration's software, then sign in if required. GitHub needs only a sign-in, since Sprocket installs the GitHub CLI itself.
+![Integration settings showing installed tools, the catalog, and the custom MCP server option](/integrations.webp)
+
+For example, connect GitHub for pull requests, Convex for backends, Vercel for deployments, or PostHog for analytics. KiCad, SolidCraft, and Blender support [hardware and 3D design](/use/hardware). The catalog also includes services for issue tracking, databases, payments, and more.
+
+Integrations are enabled by default, and the enable switch applies across your account. Follow the setup shown for each integration: local tools may need installation on each computer running the agent, while connected services may need authorization. GitHub needs only a sign-in, since Sprocket installs the GitHub CLI itself.
 
 Disabling hides the integration's tool listings, services, and skills from the agent. It doesn't restrict shell commands or what they can change. Integrations aren't a permission system.
 

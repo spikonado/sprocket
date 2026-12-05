@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import satori from 'satori';
 import sharp from 'sharp';
-import { SITE_URL } from '@/lib/seo';
+import { HOME_SUMMARY, SITE_URL } from '@/lib/seo';
 
 declare module 'react' {
 	// Satori renders `corner-shape`, which csstype doesn't list yet.
@@ -99,8 +99,7 @@ export async function renderOgImagePng(): Promise<Buffer> {
 						maxWidth: 720
 					}}
 				>
-					Sprocket designs electronics, writes and tests code, and can buy anything that's needed
-					for your project.
+					{HOME_SUMMARY}
 				</div>
 			</div>
 			<div

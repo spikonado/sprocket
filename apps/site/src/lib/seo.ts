@@ -11,8 +11,10 @@ export const ORGANIZATION_DESCRIPTION =
 
 export const DEFAULT_TITLE = 'Sprocket - The best AI agent for hardware and software';
 
-export const DEFAULT_DESCRIPTION =
-	'Sprocket is the best AI agent for hardware and software. Design PCBs, write and test code, use rich web and file context, and buy anything your project needs after you approve each purchase.';
+export const HOME_SUMMARY =
+	'Design PCBs in KiCad, model enclosures in SolidCraft, and write and test the firmware and apps that run your hardware.';
+
+export const DEFAULT_DESCRIPTION = `Sprocket is an AI agent for hardware and software. ${HOME_SUMMARY}`;
 
 export const ORGANIZATION_SOCIALS = [
 	{ label: 'GitHub', href: 'https://github.com/spikonado' },

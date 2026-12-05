@@ -1,9 +1,9 @@
 ---
 title: Hardware development
-description: Choose parts, design PCBs, write firmware, and prepare wiring diagrams, assembly instructions, and manufacturing files with Sprocket.
+description: Choose parts, design PCBs and enclosures, write firmware, and prepare manufacturing files with Sprocket.
 ---
 
-Sprocket can help build a device with off-the-shelf boards and modules or design a custom PCB. It can write and test firmware and control apps, and run builds and flashing tools on your computer.
+Sprocket can help build a device with off-the-shelf boards and modules, design a custom PCB or enclosure, and prepare manufacturing files. It can write and test firmware and control apps, and run builds and flashing tools on your computer.
 
 ## Parts and assembly
 
@@ -27,47 +27,48 @@ Use the app's **Update available** button for updates. See [Integrations](/use/a
 
 <Info>Integrations are experimental.</Info>
 
+## 3D design
+
+Install **SolidCraft** in **Settings → Integrations** on the computer running the agent. The agent can create and edit parametric CAD models, enclosures, and assemblies, check geometry and interference, and export STEP, STL, 3MF, or URDF files. SolidCraft includes a CLI, an MCP server, and the `designing-cad` skill.
+
+For 3D scenes, install **Blender** from the same settings page. The agent can model, animate, and render with Blender, including through a live Blender session. Sprocket installs Blender and its MCP extension, and provides the `creating-with-blender` skill.
+
+See [Integrations](/use/agent-tools#integrations) for installation, updates, and removal.
+
+## View 3D models
+
+Open a model in the file browser, or ask the agent to include an interactive preview in its reply. The viewer supports STEP (`.step`, `.stp`), IGES (`.iges`, `.igs`), BREP (`.brep`, `.brp`), STL, OBJ, 3MF, GLB, glTF, and PLY files.
+
+![Interactive 3D model previews in a Sprocket reply](/hardware-3d.webp)
+
+Drag to orbit, right-drag or middle-drag to pan, and scroll to zoom. Use the viewer controls to fit the model and show the grid or parts list.
+
 ## View designs
 
 When the agent works on a KiCad project, it can add a project card to its reply. The card opens the project's schematics. If the project has a board, pick **PCB** to see the board or **3D** to see it in 3D. A `.kicad_pcb` file opened from the file browser shows the board with **2D** and **3D** views.
 
-In the board view:
+![KiCad board open in Sprocket's 2D board viewer](../hardware-pcb.webp)
 
-- Drag to pan. Scroll or pinch to zoom at the pointer.
-- Use **Layers** to show or hide board layers.
-- Zoom in on a pad to see its number and net name.
-- **Fit board** zooms to the whole board. **Flip board** shows the back side, mirrored, with the back layers on top.
-- Click an item to select it and see its reference, value, net, layer, and position. Selecting a pad also shows its footprint. Press Escape or click empty space to clear the selection.
-- When the board file changes, the view reloads and keeps your zoom and layers. The selection clears.
+In 2D, drag to pan and scroll to zoom. Inspect layers and select pads, tracks, or footprints to see their details. The view keeps its zoom and layer visibility when the board file changes.
 
-In the 3D view:
-
-- Drag to orbit. Right-drag, middle-drag, or Shift-drag to pan. Scroll or pinch to zoom at the pointer.
-- The board, copper, solder mask, silkscreen, and holes show right away. Component models load in the background and need the KiCad integration.
-- **Components** shows or hides the component models. **Fit board** fits the whole board in view. **Flip board** turns the board over.
-- When the board file changes, the board updates at the same camera angle.
+In 3D, drag to orbit and right-drag, middle-drag, or Shift-drag to pan. Install the KiCad integration to load component models. The view updates when the board file changes.
 
 The board view doesn't draw images or barcodes yet.
 
 ## Wiring diagrams
 
-For projects built from modules and dev boards, the agent can save a wiring diagram as a `.wiring.json` artifact. You don't need the KiCad integration to view it.
-
-- Pick a build step to see its wires, with earlier wires faded, or pick **Show all**.
-- Click a part to focus its connections. Click it again to go back to the steps.
-- Tick off wires in the checklist as you connect them. Hover over a row to highlight its wire.
-- The parts list includes photos and purchase links when available.
+For projects built from modules and dev boards, the agent can save a wiring diagram as a `.wiring.json` artifact. You don't need the KiCad integration to view it. Choose a build step to highlight its wires, focus a part to see its connections, and check off wires as you connect them. The parts list includes photos and purchase links when available.
 
 Sprocket checks the diagram for invalid parts and pins, some shorts, and voltage conflicts using pin names and the voltage information in the file. It also warns about steps with more than 6 wires. The agent receives validation results when it uses the patch or artifact tools. These checks don't verify the physical circuit or individual pin tolerances.
 
-If a wire can't find a free path, it shows as a dashed straight line with a warning. Use the checklist for that wire.
-
-In a narrow workspace panel, the diagram shrinks to fit. Open it fullscreen to read the pin names.
+If a wire can't find a free path, it appears as a dashed line with a warning. Open the diagram fullscreen to read pin names in a narrow workspace.
 
 ## Hardware skills
 
-Sprocket's [built-in skills](/use/instructions-and-skills#built-in-skills) cover these hardware tasks:
+Sprocket provides [skills](/use/instructions-and-skills#built-in-skills) for these hardware tasks:
 
-- `designing-pcbs` for schematics, boards, and exports.
+- `designing-pcbs` for schematics, boards, and exports with KiCad.
+- `designing-cad` for mechanical design with SolidCraft.
+- `creating-with-blender` for Blender scenes and live sessions.
 - `selecting-hardware-parts` for picking parts and suppliers and writing a BOM.
 - `designing-wiring-diagram` for projects built from modules and dev boards rather than a custom PCB.
