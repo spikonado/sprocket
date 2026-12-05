@@ -3,7 +3,7 @@ title: Hardware development
 description: Design mechanical parts, PCBs, and wiring, choose components, write firmware, and prepare files for manufacturing.
 ---
 
-Sprocket can work on the electronics, mechanical parts, and software in the same project. Ask for a complete device or bring an existing design.
+Sprocket can work on the electronics, mechanical parts, and software in the same project. It can create new designs or modify existing ones.
 
 ## Choose the tools for your build
 
@@ -19,40 +19,19 @@ Parts research, wiring diagrams, and the built-in design viewers don't need a CA
 
 ## Mechanical design
 
-Ask Sprocket to design around your actual parts. Include dimensions or datasheets, mounting points, connector access, and how you plan to make the part.
-
-```text
-Design a 3D-printable enclosure for this board in SolidCraft.
-Use its mounting holes. Leave room for the USB cable.
-Make the lid removable.
-Check the fit and export STEP and STL files.
-```
-
-SolidCraft supports assemblies and interference checks. Use Blender when you need a rendered scene or animation.
-
-<Frame caption="A sensor enclosure opened as an interactive STEP preview inside Sprocket.">
-	<img
-		src="/images/v060/hardware-cad.webp"
-		alt="Sprocket's 3D viewer showing a rounded sensor enclosure with a removable lid and recessed screw holes."
-	/>
-</Frame>
+Sprocket can design parametric parts, enclosures, and assemblies in SolidCraft, check fit and interference, and export files for 3D printing and manufacturing. It can also create 3D models, renders, and animations in Blender.
 
 ## Electronics and firmware
 
-Sprocket can compare components, read datasheets, and check live JLCPCB and LCSC stock and prices. Ask it to keep a bill of materials and assembly instructions with the design.
+Sprocket can compare components, read datasheets, check live JLCPCB and LCSC stock and prices, and maintain a bill of materials and assembly instructions.
 
-For custom boards, use KiCad to create the schematic and layout, run checks, and export Gerbers, pick-and-place files, and a BOM. For a build with dev boards and modules, ask for a wiring diagram instead.
+For custom boards, it can create schematics and layouts in KiCad, run electrical and design rule checks, and export Gerbers, pick-and-place files, and a BOM. For builds with dev boards and modules, it can create step-by-step wiring diagrams.
 
-Sprocket can also write firmware and control apps, run builds and tests, and use flashing tools on your computer. Tell it which board you have and how it's connected.
-
-<Warning>
-	Review the design before powering hardware or ordering manufacturing. Automated checks don't
-	verify every electrical, mechanical, or safety requirement.
-</Warning>
+Sprocket can also write firmware and control apps, run builds and tests, and use flashing tools on your computer.
 
 ## View designs
 
-Open a design from **Files** or click a design card in the conversation. Keep it beside the thread while you ask for changes.
+Open a design from **Files** or click a design card in the conversation to view it beside the thread.
 
 - KiCad project cards open schematics, PCB layout, and a 3D board view. Use **Layers** to inspect the board and click an item for its details.
 - 3D models open as interactive previews. Rotate, pan, and zoom to inspect them. Supported formats include STEP, IGES, BREP, STL, OBJ, 3MF, GLB, glTF, and PLY.
@@ -69,16 +48,10 @@ Open a viewer fullscreen when labels or small details are hard to read.
 
 ## Wiring diagrams
 
-Ask for a step-by-step diagram when building with boards and modules. Tick off connections as you wire them, and use the parts list for purchase links when available.
+Wiring diagrams break a build into steps, with a connection checklist and a parts list with purchase links when available.
 
-Sprocket checks for invalid pins, some shorts, and voltage conflicts using the diagram's data. Those checks don't verify the physical circuit or each pin's tolerances. If a wire appears dashed with a warning, use its checklist entry to confirm the connection.
+Sprocket checks for invalid pins, some shorts, and voltage conflicts using the diagram's data. If a wire appears dashed with a warning, its checklist entry shows the connection.
 
 ## Build and order
 
-Ask for the files your manufacturer needs and a separate assembly guide. Sprocket can help order parts, tools, and manufacturing after you [approve each purchase](/use/purchases).
-
-```text
-Review this design for manufacturing. Update the BOM with available parts,
-export the fabrication files, and write assembly and bring-up instructions.
-Ask me before placing any orders.
-```
+Sprocket can prepare manufacturing files and assembly guides, and order parts, tools, and manufacturing after you [approve each purchase](/use/purchases).

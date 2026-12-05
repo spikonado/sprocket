@@ -6,11 +6,7 @@ import LivePreview from '@/components/sprocket/live-preview.astro';
 import ReleaseBadge from '@/components/sprocket/release-badge.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
-import {
-	SPROCKET_GITHUB_URL,
-	SPROCKET_NPM_URL,
-	SPROCKET_RELEASES_LATEST_URL
-} from '@/lib/sprocket-releases';
+import { SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
 import { DEFAULT_DESCRIPTION, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
 import { marketingButtonPrimaryClass, marketingSectionBodyClass } from '@/styles/marketing';
 import { cn } from '@/utils';
@@ -49,7 +45,7 @@ const capabilities = [
 		body: 'Create 3D scenes and animations.'
 	},
 	{
-		icon: 'pointer',
+		icon: 'globe',
 		name: 'Search and Scrape',
 		body: 'Agents conduct research on the web to stay up-to-date and figure out the best ways to build your projects.'
 	},
@@ -89,12 +85,6 @@ const softwareLd = {
 const chipClass =
 	'inline-flex items-center gap-1 rounded-full bg-foreground/6 px-3.5 py-1.5 font-sans text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none';
 
-const chips = [
-	{ label: 'GitHub', href: SPROCKET_GITHUB_URL, external: true },
-	{ label: 'Releases', href: SPROCKET_RELEASES_LATEST_URL, external: true },
-	{ label: 'Pricing', href: '/pricing', external: false }
-] as const;
-
 const subheadingClass =
 	'text-3xl font-semibold tracking-tight text-foreground sm:text-4xl';
 ---
@@ -119,22 +109,16 @@ const subheadingClass =
 
 				<InstallRow release={release} class="mt-10" />
 
-				<ul class="mt-6 flex flex-wrap justify-center gap-2">
-					{
-						chips.map((chip) => (
-							<li>
-								<a
-									href={chip.href}
-									class={chipClass}
-									{...(chip.external && { target: '_blank', rel: 'noopener noreferrer' })}
-								>
-									{chip.label}
-									<span aria-hidden="true">›</span>
-								</a>
-							</li>
-						))
-					}
-				</ul>
+				<div class="mt-6">
+					<a
+						href="https://pcb-bench.vercel.app"
+						class={chipClass}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						See the proof <span aria-hidden="true">›</span>
+					</a>
+				</div>
 			</div>
 
 			<LivePreview />
@@ -179,7 +163,7 @@ const subheadingClass =
 			data-ph-capture-attribute-section="sprocket_integrations"
 		>
 			<div class="mx-auto max-w-6xl">
-				<h2 id="integrations-heading" class={subheadingClass}>Use the tools you already know</h2>
+				<h2 id="integrations-heading" class={subheadingClass}>Integrations</h2>
 				<p class="mt-4 max-w-3xl text-lg text-foreground/80">
 					Choose integrations in Settings to give Sprocket access to your tools and accounts.
 					The catalog includes these and more. You can also add custom MCP servers.

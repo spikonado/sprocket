@@ -36,7 +36,7 @@
 - Create 3D models, animation, and renders with Blender. Rotate and inspect 3D files inside Sprocket.
 - Design schematics and circuit boards in KiCad, check electrical and layout rules, and export fabrication files.
 - Build with boards and modules using step-by-step wiring diagrams, assembly guides, and firmware.
-- Write and test apps, build backends with Convex, and make 2D and 3D games with Godot.
+- Write and test apps and backends, and make 2D and 3D games with Godot.
 - Choose parts with live JLCPCB and LCSC stock and prices. Sprocket asks for approval before each purchase.
 
 Sprocket works in your project files, terminal, browser, and desktop apps. It can delegate tasks to subagents, open pull requests, and respond to checks and reviews. Inspect its work beside the conversation, including interactive 3D models, KiCad projects, and wiring diagrams.
