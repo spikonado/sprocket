@@ -341,6 +341,88 @@ it('signs in to Grok with a device code and waits until Grok is connected', asyn
 	expect(screen.queryByText('ABCD-EFGH')).toBeNull();
 });
 
+it('resumes a pending Grok login from the current status', async () => {
+	vi.useFakeTimers();
+	const ready = grokFixture({ connected: true, account: 'a@x.ai' });
+	const fetchGrokStatus = vi.fn<() => Promise<GrokStatus>>().mockResolvedValue(ready);
+
+	const view = mount(new ConvexTestClient(), {
+		grokStatus: grokFixture({
+			login: {
+				loginId: 'login-1',
+				verificationUrl: 'https://accounts.x.ai/device',
+				userCode: 'ABCD-EFGH'
+			}
+		}),
+		localApi: createChatGptApi({ fetchGrokStatus })
+	});
+
+	expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(4_000);
+	});
+	expect(fetchGrokStatus).toHaveBeenCalled();
+	expect(view.onGrokStatusChange).toHaveBeenLastCalledWith(ready);
+	expect(view.onProviderConnected).toHaveBeenCalledWith('grok');
+});
+
+it('clears a Grok login when status polling fails', async () => {
+	vi.useFakeTimers();
+	const cancelGrokLogin = vi.fn(async () => {});
+
+	const view = mount(new ConvexTestClient(), {
+		localApi: createChatGptApi({
+			startGrokLogin: async () => ({
+				loginId: 'login-1',
+				verificationUrl: 'https://accounts.x.ai/device',
+				userCode: 'ABCD-EFGH'
+			}),
+			fetchGrokStatus: async () => {
+				throw new Error('Couldn’t check Grok sign-in.');
+			},
+			cancelGrokLogin
+		})
+	});
+
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	});
+	expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(4_000);
+	});
+	expect(cancelGrokLogin).toHaveBeenCalledWith('user-a', 'login-1');
+	expect(view.onGrokStatusChange).toHaveBeenLastCalledWith({
+		connected: false,
+		account: null,
+		loginAvailable: true
+	});
+	expect(screen.queryByText('ABCD-EFGH')).toBeNull();
+	expect(screen.getByRole('button', { name: 'Sign in with Grok' })).toBeTruthy();
+});
+
+it('shows Grok as disconnected when the status refresh after sign-out fails', async () => {
+	const view = mount(new ConvexTestClient(), {
+		grokStatus: grokFixture({ connected: true, account: 'a@x.ai' }),
+		localApi: createChatGptApi({
+			disconnectGrok: async () => null,
+			fetchGrokStatus: async () => {
+				throw new Error('Couldn’t refresh Grok status.');
+			}
+		})
+	});
+
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+	});
+	expect(view.onProviderRemoved).toHaveBeenCalledWith('grok');
+	expect(screen.getByRole('button', { name: 'Sign in with Grok' })).toBeTruthy();
+	expect(await screen.findByRole('alert')).toHaveProperty(
+		'textContent',
+		'Couldn’t refresh Grok status.'
+	);
+});
+
 it('signs in to Muse with a device code and waits until Muse is ready', async () => {
 	vi.useFakeTimers();
 	const ready = museFixture({ state: 'ready', account: 'a@example.com' });

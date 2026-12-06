@@ -236,6 +236,51 @@ async fn refresh_rotates_tokens_when_the_access_token_is_expiring() {
 }
 
 #[tokio::test]
+async fn concurrent_refreshes_exchange_a_refresh_token_once() {
+    let issuer = Issuer::new();
+    issuer.set_tokens(vec![(200, token_body("access-old", "refresh-old", 1))]);
+    issuer.push_token(200, token_body("access-new", "refresh-new", 3600));
+    let (url, _server) = serve(issuer.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let service = GrokService::load_with_issuer(directory.path(), &url).unwrap();
+    service.start_login("user-a").await.unwrap();
+    connected(&service, "user-a").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let credentials = service.for_user("user-a".into());
+    let (a, b) = tokio::join!(credentials.credential(), credentials.credential());
+    assert_eq!(a.unwrap().access_token, "access-new");
+    assert_eq!(b.unwrap().access_token, "access-new");
+    let refreshes = issuer
+        .requests()
+        .into_iter()
+        .filter(|request| request.contains("grant_type=refresh_token"))
+        .count();
+    assert_eq!(refreshes, 1);
+}
+
+#[tokio::test]
+async fn refresh_does_not_restore_a_disconnected_account() {
+    let issuer = Issuer::new();
+    issuer.set_tokens(vec![(200, token_body("access-old", "refresh-old", 1))]);
+    issuer.push_token(200, token_body("access-new", "refresh-new", 3600));
+    let (url, _server) = serve(issuer.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let service = GrokService::load_with_issuer(directory.path(), &url).unwrap();
+    service.start_login("user-a").await.unwrap();
+    connected(&service, "user-a").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(service.disconnect("user-a").await.unwrap().is_none());
+    let error = service
+        .for_user("user-a".into())
+        .credential()
+        .await
+        .map(|_| ())
+        .unwrap_err();
+    assert!(error.to_string().contains("Connect Grok locally"));
+    assert!(!service.status("user-a").await.unwrap().connected);
+}
+
+#[tokio::test]
 async fn disconnect_revokes_the_refresh_token() {
     let issuer = Issuer::new();
     let (url, _server) = serve(issuer.clone()).await;

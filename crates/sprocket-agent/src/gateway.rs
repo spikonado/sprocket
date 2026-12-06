@@ -119,6 +119,10 @@ impl GatewayClient {
         Self { base_url, http }
     }
 
+    pub(crate) fn http(&self) -> DynHttpClient {
+        self.http.clone()
+    }
+
     pub(crate) fn completion_model(
         &self,
         model: impl Into<String>,

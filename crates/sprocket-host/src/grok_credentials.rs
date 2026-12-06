@@ -30,6 +30,7 @@ pub struct GrokService {
     client: reqwest::Client,
     logins: Arc<Mutex<HashMap<String, Login>>>,
     login_errors: Arc<Mutex<HashMap<String, String>>>,
+    refreshes: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     storage_error: Option<String>,
 }
 
@@ -171,18 +172,19 @@ impl GrokService {
                 .build()?,
             logins: Arc::new(Mutex::new(HashMap::new())),
             login_errors: Arc::new(Mutex::new(HashMap::new())),
+            refreshes: Arc::new(Mutex::new(HashMap::new())),
             storage_error,
         }))
     }
 
     async fn persist(&self, state: &Store) -> anyhow::Result<()> {
         self.require_storage()?;
-        let bytes = serde_json::to_vec(state)?;
-        let file = Arc::clone(&self.file);
-        tokio::task::spawn_blocking(move || file.write(&bytes))
-            .await
-            .context("Grok storage task stopped.")?
-            .context("Could not save local Grok credentials.")
+        write_store(&self.file, state).await
+    }
+
+    async fn refresh_lock(&self, user: &str) -> Arc<Mutex<()>> {
+        let mut refreshes = self.refreshes.lock().await;
+        Arc::clone(refreshes.entry(user.to_owned()).or_default())
     }
 
     pub async fn status(&self, user: &str) -> anyhow::Result<ServiceStatus> {
@@ -253,16 +255,20 @@ impl GrokService {
     }
 
     pub async fn disconnect(&self, user: &str) -> anyhow::Result<Option<String>> {
+        let refresh_lock = self.refresh_lock(user).await;
+        let _refresh = refresh_lock.lock().await;
         self.logins.lock().await.remove(user);
         self.login_errors.lock().await.remove(user);
         let refresh = {
             let mut state = self.state.lock().await;
-            let refresh = state
-                .users
-                .remove(user)
-                .map(|account| account.refresh_token);
-            self.persist(&state).await?;
-            refresh
+            let removed = state.users.remove(user);
+            if let Err(error) = self.persist(&state).await {
+                if let Some(account) = removed {
+                    state.users.insert(user.to_owned(), account);
+                }
+                return Err(error);
+            }
+            removed.map(|account| account.refresh_token)
         };
         let mut warning = None;
         if let Some(refresh) = refresh
@@ -284,6 +290,8 @@ impl GrokService {
 
     async fn credential_for(&self, user: &str) -> anyhow::Result<GrokAccess> {
         self.require_storage()?;
+        let refresh_lock = self.refresh_lock(user).await;
+        let _refresh = refresh_lock.lock().await;
         let account = self
             .state
             .lock()
@@ -295,8 +303,17 @@ impl GrokService {
         if account.expires_at > now_secs().saturating_add(REFRESH_SKEW_SECS) {
             return Ok(access(&account));
         }
-        let tokens = self.refresh(&account.refresh_token).await?;
-        self.save_account(user, tokens).await
+        let expected_refresh = account.refresh_token.clone();
+        let tokens = self.refresh(&expected_refresh).await?;
+        let mut state = self.state.lock().await;
+        match state.users.get(user) {
+            Some(current) if current.refresh_token == expected_refresh => {}
+            Some(current) => return Ok(access(current)),
+            None => bail!("Connect Grok locally in Settings before starting a run."),
+        }
+        state.users.insert(user.to_owned(), tokens.clone());
+        self.persist(&state).await?;
+        Ok(access(&tokens))
     }
 
     fn spawn_poll(
@@ -319,7 +336,10 @@ impl GrokService {
                 .and_then(tokens_from_response);
             match result {
                 Ok(tokens) => {
-                    if let Err(error) = persist_account(&state, &file, &user, tokens).await {
+                    let logins = logins.lock().await;
+                    if logins.get(&user).is_some_and(|login| login.id == login_id)
+                        && let Err(error) = persist_account(&state, &file, &user, tokens).await
+                    {
                         login_errors
                             .lock()
                             .await
@@ -401,11 +421,6 @@ impl GrokService {
             return Ok(());
         }
         bail!("xAI revocation failed ({})", response.status())
-    }
-
-    async fn save_account(&self, user: &str, tokens: Account) -> anyhow::Result<GrokAccess> {
-        persist_account(&self.state, &self.file, user, tokens.clone()).await?;
-        Ok(access(&tokens))
     }
 }
 
@@ -563,12 +578,13 @@ async fn persist_account(
     user: &str,
     tokens: Account,
 ) -> anyhow::Result<()> {
-    let snapshot = {
-        let mut stored = state.lock().await;
-        stored.users.insert(user.to_owned(), tokens);
-        stored.clone()
-    };
-    let bytes = serde_json::to_vec(&snapshot)?;
+    let mut stored = state.lock().await;
+    stored.users.insert(user.to_owned(), tokens);
+    write_store(file, &stored).await
+}
+
+async fn write_store(file: &Arc<SealedFile>, store: &Store) -> anyhow::Result<()> {
+    let bytes = serde_json::to_vec(store)?;
     let file = Arc::clone(file);
     tokio::task::spawn_blocking(move || file.write(&bytes))
         .await

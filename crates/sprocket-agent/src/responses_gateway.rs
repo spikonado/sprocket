@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rig::completion::{CompletionRequest, Reasoning};
 use rig::error::EncodeError;
+use rig::http_client::DynHttpClient;
 use rig::operation::Completion;
 use rig::providers::openai::OpenAIConfig;
 use rig::providers::openai::responses_api::streaming::{ResponsesDecoder, ResponsesEvent};
@@ -11,7 +12,7 @@ use rig::{DynModel, Model, ProviderError};
 use serde_json::{Map, Value, json};
 
 use crate::anthropic::claude_tool_schema;
-use crate::openai::stateless;
+use crate::openai::{stateless, transport_auth_config};
 
 const APP_URL: &str = "https://usesprocket.dev";
 const APP_TITLE: &str = "Sprocket";
@@ -29,7 +30,7 @@ pub(crate) enum ResponsesGateway {
 }
 
 impl ResponsesGateway {
-    fn base_url(self) -> &'static str {
+    pub(crate) fn base_url(self) -> &'static str {
         match self {
             Self::Vercel => "https://ai-gateway.vercel.sh/v1",
             Self::Openrouter => "https://openrouter.ai/api/v1",
@@ -64,6 +65,30 @@ pub(crate) fn gateway_responses_model(
             session_id,
         )?,
         rig::rig_reqwest::shared(),
+    )
+    .erase())
+}
+
+pub(crate) fn xai_subscription_model(
+    http: DynHttpClient,
+    model: &str,
+    instructions: &str,
+    session_id: &str,
+) -> anyhow::Result<DynModel<Completion>> {
+    Ok(Model::new(
+        GatewayResponses {
+            wire: stateless(Responses::new(
+                transport_auth_config()
+                    .with_base_url(ResponsesGateway::Xai.base_url())
+                    .with_instructions(instructions),
+                model,
+            )),
+            gateway: ResponsesGateway::Xai,
+            claude: false,
+            cache_write_ttl: None,
+            session: http::HeaderValue::from_str(session_id)?,
+        },
+        http,
     )
     .erase())
 }

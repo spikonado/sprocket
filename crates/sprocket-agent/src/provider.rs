@@ -40,13 +40,13 @@ use crate::hooks::{AgentPromptHook, ToolCallTracker};
 use crate::muse::Muse;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
-use crate::responses_gateway::{ResponsesGateway, gateway_responses_model};
+use crate::responses_gateway::{ResponsesGateway, gateway_responses_model, xai_subscription_model};
 use crate::stream_recovery::{StreamRecovery, is_provider_failure};
 use crate::tools::{agent_tools, max_yield_ms};
 use crate::types::{
-    CatalogModelCapabilities, ChatGptCredentials, CompletionProvider, ContextBudget,
-    GrokCredentials, ModelRoute, ProviderHandoff, RunAgentRequest, RunContextResponse,
-    UsagePricing, gateway_api_v1_url,
+    BearerCredential, CatalogModelCapabilities, ChatGptCredentials, CompletionProvider,
+    ContextBudget, GrokCredentials, ModelRoute, ProviderHandoff, RunAgentRequest,
+    RunContextResponse, UsagePricing, gateway_api_v1_url,
 };
 use crate::usage::UsageSource;
 use crate::vertex::vertex_model;
@@ -649,13 +649,31 @@ impl AgentProvider {
                 let credentials = self.grok_credentials.as_ref().ok_or_else(|| {
                     anyhow!("Grok runs require the local Grok credential service.")
                 })?;
+                let credentials = Arc::clone(credentials);
                 let access = credentials.credential().await?;
-                gateway_responses_model(
-                    ResponsesGateway::Xai,
-                    access.access_token,
+                let completion_client = GatewayClient::new(
+                    ResponsesGateway::Xai.base_url().to_string(),
+                    BearerCredential {
+                        token: access.access_token,
+                        expires_at: access.expires_at,
+                    },
+                    {
+                        let credentials = Arc::clone(&credentials);
+                        move || {
+                            let credentials = Arc::clone(&credentials);
+                            async move {
+                                let access = credentials.credential().await?;
+                                Ok(BearerCredential {
+                                    token: access.access_token,
+                                    expires_at: access.expires_at,
+                                })
+                            }
+                        }
+                    },
+                );
+                xai_subscription_model(
+                    completion_client.http(),
                     model,
-                    false,
-                    None,
                     base_instructions,
                     &self.thread_id,
                 )

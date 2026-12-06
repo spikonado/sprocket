@@ -56,13 +56,19 @@ function UserGrokSubscriptionCard({
 	useEffect(
 		() => () => {
 			attemptRef.current += 1;
-			const loginId = loginIdRef.current;
 			loginIdRef.current = null;
-
-			if (loginId) localApi?.cancelGrokLogin(userId, loginId).catch(() => {});
 		},
 		[localApi, userId]
 	);
+
+	useEffect(() => {
+		if (!localApi || connected || !login) return;
+		if (loginIdRef.current === login.loginId) return;
+		const attempt = ++attemptRef.current;
+		loginIdRef.current = login.loginId;
+		connectingRef.current = true;
+		void waitForLogin(localApi, login.loginId, attempt);
+	}, [localApi, connected, login]);
 
 	async function waitForLogin(api: LocalApi, loginId: string, attempt: number) {
 		const stale = () => attempt !== attemptRef.current;
@@ -82,7 +88,25 @@ function UserGrokSubscriptionCard({
 		} catch (caught) {
 			if (stale()) return;
 			cancelOnServer(loginId);
-			setError(caughtError.parse(caught).message || 'Couldn’t check Grok sign-in.');
+			loginIdRef.current = null;
+			try {
+				const next = await api.fetchGrokStatus(userId);
+				if (!stale()) {
+					onStatusChange({
+						connected: next.connected,
+						account: next.account,
+						loginAvailable: next.loginAvailable,
+						error: next.error
+					});
+				}
+			} catch {
+				if (!stale()) {
+					onStatusChange({ connected: false, account: null, loginAvailable: true });
+				}
+			}
+			if (!stale()) {
+				setError(caughtError.parse(caught).message || 'Couldn’t check Grok sign-in.');
+			}
 		}
 
 		loginIdRef.current = null;
@@ -146,8 +170,19 @@ function UserGrokSubscriptionCard({
 
 		try {
 			const warning = await localApi.disconnectGrok(userId);
-			onStatusChange(await localApi.fetchGrokStatus(userId));
+			onStatusChange({
+				connected: false,
+				account: null,
+				loginAvailable: status?.loginAvailable ?? true
+			});
 			onDisconnected();
+			try {
+				onStatusChange(await localApi.fetchGrokStatus(userId));
+			} catch (refreshCaught) {
+				setError(
+					caughtError.parse(refreshCaught).message || 'Couldn’t refresh Grok status.'
+				);
+			}
 			setSignOutWarning(warning);
 		} catch (caught) {
 			setError(caughtError.parse(caught).message || 'Couldn’t sign out of Grok.');
