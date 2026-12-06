@@ -1,13 +1,20 @@
 ---
 title: AI models and providers
-description: Choose AI models in Sprocket, connect API keys or ChatGPT and Claude subscriptions, and configure reasoning, fast mode, and provider fallback.
+description: Choose AI models, reasoning levels, and service tiers. Connect API keys or subscriptions and set provider fallback order.
 ---
 
 Sprocket includes AI usage through its Spikonado provider, so you don't need an API key to start. You can also connect your own provider keys or subscriptions. A model determines which AI handles the task. A provider handles requests and billing.
 
 ## Choose a model
 
-Pick a model in the composer's model menu. Use the company logos to switch model groups. Choose a reasoning level if the model supports it. The **Fast** switch uses a faster service tier where available. Sprocket saves these choices for each thread.
+Open the model menu in the composer. Featured and the provider logos switch which models you see. Service tiers control options such as priority processing and can change the price. Sprocket saves your choices for each thread.
+
+<Frame caption="Reasoning and service-tier choices depend on the selected model and your connected providers.">
+	<img
+		src="/images/v060/model-picker.webp"
+		alt="Sprocket's model menu with annotations pointing to the model list, reasoning level, and service tier."
+	/>
+</Frame>
 
 The model list updates from Sprocket's servers. To list models in your terminal:
 
@@ -54,6 +61,8 @@ In **Settings → Providers**, drag providers into the order you want and turn e
 New providers go at the end of the list. Reconnecting a provider keeps its position. Removing a provider deletes its saved credentials. You can't remove Spikonado, but you can turn it off.
 
 Sprocket starts each run with the first enabled provider that serves the model. It retries transient server errors before trying other enabled providers that serve the same model, in your saved order. Rate limits also trigger fallback.
+
+If you connect multiple ChatGPT accounts, Sprocket can try another account when one reaches its usage limit.
 
 ## Context handoff
 

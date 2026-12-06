@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>The best AI agent for hardware and software.</strong><br />
-  Sprocket designs electronics, writes and tests code, and can buy anything that's needed for your project.
+  Sprocket designs 3D parts and electronics, writes and tests software, and helps you build and assemble your project.
 </p>
 
 <p align="center">

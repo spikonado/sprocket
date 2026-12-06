@@ -6,11 +6,7 @@ import LivePreview from '@/components/sprocket/live-preview.astro';
 import ReleaseBadge from '@/components/sprocket/release-badge.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
-import {
-	SPROCKET_GITHUB_URL,
-	SPROCKET_NPM_URL,
-	SPROCKET_RELEASES_LATEST_URL
-} from '@/lib/sprocket-releases';
+import { SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
 import { DEFAULT_DESCRIPTION, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
 import { marketingButtonPrimaryClass, marketingSectionBodyClass } from '@/styles/marketing';
 import { cn } from '@/utils';
@@ -19,105 +15,50 @@ const release = await fetchLatestSprocketRelease();
 
 const capabilities = [
 	{
+		icon: 'cube',
+		name: '3D parts and enclosures',
+		body: 'Design parametric 3D models for your hardware projects.'
+	},
+	{
 		icon: 'chip',
-		name: 'PCB design in KiCad',
-		body: 'Schematics and routed multi-layer boards in your KiCad projects, checked with ERC and DRC and shown in 3D'
+		name: 'Printed Circuit Boards',
+		body: 'Create schematics and routed boards ready for manufacturing.'
 	},
 	{
-		icon: 'list',
-		name: 'Parts and fab files',
-		body: 'BOMs from live JLCPCB and LCSC stock and prices, plus Gerbers and pick-and-place files'
-	},
-	{
-		icon: 'card',
-		name: 'Purchasing',
-		body: 'Buys anything your project needs after you approve each purchase'
+		icon: 'code',
+		name: 'Apps, websites, and games',
+		body: 'Create apps, websites, and 2D & 3D games.'
 	},
 	{
 		icon: 'wrench',
 		name: 'Wiring and assembly',
-		body: 'Step-by-step build guides with drawings of the real boards and modules'
+		body: 'Get step-by-step wiring diagrams, assembly guides, and firmware for every hardware project.'
 	},
 	{
-		icon: 'code',
-		name: 'Firmware and apps',
-		body: 'Writes and tests code across your whole system'
+		icon: 'card',
+		name: 'Purchasing',
+		body: 'Agents browse the web and buy the best parts and services for your project.'
 	},
 	{
-		icon: 'terminal-box',
-		name: 'Terminal',
-		body: 'Runs builds, tests, and flashing tools for you'
+		icon: 'image',
+		name: 'Models, animation, and renders',
+		body: 'Create 3D scenes and animations.'
 	},
 	{
-		icon: 'window',
-		name: 'Browser',
-		body: 'Clicks through sites signed in as you, fills forms, and takes screenshots'
+		icon: 'globe',
+		name: 'Search and Scrape',
+		body: 'Agents conduct research on the web to stay up-to-date and figure out the best ways to build your projects.'
 	},
-	{ icon: 'globe', name: 'Web context', body: 'Searches the web and reads full pages and docs' },
 	{
 		icon: 'pointer',
-		name: 'Desktop apps',
-		body: 'Clicks, types, and reads native apps on your computer'
+		name: 'Your browser and desktop',
+		body: 'Agents can use signed-in sites and work in native apps on your computer when asked.'
 	},
 	{
 		icon: 'branch',
-		name: 'Git and pull requests',
-		body: 'Works in branches and worktrees, opens pull requests, and fixes what CI and reviewers find'
-	},
-	{
-		icon: 'plug',
-		name: 'Connectors',
-		body: 'Gives agents the tools and accounts you already use, set up once in Settings'
-	},
-	{
-		icon: 'layers',
-		name: 'Subagents',
-		body: 'Runs background agents for research, building, and review'
-	},
-	{
-		icon: 'panel',
-		name: 'Artifacts',
-		body: 'Docs, schematics, previews, and interactive KiCad projects in a side panel'
-	},
-	{ icon: 'image', name: 'Visuals', body: 'Charts, diagrams, and mockups in replies' },
-	{
-		icon: 'question',
-		name: 'Questions',
-		body: 'Asks multiple-choice questions when a task is unclear'
-	},
-	{
-		icon: 'file',
-		name: 'Files',
-		body: 'Browse and edit the project, and read PDFs, spreadsheets, and images'
-	},
-	{
-		icon: 'history',
-		name: 'Past threads',
-		body: 'Searches and reads your earlier threads to pick up past work'
-	},
-	{
-		icon: 'zap',
-		name: 'Skills',
-		body: 'Reusable instructions for your workflows, called with $ or /'
-	},
-	{ icon: 'file-text', name: 'AGENTS.md', body: 'Project rules that apply per directory' },
-	{
-		icon: 'key',
-		name: 'Your own keys',
-		body: 'Bring API keys and subscriptions from AI providers'
-	},
-	{
-		icon: 'monitor',
-		name: 'Desktop, browser, or phone',
-		body: "Use the desktop app, a browser, or add it to your phone's home screen"
-	},
-	{ icon: 'terminal', name: 'CLI', body: 'Run tasks from your terminal with sprocket run' },
-	{
-		icon: 'chart',
-		name: 'AI usage',
-		body: 'Token use and API cost per run, thread, and account'
-	},
-	{ icon: 'shield', name: 'Fair source', body: 'Read the code, and self-host anytime' }
+		name: 'Parallel work and code review',
+		body: 'Agents delegate tasks to subagents, work in Git branches, and open pull requests with checks & reviews.'
+	}
 ] as const satisfies readonly { icon: LineIconName; name: string; body: string }[];
 
 const softwareLd = {
@@ -136,12 +77,6 @@ const softwareLd = {
 
 const chipClass =
 	'inline-flex items-center gap-1 rounded-full bg-foreground/6 px-3.5 py-1.5 font-sans text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none';
-
-const chips = [
-	{ label: 'GitHub', href: SPROCKET_GITHUB_URL, external: true },
-	{ label: 'Releases', href: SPROCKET_RELEASES_LATEST_URL, external: true },
-	{ label: 'Pricing', href: '/pricing', external: false }
-] as const;
 
 const subheadingClass =
 	'text-3xl font-semibold tracking-tight text-foreground sm:text-4xl';
@@ -162,28 +97,21 @@ const subheadingClass =
 					The best AI agent for hardware and software.
 				</h1>
 				<p class={cn(marketingSectionBodyClass, 'mx-auto mt-6')}>
-					Sprocket designs electronics, writes and tests code, and can buy anything that's needed
-					for your project.
+					{DEFAULT_DESCRIPTION}
 				</p>
 
 				<InstallRow release={release} class="mt-10" />
 
-				<ul class="mt-6 flex flex-wrap justify-center gap-2">
-					{
-						chips.map((chip) => (
-							<li>
-								<a
-									href={chip.href}
-									class={chipClass}
-									{...(chip.external && { target: '_blank', rel: 'noopener noreferrer' })}
-								>
-									{chip.label}
-									<span aria-hidden="true">›</span>
-								</a>
-							</li>
-						))
-					}
-				</ul>
+				<div class="mt-6">
+					<a
+						href="https://pcb-bench.vercel.app"
+						class={chipClass}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						See the proof <span aria-hidden="true">›</span>
+					</a>
+				</div>
 			</div>
 
 			<LivePreview />
@@ -199,10 +127,10 @@ const subheadingClass =
 					id="capabilities-heading"
 					class="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
 				>
-					Everything you need to invent
+					What will you build?
 				</h2>
 				<p class="mt-4 text-lg text-foreground/80">
-					One agent for the whole build, from the first idea to a working device.
+					Work on the physical design, electronics, and software in the same project.
 				</p>
 				<dl class="mt-14 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
 					{
@@ -230,7 +158,8 @@ const subheadingClass =
 		>
 			<h2 id="sprocket-install-heading" class={subheadingClass}>Start building with Sprocket</h2>
 			<p class={cn(marketingSectionBodyClass, 'mx-auto mt-4')}>
-				Download the app, or run it with one command.
+				Use the desktop app, browser, or terminal. Bring your own AI API keys and subscriptions,
+				or use a Sprocket plan.
 			</p>
 			<InstallRow release={release} showAlternates={false} class="mt-8" />
 			<a href="/pricing" class={cn(marketingButtonPrimaryClass, 'mt-8')}> See pricing → </a>
