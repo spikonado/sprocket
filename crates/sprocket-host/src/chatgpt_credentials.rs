@@ -45,21 +45,43 @@ struct Store {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", from = "StoredUserAccounts")]
 struct UserAccounts {
+    accounts: Vec<Account>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredUserAccounts {
     accounts: Vec<Account>,
     active: Option<String>,
 }
 
+impl From<StoredUserAccounts> for UserAccounts {
+    fn from(mut stored: StoredUserAccounts) -> Self {
+        if let Some(position) = stored
+            .accounts
+            .iter()
+            .position(|account| Some(&account.connection_id) == stored.active.as_ref())
+        {
+            let primary = stored.accounts.remove(position);
+            stored.accounts.insert(0, primary);
+        }
+        Self {
+            accounts: stored.accounts,
+        }
+    }
+}
+
 struct UserWatches {
-    selected: watch::Sender<Option<String>>,
+    first: watch::Sender<Option<String>>,
     sessions: HashMap<String, watch::Sender<Option<String>>>,
 }
 
 impl Default for UserWatches {
     fn default() -> Self {
         Self {
-            selected: watch::channel(None).0,
+            first: watch::channel(None).0,
             sessions: HashMap::new(),
         }
     }
@@ -113,7 +135,6 @@ pub struct SignIn {
 #[serde(rename_all = "camelCase")]
 pub struct ServiceStatus {
     accounts: Vec<AccountStatus>,
-    active_connection_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -131,12 +152,11 @@ fn now() -> u64 {
 }
 
 fn session(accounts: &UserAccounts) -> Option<String> {
-    let active = accounts.active.as_ref()?;
-    let account = accounts
+    accounts
         .accounts
         .iter()
-        .find(|account| &account.connection_id == active)?;
-    account.tokens.as_ref().map(|_| account.session_id.clone())
+        .find(|account| account.tokens.is_some())
+        .map(|account| account.session_id.clone())
 }
 
 fn credential_account<'a>(
@@ -155,15 +175,11 @@ fn credential_account<'a>(
             .find(|account| account.session_id == pinned && account.tokens.is_some())
             .context("ChatGPT account changed. Start a new run.");
     }
-    let active = accounts
-        .active
-        .as_deref()
-        .context("Select a ChatGPT account in Settings.")?;
     accounts
         .accounts
         .iter_mut()
-        .find(|account| account.connection_id == active)
-        .context("Select a ChatGPT account in Settings.")
+        .find(|account| account.tokens.is_some())
+        .context("Connect ChatGPT locally in Settings before starting a run.")
 }
 
 impl ChatGptService {
@@ -238,12 +254,6 @@ impl ChatGptService {
             accounts.accounts.retain(|account| {
                 account.tokens.is_some() || !account.retired_refresh_tokens.is_empty()
             });
-            let active_survived = accounts.accounts.iter().any(|account| {
-                account.tokens.is_some() && Some(&account.connection_id) == accounts.active.as_ref()
-            });
-            if !active_survived {
-                accounts.active = None;
-            }
         }
         state
             .users
@@ -265,7 +275,7 @@ impl ChatGptService {
                 (
                     user.clone(),
                     UserWatches {
-                        selected: watch::channel(session(accounts)).0,
+                        first: watch::channel(session(accounts)).0,
                         sessions: HashMap::new(),
                     },
                 )
@@ -335,7 +345,7 @@ impl ChatGptService {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let watches = watches.entry(user.to_owned()).or_default();
-        watches.selected.send_replace(session(accounts));
+        watches.first.send_replace(session(accounts));
         watches.sessions.retain(|pinned, sender| {
             if sender.receiver_count() == 0 {
                 return false;
@@ -537,7 +547,6 @@ impl ChatGptService {
             } else {
                 accounts.accounts.push(account);
             }
-            accounts.active = Some(connection_id.clone());
             self.persist(&candidate).await?;
             *state = candidate;
             self.notify(user, state.users.get(user).unwrap());
@@ -578,10 +587,9 @@ impl ChatGptService {
         outcome
     }
 
-    pub async fn select(&self, user: &str, connection: &str) -> anyhow::Result<()> {
+    pub async fn reorder(&self, user: &str, connections: Vec<String>) -> anyhow::Result<()> {
         let service = self.clone();
         let user = user.to_owned();
-        let connection = connection.to_owned();
         tokio::spawn(async move {
             let mut state = service.state.lock().await;
             let mut candidate = state.clone();
@@ -590,29 +598,33 @@ impl ChatGptService {
                 .get_mut(&user)
                 .context("Saved ChatGPT account was not found.")?;
             ensure!(
-                accounts
-                    .accounts
-                    .iter()
-                    .any(|account| account.connection_id == connection && account.tokens.is_some()),
-                "Saved ChatGPT account was not found."
+                connections.len()
+                    == accounts
+                        .accounts
+                        .iter()
+                        .filter(|account| account.tokens.is_some())
+                        .count()
+                    && connections.iter().enumerate().all(|(index, connection)| {
+                        !connections[..index].contains(connection)
+                            && accounts.accounts.iter().any(|account| {
+                                &account.connection_id == connection && account.tokens.is_some()
+                            })
+                    }),
+                "ChatGPT accounts changed. Refresh Settings and reorder them again."
             );
-            if accounts.active.as_deref() != Some(&connection) {
-                if let Some(account) = accounts
-                    .accounts
-                    .iter_mut()
-                    .find(|account| account.connection_id == connection)
-                {
-                    account.session_id = Uuid::new_v4().to_string();
-                }
-                accounts.active = Some(connection);
-            }
+            accounts.accounts.sort_by_key(|account| {
+                connections
+                    .iter()
+                    .position(|connection| connection == &account.connection_id)
+                    .unwrap_or(connections.len())
+            });
             service.persist(&candidate).await?;
             *state = candidate;
             service.notify(&user, state.users.get(&user).unwrap());
             Ok(())
         })
         .await
-        .context("ChatGPT selection task stopped.")?
+        .context("ChatGPT reorder task stopped.")?
     }
 
     async fn revoke(&self, client_id: &str, refresh_token: &str) -> bool {
@@ -650,10 +662,6 @@ impl ChatGptService {
             let marker_session = account.session_id.clone();
             let retired = account.retired_refresh_tokens.clone();
             let client_id = account.client_id.clone();
-            let accounts = candidate.users.get_mut(&user).unwrap();
-            if accounts.active.as_deref() == Some(&connection) {
-                accounts.active = None;
-            }
             service.persist(&candidate).await?;
             *state = candidate;
             service.notify(&user, &state.users[&user]);
@@ -817,7 +825,6 @@ impl ChatGptService {
                         connected: account.tokens.is_some(),
                     })
                     .collect(),
-                active_connection_id: accounts.active,
                 error: match (error, cleanup_warning) {
                     (Some(error), Some(warning)) => Some(format!("{error} {warning}")),
                     (error, warning) => error.or(warning),
@@ -848,7 +855,7 @@ impl ChatGptCredentials for UserCredentials {
         watches
             .entry(self.user.clone())
             .or_default()
-            .selected
+            .first
             .subscribe()
     }
 

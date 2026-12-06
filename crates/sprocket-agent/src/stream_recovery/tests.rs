@@ -5,7 +5,7 @@ fn seed_input(recovery: &StreamRecovery) {
 }
 
 #[test]
-fn retries_truncation_and_transient_transport_failures_with_backoff() {
+fn retries_truncation_and_transient_transport_failures_once_per_request() {
     let transport_error = || {
         ProviderError::from(rig::http_client::Error::transient(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
@@ -19,13 +19,14 @@ fn retries_truncation_and_transient_transport_failures_with_backoff() {
         PromptError::Report(transport_error().report()),
     ] {
         let mut recovery = StreamRecovery::default();
-        for seconds in [1, 2, 4] {
-            seed_input(&recovery);
-            assert_eq!(recovery.resume(&error).unwrap().2.as_secs(), seconds);
-        }
+        seed_input(&recovery);
+        assert_eq!(recovery.resume(&error).unwrap().2.as_secs(), 1);
         seed_input(&recovery);
         assert!(recovery.resume(&error).is_none());
         assert!(recovery.take_input().is_some());
+        recovery.reset();
+        seed_input(&recovery);
+        assert!(recovery.resume(&error).is_some());
     }
 }
 
@@ -61,7 +62,7 @@ fn unrecoverable_errors_preserve_the_saved_input() {
 }
 
 #[test]
-fn retries_one_stream_timeout_per_run() {
+fn stream_timeouts_share_the_single_request_retry() {
     let gateway_timeout = || {
         ProviderError::from_provider_body(
             r#"{"type":"response.failed","response":{"status":"failed","error":{"code":"gateway_stream_timeout","message":"Stream exceeded maximum duration before function timeout"}}}"#,
@@ -83,7 +84,7 @@ fn retries_one_stream_timeout_per_run() {
         assert!(
             recovery
                 .resume(&PromptError::Provider(ProviderError::Truncated))
-                .is_some()
+                .is_none()
         );
     }
 }

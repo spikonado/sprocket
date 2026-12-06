@@ -259,7 +259,6 @@ const chatGptStatusSchema = z.object({
 	accounts: z.array(
 		z.object({ connectionId: z.string(), label: z.string(), connected: z.boolean() })
 	),
-	activeConnectionId: z.string().nullable(),
 	loginAvailable: z.boolean(),
 	error: z.string().optional()
 });
@@ -833,8 +832,8 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				body: JSON.stringify(requestBody)
 			});
 		},
-		selectChatGptAccount: async (requestBody) => {
-			await request('/api/chatgpt/select', z.null(), {
+		reorderChatGptAccounts: async (requestBody) => {
+			await request('/api/chatgpt/reorder', z.null(), {
 				method: 'POST',
 				body: JSON.stringify(requestBody)
 			});

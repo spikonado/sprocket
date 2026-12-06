@@ -689,11 +689,14 @@ describe('connector CLI status', () => {
 
 describe('chatgpt local sign-in', () => {
 	it.each([undefined, 'ChatGPT refresh is temporarily unavailable. Retry later.'])(
-		'fetches account status with optional guidance %s',
+		'preserves account priority order with optional guidance %s',
 		async (error) => {
 			const status: ChatGptStatus = {
-				accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: true }],
-				activeConnectionId: 'conn-1',
+				accounts: [
+					{ connectionId: 'conn-2', label: 'b@example.com', connected: true },
+					{ connectionId: 'conn-1', label: 'a@example.com', connected: true },
+					{ connectionId: 'conn-3', label: 'c@example.com', connected: false }
+				],
 				loginAvailable: true
 			};
 
@@ -789,20 +792,20 @@ describe('chatgpt local sign-in', () => {
 		);
 	});
 
-	it('selects the active connection', async () => {
+	it('sends account IDs in priority order', async () => {
 		const fetch = vi.fn(async () => Response.json(null));
 		vi.stubGlobal('fetch', fetch);
 
-		await createLocalClient('http://127.0.0.1:7731').selectChatGptAccount({
+		await createLocalClient('http://127.0.0.1:7731').reorderChatGptAccounts({
 			userId: 'user-1',
-			connectionId: 'conn-2'
+			connectionIds: ['conn-2', 'conn-1', 'conn-3']
 		});
 
 		expect(fetch).toHaveBeenCalledWith(
-			'http://127.0.0.1:7731/api/chatgpt/select',
+			'http://127.0.0.1:7731/api/chatgpt/reorder',
 			expect.objectContaining({
 				method: 'POST',
-				body: JSON.stringify({ userId: 'user-1', connectionId: 'conn-2' })
+				body: JSON.stringify({ userId: 'user-1', connectionIds: ['conn-2', 'conn-1', 'conn-3'] })
 			})
 		);
 	});

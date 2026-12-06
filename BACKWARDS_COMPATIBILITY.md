@@ -229,6 +229,10 @@ Each of these Convex variants goes once a full production scan confirms no retai
 
 ## Local data directory shims
 
+### ChatGPT account order
+
+Local `chatgpt-siwc.json` files can contain an `active` account per user. Loading moves that account to the front of the saved order and rewrites the file without `active`. Session IDs and credentials stay unchanged. Downgrading to a release with selected accounts requires selecting an account again. Remove the legacy field decoder once supported installations have migrated their local stores. The select endpoint needs no shim because the server and UI ship together.
+
 ### Saved run requests with storage IDs
 
 Run recovery records saved by released servers carry `storageIds`, so `AgentLaunchRequest.file_ids` accepts it as an alias. Remove the alias once releases through v0.5.x are outside the direct-upgrade window.
@@ -289,6 +293,7 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - The retired `list_subagents` tool kind, with its payloads and results.
 - Completion items without `startedAt`, `completedAt` or `streamId`, and local parts without `createdAt`.
 - `completionProvider: 'chatgpt'` on threads and runs. Local SIWC runs use the same ID, so `chatgpt` stays in `completionProviderIds`.
+- Historical runs without `lastCompletionProvider`. Handoffs use the run's `completionProvider`, defaulting to `spikonado`, because the committed provider cannot be recovered reliably.
 - Settled-tool output and section assignments of jobs without section metadata, which reconciliation preserves.
 - Local readers of `scrape_url` and `read_skill` `truncated`, `jobId` pairing and command parts without input.
 - `project-attachments.json` records without `lastMessageSentAt`, which load as 0 so those projects sort by `lastUsedAt`.

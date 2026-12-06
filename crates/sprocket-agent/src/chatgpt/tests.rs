@@ -64,11 +64,35 @@ impl ChatGptCredentials for StubCredentials {
     ) -> BoxFuture<'_, anyhow::Result<Option<Arc<dyn ChatGptCredentials>>>> {
         Box::pin(async move {
             Ok(self.next.lock().unwrap().clone().map(|next| {
-                assert!(attempted.contains(self.connection.borrow().as_ref().unwrap()));
+                assert!(
+                    attempted.is_empty()
+                        || attempted.contains(self.connection.borrow().as_ref().unwrap())
+                );
                 next as Arc<dyn ChatGptCredentials>
             }))
         })
     }
+}
+
+#[tokio::test]
+async fn connects_to_an_available_account_without_a_selected_session() {
+    let credentials = StubCredentials::connected("router");
+    credentials.connection.send_replace(None);
+    let account = StubCredentials::connected("available");
+    *credentials.next.lock().unwrap() = Some(account.clone());
+
+    let client = ChatGptClient::connect(credentials.clone()).await.unwrap();
+    credentials
+        .connection
+        .send_replace(Some("another-account".into()));
+    assert_eq!(
+        access_token(&client.credentials, &client.connection)
+            .await
+            .unwrap(),
+        "token-0"
+    );
+    assert_eq!(credentials.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(account.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -935,7 +959,7 @@ async fn rejects_issuance_from_a_different_connection() {
 }
 
 #[tokio::test]
-async fn requires_a_selected_connection_at_run_start() {
+async fn requires_a_connected_account_at_run_start() {
     let (sender, _) = tokio::sync::watch::channel::<Option<String>>(None);
     struct Unconnected(tokio::sync::watch::Sender<Option<String>>);
     impl ChatGptCredentials for Unconnected {
@@ -946,35 +970,47 @@ async fn requires_a_selected_connection_at_run_start() {
             Box::pin(async { anyhow::bail!("unreachable") })
         }
     }
-    assert!(ChatGptClient::new(Arc::new(Unconnected(sender))).is_err());
+    assert!(
+        ChatGptClient::connect(Arc::new(Unconnected(sender)))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
-async fn rejects_an_expired_token() {
-    struct Expiring(Arc<StubCredentials>);
-    impl ChatGptCredentials for Expiring {
+async fn connects_single_account_credentials_and_checks_token_expiry() {
+    struct SingleAccount {
+        credentials: Arc<StubCredentials>,
+        expires_at: u64,
+    }
+    impl ChatGptCredentials for SingleAccount {
         fn connection(&self) -> tokio::sync::watch::Receiver<Option<String>> {
-            self.0.connection()
+            self.credentials.connection()
         }
         fn credential(&self) -> BoxFuture<'_, anyhow::Result<ChatGptAccess>> {
             Box::pin(async {
                 Ok(ChatGptAccess {
                     connection_id: "connection-1".to_string(),
-                    access_token: "stale".to_string(),
-                    expires_at: now_ms(),
+                    access_token: "single-account-token".to_string(),
+                    expires_at: self.expires_at,
                 })
             })
         }
     }
-    let client = ChatGptClient::new(Arc::new(Expiring(StubCredentials::connected(
-        "connection-1",
-    ))))
-    .unwrap();
-    assert!(
-        access_token(&client.credentials, &client.connection)
-            .await
-            .is_err()
-    );
+    for (expires_at, connected) in [(now_ms() + 60_000, true), (now_ms(), false)] {
+        let client = ChatGptClient::connect(Arc::new(SingleAccount {
+            credentials: StubCredentials::connected("connection-1"),
+            expires_at,
+        }))
+        .await
+        .unwrap();
+        let token = access_token(&client.credentials, &client.connection).await;
+        if connected {
+            assert_eq!(token.unwrap(), "single-account-token");
+        } else {
+            assert!(token.is_err());
+        }
+    }
 }
 
 fn completion_request(
