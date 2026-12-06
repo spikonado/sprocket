@@ -828,12 +828,8 @@ pub async fn run_agent(
         &context,
         &capabilities,
         &gateway_url,
+        &request,
         chatgpt_client,
-        request.chatgpt_credentials.clone(),
-        crate::provider::LocalClis {
-            claude_code: request.claude_code.clone(),
-            muse: request.muse.clone(),
-        },
         cwd.clone(),
     );
 

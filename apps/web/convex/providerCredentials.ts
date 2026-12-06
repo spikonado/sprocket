@@ -22,7 +22,8 @@ const apiKeyProviderIds = [
 	'opencode',
 	'opencode-go',
 	'morph',
-	'google'
+	'google',
+	'xai'
 ] as const;
 
 type ApiKeyProvider = (typeof apiKeyProviderIds)[number];
@@ -85,6 +86,11 @@ const apiKeyProviders: Record<
 		label: 'Google',
 		validationUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
 		headers: (apiKey) => ({ 'x-goog-api-key': apiKey })
+	},
+	xai: {
+		label: 'xAI',
+		validationUrl: 'https://api.x.ai/v1/models',
+		headers: bearer
 	}
 };
 
@@ -120,6 +126,7 @@ export const getMyConfiguration = action({
 		opencodeGo: v.boolean(),
 		morph: v.boolean(),
 		google: v.boolean(),
+		xai: v.boolean(),
 		vertex: v.boolean()
 	}),
 	handler: async (ctx) => {
@@ -133,6 +140,7 @@ export const getMyConfiguration = action({
 			opencodeGo,
 			morph,
 			google,
+			xai,
 			vertex
 		] = await Promise.all(
 			(
@@ -146,6 +154,7 @@ export const getMyConfiguration = action({
 					'opencode-go',
 					'morph',
 					'google',
+					'xai',
 					'vertex'
 				] as const
 			).map((provider) => isConfigured(ctx, provider))
@@ -161,6 +170,7 @@ export const getMyConfiguration = action({
 			opencodeGo,
 			morph,
 			google,
+			xai,
 			vertex
 		};
 	}

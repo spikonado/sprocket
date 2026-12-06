@@ -15,6 +15,10 @@ fn redacts_known_formats_and_random_tokens() {
         ),
         ("aws AKIAIOSFODNN7EXAMPLE", "aws [redacted:aws-access-key]"),
         (
+            "xai xai-abcdefghijklmnopqrstuvwxyz12",
+            "xai [redacted:xai-key]",
+        ),
+        (
             "-SLACK=x\n-xoxb-123456789012-ab12cd34ef56",
             "-SLACK=x\n-[redacted:slack-token]",
         ),

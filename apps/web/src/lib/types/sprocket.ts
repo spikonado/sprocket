@@ -319,6 +319,20 @@ export type MuseLoginStart = {
 	userCode: string;
 };
 
+export type GrokLoginStart = {
+	loginId: string;
+	verificationUrl: string;
+	userCode: string;
+};
+
+export type GrokStatus = {
+	connected: boolean;
+	account: string | null;
+	loginAvailable: boolean;
+	error?: string;
+	login?: GrokLoginStart;
+};
+
 export type WorkspaceSearchEntry = {
 	path: string;
 	kind: 'file' | 'directory';
@@ -531,6 +545,10 @@ export type LocalApi = {
 	installMuse: (userId: string) => Promise<MuseStatus>;
 	startMuseLogin: (userId: string) => Promise<MuseLoginStart>;
 	cancelMuseLogin: (userId: string, loginId: string) => Promise<void>;
+	fetchGrokStatus: (userId: string) => Promise<GrokStatus>;
+	startGrokLogin: (userId: string) => Promise<GrokLoginStart>;
+	cancelGrokLogin: (userId: string, loginId: string) => Promise<void>;
+	disconnectGrok: (userId: string) => Promise<string | null>;
 };
 
 export type WorkspacePathResolution = {

@@ -28,6 +28,7 @@ const KNOWN_FORMATS: &[(&str, &str)] = &[
     ),
     ("aws-access-key", r"()\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     ("google-api-key", r"()\bAIza[A-Za-z0-9_-]{35}"),
+    ("xai-key", r"{start}xai-[A-Za-z0-9]{20,}"),
     ("slack-token", r"{start}xox[abposr]-[A-Za-z0-9-]{10,}"),
     ("stripe-key", r"()\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}"),
 ];

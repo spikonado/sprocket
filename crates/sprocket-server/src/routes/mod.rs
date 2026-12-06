@@ -10,6 +10,7 @@ pub(crate) mod cli;
 pub mod config;
 pub(crate) mod events;
 pub(crate) mod github;
+pub(crate) mod grok;
 pub mod health;
 pub(crate) mod integrations;
 pub(crate) mod mcp;

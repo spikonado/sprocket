@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rig::completion::{CompletionRequest, Reasoning};
 use rig::error::EncodeError;
+use rig::http_client::DynHttpClient;
 use rig::operation::Completion;
 use rig::providers::openai::OpenAIConfig;
 use rig::providers::openai::responses_api::streaming::{ResponsesDecoder, ResponsesEvent};
@@ -11,7 +12,7 @@ use rig::{DynModel, Model, ProviderError};
 use serde_json::{Map, Value, json};
 
 use crate::anthropic::claude_tool_schema;
-use crate::openai::stateless;
+use crate::openai::{stateless, transport_auth_config};
 
 const APP_URL: &str = "https://usesprocket.dev";
 const APP_TITLE: &str = "Sprocket";
@@ -25,16 +26,18 @@ pub(crate) enum ResponsesGateway {
     Opencode,
     OpencodeGo,
     Morph,
+    Xai,
 }
 
 impl ResponsesGateway {
-    fn base_url(self) -> &'static str {
+    pub(crate) fn base_url(self) -> &'static str {
         match self {
             Self::Vercel => "https://ai-gateway.vercel.sh/v1",
             Self::Openrouter => "https://openrouter.ai/api/v1",
             Self::Opencode => "https://opencode.ai/inference/openai/v1",
             Self::OpencodeGo => "https://opencode.ai/inference/go/openai/v1",
             Self::Morph => "https://api.morphllm.com/v1",
+            Self::Xai => "https://api.x.ai/v1",
         }
     }
 }
@@ -62,6 +65,30 @@ pub(crate) fn gateway_responses_model(
             session_id,
         )?,
         rig::rig_reqwest::shared(),
+    )
+    .erase())
+}
+
+pub(crate) fn xai_subscription_model(
+    http: DynHttpClient,
+    model: &str,
+    instructions: &str,
+    session_id: &str,
+) -> anyhow::Result<DynModel<Completion>> {
+    Ok(Model::new(
+        GatewayResponses {
+            wire: stateless(Responses::new(
+                transport_auth_config()
+                    .with_base_url(ResponsesGateway::Xai.base_url())
+                    .with_instructions(instructions),
+                model,
+            )),
+            gateway: ResponsesGateway::Xai,
+            claude: false,
+            cache_write_ttl: None,
+            session: http::HeaderValue::from_str(session_id)?,
+        },
+        http,
     )
     .erase())
 }
@@ -138,8 +165,10 @@ impl GatewayResponses {
                 }
                 params.insert("cache_control".to_string(), cache_control);
             }
-            ResponsesGateway::Opencode | ResponsesGateway::OpencodeGo | ResponsesGateway::Morph => {
-            }
+            ResponsesGateway::Opencode
+            | ResponsesGateway::OpencodeGo
+            | ResponsesGateway::Morph
+            | ResponsesGateway::Xai => {}
         }
     }
 }
@@ -163,6 +192,12 @@ impl Wire for GatewayResponses {
             .as_object_mut()
             .ok_or_else(|| EncodeError::request("Responses parameters must be a JSON object."))?;
         self.add_params(request.options.reasoning.as_ref(), params);
+        if self.gateway == ResponsesGateway::Xai {
+            params.insert(
+                "prompt_cache_key".to_string(),
+                json!(self.session.to_str().unwrap_or_default()),
+            );
+        }
         if self.claude {
             for tool in &mut request.tools {
                 if let Some(parameters) = claude_tool_schema(&tool.parameters) {
@@ -191,6 +226,9 @@ impl Wire for GatewayResponses {
             }
             ResponsesGateway::Morph => {
                 headers.insert("x-session-id", self.session.clone());
+            }
+            ResponsesGateway::Xai => {
+                headers.insert("x-grok-conv-id", self.session.clone());
             }
         }
         Ok(encoded)

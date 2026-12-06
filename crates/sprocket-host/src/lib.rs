@@ -22,6 +22,7 @@ mod git_install;
 pub mod github_integration;
 #[path = "../../../integrations/godot/installer.rs"]
 pub mod godot_integration;
+pub mod grok_credentials;
 pub mod integration;
 pub mod integration_preferences;
 mod kicad_cache;
@@ -76,6 +77,7 @@ use crate::convex_clients::ConvexClients;
 use crate::convex_integration::ConvexIntegration;
 use crate::github_integration::GitHubIntegration;
 use crate::godot_integration::GodotIntegration;
+use crate::grok_credentials::GrokService;
 use crate::kicad_integration::KiCadIntegration;
 use crate::kicad_scenes::KiCadScenes;
 use crate::lifetime::HostLifetime;
@@ -126,6 +128,7 @@ pub struct Host {
     pub lifetime: Arc<HostLifetime>,
     pub native_auth: Arc<NativeAuthManager>,
     pub chatgpt_credentials: Arc<ChatGptService>,
+    pub grok_credentials: Arc<GrokService>,
     pub github: Arc<GitHubIntegration>,
     pub vercel: Arc<VercelIntegration>,
     pub convex_integration: Arc<ConvexIntegration>,
@@ -176,6 +179,7 @@ impl Host {
             &config.data_dir,
             config.convex_deployment_url,
             ChatGptService::load_or_unavailable(&config.data_dir)?,
+            GrokService::load_or_unavailable(&config.data_dir)?,
             PackageUpdateManager::from_env(config.temporary),
         )
     }
@@ -185,6 +189,7 @@ impl Host {
         data_dir: &Path,
         convex_deployment_url: String,
         chatgpt_credentials: Arc<ChatGptService>,
+        grok_credentials: Arc<GrokService>,
         package_updates: Arc<PackageUpdateManager>,
     ) -> anyhow::Result<Self> {
         let machine_identity = Arc::new(MachineIdentity::load(data_dir)?);
@@ -199,6 +204,7 @@ impl Host {
         Ok(Self {
             lifetime: HostLifetime::new(),
             chatgpt_credentials,
+            grok_credentials,
             github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
             vercel: Arc::new(VercelIntegration::new(data_dir)?),
             convex_integration: Arc::new(ConvexIntegration::new(data_dir, Arc::clone(&node))?),
@@ -355,6 +361,7 @@ impl Host {
             data_dir,
             "https://example.convex.cloud".to_string(),
             ChatGptService::load_or_unavailable(data_dir).expect("ChatGPT credential service"),
+            GrokService::load_or_unavailable(data_dir).expect("Grok credential service"),
             package_updates,
         )
         .expect("test host")

@@ -372,6 +372,7 @@ export default function App({
 			'opencode-go': saved('opencode-go'),
 			morph: saved('morph'),
 			google: saved('google'),
+			xai: saved('xai'),
 			vertex: saved('vertex')
 		};
 	}, [savedProviders]);
@@ -408,6 +409,18 @@ export default function App({
 		chatGptStatusResource.status === 'failed'
 			? loadErrorMessage(chatGptStatusResource.error, 'Couldn’t load ChatGPT connection status.')
 			: (chatGptStatus?.error ?? null);
+
+	const [grokStatusResource, setGrokStatus] = useAsyncResource(
+		authReady && localApi ? signedInUserId : null,
+		() => localApi!.fetchGrokStatus(signedInUserId!)
+	);
+
+	const grokStatus = grokStatusResource.status === 'loaded' ? grokStatusResource.value : null;
+
+	const grokStatusError =
+		grokStatusResource.status === 'failed'
+			? loadErrorMessage(grokStatusResource.error, 'Couldn’t load Grok connection status.')
+			: (grokStatus?.error ?? null);
 
 	async function loadModelCatalog() {
 		setCatalogLoading(true);
@@ -1353,6 +1366,14 @@ export default function App({
 			handleProviderConfigurationChange({ provider, configured: false });
 
 			return null;
+		}
+
+		if (provider === 'grok' && localApi && signedInUserId) {
+			const warning = await localApi.disconnectGrok(signedInUserId);
+			await removeProviderFromOrder({ provider });
+			setGrokStatus(await localApi.fetchGrokStatus(signedInUserId));
+
+			return warning;
 		}
 
 		if (provider !== 'chatgpt' || !localApi || !signedInUserId) {
@@ -2596,6 +2617,9 @@ export default function App({
 										claudeCodeStatusError={claudeCode.error}
 										museStatus={muse.status}
 										museStatusError={muse.error}
+										grokStatus={grokStatus}
+										grokLoading={grokStatusResource.status === 'loading'}
+										grokStatusError={grokStatusError}
 										chatGptStatus={chatGptStatus}
 										chatGptLoading={chatGptStatusResource.status === 'loading'}
 										chatGptStatusError={chatGptStatusError}
@@ -2604,6 +2628,7 @@ export default function App({
 										onChatGptStatusChange={setChatGptStatus}
 										onClaudeCodeStatusChange={claudeCode.update}
 										onMuseStatusChange={muse.update}
+										onGrokStatusChange={setGrokStatus}
 										onConfigurationChange={handleProviderConfigurationChange}
 										onProviderConnected={(provider) =>
 											void enableProvider({ provider }).catch(() => {})

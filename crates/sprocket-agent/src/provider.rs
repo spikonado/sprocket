@@ -40,12 +40,13 @@ use crate::hooks::{AgentPromptHook, ToolCallTracker};
 use crate::muse::Muse;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
-use crate::responses_gateway::{ResponsesGateway, gateway_responses_model};
+use crate::responses_gateway::{ResponsesGateway, gateway_responses_model, xai_subscription_model};
 use crate::stream_recovery::{StreamRecovery, is_provider_failure};
 use crate::tools::{agent_tools, max_yield_ms};
 use crate::types::{
-    CatalogModelCapabilities, ChatGptCredentials, CompletionProvider, ContextBudget, ModelRoute,
-    ProviderHandoff, RunContextResponse, UsagePricing, gateway_api_v1_url,
+    BearerCredential, CatalogModelCapabilities, ChatGptCredentials, CompletionProvider,
+    ContextBudget, GrokCredentials, ModelRoute, ProviderHandoff, RunAgentRequest,
+    RunContextResponse, UsagePricing, gateway_api_v1_url,
 };
 use crate::usage::UsageSource;
 use crate::vertex::vertex_model;
@@ -191,6 +192,7 @@ pub(crate) struct AgentProvider {
     cache_write_ttl: Option<String>,
     chatgpt_client: Option<ChatGptClient>,
     chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
+    grok_credentials: Option<Arc<dyn GrokCredentials>>,
     clis: LocalClis,
     cli_resume: Option<ResumePoint>,
     cwd: PathBuf,
@@ -280,9 +282,8 @@ impl AgentProvider {
         context: &RunContextResponse,
         capabilities: &CatalogModelCapabilities,
         gateway_url: &str,
+        request: &RunAgentRequest,
         chatgpt_client: Option<ChatGptClient>,
-        chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
-        clis: LocalClis,
         cwd: PathBuf,
     ) -> Self {
         let completion_provider = context.run.completion_provider;
@@ -318,8 +319,12 @@ impl AgentProvider {
             ),
             cache_write_ttl: capabilities.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client,
-            chatgpt_credentials,
-            clis,
+            chatgpt_credentials: request.chatgpt_credentials.clone(),
+            grok_credentials: request.grok_credentials.clone(),
+            clis: LocalClis {
+                claude_code: request.claude_code.clone(),
+                muse: request.muse.clone(),
+            },
             cli_resume: None,
             cwd,
             failures: Vec::new(),
@@ -423,6 +428,7 @@ impl AgentProvider {
             cache_write_ttl: switch.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client: self.chatgpt_client.clone(),
             chatgpt_credentials: self.chatgpt_credentials.clone(),
+            grok_credentials: self.grok_credentials.clone(),
             clis: self.clis.clone(),
             cli_resume: self.cli_resume.clone(),
             cwd: self.cwd.clone(),
@@ -618,13 +624,15 @@ impl AgentProvider {
             | CompletionProvider::Openrouter
             | CompletionProvider::Opencode
             | CompletionProvider::OpencodeGo
-            | CompletionProvider::Morph => {
+            | CompletionProvider::Morph
+            | CompletionProvider::Xai => {
                 let credential = runtime.issue_api_key(run_id, claim_id, provider).await?;
                 let gateway = match provider {
                     CompletionProvider::Vercel => ResponsesGateway::Vercel,
                     CompletionProvider::Opencode => ResponsesGateway::Opencode,
                     CompletionProvider::OpencodeGo => ResponsesGateway::OpencodeGo,
                     CompletionProvider::Morph => ResponsesGateway::Morph,
+                    CompletionProvider::Xai => ResponsesGateway::Xai,
                     _ => ResponsesGateway::Openrouter,
                 };
                 gateway_responses_model(
@@ -633,6 +641,39 @@ impl AgentProvider {
                     model,
                     self.model_route.vendor == "anthropic",
                     self.cache_write_ttl.as_deref(),
+                    base_instructions,
+                    &self.thread_id,
+                )
+            }
+            CompletionProvider::Grok => {
+                let credentials = self.grok_credentials.as_ref().ok_or_else(|| {
+                    anyhow!("Grok runs require the local Grok credential service.")
+                })?;
+                let credentials = Arc::clone(credentials);
+                let access = credentials.credential().await?;
+                let completion_client = GatewayClient::without_zstd(
+                    ResponsesGateway::Xai.base_url().to_string(),
+                    BearerCredential {
+                        token: access.access_token,
+                        expires_at: access.expires_at,
+                    },
+                    {
+                        let credentials = Arc::clone(&credentials);
+                        move || {
+                            let credentials = Arc::clone(&credentials);
+                            async move {
+                                let access = credentials.credential().await?;
+                                Ok(BearerCredential {
+                                    token: access.access_token,
+                                    expires_at: access.expires_at,
+                                })
+                            }
+                        }
+                    },
+                );
+                xai_subscription_model(
+                    completion_client.http(),
+                    model,
                     base_instructions,
                     &self.thread_id,
                 )
