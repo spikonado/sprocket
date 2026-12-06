@@ -784,7 +784,7 @@ pub async fn run_agent(
         Ok(models) => models,
         Err(error) => return abort_before_start(&runtime, &run_id, error).await,
     };
-    let handoff_model = async {
+    let handoff_model: anyhow::Result<_> = async {
         let model = handoff_model?;
         if chatgpt_client.is_none()
             && model.as_ref().is_some_and(|(handoff, _)| {
