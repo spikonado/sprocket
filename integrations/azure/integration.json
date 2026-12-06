@@ -25,7 +25,6 @@
 			"type": "mcp",
 			"command": "npx",
 			"args": ["-y", "@azure/mcp@3.0.1", "server", "start"]
-		},
-		{ "type": "skill", "name": "azure" }
+		}
 	]
 }

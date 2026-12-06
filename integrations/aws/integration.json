@@ -19,7 +19,6 @@
 	],
 	"components": [
 		{ "type": "cli", "command": "aws" },
-		{ "type": "mcp", "url": "https://knowledge-mcp.global.api.aws" },
-		{ "type": "skill", "name": "aws" }
+		{ "type": "mcp", "url": "https://knowledge-mcp.global.api.aws" }
 	]
 }

@@ -22,7 +22,6 @@
 			"type": "mcp",
 			"command": "npx",
 			"args": ["-y", "@google-cloud/observability-mcp@0.2.3"]
-		},
-		{ "type": "skill", "name": "google-cloud" }
+		}
 	]
 }
