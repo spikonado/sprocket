@@ -14,6 +14,7 @@ const PROVIDER_LABELS = new Map([
 	['morph', 'Morph'],
 	['google', 'Google'],
 	['vertex', 'Google Cloud'],
+	['grok', 'xAI'],
 	['xai', 'xAI'],
 	['zai', 'Z.AI'],
 	['deepseek', 'DeepSeek'],

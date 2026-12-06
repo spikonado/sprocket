@@ -40,11 +40,13 @@ pub(crate) fn max_yield_ms(provider: CompletionProvider, cache_write_ttl: Option
         | CompletionProvider::Openrouter
         | CompletionProvider::Vertex => cache_write_ttl.and_then(ttl_ms),
         CompletionProvider::Chatgpt
+        | CompletionProvider::Grok
         | CompletionProvider::Opencode
         | CompletionProvider::OpencodeGo
         | CompletionProvider::Muse
         | CompletionProvider::Morph
-        | CompletionProvider::Google => None,
+        | CompletionProvider::Google
+        | CompletionProvider::Xai => None,
         // Claude Code writes its prompt cache at a one-hour TTL.
         CompletionProvider::Claude => Some(3_600_000),
     };

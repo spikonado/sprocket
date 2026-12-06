@@ -4,6 +4,7 @@ export const completionProviderLabels: Record<CompletionProvider, string> = {
 	spikonado: 'Spikonado',
 	openai: 'OpenAI API',
 	chatgpt: 'ChatGPT Subscription',
+	grok: 'Grok Subscription',
 	claude: 'Claude Subscription',
 	anthropic: 'Anthropic API',
 	vercel: 'Vercel AI Gateway',
@@ -13,5 +14,6 @@ export const completionProviderLabels: Record<CompletionProvider, string> = {
 	muse: 'Muse Code Subscription',
 	morph: 'Morph',
 	google: 'Gemini API',
+	xai: 'xAI API',
 	vertex: 'Google Vertex AI'
 };

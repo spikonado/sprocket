@@ -162,6 +162,7 @@ fn current_user_sid() -> anyhow::Result<String> {
 fn remove_unreadable_private_files(directory: &Path) {
     const DATA_DIR_FILES: &[&str] = &[
         "chatgpt-siwc.json",
+        "grok-oauth.json",
         "github-settings.json",
         "pairing-credential",
         "project-attachments.json",

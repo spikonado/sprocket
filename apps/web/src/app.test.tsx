@@ -183,6 +183,14 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		installMuse: unused,
 		startMuseLogin: unused,
 		cancelMuseLogin: unused,
+		fetchGrokStatus: async () => ({
+			connected: false,
+			account: null,
+			loginAvailable: true
+		}),
+		startGrokLogin: unused,
+		cancelGrokLogin: unused,
+		disconnectGrok: unused,
 		...overrides
 	};
 }
@@ -232,6 +240,7 @@ function createConvexFixtures(): ConvexTestClient {
 		opencodeGo: false,
 		morph: false,
 		google: false,
+		xai: false,
 		vertex: false
 	});
 	client.registerMutation(api.billing.ensureMySubscription, null);

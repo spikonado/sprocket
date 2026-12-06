@@ -22,6 +22,7 @@ export const completionProviderIds = [
 	'spikonado',
 	'openai',
 	'chatgpt',
+	'grok',
 	'claude',
 	'opencode-go',
 	'muse',
@@ -31,6 +32,7 @@ export const completionProviderIds = [
 	'opencode',
 	'morph',
 	'google',
+	'xai',
 	'vertex'
 ] as const;
 

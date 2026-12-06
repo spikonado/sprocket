@@ -104,7 +104,11 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		fetchMuseStatus: unusedDesktopCall,
 		installMuse: unusedDesktopCall,
 		startMuseLogin: unusedDesktopCall,
-		cancelMuseLogin: unusedDesktopCall
+		cancelMuseLogin: unusedDesktopCall,
+		fetchGrokStatus: unusedDesktopCall,
+		startGrokLogin: unusedDesktopCall,
+		cancelGrokLogin: unusedDesktopCall,
+		disconnectGrok: unusedDesktopCall
 	};
 }
 

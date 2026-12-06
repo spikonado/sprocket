@@ -25,6 +25,7 @@ pub(crate) enum ResponsesGateway {
     Opencode,
     OpencodeGo,
     Morph,
+    Xai,
 }
 
 impl ResponsesGateway {
@@ -35,6 +36,7 @@ impl ResponsesGateway {
             Self::Opencode => "https://opencode.ai/inference/openai/v1",
             Self::OpencodeGo => "https://opencode.ai/inference/go/openai/v1",
             Self::Morph => "https://api.morphllm.com/v1",
+            Self::Xai => "https://api.x.ai/v1",
         }
     }
 }
@@ -138,8 +140,10 @@ impl GatewayResponses {
                 }
                 params.insert("cache_control".to_string(), cache_control);
             }
-            ResponsesGateway::Opencode | ResponsesGateway::OpencodeGo | ResponsesGateway::Morph => {
-            }
+            ResponsesGateway::Opencode
+            | ResponsesGateway::OpencodeGo
+            | ResponsesGateway::Morph
+            | ResponsesGateway::Xai => {}
         }
     }
 }
@@ -163,6 +167,12 @@ impl Wire for GatewayResponses {
             .as_object_mut()
             .ok_or_else(|| EncodeError::request("Responses parameters must be a JSON object."))?;
         self.add_params(request.options.reasoning.as_ref(), params);
+        if self.gateway == ResponsesGateway::Xai {
+            params.insert(
+                "prompt_cache_key".to_string(),
+                json!(self.session.to_str().unwrap_or_default()),
+            );
+        }
         if self.claude {
             for tool in &mut request.tools {
                 if let Some(parameters) = claude_tool_schema(&tool.parameters) {
@@ -191,6 +201,9 @@ impl Wire for GatewayResponses {
             }
             ResponsesGateway::Morph => {
                 headers.insert("x-session-id", self.session.clone());
+            }
+            ResponsesGateway::Xai => {
+                headers.insert("x-grok-conv-id", self.session.clone());
             }
         }
         Ok(encoded)

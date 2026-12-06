@@ -227,6 +227,7 @@ async fn launch_agent_inner(
     let available_clis = host.available_clis(&ready_integrations);
     let request = RunAgentRequest {
         chatgpt_credentials: Some(host.chatgpt_credentials.for_user(payload.user_id.clone())),
+        grok_credentials: Some(host.grok_credentials.for_user(payload.user_id.clone())),
         claude_code: host.claude_code.clone(),
         muse: host.muse.clone(),
         allow_interaction,

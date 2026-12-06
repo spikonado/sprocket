@@ -827,6 +827,62 @@ describe('chatgpt local sign-in', () => {
 	});
 });
 
+describe('grok local sign-in', () => {
+	it('fetches Grok status for the signed-in user', async () => {
+		const status = {
+			connected: true,
+			account: 'a@x.ai',
+			loginAvailable: true
+		};
+
+		const fetch = vi.fn(async () => Response.json(status));
+		vi.stubGlobal('fetch', fetch);
+
+		await expect(
+			createLocalClient('http://127.0.0.1:7731').fetchGrokStatus('user-1')
+		).resolves.toEqual(status);
+		expect(fetch).toHaveBeenCalledWith(
+			'http://127.0.0.1:7731/api/grok?userId=user-1',
+			expect.objectContaining({ credentials: 'include' })
+		);
+	});
+
+	it('starts Grok device login and disconnects with an optional warning', async () => {
+		const fetch = vi
+			.fn()
+			.mockResolvedValueOnce(
+				Response.json({
+					loginId: 'login-1',
+					verificationUrl: 'https://auth.x.ai/device',
+					userCode: 'ABCD-EFGH'
+				})
+			)
+			.mockResolvedValueOnce(Response.json({ warning: 'xAI could not revoke the saved session.' }));
+
+		vi.stubGlobal('fetch', fetch);
+		const api = createLocalClient('http://127.0.0.1:7731');
+
+		await expect(api.startGrokLogin('user-1')).resolves.toEqual({
+			loginId: 'login-1',
+			verificationUrl: 'https://auth.x.ai/device',
+			userCode: 'ABCD-EFGH'
+		});
+		await expect(api.disconnectGrok('user-1')).resolves.toBe(
+			'xAI could not revoke the saved session.'
+		);
+		expect(fetch).toHaveBeenNthCalledWith(
+			1,
+			'http://127.0.0.1:7731/api/grok/login/start',
+			expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
+		);
+		expect(fetch).toHaveBeenNthCalledWith(
+			2,
+			'http://127.0.0.1:7731/api/grok/disconnect',
+			expect.objectContaining({ method: 'POST', body: JSON.stringify({ userId: 'user-1' }) })
+		);
+	});
+});
+
 describe('running command controls', () => {
 	it('watches the thread scope and sends scoped termination requests', async () => {
 		const commands = [{ sessionId: '7', command: 'bun run dev', workdir: '/work', startedAt: 100 }];

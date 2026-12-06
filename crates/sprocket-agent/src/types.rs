@@ -19,6 +19,7 @@ pub enum CompletionProvider {
     Spikonado,
     Openai,
     Chatgpt,
+    Grok,
     Claude,
     #[serde(rename = "opencode-go")]
     OpencodeGo,
@@ -29,14 +30,16 @@ pub enum CompletionProvider {
     Muse,
     Morph,
     Google,
+    Xai,
     Vertex,
 }
 
 impl CompletionProvider {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 15] = [
         Self::Spikonado,
         Self::Openai,
         Self::Chatgpt,
+        Self::Grok,
         Self::Claude,
         Self::OpencodeGo,
         Self::Anthropic,
@@ -46,6 +49,7 @@ impl CompletionProvider {
         Self::Muse,
         Self::Morph,
         Self::Google,
+        Self::Xai,
         Self::Vertex,
     ];
 
@@ -67,6 +71,7 @@ impl CompletionProvider {
         let models_dev_provider = match self {
             Self::Spikonado => return route.served_by_gateway.then_some(model),
             Self::Openai | Self::Chatgpt => return (route.vendor == "openai").then_some(model),
+            Self::Xai | Self::Grok => return (route.vendor == "xai").then_some(model),
             Self::Muse => return (route.vendor == "meta").then_some(model),
             Self::Claude | Self::Anthropic => "anthropic",
             Self::Vercel => "vercel",
@@ -121,6 +126,7 @@ impl CompletionProvider {
             Self::Spikonado => "spikonado",
             Self::Openai => "openai",
             Self::Chatgpt => "chatgpt",
+            Self::Grok => "grok",
             Self::Claude => "claude",
             Self::OpencodeGo => "opencode-go",
             Self::Anthropic => "anthropic",
@@ -130,6 +136,7 @@ impl CompletionProvider {
             Self::Muse => "muse",
             Self::Morph => "morph",
             Self::Google => "google",
+            Self::Xai => "xai",
             Self::Vertex => "vertex",
         }
     }
@@ -140,6 +147,7 @@ impl CompletionProvider {
             Self::Spikonado => "Spikonado",
             Self::Openai => "OpenAI API",
             Self::Chatgpt => "ChatGPT Subscription",
+            Self::Grok => "Grok Subscription",
             Self::Claude => "Claude Subscription",
             Self::OpencodeGo => "OpenCode Go",
             Self::Anthropic => "Anthropic API",
@@ -149,6 +157,7 @@ impl CompletionProvider {
             Self::Muse => "Muse Code Subscription",
             Self::Morph => "Morph",
             Self::Google => "Gemini API",
+            Self::Xai => "xAI API",
             Self::Vertex => "Google Vertex AI",
         }
     }
@@ -214,9 +223,22 @@ pub trait CliLocator: Send + Sync {
 }
 
 #[derive(Clone)]
+pub struct GrokAccess {
+    pub access_token: String,
+    pub expires_at: u64,
+}
+
+pub trait GrokCredentials: Send + Sync {
+    /// Expiry uses Unix milliseconds.
+    fn credential(&self) -> BoxFuture<'_, anyhow::Result<GrokAccess>>;
+}
+
+#[derive(Clone)]
 pub struct RunAgentRequest {
     /// Required for ChatGPT runs.
     pub chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
+    /// Required for Grok subscription runs.
+    pub grok_credentials: Option<Arc<dyn GrokCredentials>>,
     pub claude_code: crate::claude_code::ClaudeCode,
     pub muse: crate::muse::Muse,
     pub allow_interaction: bool,

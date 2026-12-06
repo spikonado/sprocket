@@ -29,6 +29,8 @@ fn providers_address_catalog_models_by_their_own_ids() {
     assert_eq!(id(CompletionProvider::Muse), None);
     assert_eq!(id(CompletionProvider::Vertex), Some("claude-opus-5-5"));
     assert_eq!(id(CompletionProvider::Google), None);
+    assert_eq!(id(CompletionProvider::Xai), None);
+    assert_eq!(id(CompletionProvider::Grok), None);
 
     route.vendor = "deepseek".to_string();
     assert!(!CompletionProvider::Vertex.serves(&route));
@@ -44,6 +46,17 @@ fn providers_address_catalog_models_by_their_own_ids() {
         Some("muse-wonder-full-1.0")
     );
     assert!(!CompletionProvider::Spikonado.serves(&meta));
+
+    let grok: ModelRoute = serde_json::from_value(serde_json::json!({"provider": "xai"})).unwrap();
+    assert_eq!(
+        CompletionProvider::Grok.model_id("grok-4.7", &grok),
+        Some("grok-4.7")
+    );
+    assert_eq!(
+        CompletionProvider::Xai.model_id("grok-4.7", &grok),
+        Some("grok-4.7")
+    );
+    assert!(!CompletionProvider::Openai.serves(&grok));
 }
 
 #[test]

@@ -387,6 +387,22 @@ const museLoginStartSchema = z.object({
 	userCode: z.string()
 });
 
+const grokLoginStartSchema = z.object({
+	loginId: z.string(),
+	verificationUrl: z.string(),
+	userCode: z.string()
+});
+
+const grokStatusSchema = z.object({
+	connected: z.boolean(),
+	account: z.string().nullable(),
+	loginAvailable: z.boolean(),
+	error: z.string().optional(),
+	login: grokLoginStartSchema.optional()
+});
+
+const grokDisconnectSchema = z.object({ warning: z.string().nullable() });
+
 function parseProjectAttachment(
 	attachment: z.infer<typeof projectAttachmentSchema>
 ): ProjectAttachment {
@@ -979,6 +995,27 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId, loginId })
 			});
+		},
+		fetchGrokStatus: async (userId) =>
+			await request(`/api/grok?${new URLSearchParams({ userId }).toString()}`, grokStatusSchema),
+		startGrokLogin: async (userId) =>
+			await request('/api/grok/login/start', grokLoginStartSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
+			}),
+		cancelGrokLogin: async (userId, loginId) => {
+			await transport.response('/api/grok/login/cancel', {
+				method: 'POST',
+				body: JSON.stringify({ userId, loginId })
+			});
+		},
+		disconnectGrok: async (userId) => {
+			const { warning } = await request('/api/grok/disconnect', grokDisconnectSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
+			});
+
+			return warning;
 		}
 	};
 }

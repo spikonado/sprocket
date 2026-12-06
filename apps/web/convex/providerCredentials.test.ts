@@ -102,6 +102,11 @@ describe('provider credentials', () => {
 			provider: 'google',
 			url: 'https://generativelanguage.googleapis.com/v1beta/models',
 			headers: { 'x-goog-api-key': 'sk-user' }
+		},
+		{
+			provider: 'xai',
+			url: 'https://api.x.ai/v1/models',
+			headers: { authorization: 'Bearer sk-user' }
 		}
 	] as const)('validates and stores a $provider key without returning it', async (expected) => {
 		const t = initConvexTest();
@@ -275,6 +280,7 @@ describe('provider credentials', () => {
 			opencodeGo: false,
 			morph: false,
 			google: false,
+			xai: false,
 			vertex: false
 		});
 
@@ -321,6 +327,7 @@ describe('provider credentials', () => {
 			opencodeGo: false,
 			morph: false,
 			google: false,
+			xai: false,
 			vertex: false
 		});
 
@@ -340,6 +347,7 @@ describe('provider credentials', () => {
 			opencodeGo: false,
 			morph: false,
 			google: false,
+			xai: false,
 			vertex: false
 		});
 		expect(await asUser.query(api.uiPreferences.getMyProviderOrder, {})).toEqual([

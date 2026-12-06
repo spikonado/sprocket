@@ -16,6 +16,7 @@ export const apiKeyProviders: readonly ApiKeyProvider[] = [
 	'morph',
 	'anthropic',
 	'google',
+	'xai',
 	'vertex',
 	'openai',
 	'opencode',
@@ -40,6 +41,7 @@ const keyPlaceholders: Record<ApiKeyProvider, string> = {
 	'opencode-go': 'oc_sk_…',
 	morph: 'sk-…',
 	google: 'AIza…',
+	xai: 'xai-…',
 	vertex: '{"type": "service_account", …}'
 };
 

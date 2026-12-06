@@ -40,7 +40,7 @@ pub use run::{AgentRun, finalize_failed_start, run_agent, start_agent_run};
 pub use run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
 pub use types::CompletionProvider;
 pub use types::RunAgentRequest;
-pub use types::{ChatGptAccess, ChatGptCredentials, CliLocator};
+pub use types::{ChatGptAccess, ChatGptCredentials, CliLocator, GrokAccess, GrokCredentials};
 
 pub(crate) fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};

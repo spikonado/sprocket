@@ -7,6 +7,7 @@ import type {
 	ChatGptBrowserLoginStart,
 	ChatGptStatus,
 	ClaudeCodeStatus,
+	GrokStatus,
 	LocalApi,
 	MuseStatus
 } from '$lib/types/sprocket';
@@ -14,6 +15,7 @@ import type { CompletionProvider } from '@convex/lib/validators';
 import ApiKeyCard, { apiKeyProviders, type ApiKeyProvider } from './api-key-card';
 import ClaudeSubscriptionCard from './claude-subscription-card';
 import { ExternalTextLink } from './device-sign-in';
+import GrokSubscriptionCard from './grok-subscription-card';
 import MuseSubscriptionCard from './muse-subscription-card';
 
 type ProviderConfigurationChange = {
@@ -37,6 +39,9 @@ export default function SettingsCredentials({
 	claudeCodeStatusError,
 	museStatus,
 	museStatusError,
+	grokStatus,
+	grokLoading,
+	grokStatusError,
 	chatGptStatus,
 	chatGptLoading,
 	chatGptStatusError,
@@ -45,6 +50,7 @@ export default function SettingsCredentials({
 	onChatGptStatusChange,
 	onClaudeCodeStatusChange,
 	onMuseStatusChange,
+	onGrokStatusChange,
 	onConfigurationChange,
 	onProviderConnected,
 	onProviderRemoved
@@ -57,6 +63,9 @@ export default function SettingsCredentials({
 	claudeCodeStatusError: string | null;
 	museStatus: MuseStatus | null;
 	museStatusError: string | null;
+	grokStatus: GrokStatus | null;
+	grokLoading: boolean;
+	grokStatusError: string | null;
 	chatGptStatus: ChatGptStatus | null;
 	chatGptLoading: boolean;
 	chatGptStatusError: string | null;
@@ -65,6 +74,7 @@ export default function SettingsCredentials({
 	onChatGptStatusChange: (status: ChatGptStatus) => void;
 	onClaudeCodeStatusChange: (status: ClaudeCodeStatus) => void;
 	onMuseStatusChange: (status: MuseStatus) => void;
+	onGrokStatusChange: (status: GrokStatus) => void;
 	onConfigurationChange: (change: ProviderConfigurationChange) => void;
 	onProviderConnected: (provider: CompletionProvider) => void;
 	onProviderRemoved: (provider: CompletionProvider) => void;
@@ -559,6 +569,17 @@ export default function SettingsCredentials({
 					</p>
 				)}
 			</div>
+
+			<GrokSubscriptionCard
+				userId={userId}
+				localApi={localApi}
+				status={grokStatus}
+				loading={grokLoading}
+				statusError={grokStatusError}
+				onStatusChange={onGrokStatusChange}
+				onConnected={() => onProviderConnected('grok')}
+				onDisconnected={() => onProviderRemoved('grok')}
+			/>
 
 			<ClaudeSubscriptionCard
 				userId={userId}

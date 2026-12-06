@@ -48,6 +48,7 @@ const completionProviders: readonly CompletionProvider[] = [
 	'spikonado',
 	'openai',
 	'chatgpt',
+	'grok',
 	'claude',
 	'anthropic',
 	'vercel',
@@ -57,6 +58,7 @@ const completionProviders: readonly CompletionProvider[] = [
 	'muse',
 	'morph',
 	'google',
+	'xai',
 	'vertex'
 ];
 
@@ -439,7 +441,8 @@ const TRUSTED_LINK_DOMAINS = [
 	'openrouter.ai',
 	'vercel.com',
 	'opencode.ai',
-	'morphllm.com'
+	'morphllm.com',
+	'x.ai'
 ] as const;
 
 function isTrustedLinkUrl(urlString: string): boolean {

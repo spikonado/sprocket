@@ -191,6 +191,7 @@ pub(crate) struct AgentProvider {
     cache_write_ttl: Option<String>,
     chatgpt_client: Option<ChatGptClient>,
     chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
+    grok_credentials: Option<Arc<dyn crate::types::GrokCredentials>>,
     clis: LocalClis,
     cli_resume: Option<ResumePoint>,
     cwd: PathBuf,
@@ -282,6 +283,7 @@ impl AgentProvider {
         gateway_url: &str,
         chatgpt_client: Option<ChatGptClient>,
         chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
+        grok_credentials: Option<Arc<dyn crate::types::GrokCredentials>>,
         clis: LocalClis,
         cwd: PathBuf,
     ) -> Self {
@@ -319,6 +321,7 @@ impl AgentProvider {
             cache_write_ttl: capabilities.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client,
             chatgpt_credentials,
+            grok_credentials,
             clis,
             cli_resume: None,
             cwd,
@@ -423,6 +426,7 @@ impl AgentProvider {
             cache_write_ttl: switch.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client: self.chatgpt_client.clone(),
             chatgpt_credentials: self.chatgpt_credentials.clone(),
+            grok_credentials: self.grok_credentials.clone(),
             clis: self.clis.clone(),
             cli_resume: self.cli_resume.clone(),
             cwd: self.cwd.clone(),
@@ -618,13 +622,15 @@ impl AgentProvider {
             | CompletionProvider::Openrouter
             | CompletionProvider::Opencode
             | CompletionProvider::OpencodeGo
-            | CompletionProvider::Morph => {
+            | CompletionProvider::Morph
+            | CompletionProvider::Xai => {
                 let credential = runtime.issue_api_key(run_id, claim_id, provider).await?;
                 let gateway = match provider {
                     CompletionProvider::Vercel => ResponsesGateway::Vercel,
                     CompletionProvider::Opencode => ResponsesGateway::Opencode,
                     CompletionProvider::OpencodeGo => ResponsesGateway::OpencodeGo,
                     CompletionProvider::Morph => ResponsesGateway::Morph,
+                    CompletionProvider::Xai => ResponsesGateway::Xai,
                     _ => ResponsesGateway::Openrouter,
                 };
                 gateway_responses_model(
@@ -633,6 +639,21 @@ impl AgentProvider {
                     model,
                     self.model_route.vendor == "anthropic",
                     self.cache_write_ttl.as_deref(),
+                    base_instructions,
+                    &self.thread_id,
+                )
+            }
+            CompletionProvider::Grok => {
+                let credentials = self.grok_credentials.as_ref().ok_or_else(|| {
+                    anyhow!("Grok runs require the local Grok credential service.")
+                })?;
+                let access = credentials.credential().await?;
+                gateway_responses_model(
+                    ResponsesGateway::Xai,
+                    access.access_token,
+                    model,
+                    false,
+                    None,
                     base_instructions,
                     &self.thread_id,
                 )

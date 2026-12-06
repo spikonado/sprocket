@@ -4,7 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { api } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
-import type { ChatGptStatus, ClaudeCodeStatus, LocalApi, MuseStatus } from '$lib/types/sprocket';
+import type {
+	ChatGptStatus,
+	ClaudeCodeStatus,
+	GrokStatus,
+	LocalApi,
+	MuseStatus
+} from '$lib/types/sprocket';
 import SettingsCredentials from './settings-credentials';
 
 const noApiKeysSaved = {
@@ -16,6 +22,7 @@ const noApiKeysSaved = {
 	'opencode-go': false,
 	morph: false,
 	google: false,
+	xai: false,
 	vertex: false
 };
 
@@ -68,6 +75,15 @@ function museFixture(overrides: Partial<MuseStatus> = {}): MuseStatus {
 		installCommand: 'curl -fsSL https://muse.test/install.sh | bash',
 		account: null,
 		error: null,
+		...overrides
+	};
+}
+
+function grokFixture(overrides: Partial<GrokStatus> = {}): GrokStatus {
+	return {
+		connected: false,
+		account: null,
+		loginAvailable: true,
 		...overrides
 	};
 }
@@ -149,6 +165,10 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		installMuse: unused,
 		startMuseLogin: unused,
 		cancelMuseLogin: async () => {},
+		fetchGrokStatus: async () => grokFixture(),
+		startGrokLogin: unused,
+		cancelGrokLogin: async () => {},
+		disconnectGrok: unused,
 		...overrides
 	};
 }
@@ -160,6 +180,7 @@ function mount(
 		claudeTokenSaved = false,
 		claudeCodeStatus = claudeCodeFixture(),
 		museStatus = museFixture(),
+		grokStatus = grokFixture(),
 		chatGptStatus = statusFixture(),
 		localApi = createChatGptApi()
 	}: {
@@ -167,6 +188,7 @@ function mount(
 		claudeTokenSaved?: boolean;
 		claudeCodeStatus?: ClaudeCodeStatus;
 		museStatus?: MuseStatus;
+		grokStatus?: GrokStatus;
 		chatGptStatus?: ChatGptStatus;
 		localApi?: LocalApi;
 	} = {}
@@ -177,11 +199,13 @@ function mount(
 	const onChatGptStatusChange = vi.fn();
 	const onClaudeCodeStatusChange = vi.fn();
 	const onMuseStatusChange = vi.fn();
+	const onGrokStatusChange = vi.fn();
 
 	function Harness() {
 		const [status, setStatus] = useState(chatGptStatus);
 		const [claudeStatus, setClaudeStatus] = useState(claudeCodeStatus);
 		const [currentMuseStatus, setMuseStatus] = useState(museStatus);
+		const [currentGrokStatus, setGrokStatus] = useState(grokStatus);
 
 		return (
 			<SettingsCredentials
@@ -193,6 +217,9 @@ function mount(
 				claudeCodeStatusError={null}
 				museStatus={currentMuseStatus}
 				museStatusError={null}
+				grokStatus={currentGrokStatus}
+				grokLoading={false}
+				grokStatusError={null}
 				chatGptStatus={status}
 				chatGptLoading={false}
 				chatGptStatusError={null}
@@ -209,6 +236,10 @@ function mount(
 				onMuseStatusChange={(next) => {
 					setMuseStatus(next);
 					onMuseStatusChange(next);
+				}}
+				onGrokStatusChange={(next) => {
+					setGrokStatus(next);
+					onGrokStatusChange(next);
 				}}
 				onConfigurationChange={onConfigurationChange}
 				onProviderConnected={onProviderConnected}
@@ -230,7 +261,8 @@ function mount(
 		onProviderRemoved,
 		onChatGptStatusChange,
 		onClaudeCodeStatusChange,
-		onMuseStatusChange
+		onMuseStatusChange,
+		onGrokStatusChange
 	};
 }
 
@@ -270,6 +302,43 @@ it('shows the Claude Code install command and installs it from the button', asyn
 	expect(install).toHaveBeenCalledWith('user-a');
 	expect(view.onClaudeCodeStatusChange).toHaveBeenCalledWith(installing);
 	expect(screen.queryByRole('button', { name: 'Sign in with Claude' })).toBeNull();
+});
+
+it('signs in to Grok with a device code and waits until Grok is connected', async () => {
+	vi.useFakeTimers();
+	const ready = grokFixture({ connected: true, account: 'a@x.ai' });
+
+	const fetchGrokStatus = vi
+		.fn<() => Promise<GrokStatus>>()
+		.mockResolvedValueOnce(grokFixture())
+		.mockResolvedValue(ready);
+
+	const view = mount(new ConvexTestClient(), {
+		localApi: createChatGptApi({
+			startGrokLogin: async () => ({
+				loginId: 'login-1',
+				verificationUrl: 'https://accounts.x.ai/device',
+				userCode: 'ABCD-EFGH'
+			}),
+			fetchGrokStatus
+		})
+	});
+
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	});
+	expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
+	expect(screen.getByRole('link', { name: 'Open accounts.x.ai' })).toHaveProperty(
+		'href',
+		'https://accounts.x.ai/device'
+	);
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(4_000);
+	});
+	expect(view.onGrokStatusChange).toHaveBeenLastCalledWith(ready);
+	expect(view.onProviderConnected).toHaveBeenCalledWith('grok');
+	expect(screen.getByText('Connected as a@x.ai')).toBeTruthy();
+	expect(screen.queryByText('ABCD-EFGH')).toBeNull();
 });
 
 it('signs in to Muse with a device code and waits until Muse is ready', async () => {
@@ -681,6 +750,9 @@ it('starts a fresh login after the signed-in user changes', async () => {
 				claudeCodeStatusError={null}
 				museStatus={museFixture()}
 				museStatusError={null}
+				grokStatus={grokFixture()}
+				grokLoading={false}
+				grokStatusError={null}
 				chatGptStatus={statusFixture()}
 				chatGptLoading={false}
 				chatGptStatusError={null}
@@ -689,6 +761,7 @@ it('starts a fresh login after the signed-in user changes', async () => {
 				onChatGptStatusChange={() => {}}
 				onClaudeCodeStatusChange={() => {}}
 				onMuseStatusChange={() => {}}
+				onGrokStatusChange={() => {}}
 				onConfigurationChange={() => {}}
 				onProviderConnected={() => {}}
 				onProviderRemoved={() => {}}
