@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
@@ -32,57 +32,137 @@ use crate::mcp_store::{McpServer, McpTransport};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
+type SharedProcess = Arc<tokio::sync::Mutex<Process>>;
+type IntegrationProcesses = Arc<tokio::sync::Mutex<Vec<Weak<tokio::sync::Mutex<Process>>>>>;
+
+#[derive(Default)]
+pub(crate) struct LocalMcpProcesses {
+    integrations: Mutex<HashMap<String, IntegrationProcesses>>,
+}
+
+impl LocalMcpProcesses {
+    pub(crate) async fn lock(&self, id: &str) -> LocalMcpGuard {
+        let processes = self
+            .integrations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .entry(id.to_owned())
+            .or_default()
+            .clone();
+        LocalMcpGuard(processes.lock_owned().await)
+    }
+}
+
+pub(crate) struct LocalMcpGuard(
+    tokio::sync::OwnedMutexGuard<Vec<Weak<tokio::sync::Mutex<Process>>>>,
+);
+
+impl LocalMcpGuard {
+    fn register(&mut self, process: &SharedProcess) {
+        self.0.retain(|process| process.strong_count() > 0);
+        self.0.push(Arc::downgrade(process));
+    }
+
+    pub(crate) async fn stop(&mut self) -> anyhow::Result<()> {
+        for process in self.0.iter().filter_map(Weak::upgrade) {
+            let mut process = process.lock().await;
+            if let Err(error) = process.child.start_kill()
+                && process.child.try_wait()?.is_none()
+            {
+                return Err(error.into());
+            }
+            tokio::time::timeout(REQUEST_TIMEOUT, process.child.wait())
+                .await
+                .context("MCP process did not stop; installed files were kept")??;
+            process.stopped = true;
+        }
+        self.0.clear();
+        Ok(())
+    }
+}
+
 pub(crate) struct McpClient {
     service: RunningService<RoleClient, Handler>,
-    _process: Option<Process>,
-    _lease: Option<std::fs::File>,
+    _process: Option<SharedProcess>,
 }
 
 impl McpClient {
     pub(crate) async fn connect(host: &Host, server: &McpServer) -> anyhow::Result<Self> {
-        tokio::time::timeout(REQUEST_TIMEOUT, async {
-            let id = server.connector.id.clone();
-            let secrets = host.mcp.run(move |store| store.secrets(&id)).await?;
-            match &server.connector.transport {
-                McpTransport::Stdio { command, args, .. } => {
+        let id = server.connector.id.clone();
+        match &server.connector.transport {
+            McpTransport::Stdio { command, args, .. } => {
+                let mut processes = tokio::time::timeout(
+                    REQUEST_TIMEOUT,
+                    host.local_mcp_processes.lock(&server.connector.id),
+                )
+                .await
+                .with_context(|| {
+                    format!(
+                        "MCP process gate did not become free within {} seconds",
+                        REQUEST_TIMEOUT.as_secs()
+                    )
+                })?;
+                tokio::time::timeout(REQUEST_TIMEOUT, async {
+                    let secrets = host
+                        .mcp
+                        .run({
+                            let id = id.clone();
+                            move |store| store.secrets(&id)
+                        })
+                        .await?;
+                    if let Some(installer) = crate::integration::built_in(&server.connector.id)
+                        .and_then(|bundle| host.integration_installer(bundle))
+                    {
+                        anyhow::ensure!(
+                            installer.ready().await,
+                            "Integration is not installed or is being changed"
+                        );
+                    }
                     let mut environment = host.tool_environment();
                     environment.extend(host.kicad.environment());
                     environment.extend(secrets.into_iter().map(|(k, v)| (k.into(), v.into())));
-                    let (mut command, lease) =
-                        stdio_command(host, server, command, &environment).await?;
+                    let mut command = stdio_command(host, server, command, &environment)?;
                     command.args(args).envs(environment);
                     let (process, transport) = spawn_process(command)?;
-                    let mut client = Self::serve(transport, Some(process)).await?;
-                    client._lease = lease;
-                    Ok(client)
-                }
-                McpTransport::Http { url, .. } => {
-                    let url = loopback_http_url(url)?;
-                    let headers = secrets
-                        .into_iter()
-                        .map(|(name, value)| {
-                            Ok((
-                                reqwest::header::HeaderName::from_bytes(name.as_bytes())?,
-                                reqwest::header::HeaderValue::from_str(&value)?,
-                            ))
-                        })
-                        .collect::<anyhow::Result<_>>()?;
-                    let transport = StreamableHttpClientTransport::with_client(
-                        http_client()?,
-                        StreamableHttpClientTransportConfig::with_uri(url.as_str())
-                            .custom_headers(headers),
-                    );
-                    Self::serve(transport, None).await
-                }
+                    let process = Arc::new(tokio::sync::Mutex::new(process));
+                    processes.register(&process);
+                    Self::serve(transport, Some(process)).await
+                })
+                .await
+                .with_context(|| {
+                    format!(
+                        "MCP server did not connect within {} seconds",
+                        REQUEST_TIMEOUT.as_secs()
+                    )
+                })?
             }
-        })
-        .await
-        .with_context(|| {
-            format!(
-                "MCP server did not connect within {} seconds",
-                REQUEST_TIMEOUT.as_secs()
-            )
-        })?
+            McpTransport::Http { url, .. } => tokio::time::timeout(REQUEST_TIMEOUT, async {
+                let secrets = host.mcp.run(move |store| store.secrets(&id)).await?;
+                let url = loopback_http_url(url)?;
+                let headers = secrets
+                    .into_iter()
+                    .map(|(name, value)| {
+                        Ok((
+                            reqwest::header::HeaderName::from_bytes(name.as_bytes())?,
+                            reqwest::header::HeaderValue::from_str(&value)?,
+                        ))
+                    })
+                    .collect::<anyhow::Result<_>>()?;
+                let transport = StreamableHttpClientTransport::with_client(
+                    http_client()?,
+                    StreamableHttpClientTransportConfig::with_uri(url.as_str())
+                        .custom_headers(headers),
+                );
+                Self::serve(transport, None).await
+            })
+            .await
+            .with_context(|| {
+                format!(
+                    "MCP server did not connect within {} seconds",
+                    REQUEST_TIMEOUT.as_secs()
+                )
+            })?,
+        }
         .with_context(|| {
             format!(
                 "Could not connect to MCP server '{}'",
@@ -137,7 +217,7 @@ impl McpClient {
         .context("Could not connect to remote MCP server")
     }
 
-    async fn serve<T, E, A>(transport: T, process: Option<Process>) -> anyhow::Result<Self>
+    async fn serve<T, E, A>(transport: T, process: Option<SharedProcess>) -> anyhow::Result<Self>
     where
         T: IntoTransport<RoleClient, E, A>,
         E: std::error::Error + Send + Sync + 'static,
@@ -184,7 +264,6 @@ impl McpClient {
         Ok(Self {
             service,
             _process: process,
-            _lease: None,
         })
     }
 
@@ -675,11 +754,16 @@ impl ClientHandler for Handler {
     }
 }
 
-struct Process(Box<dyn ChildWrapper>);
+struct Process {
+    child: Box<dyn ChildWrapper>,
+    stopped: bool,
+}
 
 impl Drop for Process {
     fn drop(&mut self) {
-        let _ = self.0.start_kill();
+        if !self.stopped {
+            let _ = self.child.start_kill();
+        }
     }
 }
 
@@ -705,8 +789,11 @@ fn spawn_process(
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null());
-    let mut process = Process(command.spawn()?);
-    let child = process.0.inner_mut();
+    let mut process = Process {
+        child: command.spawn()?,
+        stopped: false,
+    };
+    let child = process.child.inner_mut();
     let stdout = child
         .stdout()
         .take()
@@ -736,18 +823,17 @@ fn environment_value(environment: &[(OsString, OsString)], name: &str) -> Option
         .or_else(|| std::env::var_os(name))
 }
 
-async fn stdio_command(
+fn stdio_command(
     host: &Host,
     server: &McpServer,
     command: &str,
     environment: &[(OsString, OsString)],
-) -> anyhow::Result<(tokio::process::Command, Option<std::fs::File>)> {
+) -> anyhow::Result<tokio::process::Command> {
     let installer = crate::integration::built_in(&server.connector.id)
         .and_then(|bundle| bundle.installer.as_deref());
     let executable = match installer {
         Some("convex") => {
-            let (command, lease) = host.convex_integration.mcp_command().await?;
-            return Ok((command, Some(lease)));
+            return host.convex_integration.mcp_command();
         }
         Some("solidcraft") => host
             .solidcraft
@@ -755,7 +841,7 @@ async fn stdio_command(
             .join(format!("{command}{}", std::env::consts::EXE_SUFFIX)),
         _ => resolve_command(command, environment)?,
     };
-    Ok((tokio::process::Command::new(executable), None))
+    Ok(tokio::process::Command::new(executable))
 }
 
 pub(crate) fn resolve_command(

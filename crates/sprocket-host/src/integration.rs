@@ -240,11 +240,18 @@ impl Host {
     }
 
     pub async fn install_integration(&self, id: &str) -> anyhow::Result<()> {
-        self.software_installer(id)?.install_or_update().await
+        let software = self.software_installer(id)?;
+        let bundle = bundle(id).expect("software installer has a bundle");
+        let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
+        software.install_or_update().await
     }
 
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
-        self.software_installer(id)?.uninstall().await
+        let software = self.software_installer(id)?;
+        let bundle = bundle(id).expect("software installer has a bundle");
+        let mut processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
+        processes.stop().await?;
+        software.uninstall().await
     }
 
     fn software_installer(&self, id: &str) -> anyhow::Result<&dyn Software> {
