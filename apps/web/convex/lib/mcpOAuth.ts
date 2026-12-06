@@ -421,7 +421,11 @@ export async function requestTokens(
 
 const OFFLINE_ACCESS_SCOPES = ['offline_access', 'offline.access'] as const;
 
-/** Adds each refresh-token scope the authorization server lists that the request omitted. */
+/**
+ * Adds each refresh-token scope the authorization server lists that the request omitted.
+ * An empty request stays empty so authorize can omit `scope` and keep the server default;
+ * sending only a refresh scope would replace that default.
+ */
 export function withOfflineAccess(scopes: string[], supported: string[] | undefined): string[] {
 	if (scopes.length === 0 || !supported?.length) return scopes;
 

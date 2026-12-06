@@ -830,6 +830,58 @@ it('explains X Native App setup when the catalog entry needs a client ID', async
 	);
 });
 
+it('keeps the callback URL when a later setup attempt fails', async () => {
+	const entry = remoteMcpIntegration('built-in:linear');
+
+	if (!entry) throw new Error('Missing catalog entry.');
+
+	const convex = client();
+	const server = remoteServer({
+		integrationId: entry.integrationId,
+		name: undefined,
+		url: entry.url
+	});
+	const addRemote = vi.fn(async () => null);
+
+	convex.handleAction(api.mcpServers.add, addRemote);
+	convex.handleAction(api.mcpServers.startOAuth, async () => {
+		throw new ConvexError({
+			code: 'client_required',
+			message: 'Enter your client ID.',
+			callbackUrl: 'https://sprocket-test.convex.site/oauth/mcp/callback'
+		});
+	});
+	const popup = { location: { replace: vi.fn() }, close: vi.fn(), opener: window };
+	const open = vi.fn(() => popup);
+
+	vi.stubGlobal('open', open);
+	vi.stubGlobal('sprocketDesktopBridge', undefined);
+
+	renderConnectors(convex, null);
+	fireEvent.change(screen.getByRole('searchbox', { name: 'Search integrations' }), {
+		target: { value: entry.name }
+	});
+	fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${entry.name}`) }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
+	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
+	expect(await screen.findByLabelText('Callback URL')).toHaveProperty(
+		'value',
+		'https://sprocket-test.convex.site/oauth/mcp/callback'
+	);
+
+	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
+	open.mockImplementation(() => null);
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+	await waitFor(() =>
+		expect(screen.getByRole('alert').textContent).toContain('Allow popups')
+	);
+	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
+		'value',
+		'https://sprocket-test.convex.site/oauth/mcp/callback'
+	);
+});
+
 it.each(['oauth', 'none'] as const)(
 	'settles a catalog request after its %s connection completes',
 	async (auth) => {

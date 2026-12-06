@@ -86,9 +86,14 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 				caught instanceof ConvexError ? clientRequiredError.safeParse(caught.data) : null;
 
 			const requiresClient = required?.success === true;
+			const stayOnClient = requiresClient || needsClient;
 
-			setCallbackUrl(required?.success ? (required.data.callbackUrl ?? null) : null);
-			setStatus(requiresClient || needsClient ? 'client_required' : 'ready');
+			setCallbackUrl((current) => {
+				if (required?.success) return required.data.callbackUrl ?? current;
+
+				return stayOnClient ? current : null;
+			});
+			setStatus(stayOnClient ? 'client_required' : 'ready');
 			setError(caughtMessage.parse(caught) || 'Couldn’t start sign-in.');
 		}
 	}

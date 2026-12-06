@@ -31,9 +31,13 @@ type TokenHandler = (params: URLSearchParams) => Response;
 
 function oauthServer(
 	metadata: Record<string, string | boolean | string[]>,
-	onToken: TokenHandler = () => new Response(null, { status: 500 })
+	onToken: TokenHandler = () => new Response(null, { status: 500 }),
+	resourceScope = 'issues:read'
 ) {
 	let registrations = 0;
+	const challenge = resourceScope
+		? `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="${resourceScope}"`
+		: 'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"';
 
 	const handler: FetchHandler = (url, init) => {
 		switch (`${init?.method ?? 'GET'} ${url.href}`) {
@@ -41,7 +45,7 @@ function oauthServer(
 				return new Response(null, {
 					status: 401,
 					headers: {
-						'www-authenticate': `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="issues:read"`
+						'www-authenticate': challenge
 					}
 				});
 			case 'GET https://mcp.example.com/.well-known/oauth-protected-resource/mcp':
@@ -230,6 +234,23 @@ describe('remote MCP servers', () => {
 			);
 		}
 	);
+
+	it('omits scope when the resource lists none, even if the AS lists a refresh scope', async () => {
+		stubVault(
+			oauthServer(
+				{
+					client_id_metadata_document_supported: true,
+					scopes_supported: ['offline.access']
+				},
+				undefined,
+				''
+			).handler
+		);
+		const t = initConvexTest();
+		await seedServer(t, 'no-resource-scope');
+
+		expect((await startOAuth(t, 'no-resource-scope')).get('scope')).toBeNull();
+	});
 
 	it('accepts each authorization response once and only before it expires', async () => {
 		const vault = stubVault(
