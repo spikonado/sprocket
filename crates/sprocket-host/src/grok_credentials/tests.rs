@@ -121,7 +121,7 @@ async fn connected(service: &GrokService, user: &str) -> ServiceStatus {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             let status = service.status(user).await.unwrap();
-            if status.connected || status.error.is_some() {
+            if status.login.is_none() && (status.connected || status.error.is_some()) {
                 return status;
             }
             tokio::task::yield_now().await;

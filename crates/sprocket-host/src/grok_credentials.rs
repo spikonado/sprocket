@@ -219,6 +219,12 @@ impl GrokService {
             .unwrap_or_else(|| device.verification_uri.clone());
         let user_code = device.user_code.clone();
         let expires_at = now_secs().saturating_add(device.expires_in.unwrap_or(300).max(30));
+        let started = LoginStart {
+            login_id: login_id.clone(),
+            verification_url: verification_url.clone(),
+            user_code: user_code.clone(),
+        };
+        let mut logins = self.logins.lock().await;
         let waiter = self.spawn_poll(
             user.to_owned(),
             login_id.clone(),
@@ -226,12 +232,7 @@ impl GrokService {
             expires_at,
             poll_interval(device.interval),
         );
-        let started = LoginStart {
-            login_id: login_id.clone(),
-            verification_url: verification_url.clone(),
-            user_code: user_code.clone(),
-        };
-        self.logins.lock().await.insert(
+        logins.insert(
             user.to_owned(),
             Login {
                 id: login_id,
