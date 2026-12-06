@@ -20,7 +20,8 @@ test('integration search discovers capabilities kept in keywords alongside descr
 		['solidcraft', ['cad', 'geometry']],
 		['composio', ['ai', 'agents', 'tool-calling']],
 		['convex', ['backend', 'insights']],
-		['elevenlabs', ['generate', 'speech']]
+		['elevenlabs', ['generate', 'speech']],
+		['x', ['twitter', 'tweets']]
 	] as const) {
 		const matches = integrationCatalog.filter((entry) => matchesIntegration(entry, [...keywords]));
 		assert.ok(

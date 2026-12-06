@@ -206,9 +206,30 @@ describe('remote MCP servers', () => {
 
 		stubVault(oauthServer({}).handler);
 		await expect(startOAuth(t, 'none')).rejects.toMatchObject({
-			data: { code: 'client_required' }
+			data: {
+				code: 'client_required',
+				callbackUrl: `${SITE_URL}/oauth/mcp/callback`
+			}
 		});
 	});
+
+	it.each(['offline_access', 'offline.access'] as const)(
+		'requests %s when that is the refresh scope the server lists',
+		async (refresh) => {
+			stubVault(
+				oauthServer({
+					client_id_metadata_document_supported: true,
+					scopes_supported: ['issues:read', refresh]
+				}).handler
+			);
+			const t = initConvexTest();
+			await seedServer(t, `refresh-${refresh}`);
+
+			expect((await startOAuth(t, `refresh-${refresh}`)).get('scope')).toBe(
+				`issues:read ${refresh}`
+			);
+		}
+	);
 
 	it('accepts each authorization response once and only before it expires', async () => {
 		const vault = stubVault(

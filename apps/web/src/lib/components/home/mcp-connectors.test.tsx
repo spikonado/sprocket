@@ -736,7 +736,11 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 			) => Promise<{ authorizationUrl: string }>
 		>()
 		.mockRejectedValueOnce(
-			new ConvexError({ code: 'client_required', message: 'Enter your client ID.' })
+			new ConvexError({
+				code: 'client_required',
+				message: 'Enter your client ID.',
+				callbackUrl: 'https://sprocket-test.convex.site/oauth/mcp/callback'
+			})
 		)
 		.mockResolvedValue({ authorizationUrl: 'https://auth.linear.test/authorize' });
 
@@ -752,6 +756,10 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	expect(startOAuth).not.toHaveBeenCalled();
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
 	expect(await screen.findByLabelText('Client ID')).toBeTruthy();
+	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
+		'value',
+		'https://sprocket-test.convex.site/oauth/mcp/callback'
+	);
 	expect(addRemote).toHaveBeenCalledWith({ integrationId: entry.integrationId });
 	expect(startOAuth).toHaveBeenCalledWith({ integrationId: server.integrationId });
 	expect(screen.getAllByText(entry.name)).toHaveLength(1);
@@ -771,6 +779,55 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	expect(
 		within(screen.getByRole('list', { name: 'Available integrations' })).queryByText(entry.name)
 	).toBeNull();
+});
+
+it('explains X Native App setup when the catalog entry needs a client ID', async () => {
+	const entry = remoteMcpIntegration('built-in:x');
+
+	if (!entry) throw new Error('Missing catalog entry.');
+
+	const convex = client();
+
+	const server = remoteServer({
+		integrationId: entry.integrationId,
+		name: undefined,
+		url: entry.url
+	});
+
+	const addRemote = vi.fn(async () => null);
+
+	convex.handleAction(api.mcpServers.add, addRemote);
+	convex.handleAction(api.mcpServers.startOAuth, async () => {
+		throw new ConvexError({
+			code: 'client_required',
+			message: 'Enter your client ID.',
+			callbackUrl: 'https://rosy-warthog-871.convex.site/oauth/mcp/callback'
+		});
+	});
+	vi.stubGlobal(
+		'open',
+		vi.fn(() => ({ location: { replace: vi.fn() }, close: vi.fn(), opener: window }))
+	);
+	vi.stubGlobal('sprocketDesktopBridge', undefined);
+
+	renderConnectors(convex, null);
+	fireEvent.change(screen.getByRole('searchbox', { name: 'Search integrations' }), {
+		target: { value: 'twitter' }
+	});
+	fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${entry.name}`) }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
+	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
+
+	expect(await screen.findByRole('link', { name: 'X Developer Console' })).toHaveProperty(
+		'href',
+		'https://developer.x.com/'
+	);
+	expect(screen.getByText(/Native App/)).toBeTruthy();
+	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
+		'value',
+		'https://rosy-warthog-871.convex.site/oauth/mcp/callback'
+	);
 });
 
 it.each(['oauth', 'none'] as const)(

@@ -418,3 +418,16 @@ export async function requestTokens(
 	await discard(response);
 	throw new ConvexError(`${url.origin} couldn't issue a token. Try again in a moment.`);
 }
+
+const OFFLINE_ACCESS_SCOPES = ['offline_access', 'offline.access'] as const;
+
+/** Adds each refresh-token scope the authorization server lists that the request omitted. */
+export function withOfflineAccess(scopes: string[], supported: string[] | undefined): string[] {
+	if (scopes.length === 0 || !supported?.length) return scopes;
+
+	const extra = OFFLINE_ACCESS_SCOPES.filter(
+		(scope) => supported.includes(scope) && !scopes.includes(scope)
+	);
+
+	return extra.length === 0 ? scopes : [...scopes, ...extra];
+}
