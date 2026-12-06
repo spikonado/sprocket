@@ -56,6 +56,41 @@ async fn uninstall_stops_all_local_mcp_processes_before_removing_software() {
     assert!(!host.convex_integration.ready().await);
 }
 
+#[tokio::test(start_paused = true)]
+async fn stdio_connect_times_out_waiting_for_the_process_gate() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::load(crate::HostConfig {
+        data_dir: directory.path().into(),
+        convex_deployment_url: "https://example.convex.cloud".into(),
+        native_login_callback_url: "http://localhost/auth/callback".into(),
+        browser_sessions: None,
+        temporary: true,
+    })
+    .unwrap();
+    let server = host.mcp.get("built-in:local:solidcraft").unwrap();
+    let _gate = host.local_mcp_processes.lock(&server.connector.id).await;
+    let connect = McpClient::connect(&host, &server);
+    tokio::pin!(connect);
+    assert!(matches!(
+        futures::poll!(&mut connect),
+        std::task::Poll::Pending
+    ));
+    tokio::time::advance(REQUEST_TIMEOUT).await;
+    let error = match connect.await {
+        Ok(_) => panic!("connect succeeded while the process gate was held"),
+        Err(error) => error,
+    };
+    let message = error.to_string();
+    assert!(
+        message.contains("process gate"),
+        "expected a process-gate timeout, got {message}"
+    );
+    assert!(
+        !message.contains("did not connect"),
+        "handshake timeout should not start until the process gate is free: {message}"
+    );
+}
+
 impl Wire {
     async fn read(&mut self) -> Value {
         let mut line = String::new();

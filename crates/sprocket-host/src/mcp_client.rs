@@ -88,12 +88,28 @@ pub(crate) struct McpClient {
 
 impl McpClient {
     pub(crate) async fn connect(host: &Host, server: &McpServer) -> anyhow::Result<Self> {
-        tokio::time::timeout(REQUEST_TIMEOUT, async {
-            let id = server.connector.id.clone();
-            let secrets = host.mcp.run(move |store| store.secrets(&id)).await?;
-            match &server.connector.transport {
-                McpTransport::Stdio { command, args, .. } => {
-                    let mut processes = host.local_mcp_processes.lock(&server.connector.id).await;
+        let id = server.connector.id.clone();
+        match &server.connector.transport {
+            McpTransport::Stdio { command, args, .. } => {
+                let mut processes = tokio::time::timeout(
+                    REQUEST_TIMEOUT,
+                    host.local_mcp_processes.lock(&server.connector.id),
+                )
+                .await
+                .with_context(|| {
+                    format!(
+                        "MCP process gate did not become free within {} seconds",
+                        REQUEST_TIMEOUT.as_secs()
+                    )
+                })?;
+                tokio::time::timeout(REQUEST_TIMEOUT, async {
+                    let secrets = host
+                        .mcp
+                        .run({
+                            let id = id.clone();
+                            move |store| store.secrets(&id)
+                        })
+                        .await?;
                     if let Some(installer) = crate::integration::built_in(&server.connector.id)
                         .and_then(|bundle| host.integration_installer(bundle))
                     {
@@ -111,34 +127,42 @@ impl McpClient {
                     let process = Arc::new(tokio::sync::Mutex::new(process));
                     processes.register(&process);
                     Self::serve(transport, Some(process)).await
-                }
-                McpTransport::Http { url, .. } => {
-                    let url = loopback_http_url(url)?;
-                    let headers = secrets
-                        .into_iter()
-                        .map(|(name, value)| {
-                            Ok((
-                                reqwest::header::HeaderName::from_bytes(name.as_bytes())?,
-                                reqwest::header::HeaderValue::from_str(&value)?,
-                            ))
-                        })
-                        .collect::<anyhow::Result<_>>()?;
-                    let transport = StreamableHttpClientTransport::with_client(
-                        http_client()?,
-                        StreamableHttpClientTransportConfig::with_uri(url.as_str())
-                            .custom_headers(headers),
-                    );
-                    Self::serve(transport, None).await
-                }
+                })
+                .await
+                .with_context(|| {
+                    format!(
+                        "MCP server did not connect within {} seconds",
+                        REQUEST_TIMEOUT.as_secs()
+                    )
+                })?
             }
-        })
-        .await
-        .with_context(|| {
-            format!(
-                "MCP server did not connect within {} seconds",
-                REQUEST_TIMEOUT.as_secs()
-            )
-        })?
+            McpTransport::Http { url, .. } => tokio::time::timeout(REQUEST_TIMEOUT, async {
+                let secrets = host.mcp.run(move |store| store.secrets(&id)).await?;
+                let url = loopback_http_url(url)?;
+                let headers = secrets
+                    .into_iter()
+                    .map(|(name, value)| {
+                        Ok((
+                            reqwest::header::HeaderName::from_bytes(name.as_bytes())?,
+                            reqwest::header::HeaderValue::from_str(&value)?,
+                        ))
+                    })
+                    .collect::<anyhow::Result<_>>()?;
+                let transport = StreamableHttpClientTransport::with_client(
+                    http_client()?,
+                    StreamableHttpClientTransportConfig::with_uri(url.as_str())
+                        .custom_headers(headers),
+                );
+                Self::serve(transport, None).await
+            })
+            .await
+            .with_context(|| {
+                format!(
+                    "MCP server did not connect within {} seconds",
+                    REQUEST_TIMEOUT.as_secs()
+                )
+            })?,
+        }
         .with_context(|| {
             format!(
                 "Could not connect to MCP server '{}'",
