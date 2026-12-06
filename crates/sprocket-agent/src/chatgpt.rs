@@ -152,7 +152,7 @@ impl ChatGptClient {
         let credentials = credentials
             .fallback(Vec::new())
             .await?
-            .ok_or(ChatGptNotConnected)?;
+            .unwrap_or(credentials);
         Self::new(credentials)
     }
 

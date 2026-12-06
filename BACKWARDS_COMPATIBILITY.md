@@ -231,7 +231,7 @@ Each of these Convex variants goes once a full production scan confirms no retai
 
 ### ChatGPT account order
 
-Local `chatgpt-siwc.json` files can contain an `active` account per user. Loading moves that account to the front of the saved order and rewrites the file without `active`. Session IDs and credentials stay unchanged. Remove the legacy field decoder once supported installations have migrated their local stores. The select endpoint needs no shim because the server and UI ship together.
+Local `chatgpt-siwc.json` files can contain an `active` account per user. Loading moves that account to the front of the saved order and rewrites the file without `active`. Session IDs and credentials stay unchanged. Downgrading to a release with selected accounts requires selecting an account again. Remove the legacy field decoder once supported installations have migrated their local stores. The select endpoint needs no shim because the server and UI ship together.
 
 ### Saved run requests with storage IDs
 

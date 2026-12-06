@@ -981,6 +981,96 @@ it('signs an account out on the first click and shows the server warning', async
 	expect(screen.getByRole('button', { name: 'Continue with ChatGPT' })).toBeTruthy();
 });
 
+it('keeps the saved account order after a rejected drop and can retry the same move', async () => {
+	Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [] });
+	Object.defineProperties(HTMLElement.prototype, {
+		getAnimations: { configurable: true, value: () => [] },
+		animate: { configurable: true, value: () => ({ finished: Promise.resolve() }) }
+	});
+
+	class Observer {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+
+	vi.stubGlobal('ResizeObserver', Observer);
+	vi.stubGlobal('IntersectionObserver', Observer);
+	vi.stubGlobal('matchMedia', () => ({ matches: false }));
+
+	const status = statusFixture({
+		accounts: [
+			{ connectionId: 'conn-a', label: 'Account A', connected: true },
+			{ connectionId: 'conn-b', label: 'Account B', connected: true }
+		]
+	});
+
+	const save = Promise.withResolvers<void>();
+	const reorder = vi.fn(() => save.promise);
+
+	const view = mount(new ConvexTestClient(), {
+		chatGptStatus: status,
+		localApi: createChatGptApi({
+			reorderChatGptAccounts: reorder,
+			fetchChatGptStatus: async () => ({ ...status, accounts: [...status.accounts].reverse() })
+		})
+	});
+
+	const list = screen.getByRole('list', { name: 'ChatGPT account order' });
+
+	const geometry = vi
+		.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+		.mockImplementation(function (this: HTMLElement) {
+			const index = Array.from(list.children).indexOf(this);
+
+			return new DOMRect(0, Math.max(index, 0) * 50, 300, this === list ? 100 : 40);
+		});
+
+	const accountOrder = () =>
+		within(list)
+			.getAllByRole('button', { name: /^Reorder / })
+			.map((button) => button.ariaLabel);
+
+	async function moveAccountDown() {
+		const handle = screen.getByRole('button', { name: 'Reorder Account A' });
+		handle.focus();
+		await act(async () => {
+			fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
+		});
+		await act(async () => {
+			fireEvent.keyDown(handle, { key: 'ArrowDown', code: 'ArrowDown' });
+		});
+		await act(async () => {
+			fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
+		});
+	}
+
+	try {
+		await moveAccountDown();
+		await waitFor(() => expect(reorder).toHaveBeenCalledTimes(1));
+		await act(async () => save.reject(new Error('Couldn’t save ChatGPT account order.')));
+		expect(await screen.findByRole('alert')).toHaveProperty(
+			'textContent',
+			'Couldn’t save ChatGPT account order.'
+		);
+		expect(accountOrder()).toEqual(['Reorder Account A', 'Reorder Account B']);
+		reorder.mockImplementation(async () => {});
+		await moveAccountDown();
+		await waitFor(() => expect(view.onChatGptStatusChange).toHaveBeenCalledTimes(1));
+		expect(reorder).toHaveBeenLastCalledWith({
+			userId: 'user-a',
+			connectionIds: ['conn-b', 'conn-a']
+		});
+		expect(accountOrder()).toEqual(['Reorder Account B', 'Reorder Account A']);
+	} finally {
+		view.unmount();
+		geometry.mockRestore();
+		Reflect.deleteProperty(document, 'getAnimations');
+		Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations');
+		Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+	}
+});
+
 it('forgets a signed-out account before a follow-up status check settles', async () => {
 	const pending = Promise.withResolvers<ChatGptStatus>();
 

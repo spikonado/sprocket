@@ -4,6 +4,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { useSortable } from '@dnd-kit/react/sortable';
 import { move } from '@dnd-kit/helpers';
 import { RestrictToElement } from '@dnd-kit/dom/modifiers';
+import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable';
 import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { convexClientErrorMessage } from '$lib/convex-error';
@@ -54,7 +55,8 @@ function ChatGptAccountRow({
 	const { ref, handleRef, isDragging } = useSortable({
 		id: account.connectionId,
 		index,
-		disabled
+		disabled,
+		plugins: [SortableKeyboardPlugin]
 	});
 
 	return (

@@ -1044,6 +1044,7 @@ async fn run_with_completion_model(
                     deferred_prompt = None;
                     additional_params = target_params(&target);
                     context_handoff_hook.restart();
+                    stream_recovery.reset();
                     continue $generations;
                 }
                 Ok(None) => break $agent_run AgentProviderResult::Cancelled,
