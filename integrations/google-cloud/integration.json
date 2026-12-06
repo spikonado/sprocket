@@ -1,0 +1,28 @@
+{
+	"id": "google-cloud",
+	"name": "Google Cloud",
+	"description": "Deploy Google Cloud services and investigate logs, metrics, traces, and errors.",
+	"keywords": [
+		"google cloud",
+		"gcp",
+		"gcloud",
+		"cloud run",
+		"gke",
+		"compute engine",
+		"cloud storage",
+		"bigquery",
+		"iam",
+		"deployments",
+		"observability",
+		"monitoring"
+	],
+	"components": [
+		{ "type": "cli", "command": "gcloud" },
+		{
+			"type": "mcp",
+			"command": "npx",
+			"args": ["-y", "@google-cloud/observability-mcp@0.2.3"]
+		},
+		{ "type": "skill", "name": "google-cloud" }
+	]
+}

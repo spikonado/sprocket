@@ -1,6 +1,8 @@
 import airtable from './airtable/integration.json' with { type: 'json' };
 import amplitude from './amplitude/integration.json' with { type: 'json' };
 import atlassian from './atlassian/integration.json' with { type: 'json' };
+import aws from './aws/integration.json' with { type: 'json' };
+import azure from './azure/integration.json' with { type: 'json' };
 import blender from './blender/integration.json' with { type: 'json' };
 import canva from './canva/integration.json' with { type: 'json' };
 import circleci from './circleci/integration.json' with { type: 'json' };
@@ -17,6 +19,7 @@ import fly from './fly/integration.json' with { type: 'json' };
 import github from './github/integration.json' with { type: 'json' };
 import gitlab from './gitlab/integration.json' with { type: 'json' };
 import godot from './godot/integration.json' with { type: 'json' };
+import googleCloud from './google-cloud/integration.json' with { type: 'json' };
 import huggingface from './huggingface/integration.json' with { type: 'json' };
 import kicad from './kicad/integration.json' with { type: 'json' };
 import linear from './linear/integration.json' with { type: 'json' };
@@ -66,6 +69,8 @@ export const integrationCatalog = [
 	airtable,
 	amplitude,
 	atlassian,
+	aws,
+	azure,
 	blender,
 	canva,
 	circleci,
@@ -82,6 +87,7 @@ export const integrationCatalog = [
 	github,
 	gitlab,
 	godot,
+	googleCloud,
 	huggingface,
 	kicad,
 	linear,
@@ -192,7 +198,11 @@ export function hasLocalMcp({ components }: Pick<IntegrationPackage, 'components
 }
 
 export function hasLocalAccess(entry: Pick<IntegrationPackage, 'installer' | 'components'>) {
-	return Boolean(entry.installer) || hasLocalMcp(entry);
+	return (
+		Boolean(entry.installer) ||
+		hasLocalMcp(entry) ||
+		entry.components.some((component) => component.type === 'cli')
+	);
 }
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>

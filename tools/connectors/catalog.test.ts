@@ -14,8 +14,11 @@ const packages = new URL('../../integrations/', import.meta.url);
 test('integration search discovers capabilities kept in keywords alongside descriptions', () => {
 	for (const [id, keywords] of [
 		['atlassian', ['jira']],
+		['aws', ['amazon', 'cloudwatch']],
+		['azure', ['microsoft', 'bicep']],
 		['fly', ['managed', 'postgres']],
 		['godot', ['gamedev', 'gdscript']],
+		['google-cloud', ['gcp', 'observability']],
 		['kicad', ['drc']],
 		['solidcraft', ['cad', 'geometry']],
 		['composio', ['ai', 'agents', 'tool-calling']],
