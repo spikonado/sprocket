@@ -134,7 +134,9 @@ export async function getProviderHandoff(
 		const source = await ctx.db.get('runs', part.runId);
 
 		if (!source) throw new Error('Conversation completion run not found.');
-		const completionProvider = source.completionProvider ?? 'spikonado';
+
+		const completionProvider =
+			source.lastCompletionProvider ?? source.completionProvider ?? 'spikonado';
 
 		if (
 			completionProvider === (run.completionProvider ?? 'spikonado') &&

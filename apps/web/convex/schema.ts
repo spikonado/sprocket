@@ -335,6 +335,7 @@ export default defineSchema({
 		continuationOfRunId: v.optional(v.id('runs')),
 		selectedModel: v.string(),
 		completionProvider: v.optional(vCompletionProvider),
+		lastCompletionProvider: v.optional(vCompletionProvider),
 		reasoningEffort: vReasoningEffort,
 		serviceTier: v.optional(v.string()),
 		fastMode: v.optional(v.boolean()),

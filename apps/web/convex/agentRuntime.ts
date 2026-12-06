@@ -731,9 +731,6 @@ export const fallBackToProvider = mutation({
 		});
 
 		await ctx.db.patch('runs', run._id, { completionProvider: args.completionProvider });
-		await ctx.db.patch('threadRecords', thread._id, {
-			completionProvider: args.completionProvider
-		});
 		await stripReasoningThrough(ctx, thread, throughPartNumber);
 
 		return true;
@@ -960,7 +957,7 @@ export const finalizeCompletionCall = mutation({
 			}
 		}
 
-		const part = await recordCompletionTranscript(ctx, {
+		const completionResult = await recordCompletionTranscript(ctx, {
 			threadId: run.threadId,
 			runId: run._id,
 			streamId: args.streamId,
@@ -969,6 +966,7 @@ export const finalizeCompletionCall = mutation({
 			toolInvocations: args.toolInvocations
 		});
 
+		const part = completionResult?.part ?? null;
 		const settledParts: Doc<'threadTranscriptParts'>[] = [];
 
 		for (const job of existingJobs) {
@@ -982,16 +980,31 @@ export const finalizeCompletionCall = mutation({
 			if (settledPart) settledParts.push(settledPart);
 		}
 
-		if (part && args.usage) {
+		if (part) {
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-			await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
 
-			if (args.usage.call) {
-				await recordModelCallUsage(ctx, thread, {
-					run,
-					eventId: `turn:${args.claimId}:${args.attemptSeq}`,
-					call: args.usage.call
-				});
+			if (completionResult?.inserted) {
+				const completionProvider = run.completionProvider ?? 'spikonado';
+
+				if (run.lastCompletionProvider !== completionProvider) {
+					await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });
+				}
+
+				if (thread.completionProvider !== completionProvider) {
+					await ctx.db.patch('threadRecords', thread._id, { completionProvider });
+				}
+			}
+
+			if (args.usage) {
+				await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
+
+				if (args.usage.call) {
+					await recordModelCallUsage(ctx, thread, {
+						run,
+						eventId: `turn:${args.claimId}:${args.attemptSeq}`,
+						call: args.usage.call
+					});
+				}
 			}
 		}
 

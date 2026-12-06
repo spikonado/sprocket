@@ -118,7 +118,7 @@ export async function recordCompletionTranscript(
 		work: PersistedWork;
 		toolInvocations: { toolInvocationId: string }[];
 	}
-): Promise<Doc<'threadTranscriptParts'> | null> {
+) {
 	if (args.items.length === 0) {
 		return null;
 	}
@@ -134,7 +134,7 @@ export async function recordCompletionTranscript(
 		return [{ item: index, toolInvocationId: invocation.toolInvocationId }];
 	});
 
-	const result = await appendTranscriptPart(ctx, {
+	return await appendTranscriptPart(ctx, {
 		threadId: args.threadId,
 		sourceKey: completionSourceKey(args.runId, args.streamId),
 		kind: 'completion',
@@ -142,8 +142,6 @@ export async function recordCompletionTranscript(
 		completion: { items: args.items },
 		work: { ...args.work, toolInvocations }
 	});
-
-	return result.part;
 }
 
 export async function recordStartedToolTranscript(

@@ -63,7 +63,7 @@ async fn local_status_is_account_scoped_and_reports_login_availability() {
     assert_eq!(
         status,
         serde_json::json!({
-            "accounts":[], "activeConnectionId":null, "loginAvailable":true
+            "accounts":[], "loginAvailable":true
         })
     );
     let response = app
@@ -74,6 +74,32 @@ async fn local_status_is_account_scoped_and_reports_login_availability() {
         ))
         .await
         .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn reorder_requires_the_bound_user_and_a_csrf_safe_request() {
+    let (_directory, state, session) = fixture().await;
+    let app = crate::test_support::test_router(state);
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/api/chatgpt/reorder",
+            &session,
+            serde_json::json!({"userId":"user-b", "connectionIds":[]}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let mut unsafe_request = request(
+        "/api/chatgpt/reorder",
+        &session,
+        serde_json::json!({"userId":"user-a", "connectionIds":[]}),
+    );
+    unsafe_request
+        .headers_mut()
+        .insert(header::ORIGIN, "https://example.com".parse().unwrap());
+    let response = app.oneshot(unsafe_request).await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 

@@ -147,14 +147,13 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		endAccountSession: async () => {},
 		fetchChatGptStatus: async () => ({
 			accounts: [],
-			activeConnectionId: null,
 			loginAvailable: false
 		}),
 		startChatGptBrowserLogin: unused,
 		fetchChatGptBrowserLoginResult: unused,
 		finishChatGptBrowserLogin: unused,
 		cancelChatGptBrowserLogin: async () => {},
-		selectChatGptAccount: unused,
+		reorderChatGptAccounts: unused,
 		disconnectChatGptAccount: unused,
 		fetchGitHubStatus: unused,
 		updateGitHubSettings: unused,

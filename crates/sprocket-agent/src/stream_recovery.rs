@@ -8,8 +8,6 @@ use rig::completion::{Message, PromptError};
 use rig::error::ErrorKind;
 use rig::{ErrorReport, ProviderError};
 
-const MAX_STREAM_RECOVERIES: u32 = 3;
-const MAX_STREAM_TIMEOUT_RECOVERIES: u32 = 1;
 const GATEWAY_STREAM_TIMEOUT_CODE: &str = "gateway_stream_timeout";
 
 type HistoryAndPrompt = (Vec<Message>, Message);
@@ -26,8 +24,7 @@ impl CompletionInput {
 #[derive(Default)]
 pub(crate) struct StreamRecovery {
     input: CompletionInput,
-    recoveries: u32,
-    timeout_recoveries: u32,
+    retried: bool,
 }
 
 fn is_truncation(error: &PromptError) -> bool {
@@ -115,26 +112,24 @@ impl StreamRecovery {
         self.input.take()
     }
 
+    pub(crate) fn reset(&mut self) {
+        self.retried = false;
+    }
+
     pub(crate) fn resume(
         &mut self,
         error: &PromptError,
     ) -> Option<(Vec<Message>, Message, Duration)> {
-        let timed_out = is_stream_timeout(error);
-        let recoverable = timed_out
+        let recoverable = is_stream_timeout(error)
             || is_truncation(error)
             || is_retryable_kind(error, ErrorKind::Http)
             || is_transient_server_failure(error);
-        if !recoverable || self.recoveries >= MAX_STREAM_RECOVERIES {
-            return None;
-        }
-        if timed_out && self.timeout_recoveries >= MAX_STREAM_TIMEOUT_RECOVERIES {
+        if !recoverable || self.retried {
             return None;
         }
         let (history, prompt) = self.input.take()?;
-        let delay = Duration::from_secs(1 << self.recoveries);
-        self.recoveries += 1;
-        self.timeout_recoveries += u32::from(timed_out);
-        Some((history, prompt, delay))
+        self.retried = true;
+        Some((history, prompt, Duration::from_secs(1)))
     }
 }
 
