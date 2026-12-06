@@ -9,15 +9,13 @@ async fn fixture() -> (tempfile::TempDir, AppState, String) {
     let auth = crate::auth::AuthState::load(directory.path()).unwrap();
     let (_, session) = auth.bootstrap_browser_session(true).await.unwrap();
     auth.bind_session_user(&session, "user-a").await.unwrap();
-    let native_auth = sprocket_host::native_auth::NativeAuthManager::new(
-        "https://example.convex.cloud".into(),
+    let native_auth = sprocket_host::native_auth::NativeAuthManager::configured_for_test(
+        sprocket_host::native_auth::NativeAuthConfig {
+            workos_client_id: "client_test".into(),
+        },
         "http://127.0.0.1:7731/auth/callback".into(),
-        directory.path(),
-        Some(std::sync::Arc::clone(&auth)
-            as std::sync::Arc<
-                dyn sprocket_host::native_auth::BrowserSessions,
-            >),
     );
+    native_auth.authenticate_for_test("user-a").await;
     let state = AppState::for_test(
         auth,
         native_auth,
