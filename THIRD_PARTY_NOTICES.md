@@ -21,6 +21,13 @@ Sprocket bundles the skills from
 They are licensed under
 [Apache-2.0](https://github.com/convex/agent-skills/blob/main/LICENSE).
 
+## Google skill discovery
+
+Sprocket bundles the `finding-google-skills` skill from
+[google/skills](https://github.com/google/skills/tree/main/skills/developers/finding-google-skills).
+It is licensed under
+[Apache-2.0](https://github.com/google/skills/blob/main/LICENSE).
+
 ## Managed browser tools
 
 Sprocket downloads unmodified native releases of
