@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { z } from 'zod';
-import type { GrokStatus, LocalApi } from '$lib/types/sprocket';
+import type { GrokLoginStart, GrokStatus, LocalApi } from '$lib/types/sprocket';
 import { DeviceSignInPanel } from './device-sign-in';
 
 const loginPollMs = 2_000;
@@ -34,11 +34,12 @@ function UserGrokSubscriptionCard({
 	onConnected,
 	onDisconnected
 }: Props) {
-	const [action, setAction] = useState<'signIn' | 'signOut' | 'refresh' | null>(null);
+	const [action, setAction] = useState<'signIn' | 'cancel' | 'signOut' | 'refresh' | null>(null);
 	const pending = action !== null;
 	const [error, setError] = useState<string | null>(null);
 	const [signOutWarning, setSignOutWarning] = useState<string | null>(null);
 	const loginIdRef = useRef<string | null>(null);
+	const pendingStartRef = useRef<Promise<GrokLoginStart> | null>(null);
 	const attemptRef = useRef(0);
 	const connectingRef = useRef(false);
 	const login = status?.login ?? null;
@@ -140,11 +141,16 @@ function UserGrokSubscriptionCard({
 			if (!bridge && !loginWindow)
 				throw new Error('Your browser blocked the sign-in window. Allow popups and try again.');
 
-			const started = await localApi.startGrokLogin(userId);
+			if (loginWindow) loginWindow.opener = null;
+
+			const request = localApi.startGrokLogin(userId);
+			pendingStartRef.current = request;
+			const started = await request;
 
 			if (attempt !== attemptRef.current) {
 				loginWindow?.close();
-				cancelOnServer(started.loginId);
+
+				if (pendingStartRef.current === request) cancelOnServer(started.loginId);
 
 				return;
 			}
@@ -167,21 +173,25 @@ function UserGrokSubscriptionCard({
 			loginWindow?.close();
 
 			if (attempt !== attemptRef.current) return;
-			cancelLogin();
+			void cancelLogin();
 			setError(caughtError.parse(caught).message || 'Couldn’t start Grok sign-in.');
 		} finally {
-			if (attempt === attemptRef.current) setAction(null);
+			if (attempt === attemptRef.current) {
+				pendingStartRef.current = null;
+				setAction(null);
+			}
 		}
 	}
 
-	function cancelLogin() {
+	async function cancelLogin() {
+		if (action === 'cancel') return;
 		attemptRef.current += 1;
 		connectingRef.current = false;
-		setAction(null);
+		setAction('cancel');
+		const starting = pendingStartRef.current;
+		pendingStartRef.current = null;
 		const loginId = loginIdRef.current;
 		loginIdRef.current = null;
-
-		if (loginId) cancelOnServer(loginId);
 
 		if (status) {
 			onStatusChange({
@@ -190,6 +200,17 @@ function UserGrokSubscriptionCard({
 				loginAvailable: status.loginAvailable,
 				error: status.error
 			});
+		}
+
+		try {
+			const started = await starting?.catch(() => null);
+			const id = started?.loginId ?? loginId;
+
+			if (id) await localApi?.cancelGrokLogin(userId, id);
+		} catch (caught) {
+			setError(caughtError.parse(caught).message || 'Couldn’t cancel Grok sign-in.');
+		} finally {
+			setAction(null);
 		}
 	}
 
@@ -274,6 +295,10 @@ function UserGrokSubscriptionCard({
 				<p className="text-muted-foreground mt-4 text-[12px] leading-5">
 					Grok is connected on the computer running Sprocket. Open Sprocket there to sign in.
 				</p>
+			) : action === 'cancel' ? (
+				<p className="text-muted-foreground mt-4 text-[12px]" role="status">
+					Cancelling sign-in…
+				</p>
 			) : login || action === 'signIn' ? (
 				<DeviceSignInPanel
 					status={
@@ -281,7 +306,7 @@ function UserGrokSubscriptionCard({
 							? { state: 'waiting', url: login.verificationUrl, code: login.userCode }
 							: { state: 'starting' }
 					}
-					onCancel={cancelLogin}
+					onCancel={() => void cancelLogin()}
 				/>
 			) : connected ? (
 				<div className="mt-5">

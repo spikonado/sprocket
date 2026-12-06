@@ -27,6 +27,7 @@ const noApiKeysSaved = {
 };
 
 const loginWindow = {
+	opener: window,
 	close: vi.fn(),
 	location: { replace: vi.fn() }
 };
@@ -37,6 +38,7 @@ beforeEach(() => {
 	openLoginWindow.mockReset().mockReturnValue(loginWindow);
 	loginWindow.close.mockReset();
 	loginWindow.location.replace.mockReset();
+	loginWindow.opener = window;
 	vi.stubGlobal('open', openLoginWindow);
 	vi.stubGlobal('sprocketDesktopBridge', undefined);
 });
@@ -328,6 +330,7 @@ it('signs in to Grok with a device code and waits until Grok is connected', asyn
 	});
 	expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
 	expect(loginWindow.location.replace).toHaveBeenCalledWith('https://accounts.x.ai/device');
+	expect(loginWindow.opener).toBeNull();
 	expect(screen.getByRole('link', { name: 'Open accounts.x.ai' })).toHaveProperty(
 		'href',
 		'https://accounts.x.ai/device'
@@ -360,7 +363,7 @@ it('opens Grok sign-in in the desktop browser', async () => {
 	expect(openLoginWindow).not.toHaveBeenCalled();
 });
 
-it('cancels Grok while sign-in is starting and discards its late response', async () => {
+it('finishes cancelling Grok startup before allowing a replacement login', async () => {
 	let finishStart!: (login: { loginId: string; verificationUrl: string; userCode: string }) => void;
 
 	const start = new Promise<{ loginId: string; verificationUrl: string; userCode: string }>(
@@ -369,12 +372,27 @@ it('cancels Grok while sign-in is starting and discards its late response', asyn
 		}
 	);
 
-	const cancelGrokLogin = vi.fn(async () => {});
+	let finishCancel!: () => void;
+
+	const cancellation = new Promise<void>((resolve) => {
+		finishCancel = resolve;
+	});
+
+	const cancelGrokLogin = vi.fn(() => cancellation);
+
+	const replacement = {
+		loginId: 'login-2',
+		verificationUrl: 'https://accounts.x.ai/device',
+		userCode: 'BBBB-BBBB'
+	};
+
+	const startGrokLogin = vi.fn().mockReturnValueOnce(start).mockResolvedValue(replacement);
 	mount(new ConvexTestClient(), {
-		localApi: createChatGptApi({ startGrokLogin: () => start, cancelGrokLogin })
+		localApi: createChatGptApi({ startGrokLogin, cancelGrokLogin })
 	});
 	fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
 	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(screen.getByRole('status').textContent).toBe('Cancelling sign-in…');
 	await act(async () => {
 		finishStart({
 			loginId: 'login-1',
@@ -385,7 +403,13 @@ it('cancels Grok while sign-in is starting and discards its late response', asyn
 	expect(cancelGrokLogin).toHaveBeenCalledWith('user-a', 'login-1');
 	expect(loginWindow.close).toHaveBeenCalled();
 	expect(loginWindow.location.replace).not.toHaveBeenCalled();
-	expect(screen.getByRole('button', { name: 'Sign in with Grok' })).toBeTruthy();
+	expect(screen.getByRole('status').textContent).toBe('Cancelling sign-in…');
+	await act(async () => finishCancel());
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	});
+	expect(startGrokLogin).toHaveBeenCalledTimes(2);
+	expect(screen.getByText('BBBB-BBBB')).toBeTruthy();
 });
 
 it('resumes a pending Grok login from the current status', async () => {
