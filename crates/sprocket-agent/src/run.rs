@@ -509,10 +509,12 @@ pub async fn start_agent_run(request: RunAgentRequest) -> anyhow::Result<AgentRu
     tracing::info!("starting thread {}", request.thread_id);
     let chatgpt_client = if request.completion_provider == crate::types::CompletionProvider::Chatgpt
     {
-        request
-            .chatgpt_credentials
-            .clone()
-            .and_then(|credentials| crate::chatgpt::ChatGptClient::new(credentials).ok())
+        match request.chatgpt_credentials.clone() {
+            Some(credentials) => crate::chatgpt::ChatGptClient::connect(credentials)
+                .await
+                .ok(),
+            None => None,
+        }
     } else {
         None
     };
@@ -782,24 +784,21 @@ pub async fn run_agent(
         Ok(models) => models,
         Err(error) => return abort_before_start(&runtime, &run_id, error).await,
     };
-    let handoff_model = handoff_model.and_then(|model| {
+    let handoff_model = async {
+        let model = handoff_model?;
         if chatgpt_client.is_none()
             && model.as_ref().is_some_and(|(handoff, _)| {
                 handoff.completion_provider == CompletionProvider::Chatgpt
             })
         {
-            chatgpt_client = Some(
-                request
-                    .chatgpt_credentials
-                    .clone()
-                    .context(
-                        "The previous ChatGPT provider must remain connected to write the context handoff.",
-                    )
-                    .and_then(crate::chatgpt::ChatGptClient::new)?,
-            );
+            let credentials = request.chatgpt_credentials.clone().context(
+                "The previous ChatGPT provider must remain connected to write the context handoff.",
+            )?;
+            chatgpt_client = Some(crate::chatgpt::ChatGptClient::connect(credentials).await?);
         }
         Ok(model)
-    });
+    }
+    .await;
     let (provider_switch, history_supports_images) = match handoff_model {
         Ok(Some((handoff, handoff_capabilities))) => (
             ProviderSwitch::Handoff(Box::new(ProviderSwitchHandoff {

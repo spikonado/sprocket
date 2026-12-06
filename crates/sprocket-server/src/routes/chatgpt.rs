@@ -47,6 +47,13 @@ struct ConnectionRequest {
     connection_id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReorderRequest {
+    user_id: String,
+    connection_ids: Vec<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProviderStatus {
@@ -67,7 +74,7 @@ pub(crate) fn routes() -> axum::Router<AppState> {
         .route("/chatgpt/browser/result", post(result))
         .route("/chatgpt/browser/finish", post(finish))
         .route("/chatgpt/browser/cancel", post(cancel))
-        .route("/chatgpt/select", post(select))
+        .route("/chatgpt/reorder", post(reorder))
         .route("/chatgpt/disconnect", post(disconnect))
         .layer(axum::middleware::map_response(
             |mut response: axum::response::Response| async move {
@@ -177,18 +184,17 @@ async fn status(
     }))
 }
 
-async fn select(
+async fn reorder(
     State(state): State<AppState>,
     headers: HeaderMap,
     jar: CookieJar,
-    Json(request): Json<ConnectionRequest>,
+    Json(request): Json<ReorderRequest>,
 ) -> Result<Json<()>, ApiError> {
     session_user(&state, &headers, &jar, &request.user_id).await?;
-    state.chatgpt_oauth.forget_user(&request.user_id).await;
     state
         .host
         .chatgpt_credentials
-        .select(&request.user_id, &request.connection_id)
+        .reorder(&request.user_id, request.connection_ids)
         .await
         .map_err(ApiError::bad_request)?;
     Ok(Json(()))

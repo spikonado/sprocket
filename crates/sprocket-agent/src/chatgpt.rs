@@ -148,7 +148,15 @@ pub(crate) struct ChatGptClient {
 }
 
 impl ChatGptClient {
-    pub(crate) fn new(credentials: Arc<dyn ChatGptCredentials>) -> anyhow::Result<Self> {
+    pub(crate) async fn connect(credentials: Arc<dyn ChatGptCredentials>) -> anyhow::Result<Self> {
+        let credentials = credentials
+            .fallback(Vec::new())
+            .await?
+            .ok_or(ChatGptNotConnected)?;
+        Self::new(credentials)
+    }
+
+    fn new(credentials: Arc<dyn ChatGptCredentials>) -> anyhow::Result<Self> {
         let connection = PinnedConnection::pin(&*credentials)?;
         Ok(Self {
             credentials,
@@ -174,6 +182,10 @@ impl ChatGptClient {
         );
         next.attempted.splice(0..0, self.attempted.clone());
         Ok(Some(next))
+    }
+
+    pub(crate) fn reset_attempts(&mut self) {
+        self.attempted = vec![lock_connection(&self.connection).pinned.clone()];
     }
 }
 

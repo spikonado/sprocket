@@ -64,11 +64,35 @@ impl ChatGptCredentials for StubCredentials {
     ) -> BoxFuture<'_, anyhow::Result<Option<Arc<dyn ChatGptCredentials>>>> {
         Box::pin(async move {
             Ok(self.next.lock().unwrap().clone().map(|next| {
-                assert!(attempted.contains(self.connection.borrow().as_ref().unwrap()));
+                assert!(
+                    attempted.is_empty()
+                        || attempted.contains(self.connection.borrow().as_ref().unwrap())
+                );
                 next as Arc<dyn ChatGptCredentials>
             }))
         })
     }
+}
+
+#[tokio::test]
+async fn connects_to_an_available_account_without_a_selected_session() {
+    let credentials = StubCredentials::connected("router");
+    credentials.connection.send_replace(None);
+    let account = StubCredentials::connected("available");
+    *credentials.next.lock().unwrap() = Some(account.clone());
+
+    let client = ChatGptClient::connect(credentials.clone()).await.unwrap();
+    credentials
+        .connection
+        .send_replace(Some("another-account".into()));
+    assert_eq!(
+        access_token(&client.credentials, &client.connection)
+            .await
+            .unwrap(),
+        "token-0"
+    );
+    assert_eq!(credentials.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(account.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -935,7 +959,7 @@ async fn rejects_issuance_from_a_different_connection() {
 }
 
 #[tokio::test]
-async fn requires_a_selected_connection_at_run_start() {
+async fn requires_a_connected_account_at_run_start() {
     let (sender, _) = tokio::sync::watch::channel::<Option<String>>(None);
     struct Unconnected(tokio::sync::watch::Sender<Option<String>>);
     impl ChatGptCredentials for Unconnected {
@@ -946,7 +970,11 @@ async fn requires_a_selected_connection_at_run_start() {
             Box::pin(async { anyhow::bail!("unreachable") })
         }
     }
-    assert!(ChatGptClient::new(Arc::new(Unconnected(sender))).is_err());
+    assert!(
+        ChatGptClient::connect(Arc::new(Unconnected(sender)))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

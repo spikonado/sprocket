@@ -193,7 +193,6 @@ export type ChatGptAccount = {
 
 export type ChatGptStatus = {
 	accounts: ChatGptAccount[];
-	activeConnectionId: string | null;
 	loginAvailable: boolean;
 	error?: string;
 };
@@ -505,7 +504,9 @@ export type LocalApi = {
 	) => Promise<ChatGptBrowserLoginResult>;
 	finishChatGptBrowserLogin: (request: LocalUserRequest & { callbackUrl: string }) => Promise<void>;
 	cancelChatGptBrowserLogin: (request: LocalUserRequest & { state: string }) => Promise<void>;
-	selectChatGptAccount: (request: LocalUserRequest & { connectionId: string }) => Promise<void>;
+	reorderChatGptAccounts: (
+		request: LocalUserRequest & { connectionIds: string[] }
+	) => Promise<void>;
 	disconnectChatGptAccount: (
 		request: LocalUserRequest & { connectionId: string }
 	) => Promise<string | null>;

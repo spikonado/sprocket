@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { GripVertical } from 'lucide-react';
+import { DragDropProvider } from '@dnd-kit/react';
+import { useSortable } from '@dnd-kit/react/sortable';
+import { move } from '@dnd-kit/helpers';
+import { RestrictToElement } from '@dnd-kit/dom/modifiers';
 import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { convexClientErrorMessage } from '$lib/convex-error';
 import { z } from 'zod';
 import type {
+	ChatGptAccount,
 	ChatGptBrowserLoginStart,
 	ChatGptStatus,
 	ClaudeCodeStatus,
@@ -29,6 +35,71 @@ type PendingBrowserLogin = {
 };
 
 type BrowserLoginView = ChatGptBrowserLoginStart | 'starting' | null;
+
+function ChatGptAccountRow({
+	account,
+	index,
+	disabled,
+	loginAvailable,
+	onReconnect,
+	onSignOut
+}: {
+	account: ChatGptAccount;
+	index: number;
+	disabled: boolean;
+	loginAvailable: boolean;
+	onReconnect: () => void;
+	onSignOut: () => void;
+}) {
+	const { ref, handleRef, isDragging } = useSortable({
+		id: account.connectionId,
+		index,
+		disabled
+	});
+
+	return (
+		<li
+			ref={ref}
+			className={`border-border flex items-center gap-3 rounded-lg border px-3 py-2 ${
+				isDragging ? 'bg-hover-fill shadow-lg' : ''
+			}`}
+		>
+			<button
+				ref={handleRef}
+				type="button"
+				aria-label={`Reorder ${account.label}`}
+				disabled={disabled}
+				className="touch-target text-muted-foreground enabled:hover:text-foreground -ml-1 flex size-6 touch-none items-center justify-center rounded-md enabled:cursor-grab enabled:active:cursor-grabbing"
+			>
+				<GripVertical className="size-4" aria-hidden="true" />
+			</button>
+			<div className="min-w-0 flex-1">
+				<p className="text-foreground truncate text-[13px]">{account.label}</p>
+				<p className="text-muted-foreground text-[12px]">
+					{account.connected ? 'Signed in' : 'Signed out'}
+				</p>
+			</div>
+			{!account.connected && (
+				<button
+					type="button"
+					className="text-primary text-[13px] disabled:opacity-50"
+					disabled={disabled || !loginAvailable}
+					onClick={onReconnect}
+				>
+					Reconnect
+				</button>
+			)}
+			<button
+				type="button"
+				className="text-muted-foreground hover:text-foreground text-[13px] disabled:opacity-50"
+				disabled={disabled}
+				onClick={onSignOut}
+			>
+				Sign out
+			</button>
+		</li>
+	);
+}
 
 export default function SettingsCredentials({
 	userId,
@@ -87,11 +158,10 @@ export default function SettingsCredentials({
 	const [chatGptError, setChatGptError] = useState<string | null>(null);
 	const browserLoginRef = useRef<PendingBrowserLogin | null>(null);
 	const generationRef = useRef(0);
+	const accountListRef = useRef<HTMLOListElement>(null);
 
-	const activeAccount =
-		chatGptStatus?.accounts.find(
-			(account) => account.connectionId === chatGptStatus.activeConnectionId
-		) ?? null;
+	const connectedAccountCount =
+		chatGptStatus?.accounts.filter((account) => account.connected).length ?? 0;
 
 	const showBrowserLogin = (next: BrowserLoginView) => {
 		setBrowserLoginView(next);
@@ -287,7 +357,7 @@ export default function SettingsCredentials({
 		}
 	}
 
-	async function selectAccount(connectionId: string) {
+	async function reorderAccounts(connectionIds: string[]) {
 		const api = localApi;
 
 		if (!api || chatGptPending) return;
@@ -298,7 +368,7 @@ export default function SettingsCredentials({
 		const generation = ++generationRef.current;
 
 		try {
-			await api.selectChatGptAccount({ userId: userIdAtStart, connectionId });
+			await api.reorderChatGptAccounts({ userId: userIdAtStart, connectionIds });
 			const status = await api.fetchChatGptStatus({ userId: userIdAtStart });
 
 			if (generation !== generationRef.current || api !== localApi) return;
@@ -308,7 +378,7 @@ export default function SettingsCredentials({
 			setChatGptError(
 				errorMessage(
 					z.instanceof(Error).catch(new Error()).parse(error),
-					'Couldn’t switch ChatGPT account.'
+					'Couldn’t save ChatGPT account order.'
 				)
 			);
 		} finally {
@@ -374,16 +444,10 @@ export default function SettingsCredentials({
 			setSignOutWarning(warning);
 
 			if (chatGptStatus) {
-				const activeConnectionId =
-					chatGptStatus.activeConnectionId === connectionId
-						? null
-						: chatGptStatus.activeConnectionId;
-
 				onChatGptStatusChange({
 					accounts: chatGptStatus.accounts.filter(
 						(account) => account.connectionId !== connectionId
 					),
-					activeConnectionId,
 					loginAvailable: chatGptStatus.loginAvailable
 				});
 			}
@@ -409,8 +473,8 @@ export default function SettingsCredentials({
 		? 'Checking connection…'
 		: chatGptStatusError
 			? 'Connection status unavailable'
-			: activeAccount?.connected
-				? `Connected as ${activeAccount.label}`
+			: connectedAccountCount > 0
+				? `${connectedAccountCount} ${connectedAccountCount === 1 ? 'account' : 'accounts'} connected`
 				: chatGptStatus && chatGptStatus.accounts.length > 0
 					? 'Signed out'
 					: 'Not connected';
@@ -483,53 +547,35 @@ export default function SettingsCredentials({
 				) : (
 					<div className="mt-5 space-y-4">
 						{chatGptStatus && chatGptStatus.accounts.length > 0 && (
-							<ul className="space-y-2">
-								{chatGptStatus.accounts.map((account) => {
-									const isActive = account.connectionId === chatGptStatus.activeConnectionId;
+							<DragDropProvider
+								modifiers={[RestrictToElement.configure({ element: () => accountListRef.current })]}
+								onDragEnd={(event) => {
+									if (event.canceled) return;
 
-									return (
-										<li
-											key={account.connectionId}
-											className="border-border flex items-center gap-3 rounded-lg border px-3 py-2"
-										>
-											<div className="min-w-0 flex-1">
-												<p className="text-foreground truncate text-[13px]">{account.label}</p>
-												<p className="text-muted-foreground text-[12px]">
-													{isActive ? 'Active' : account.connected ? 'Signed in' : 'Signed out'}
-												</p>
-											</div>
-											{!isActive && account.connected && (
-												<button
-													type="button"
-													className="text-primary text-[13px] disabled:opacity-50"
-													disabled={chatGptPending}
-													onClick={() => void selectAccount(account.connectionId)}
-												>
-													Use
-												</button>
-											)}
-											{!account.connected && (
-												<button
-													type="button"
-													className="text-primary text-[13px] disabled:opacity-50"
-													disabled={chatGptPending || !chatGptStatus.loginAvailable}
-													onClick={() => void startBrowserLogin(account.connectionId)}
-												>
-													Reconnect
-												</button>
-											)}
-											<button
-												type="button"
-												className="text-muted-foreground hover:text-foreground text-[13px] disabled:opacity-50"
-												disabled={chatGptPending}
-												onClick={() => void signOutAccount(account.connectionId)}
-											>
-												Sign out
-											</button>
-										</li>
+									const connectionIds = chatGptStatus.accounts.map(
+										(account) => account.connectionId
 									);
-								})}
-							</ul>
+
+									const moved = move(connectionIds, event);
+
+									if (moved.every((id, index) => id === connectionIds[index])) return;
+									void reorderAccounts(moved);
+								}}
+							>
+								<ol ref={accountListRef} className="space-y-2" aria-label="ChatGPT account order">
+									{chatGptStatus.accounts.map((account, index) => (
+										<ChatGptAccountRow
+											key={account.connectionId}
+											account={account}
+											index={index}
+											disabled={!localApi || chatGptPending || chatGptLoading}
+											loginAvailable={chatGptStatus.loginAvailable}
+											onReconnect={() => void startBrowserLogin(account.connectionId)}
+											onSignOut={() => void signOutAccount(account.connectionId)}
+										/>
+									))}
+								</ol>
+							</DragDropProvider>
 						)}
 						{chatGptStatus?.loginAvailable === false ? (
 							<p className="text-muted-foreground text-[12px] leading-5">
@@ -556,7 +602,8 @@ export default function SettingsCredentials({
 					</p>
 				)}
 				<p className="text-muted-foreground mt-4 text-[12px] leading-5">
-					Usage counts against your ChatGPT Codex allowance.
+					Accounts are tried in this order on every run, falling back to the next if one fails. Drag
+					to reorder. Usage counts against your ChatGPT Codex allowance.
 				</p>
 				{chatGptError && (
 					<p className="text-destructive mt-4 text-sm" role="alert">

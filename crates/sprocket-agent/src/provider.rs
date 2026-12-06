@@ -683,7 +683,8 @@ impl AgentProvider {
                     let credentials = self.chatgpt_credentials.as_ref().ok_or_else(|| {
                         anyhow!("ChatGPT runs require the local ChatGPT credential service.")
                     })?;
-                    self.chatgpt_client = Some(ChatGptClient::new(Arc::clone(credentials))?);
+                    self.chatgpt_client =
+                        Some(ChatGptClient::connect(Arc::clone(credentials)).await?);
                 }
                 let completion_client = self.chatgpt_client.as_ref().expect("initialized above");
                 Ok(completion_client.completion_model(model, base_instructions, &self.thread_id))
@@ -1172,6 +1173,10 @@ async fn run_with_completion_model(
                                         };
                                     }
                                 }
+                                stream_recovery.reset();
+                                if let Some(client) = target.chatgpt_client.as_mut() {
+                                    client.reset_attempts();
+                                }
                             }
                             Some(Ok(rig::agent::MultiTurnStreamItem::FinalResponse(_))) => {
                                 final_response_received = true;
@@ -1336,6 +1341,7 @@ async fn run_with_completion_model(
                                     && let Some((next_history, next_prompt)) = stream_recovery.take_input()
                                 {
                                     drop(stream);
+                                    let previous_provider = target.completion_provider;
                                     let next_model = async {
                                         if !target.fall_back(&runtime, &request.run_id, &request.claim_id, anyhow!(error)).await? {
                                             return Ok(None);
@@ -1350,8 +1356,13 @@ async fn run_with_completion_model(
                                         Ok(None) => break 'agent_run transcript_error(provider_failures(std::mem::take(&mut target.failures))),
                                         Err(error) => break 'agent_run transcript_error(error),
                                     }
-                                    history = without_reasoning_traces(next_history);
+                                    history = if target.completion_provider == previous_provider {
+                                        next_history
+                                    } else {
+                                        without_reasoning_traces(next_history)
+                                    };
                                     prompt = next_prompt;
+                                    stream_recovery.reset();
                                     additional_params = target_params(&target);
                                     if let Err(error) = transcript.retry_attempt().await {
                                         break 'agent_run transcript_error(error);

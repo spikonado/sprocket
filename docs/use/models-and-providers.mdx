@@ -62,9 +62,9 @@ In **Settings → Providers**, drag providers into the order you want and turn e
 
 New providers go at the end of the list. Reconnecting a provider keeps its position. Removing a provider deletes its saved credentials. You can't remove Spikonado, but you can turn it off.
 
-Sprocket starts each run with the first enabled provider that serves the model. It retries transient server errors before trying other enabled providers that serve the same model, in your saved order. Rate limits also trigger fallback.
+Sprocket starts with the thread's last successful provider if it is still enabled and supports the selected model and service tier. Otherwise, it uses your provider order. Each request gets one retry for a temporary connection or server error before Sprocket tries another provider. Fallback keeps the same model, reasoning level, and service tier. The run fails if no eligible provider works.
 
-If you connect multiple ChatGPT accounts, Sprocket can try another account when one reaches its usage limit.
+If you connect multiple ChatGPT accounts, drag them into the order you want in Settings. Each run tries them in that order and keeps using the first account that works. If that account fails later, Sprocket tries another account before leaving the ChatGPT provider. There is no selected account.
 
 ## Context handoff
 

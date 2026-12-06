@@ -731,9 +731,6 @@ export const fallBackToProvider = mutation({
 		});
 
 		await ctx.db.patch('runs', run._id, { completionProvider: args.completionProvider });
-		await ctx.db.patch('threadRecords', thread._id, {
-			completionProvider: args.completionProvider
-		});
 		await stripReasoningThrough(ctx, thread, throughPartNumber);
 
 		return true;
@@ -982,16 +979,24 @@ export const finalizeCompletionCall = mutation({
 			if (settledPart) settledParts.push(settledPart);
 		}
 
-		if (part && args.usage) {
+		if (part) {
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-			await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
+			const completionProvider = run.completionProvider ?? 'spikonado';
 
-			if (args.usage.call) {
-				await recordModelCallUsage(ctx, thread, {
-					run,
-					eventId: `turn:${args.claimId}:${args.attemptSeq}`,
-					call: args.usage.call
-				});
+			if (thread.completionProvider !== completionProvider) {
+				await ctx.db.patch('threadRecords', thread._id, { completionProvider });
+			}
+
+			if (args.usage) {
+				await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
+
+				if (args.usage.call) {
+					await recordModelCallUsage(ctx, thread, {
+						run,
+						eventId: `turn:${args.claimId}:${args.attemptSeq}`,
+						call: args.usage.call
+					});
+				}
 			}
 		}
 

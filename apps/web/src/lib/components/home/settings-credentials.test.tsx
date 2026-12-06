@@ -50,7 +50,6 @@ afterEach(() => {
 function statusFixture(overrides: Partial<ChatGptStatus> = {}): ChatGptStatus {
 	return {
 		accounts: [],
-		activeConnectionId: null,
 		loginAvailable: true,
 		...overrides
 	};
@@ -136,7 +135,7 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		fetchChatGptBrowserLoginResult: unused,
 		finishChatGptBrowserLogin: unused,
 		cancelChatGptBrowserLogin: async () => {},
-		selectChatGptAccount: unused,
+		reorderChatGptAccounts: unused,
 		disconnectChatGptAccount: unused,
 		fetchGitHubStatus: unused,
 		updateGitHubSettings: unused,
@@ -648,8 +647,7 @@ it('finishes browser sign-in from a pasted callback address and reports the refr
 	const client = new ConvexTestClient();
 
 	const connectedStatus = statusFixture({
-		accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: true }],
-		activeConnectionId: 'conn-1'
+		accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: true }]
 	});
 
 	const start = vi.fn(async () => ({
@@ -959,37 +957,11 @@ it('ignores a stale login completion after the user cancels and starts again', a
 	expect(screen.getByRole('button', { name: 'Finish sign-in' })).toBeTruthy();
 });
 
-it('switches the active account and reports the refreshed status', async () => {
-	const client = new ConvexTestClient();
-
-	const status = statusFixture({
-		accounts: [
-			{ connectionId: 'conn-1', label: 'a@example.com', connected: true },
-			{ connectionId: 'conn-2', label: 'b@example.com', connected: true }
-		],
-		activeConnectionId: 'conn-1'
-	});
-
-	const switchedStatus = { ...status, activeConnectionId: 'conn-2' };
-	const select = vi.fn(async () => {});
-
-	const localApi = createChatGptApi({
-		selectChatGptAccount: select,
-		fetchChatGptStatus: async () => switchedStatus
-	});
-
-	const view = mount(client, { chatGptStatus: status, localApi });
-	fireEvent.click(screen.getByRole('button', { name: 'Use' }));
-	await waitFor(() => expect(view.onChatGptStatusChange).toHaveBeenCalledWith(switchedStatus));
-	expect(select).toHaveBeenCalledWith({ userId: 'user-a', connectionId: 'conn-2' });
-});
-
 it('signs an account out on the first click and shows the server warning', async () => {
 	const client = new ConvexTestClient();
 
 	const status = statusFixture({
-		accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: true }],
-		activeConnectionId: 'conn-1'
+		accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: true }]
 	});
 
 	const signedOutStatus = statusFixture();
@@ -1013,8 +985,7 @@ it('forgets a signed-out account before a follow-up status check settles', async
 	const pending = Promise.withResolvers<ChatGptStatus>();
 
 	const status = statusFixture({
-		accounts: [{ connectionId: 'conn-1', label: 'Account A', connected: true }],
-		activeConnectionId: 'conn-1'
+		accounts: [{ connectionId: 'conn-1', label: 'Account A', connected: true }]
 	});
 
 	const view = mount(new ConvexTestClient(), {
@@ -1043,8 +1014,7 @@ it('reconnects a signed-out account through the browser flow', async () => {
 	const client = new ConvexTestClient();
 
 	const status = statusFixture({
-		accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: false }],
-		activeConnectionId: null
+		accounts: [{ connectionId: 'conn-1', label: 'a@example.com', connected: false }]
 	});
 
 	const start = vi.fn(async () => ({

@@ -76,7 +76,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		fetchChatGptBrowserLoginResult: unusedDesktopCall,
 		finishChatGptBrowserLogin: unusedDesktopCall,
 		cancelChatGptBrowserLogin: unusedDesktopCall,
-		selectChatGptAccount: unusedDesktopCall,
+		reorderChatGptAccounts: unusedDesktopCall,
 		disconnectChatGptAccount: unusedDesktopCall,
 		fetchGitHubStatus: unusedDesktopCall,
 		updateGitHubSettings: unusedDesktopCall,
