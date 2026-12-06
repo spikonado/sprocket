@@ -3,9 +3,9 @@ title: Get started
 description: Install Sprocket, the AI agent for hardware and software, and run your first task with the desktop app or CLI.
 ---
 
-Sprocket is an AI agent for hardware and software. It designs electronics, writes and tests code, and can buy what your project needs with your approval. It works in a folder on your computer, using shell commands, browsers, desktop apps, and connected services.
+Sprocket is an AI agent for hardware and software. Design parts and circuit boards, build apps and firmware, test your work, and order what your project needs with your approval.
 
-<Warning>The agent runs as your user on your real files. Its commands aren't sandboxed.</Warning>
+It works in a folder on your computer, using your tools and connected accounts.
 
 <Steps>
   <Step title="Install Sprocket">
@@ -17,14 +17,14 @@ Sprocket is an AI agent for hardware and software. It designs electronics, write
     npx usesprocket --web
     ```
 
-    Both use a local server on your machine. See [Install](/install) for supported platforms, updates, and release channels.
+    See [Install](/install) for supported platforms and updates.
 
   </Step>
   <Step title="Sign in">
     Sign in with your Sprocket account. The Free plan includes monthly AI usage. You don't need an API key.
   </Step>
   <Step title="Open a project">
-    Choose **Add project → Local folder** and pick a folder. Clones with the same git `origin` remote share a thread list.
+    Choose **Add project → Local folder** and pick a folder.
   </Step>
   <Step title="Send a task">
     Describe what you want in the composer, then press Enter or click the send button. For example:
@@ -33,10 +33,17 @@ Sprocket is an AI agent for hardware and software. It designs electronics, write
     Find out why the tests in this repo fail and fix them.
     ```
 
-    The agent replies and shows its tool calls in the thread. Press **Stop generation** to end a run early.
+    Follow the work in the thread. Use **Stop generation** to end a run early.
 
   </Step>
 </Steps>
+
+<Frame caption="1. Start a new thread. 2. Describe your task. 3. Choose a model when you want a different one.">
+	<img
+		src="/images/v060/project-start.webp"
+		alt="Sprocket's new-thread screen with numbered markers beside New thread, the message box, and the model selector."
+	/>
+</Frame>
 
 ## Run a task from your terminal
 
@@ -52,11 +59,12 @@ sprocket run "Fix the failing tests"
 
 ## Next steps
 
-- [Projects and threads](/use/projects-and-threads) covers managing conversations and viewing files, artifacts, and the agent's browser.
-- [Instructions and skills](/use/instructions-and-skills) explains how to give the agent project rules.
-- [Models and providers](/use/models-and-providers) covers API keys and ChatGPT or Claude subscriptions.
-- [Agent tools and integrations](/use/agent-tools) covers builds, browser testing, desktop apps, integrations, and subagents.
-- [Hardware](/use/hardware) covers parts, circuit boards, wiring, and assembly.
+- [Projects and threads](/use/projects-and-threads) covers conversations, files, design previews, and the agent's browser.
+- [Instructions and skills](/use/instructions-and-skills) explains project rules and reusable workflows.
+- [Models and providers](/use/models-and-providers) covers model selection, API keys, and subscriptions.
+- [Agent tools](/use/agent-tools) covers builds, browser testing, desktop apps, and subagents.
+- [Integrations](/use/integrations) covers connecting design tools, development services, and work accounts.
+- [Hardware](/use/hardware) covers mechanical design, circuit boards, parts, wiring, firmware, and assembly.
 - [Data storage and privacy](/account/data-and-privacy) explains what stays on your computer and what syncs to the cloud.
 
 ## Get help

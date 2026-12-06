@@ -1,5 +1,6 @@
 {
 	"$schema": "https://mintlify.com/docs.json",
+	"theme": "mint",
 	"name": "Sprocket",
 	"description": "Install Sprocket, the AI agent for hardware and software, run tasks, and connect models and tools.",
 	"colors": {
@@ -14,7 +15,7 @@
 	},
 	"favicon": "/favicon.svg",
 	"contextual": {
-		"options": ["copy", "view", "chatgpt", "claude", "t3"]
+		"options": ["copy", "view", "chatgpt", "claude"]
 	},
 	"navbar": {
 		"links": [{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" }],
@@ -49,6 +50,7 @@
 							"use/projects-and-threads",
 							"use/models-and-providers",
 							"use/agent-tools",
+							"use/integrations",
 							"use/instructions-and-skills",
 							"use/hardware",
 							"use/purchases",
