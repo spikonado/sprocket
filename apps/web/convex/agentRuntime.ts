@@ -957,7 +957,7 @@ export const finalizeCompletionCall = mutation({
 			}
 		}
 
-		const part = await recordCompletionTranscript(ctx, {
+		const completionResult = await recordCompletionTranscript(ctx, {
 			threadId: run.threadId,
 			runId: run._id,
 			streamId: args.streamId,
@@ -966,6 +966,7 @@ export const finalizeCompletionCall = mutation({
 			toolInvocations: args.toolInvocations
 		});
 
+		const part = completionResult?.part ?? null;
 		const settledParts: Doc<'threadTranscriptParts'>[] = [];
 
 		for (const job of existingJobs) {
@@ -981,14 +982,17 @@ export const finalizeCompletionCall = mutation({
 
 		if (part) {
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-			const completionProvider = run.completionProvider ?? 'spikonado';
 
-			if (run.lastCompletionProvider !== completionProvider) {
-				await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });
-			}
+			if (completionResult?.inserted) {
+				const completionProvider = run.completionProvider ?? 'spikonado';
 
-			if (thread.completionProvider !== completionProvider) {
-				await ctx.db.patch('threadRecords', thread._id, { completionProvider });
+				if (run.lastCompletionProvider !== completionProvider) {
+					await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });
+				}
+
+				if (thread.completionProvider !== completionProvider) {
+					await ctx.db.patch('threadRecords', thread._id, { completionProvider });
+				}
 			}
 
 			if (args.usage) {

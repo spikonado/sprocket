@@ -120,16 +120,33 @@ describe('provider fallback', () => {
 			executionSecret,
 			attemptSeq: 3
 		});
-		await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+
+		const savedCompletion = await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
 			...completion,
 			streamId: 'second-provider-completion',
 			attemptSeq: 3
 		});
+
 		await asUser.mutation(api.agentRuntime.fallBackToProvider, {
 			runId,
 			claimId: 'claim',
 			executionSecret,
 			completionProvider: 'chatgpt'
+		});
+		await expect(
+			asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+				...completion,
+				streamId: 'second-provider-completion',
+				attemptSeq: 3
+			})
+		).resolves.toEqual(savedCompletion);
+		expect(await t.run(async (ctx) => ctx.db.get('runs', runId))).toMatchObject({
+			completionProvider: 'chatgpt',
+			lastCompletionProvider: 'openai'
+		});
+		expect(await t.run(async (ctx) => ctx.db.get('threadRecords', threadId))).toMatchObject({
+			completionProvider: 'openai',
+			...settings
 		});
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
