@@ -187,8 +187,8 @@ export default function SettingsProviders({
 				<div className="max-w-xl space-y-4">
 					<h2 className="text-foreground px-3 text-sm">Order</h2>
 					<p className="text-muted-foreground px-3 pb-3 text-sm leading-6">
-						Agents use the first enabled provider that offers the model and fall back to the next
-						one if it fails. Drag to reorder.
+						Agents try enabled providers in this order, starting with the thread's last successful
+						provider when it still supports the selected model and service tier. Drag to reorder.
 					</p>
 
 					<DragDropProvider
