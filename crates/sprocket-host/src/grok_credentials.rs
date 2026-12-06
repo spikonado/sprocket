@@ -333,11 +333,11 @@ impl GrokService {
                 }
             }
             let mut logins = logins.lock().await;
-            if logins.get(&user).is_some_and(|login| login.id == login_id) {
-                if let Some(mut login) = logins.remove(&user) {
-                    // The waiter is this task; dropping would abort it after the work is done.
-                    std::mem::forget(std::mem::replace(&mut login.waiter, tokio::spawn(async {})));
-                }
+            if logins.get(&user).is_some_and(|login| login.id == login_id)
+                && let Some(mut login) = logins.remove(&user)
+            {
+                // The waiter is this task; dropping would abort it after the work is done.
+                std::mem::forget(std::mem::replace(&mut login.waiter, tokio::spawn(async {})));
             }
         })
     }
