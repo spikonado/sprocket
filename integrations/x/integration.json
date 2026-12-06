@@ -1,0 +1,11 @@
+{
+	"id": "x",
+	"name": "X",
+	"description": "Search posts, look up users, and post from the user's X account.",
+	"keywords": ["twitter", "tweets", "posts", "bookmarks", "search"],
+	"iconUrl": "https://abs.twimg.com/favicons/twitter.3.ico",
+	"components": [
+		{ "type": "mcp", "url": "https://api.x.com/mcp" },
+		{ "type": "skill", "name": "x" }
+	]
+}

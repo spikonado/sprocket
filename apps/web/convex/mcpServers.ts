@@ -38,6 +38,7 @@ import {
 	registerClient,
 	requestTokens,
 	secretAuthMethod,
+	withOfflineAccess,
 	type AuthorizationServer,
 	type OAuthClient
 } from '@convex/lib/mcpOAuth';
@@ -516,7 +517,8 @@ async function selectClient(
 
 	throw new ConvexError({
 		code: 'client_required',
-		message: `${serverName(server)} needs an OAuth client ID that you register with it.`
+		message: `${serverName(server)} needs an OAuth client ID that you register with it.`,
+		callbackUrl: callbackUrl()
 	});
 }
 
@@ -591,15 +593,11 @@ export const startOAuth = action({
 		url.searchParams.set('code_challenge', await codeChallenge(codeVerifier));
 		url.searchParams.set('code_challenge_method', 'S256');
 		url.searchParams.set('resource', resource.resource);
-		const scopes = resource.scope?.split(' ').filter(Boolean) ?? [];
 
-		if (
-			scopes.length > 0 &&
-			!scopes.includes('offline_access') &&
-			authorizationServer.scopes_supported?.includes('offline_access')
-		) {
-			scopes.push('offline_access');
-		}
+		const scopes = withOfflineAccess(
+			resource.scope?.split(' ').filter(Boolean) ?? [],
+			authorizationServer.scopes_supported
+		);
 
 		if (scopes.length > 0) url.searchParams.set('scope', scopes.join(' '));
 

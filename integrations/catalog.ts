@@ -41,6 +41,7 @@ import supabase from './supabase/integration.json' with { type: 'json' };
 import treg from './treg/integration.json' with { type: 'json' };
 import vercel from './vercel/integration.json' with { type: 'json' };
 import webflow from './webflow/integration.json' with { type: 'json' };
+import x from './x/integration.json' with { type: 'json' };
 import zapier from './zapier/integration.json' with { type: 'json' };
 
 export type IntegrationComponent =
@@ -105,6 +106,7 @@ export const integrationCatalog = [
 	treg,
 	vercel,
 	webflow,
+	x,
 	zapier
 ] as readonly IntegrationPackage[];
 

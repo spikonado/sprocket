@@ -8,7 +8,12 @@ import { inputClass, primaryButtonClass } from './connector-parts';
 import { caughtMessage } from './use-connectors';
 import { waitForMcpConnector } from './mcp-connectors-client';
 
-const clientRequiredError = z.object({ code: z.literal('client_required') });
+const clientRequiredError = z.object({
+	code: z.literal('client_required'),
+	callbackUrl: z.string().optional()
+});
+
+const X_INTEGRATION_ID = 'built-in:x';
 
 type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
 
@@ -28,6 +33,7 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 
 	const [clientId, setClientId] = useState('');
 	const [clientSecret, setClientSecret] = useState('');
+	const [callbackUrl, setCallbackUrl] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
 	async function connect(event: FormEvent) {
@@ -76,15 +82,28 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 		} catch (caught) {
 			loginWindow?.close();
 
-			const requiresClient =
-				caught instanceof ConvexError && clientRequiredError.safeParse(caught.data).success;
+			const required =
+				caught instanceof ConvexError ? clientRequiredError.safeParse(caught.data) : null;
 
-			setStatus(requiresClient || needsClient ? 'client_required' : 'ready');
+			const requiresClient = required?.success === true;
+			const stayOnClient = requiresClient || needsClient;
+
+			setCallbackUrl((current) => {
+				if (required?.success) return required.data.callbackUrl ?? current;
+
+				return stayOnClient ? current : null;
+			});
+			setStatus(stayOnClient ? 'client_required' : 'ready');
 			setError(caughtMessage.parse(caught) || 'Couldn’t start sign-in.');
 		}
 	}
 
 	if (!target) return { button: null, details: null };
+
+	const integrationId =
+		'integrationId' in target ? target.integrationId : target.catalog.integrationId;
+
+	const isX = integrationId === X_INTEGRATION_ID;
 
 	const button = (
 		<button
@@ -105,6 +124,28 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 		>
 			{status === 'client_required' && (
 				<>
+					{isX && (
+						<p className="text-muted-foreground text-[12px] leading-5">
+							Create a Native App in the{' '}
+							<a
+								className="text-foreground underline"
+								href="https://developer.x.com"
+								rel="noreferrer"
+								target="_blank"
+							>
+								X Developer Console
+							</a>
+							, enroll it in Pay-per-use + Production, and register this callback. Paste the OAuth
+							2.0 Client ID, not the numeric app ID. Leave the secret blank. X bills that app for
+							API usage.
+						</p>
+					)}
+					{callbackUrl && (
+						<label className="block space-y-1.5 text-[12px]">
+							<span>Callback URL</span>
+							<input className={inputClass} value={callbackUrl} readOnly />
+						</label>
+					)}
 					<label className="block space-y-1.5 text-[12px]">
 						<span>Client ID</span>
 						<input
