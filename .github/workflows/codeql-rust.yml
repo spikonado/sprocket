@@ -14,7 +14,6 @@ jobs:
   analyze:
     name: Analyze (rust)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: github/codeql-action/init@v4

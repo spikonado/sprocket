@@ -19,7 +19,6 @@ jobs:
     # Fork PRs get no secrets, and Vercel doesn't build them without approval.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
 
