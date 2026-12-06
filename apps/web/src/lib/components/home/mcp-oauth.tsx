@@ -94,7 +94,7 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 				return stayOnClient ? current : null;
 			});
 			setStatus(stayOnClient ? 'client_required' : 'ready');
-			setError(caughtMessage.parse(caught) || 'Couldn’t start sign-in.');
+			setError(requiresClient ? null : caughtMessage.parse(caught) || 'Couldn’t start sign-in.');
 		}
 	}
 
@@ -112,7 +112,11 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 			className={primaryButtonClass}
 			disabled={status === 'starting'}
 		>
-			{status === 'starting' ? 'Installing…' : 'Install'}
+			{status === 'starting'
+				? 'Installing…'
+				: isX && status === 'client_required'
+					? 'Continue'
+					: 'Install'}
 		</button>
 	);
 
@@ -124,20 +128,29 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 		>
 			{status === 'client_required' && (
 				<>
-					{isX && (
+					{isX ? (
+						<div className="text-muted-foreground space-y-2 text-[12px] leading-5">
+							<p>X requires your own developer app. X bills that app for API usage.</p>
+							<ol className="list-decimal space-y-1 pl-4">
+								<li>
+									Create a Native App in the{' '}
+									<a
+										className="text-foreground underline"
+										href="https://developer.x.com"
+										rel="noreferrer"
+										target="_blank"
+									>
+										X Developer Console
+									</a>
+									.
+								</li>
+								<li>Enroll it in Pay-per-use + Production and register the callback URL below.</li>
+								<li>Paste its OAuth 2.0 Client ID below, not the numeric app ID, then continue.</li>
+							</ol>
+						</div>
+					) : (
 						<p className="text-muted-foreground text-[12px] leading-5">
-							Create a Native App in the{' '}
-							<a
-								className="text-foreground underline"
-								href="https://developer.x.com"
-								rel="noreferrer"
-								target="_blank"
-							>
-								X Developer Console
-							</a>
-							, enroll it in Pay-per-use + Production, and register this callback. Paste the OAuth
-							2.0 Client ID, not the numeric app ID. Leave the secret blank. X bills that app for
-							API usage.
+							Register an OAuth client with this server, then enter its details below.
 						</p>
 					)}
 					{callbackUrl && (
@@ -156,16 +169,18 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 							autoComplete="off"
 						/>
 					</label>
-					<label className="block space-y-1.5 text-[12px]">
-						<span>Client secret (optional)</span>
-						<input
-							className={inputClass}
-							type="password"
-							value={clientSecret}
-							onChange={(event) => setClientSecret(event.currentTarget.value)}
-							autoComplete="off"
-						/>
-					</label>
+					{!isX && (
+						<label className="block space-y-1.5 text-[12px]">
+							<span>Client secret (optional)</span>
+							<input
+								className={inputClass}
+								type="password"
+								value={clientSecret}
+								onChange={(event) => setClientSecret(event.currentTarget.value)}
+								autoComplete="off"
+							/>
+						</label>
+					)}
 				</>
 			)}
 			{status === 'authorizing' && (

@@ -327,6 +327,7 @@ it('signs in to Grok with a device code and waits until Grok is connected', asyn
 		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
 	});
 	expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
+	expect(loginWindow.location.replace).toHaveBeenCalledWith('https://accounts.x.ai/device');
 	expect(screen.getByRole('link', { name: 'Open accounts.x.ai' })).toHaveProperty(
 		'href',
 		'https://accounts.x.ai/device'
@@ -338,6 +339,53 @@ it('signs in to Grok with a device code and waits until Grok is connected', asyn
 	expect(view.onProviderConnected).toHaveBeenCalledWith('grok');
 	expect(screen.getByText('Connected as a@x.ai')).toBeTruthy();
 	expect(screen.queryByText('ABCD-EFGH')).toBeNull();
+});
+
+it('opens Grok sign-in in the desktop browser', async () => {
+	const openExternal = vi.fn(async () => {});
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal });
+	mount(new ConvexTestClient(), {
+		localApi: createChatGptApi({
+			startGrokLogin: async () => ({
+				loginId: 'login-1',
+				verificationUrl: 'https://accounts.x.ai/device',
+				userCode: 'ABCD-EFGH'
+			})
+		})
+	});
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	});
+	expect(openExternal).toHaveBeenCalledWith('https://accounts.x.ai/device');
+	expect(openLoginWindow).not.toHaveBeenCalled();
+});
+
+it('cancels Grok while sign-in is starting and discards its late response', async () => {
+	let finishStart!: (login: { loginId: string; verificationUrl: string; userCode: string }) => void;
+
+	const start = new Promise<{ loginId: string; verificationUrl: string; userCode: string }>(
+		(resolve) => {
+			finishStart = resolve;
+		}
+	);
+
+	const cancelGrokLogin = vi.fn(async () => {});
+	mount(new ConvexTestClient(), {
+		localApi: createChatGptApi({ startGrokLogin: () => start, cancelGrokLogin })
+	});
+	fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	await act(async () => {
+		finishStart({
+			loginId: 'login-1',
+			verificationUrl: 'https://accounts.x.ai/device',
+			userCode: 'ABCD-EFGH'
+		});
+	});
+	expect(cancelGrokLogin).toHaveBeenCalledWith('user-a', 'login-1');
+	expect(loginWindow.close).toHaveBeenCalled();
+	expect(loginWindow.location.replace).not.toHaveBeenCalled();
+	expect(screen.getByRole('button', { name: 'Sign in with Grok' })).toBeTruthy();
 });
 
 it('resumes a pending Grok login from the current status', async () => {
@@ -1088,7 +1136,9 @@ it('forgets a signed-out account before a follow-up status check settles', async
 
 	fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 	await waitFor(() => expect(view.onChatGptStatusChange).toHaveBeenCalledWith(statusFixture()));
-	expect(screen.getByText('Not connected')).toBeTruthy();
+	expect(
+		within(screen.getByText('ChatGPT Subscription').parentElement!).getByText('Not connected')
+	).toBeTruthy();
 	await act(async () => {
 		pending.reject(new Error('Could not load remaining account status.'));
 	});

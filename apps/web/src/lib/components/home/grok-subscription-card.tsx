@@ -3,7 +3,7 @@ import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { z } from 'zod';
 import type { GrokStatus, LocalApi } from '$lib/types/sprocket';
-import { DeviceCodePrompt } from './device-sign-in';
+import { DeviceSignInPanel } from './device-sign-in';
 
 const loginPollMs = 2_000;
 
@@ -34,7 +34,8 @@ function UserGrokSubscriptionCard({
 	onConnected,
 	onDisconnected
 }: Props) {
-	const [pending, setPending] = useState(false);
+	const [action, setAction] = useState<'signIn' | 'signOut' | 'refresh' | null>(null);
+	const pending = action !== null;
 	const [error, setError] = useState<string | null>(null);
 	const [signOutWarning, setSignOutWarning] = useState<string | null>(null);
 	const loginIdRef = useRef<string | null>(null);
@@ -129,14 +130,20 @@ function UserGrokSubscriptionCard({
 		if (!localApi || pending) return;
 		const attempt = ++attemptRef.current;
 		connectingRef.current = true;
-		setPending(true);
+		setAction('signIn');
 		setError(null);
 		setSignOutWarning(null);
+		const bridge = window.sprocketDesktopBridge;
+		const loginWindow = bridge ? null : window.open('about:blank', '_blank');
 
 		try {
+			if (!bridge && !loginWindow)
+				throw new Error('Your browser blocked the sign-in window. Allow popups and try again.');
+
 			const started = await localApi.startGrokLogin(userId);
 
 			if (attempt !== attemptRef.current) {
+				loginWindow?.close();
 				cancelOnServer(started.loginId);
 
 				return;
@@ -150,16 +157,27 @@ function UserGrokSubscriptionCard({
 				login: started
 			});
 			void waitForLogin(localApi, started.loginId, attempt);
+
+			if (bridge) {
+				await bridge.openExternal(started.verificationUrl);
+			} else {
+				loginWindow?.location.replace(started.verificationUrl);
+			}
 		} catch (caught) {
+			loginWindow?.close();
+
 			if (attempt !== attemptRef.current) return;
+			cancelLogin();
 			setError(caughtError.parse(caught).message || 'Couldn’t start Grok sign-in.');
 		} finally {
-			if (attempt === attemptRef.current) setPending(false);
+			if (attempt === attemptRef.current) setAction(null);
 		}
 	}
 
 	function cancelLogin() {
 		attemptRef.current += 1;
+		connectingRef.current = false;
+		setAction(null);
 		const loginId = loginIdRef.current;
 		loginIdRef.current = null;
 
@@ -175,9 +193,27 @@ function UserGrokSubscriptionCard({
 		}
 	}
 
+	async function refreshStatus() {
+		if (!localApi || pending) return;
+		const attempt = attemptRef.current;
+		setAction('refresh');
+		setError(null);
+
+		try {
+			const next = await localApi.fetchGrokStatus(userId);
+
+			if (attempt === attemptRef.current) onStatusChange(next);
+		} catch (caught) {
+			if (attempt === attemptRef.current)
+				setError(caughtError.parse(caught).message || 'Couldn’t refresh Grok status.');
+		} finally {
+			if (attempt === attemptRef.current) setAction(null);
+		}
+	}
+
 	async function signOut() {
 		if (!localApi || pending) return;
-		setPending(true);
+		setAction('signOut');
 		setError(null);
 		setSignOutWarning(null);
 
@@ -200,19 +236,21 @@ function UserGrokSubscriptionCard({
 		} catch (caught) {
 			setError(caughtError.parse(caught).message || 'Couldn’t sign out of Grok.');
 		} finally {
-			setPending(false);
+			setAction(null);
 		}
 	}
 
 	const shownError = error ?? status?.error ?? statusError;
 
-	const statusLine = connected
-		? status?.account
-			? `Connected as ${status.account}`
-			: 'Connected'
-		: localApi && !status && !statusError
-			? 'Checking configuration…'
-			: 'Not configured';
+	const statusLine = loading
+		? 'Checking connection…'
+		: statusError
+			? 'Connection status unavailable'
+			: connected
+				? status?.account
+					? `Connected as ${status.account}`
+					: 'Connected'
+				: 'Not connected';
 
 	return (
 		<div className="border-border rounded-xl border p-5">
@@ -222,37 +260,44 @@ function UserGrokSubscriptionCard({
 					<p className="text-foreground text-[15px]">Grok Subscription</p>
 					<p className="text-muted-foreground mt-0.5 text-[12px]">{statusLine}</p>
 				</div>
+				<button
+					type="button"
+					className="text-primary text-[13px] disabled:opacity-50"
+					disabled={!localApi || pending || loading || !!login}
+					onClick={() => void refreshStatus()}
+				>
+					{action === 'refresh' ? 'Refreshing…' : 'Refresh'}
+				</button>
 			</div>
 
 			{!localApi ? (
 				<p className="text-muted-foreground mt-4 text-[12px] leading-5">
 					Grok is connected on the computer running Sprocket. Open Sprocket there to sign in.
 				</p>
-			) : loading && !status ? (
-				<p className="text-muted-foreground mt-4 text-[12px]">Checking Grok…</p>
+			) : login || action === 'signIn' ? (
+				<DeviceSignInPanel
+					status={
+						login
+							? { state: 'waiting', url: login.verificationUrl, code: login.userCode }
+							: { state: 'starting' }
+					}
+					onCancel={cancelLogin}
+				/>
+			) : connected ? (
+				<div className="mt-5">
+					<Button variant="outline" disabled={pending} onclick={() => void signOut()}>
+						{action === 'signOut' ? 'Signing out…' : 'Sign out'}
+					</Button>
+				</div>
 			) : status?.loginAvailable === false ? (
 				<p className="text-muted-foreground mt-4 text-[12px] leading-5">
 					Grok sign-in is unavailable because Sprocket can’t read its saved Grok sign-in on this
 					computer.
 				</p>
-			) : connected ? (
-				<div className="mt-5">
-					<Button variant="outline" disabled={pending} onclick={() => void signOut()}>
-						{pending ? 'Signing out…' : 'Sign out'}
-					</Button>
-				</div>
-			) : login ? (
-				<div className="mt-5">
-					<DeviceCodePrompt
-						url={login.verificationUrl}
-						code={login.userCode}
-						onCancel={cancelLogin}
-					/>
-				</div>
 			) : (
 				<div className="mt-5">
 					<Button disabled={pending || loading || !localApi} onclick={() => void startLogin()}>
-						{pending ? 'Starting…' : 'Sign in with Grok'}
+						Sign in with Grok
 					</Button>
 				</div>
 			)}

@@ -337,7 +337,7 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 	expect(onConnected).not.toHaveBeenCalled();
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-	expect(await screen.findByText('Register an OAuth client with Linear.')).toBeTruthy();
+	expect(await screen.findByLabelText('Client ID')).toBeTruthy();
 	fireEvent.change(screen.getByLabelText('Client ID'), {
 		target: { value: 'my-client' }
 	});
@@ -781,7 +781,7 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	).toBeNull();
 });
 
-it('explains X Native App setup when the catalog entry needs a client ID', async () => {
+it('connects X with a Native App client ID and no client secret', async () => {
 	const entry = remoteMcpIntegration('built-in:x');
 
 	if (!entry) throw new Error('Missing catalog entry.');
@@ -797,16 +797,28 @@ it('explains X Native App setup when the catalog entry needs a client ID', async
 	const addRemote = vi.fn(async () => null);
 
 	convex.handleAction(api.mcpServers.add, addRemote);
-	convex.handleAction(api.mcpServers.startOAuth, async () => {
-		throw new ConvexError({
-			code: 'client_required',
-			message: 'Enter your client ID.',
-			callbackUrl: 'https://rosy-warthog-871.convex.site/oauth/mcp/callback'
-		});
-	});
+
+	const startOAuth = vi
+		.fn<
+			(
+				args: FunctionArgs<typeof api.mcpServers.startOAuth>
+			) => Promise<{ authorizationUrl: string }>
+		>()
+		.mockRejectedValueOnce(
+			new ConvexError({
+				code: 'client_required',
+				message: 'Enter your client ID.',
+				callbackUrl: 'https://sprocket-test.convex.site/oauth/mcp/callback'
+			})
+		)
+		.mockRejectedValueOnce(new ConvexError('Invalid client ID.'))
+		.mockResolvedValue({ authorizationUrl: 'https://x.com/i/oauth2/authorize' });
+
+	convex.handleAction(api.mcpServers.startOAuth, startOAuth);
+	const replace = vi.fn();
 	vi.stubGlobal(
 		'open',
-		vi.fn(() => ({ location: { replace: vi.fn() }, close: vi.fn(), opener: window }))
+		vi.fn(() => ({ location: { replace }, close: vi.fn(), opener: window }))
 	);
 	vi.stubGlobal('sprocketDesktopBridge', undefined);
 
@@ -826,8 +838,30 @@ it('explains X Native App setup when the catalog entry needs a client ID', async
 	expect(screen.getByText(/Native App/)).toBeTruthy();
 	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
 		'value',
-		'https://rosy-warthog-871.convex.site/oauth/mcp/callback'
+		'https://sprocket-test.convex.site/oauth/mcp/callback'
 	);
+	expect(screen.queryByLabelText('Client secret (optional)')).toBeNull();
+	expect(screen.queryByRole('alert')).toBeNull();
+	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: ' my-x-client ' } });
+	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+	expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Invalid client ID.');
+	expect(screen.getByLabelText('Client ID')).toHaveProperty('value', ' my-x-client ');
+	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
+		'value',
+		'https://sprocket-test.convex.site/oauth/mcp/callback'
+	);
+	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://x.com/i/oauth2/authorize'));
+	expect(startOAuth).toHaveBeenLastCalledWith({
+		integrationId: entry.integrationId,
+		client: { clientId: 'my-x-client', clientSecret: undefined }
+	});
+	expect(addRemote).toHaveBeenCalledTimes(1);
+	await act(async () =>
+		convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }])
+	);
+	expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+	expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
 });
 
 it('keeps the callback URL when a later setup attempt fails', async () => {
