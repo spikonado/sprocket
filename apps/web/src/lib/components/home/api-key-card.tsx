@@ -12,16 +12,16 @@ import { convexClientErrorMessage } from '$lib/convex-error';
 export type ApiKeyProvider = FunctionArgs<typeof api.providerCredentials.saveApiKey>['provider'];
 
 export const apiKeyProviders: readonly ApiKeyProvider[] = [
-	'opencode-go',
-	'morph',
 	'anthropic',
 	'google',
-	'xai',
 	'vertex',
+	'morph',
 	'openai',
 	'opencode',
+	'opencode-go',
 	'openrouter',
-	'vercel'
+	'vercel',
+	'xai'
 ];
 
 type ProviderConfiguration = FunctionReturnType<typeof api.providerCredentials.getMyConfiguration>;

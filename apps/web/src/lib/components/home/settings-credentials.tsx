@@ -570,17 +570,6 @@ export default function SettingsCredentials({
 				)}
 			</div>
 
-			<GrokSubscriptionCard
-				userId={userId}
-				localApi={localApi}
-				status={grokStatus}
-				loading={grokLoading}
-				statusError={grokStatusError}
-				onStatusChange={onGrokStatusChange}
-				onConnected={() => onProviderConnected('grok')}
-				onDisconnected={() => onProviderRemoved('grok')}
-			/>
-
 			<ClaudeSubscriptionCard
 				userId={userId}
 				localApi={localApi}
@@ -592,6 +581,17 @@ export default function SettingsCredentials({
 				onTokenSavedChange={(configured) =>
 					onConfigurationChange({ provider: 'claude', configured })
 				}
+			/>
+
+			<GrokSubscriptionCard
+				userId={userId}
+				localApi={localApi}
+				status={grokStatus}
+				loading={grokLoading}
+				statusError={grokStatusError}
+				onStatusChange={onGrokStatusChange}
+				onConnected={() => onProviderConnected('grok')}
+				onDisconnected={() => onProviderRemoved('grok')}
 			/>
 
 			<MuseSubscriptionCard
