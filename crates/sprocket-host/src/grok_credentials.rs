@@ -372,7 +372,7 @@ impl GrokService {
             post_token(
                 &self.client,
                 &self.issuer,
-                [
+                &[
                     ("grant_type", "refresh_token"),
                     ("client_id", CLIENT_ID),
                     ("refresh_token", refresh_token),
@@ -433,15 +433,15 @@ fn poll_interval(interval: Option<f64>) -> Duration {
     Duration::from_secs_f64(seconds)
 }
 
-async fn post_token<const N: usize>(
+async fn post_token(
     client: &reqwest::Client,
     issuer: &str,
-    fields: [(&str, &str); N],
+    fields: &[(&str, &str)],
 ) -> anyhow::Result<TokenResponse> {
     let response = client
         .post(format!("{issuer}/oauth2/token"))
         .header(reqwest::header::USER_AGENT, USER_AGENT)
-        .form(&fields)
+        .form(fields)
         .send()
         .await
         .context("Could not contact xAI.")?;
@@ -486,7 +486,7 @@ async fn poll_device_token(
         let response = post_token(
             client,
             issuer,
-            [
+            &[
                 ("grant_type", DEVICE_GRANT),
                 ("client_id", CLIENT_ID),
                 ("device_code", device_code),

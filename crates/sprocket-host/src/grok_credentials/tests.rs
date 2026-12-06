@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::State;
-use axum::http::{Request, StatusCode};
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::post;
 use base64::Engine;
@@ -68,7 +68,7 @@ fn pending() -> serde_json::Value {
     serde_json::json!({"error": "authorization_pending"})
 }
 
-async fn handle(State(issuer): State<Issuer>, request: Request<axum::body::Body>) -> Response {
+async fn handle(State(issuer): State<Issuer>, request: Request) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let body = axum::body::to_bytes(request.into_body(), 64 * 1024)
