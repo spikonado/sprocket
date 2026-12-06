@@ -44,8 +44,9 @@ use crate::responses_gateway::{ResponsesGateway, gateway_responses_model};
 use crate::stream_recovery::{StreamRecovery, is_provider_failure};
 use crate::tools::{agent_tools, max_yield_ms};
 use crate::types::{
-    CatalogModelCapabilities, ChatGptCredentials, CompletionProvider, ContextBudget, ModelRoute,
-    ProviderHandoff, RunContextResponse, UsagePricing, gateway_api_v1_url,
+    CatalogModelCapabilities, ChatGptCredentials, CompletionProvider, ContextBudget,
+    GrokCredentials, ModelRoute, ProviderHandoff, RunAgentRequest, RunContextResponse,
+    UsagePricing, gateway_api_v1_url,
 };
 use crate::usage::UsageSource;
 use crate::vertex::vertex_model;
@@ -191,7 +192,7 @@ pub(crate) struct AgentProvider {
     cache_write_ttl: Option<String>,
     chatgpt_client: Option<ChatGptClient>,
     chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
-    grok_credentials: Option<Arc<dyn crate::types::GrokCredentials>>,
+    grok_credentials: Option<Arc<dyn GrokCredentials>>,
     clis: LocalClis,
     cli_resume: Option<ResumePoint>,
     cwd: PathBuf,
@@ -281,10 +282,8 @@ impl AgentProvider {
         context: &RunContextResponse,
         capabilities: &CatalogModelCapabilities,
         gateway_url: &str,
+        request: &RunAgentRequest,
         chatgpt_client: Option<ChatGptClient>,
-        chatgpt_credentials: Option<Arc<dyn ChatGptCredentials>>,
-        grok_credentials: Option<Arc<dyn crate::types::GrokCredentials>>,
-        clis: LocalClis,
         cwd: PathBuf,
     ) -> Self {
         let completion_provider = context.run.completion_provider;
@@ -320,9 +319,12 @@ impl AgentProvider {
             ),
             cache_write_ttl: capabilities.usage_pricing.cache_write_ttl.clone(),
             chatgpt_client,
-            chatgpt_credentials,
-            grok_credentials,
-            clis,
+            chatgpt_credentials: request.chatgpt_credentials.clone(),
+            grok_credentials: request.grok_credentials.clone(),
+            clis: LocalClis {
+                claude_code: request.claude_code.clone(),
+                muse: request.muse.clone(),
+            },
             cli_resume: None,
             cwd,
             failures: Vec::new(),
