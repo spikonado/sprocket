@@ -836,11 +836,13 @@ it('keeps the callback URL when a later setup attempt fails', async () => {
 	if (!entry) throw new Error('Missing catalog entry.');
 
 	const convex = client();
+
 	const server = remoteServer({
 		integrationId: entry.integrationId,
 		name: undefined,
 		url: entry.url
 	});
+
 	const addRemote = vi.fn(async () => null);
 
 	convex.handleAction(api.mcpServers.add, addRemote);
@@ -852,7 +854,7 @@ it('keeps the callback URL when a later setup attempt fails', async () => {
 		});
 	});
 	const popup = { location: { replace: vi.fn() }, close: vi.fn(), opener: window };
-	const open = vi.fn(() => popup);
+	const open = vi.fn<() => typeof popup | null>(() => popup);
 
 	vi.stubGlobal('open', open);
 	vi.stubGlobal('sprocketDesktopBridge', undefined);
@@ -873,9 +875,7 @@ it('keeps the callback URL when a later setup attempt fails', async () => {
 	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
 	open.mockImplementation(() => null);
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-	await waitFor(() =>
-		expect(screen.getByRole('alert').textContent).toContain('Allow popups')
-	);
+	await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Allow popups'));
 	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
 		'value',
 		'https://sprocket-test.convex.site/oauth/mcp/callback'

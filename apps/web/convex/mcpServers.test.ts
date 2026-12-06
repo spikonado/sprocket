@@ -35,6 +35,7 @@ function oauthServer(
 	resourceScope = 'issues:read'
 ) {
 	let registrations = 0;
+
 	const challenge = resourceScope
 		? `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="${resourceScope}"`
 		: 'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"';
