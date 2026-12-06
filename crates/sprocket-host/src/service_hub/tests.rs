@@ -284,6 +284,35 @@ async fn convex_is_discoverable_after_its_managed_install() {
 }
 
 #[test]
+fn external_cli_bundles_require_their_local_commands() {
+    let executable = std::env::current_exe().unwrap();
+    let missing = executable.with_file_name("missing-cloud-command");
+    let mut bundle: Bundle = serde_json::from_value(serde_json::json!({
+        "id": "cloud", "name": "Cloud", "description": "", "keywords": [],
+        "components": [
+            { "type": "cli", "command": executable },
+            { "type": "mcp", "url": "https://example.com/mcp" }
+        ]
+    }))
+    .unwrap();
+    assert!(bundle.has_local_access());
+    assert!(local_commands_available(&bundle, &[]));
+
+    bundle.components.push(integration::Component::Mcp {
+        transport: integration::McpComponent::Local {
+            command: missing.to_string_lossy().into_owned(),
+            args: Vec::new(),
+        },
+    });
+    assert!(!local_commands_available(&bundle, &[]));
+    bundle.components.pop();
+    bundle.components[0] = integration::Component::Cli {
+        command: missing.to_string_lossy().into_owned(),
+    };
+    assert!(!local_commands_available(&bundle, &[]));
+}
+
+#[test]
 fn workspace_advertises_only_enabled_ready_integrations() {
     let kicad = integration::built_in("built-in:kicad").unwrap();
     let cli = bundle_prompt_line(kicad, false);

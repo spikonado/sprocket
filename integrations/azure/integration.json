@@ -1,0 +1,30 @@
+{
+	"id": "azure",
+	"name": "Microsoft Azure",
+	"description": "Deploy Azure resources and query service data, pricing, and operational guidance.",
+	"keywords": [
+		"azure",
+		"microsoft azure",
+		"az",
+		"entra",
+		"subscriptions",
+		"resource groups",
+		"container apps",
+		"app service",
+		"azure kubernetes service",
+		"cosmos db",
+		"monitor",
+		"kusto",
+		"foundry",
+		"bicep",
+		"deployments"
+	],
+	"components": [
+		{ "type": "cli", "command": "az" },
+		{
+			"type": "mcp",
+			"command": "npx",
+			"args": ["-y", "@azure/mcp@3.0.1", "server", "start"]
+		}
+	]
+}

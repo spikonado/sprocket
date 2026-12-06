@@ -38,7 +38,11 @@ pub struct Bundle {
 
 impl Bundle {
     pub fn has_local_access(&self) -> bool {
-        self.installer.is_some() || self.has_local_mcp()
+        self.installer.is_some() || self.local_commands().next().is_some()
+    }
+
+    pub fn local_commands(&self) -> impl Iterator<Item = &str> {
+        self.cli_commands().chain(self.local_mcp_command())
     }
 
     pub fn cli_commands(&self) -> impl Iterator<Item = &str> {

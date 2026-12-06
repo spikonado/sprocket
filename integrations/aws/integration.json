@@ -1,0 +1,24 @@
+{
+	"id": "aws",
+	"name": "AWS",
+	"description": "Manage AWS infrastructure and consult current AWS documentation and regional availability.",
+	"keywords": [
+		"aws",
+		"amazon web services",
+		"ec2",
+		"s3",
+		"lambda",
+		"ecs",
+		"eks",
+		"cloudformation",
+		"cloudwatch",
+		"iam",
+		"deployments",
+		"documentation",
+		"regions"
+	],
+	"components": [
+		{ "type": "cli", "command": "aws" },
+		{ "type": "mcp", "url": "https://knowledge-mcp.global.api.aws" }
+	]
+}

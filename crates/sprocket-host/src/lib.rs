@@ -330,18 +330,12 @@ impl Host {
                 })
             })
             .collect();
+        let environment = self.tool_environment();
         for command in integration::bundles()
             .iter()
-            .filter(|bundle| {
-                ready_integrations.contains(&bundle.integration_id)
-                    && (!bundle.has_remote_mcp()
-                        || bundle.installer.as_deref().is_some_and(|installer| {
-                            self.cli_integrations
-                                .get(installer)
-                                .is_some_and(|cli| cli.is_available())
-                        }))
-            })
+            .filter(|bundle| ready_integrations.contains(&bundle.integration_id))
             .flat_map(|bundle| bundle.cli_commands())
+            .filter(|command| mcp_client::resolve_command(command, &environment).is_ok())
         {
             if !clis.iter().any(|cli| cli == command) {
                 clis.push(command.into());
