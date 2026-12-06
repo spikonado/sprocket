@@ -983,6 +983,10 @@ export const finalizeCompletionCall = mutation({
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 			const completionProvider = run.completionProvider ?? 'spikonado';
 
+			if (run.lastCompletionProvider !== completionProvider) {
+				await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });
+			}
+
 			if (thread.completionProvider !== completionProvider) {
 				await ctx.db.patch('threadRecords', thread._id, { completionProvider });
 			}

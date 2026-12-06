@@ -293,6 +293,7 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - The retired `list_subagents` tool kind, with its payloads and results.
 - Completion items without `startedAt`, `completedAt` or `streamId`, and local parts without `createdAt`.
 - `completionProvider: 'chatgpt'` on threads and runs. Local SIWC runs use the same ID, so `chatgpt` stays in `completionProviderIds`.
+- Historical runs without `lastCompletionProvider`. Handoffs use the run's `completionProvider`, defaulting to `spikonado`, because the committed provider cannot be recovered reliably.
 - Settled-tool output and section assignments of jobs without section metadata, which reconciliation preserves.
 - Local readers of `scrape_url` and `read_skill` `truncated`, `jobId` pairing and command parts without input.
 - `project-attachments.json` records without `lastMessageSentAt`, which load as 0 so those projects sort by `lastUsedAt`.

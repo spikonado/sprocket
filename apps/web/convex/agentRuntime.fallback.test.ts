@@ -107,6 +107,84 @@ describe('provider fallback', () => {
 			completionProvider: 'spikonado',
 			...settings
 		});
+
+		await asUser.mutation(api.agentRuntime.fallBackToProvider, {
+			runId,
+			claimId: 'claim',
+			executionSecret,
+			completionProvider: 'openai'
+		});
+		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
+			runId,
+			claimId: 'claim',
+			executionSecret,
+			attemptSeq: 3
+		});
+		await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+			...completion,
+			streamId: 'second-provider-completion',
+			attemptSeq: 3
+		});
+		await asUser.mutation(api.agentRuntime.fallBackToProvider, {
+			runId,
+			claimId: 'claim',
+			executionSecret,
+			completionProvider: 'chatgpt'
+		});
+		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
+			runId,
+			claimId: 'claim',
+			executionSecret,
+			attemptSeq: 4
+		});
+		await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+			...completion,
+			streamId: 'empty-fallback-completion',
+			attemptSeq: 4,
+			items: []
+		});
+		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
+			runId,
+			executionSecret,
+			status: 'failed'
+		});
+		expect(await t.run(async (ctx) => ctx.db.get('threadRecords', threadId))).toMatchObject({
+			completionProvider: 'openai',
+			...settings
+		});
+
+		const { runId: nextRunId } = await insertQueuedRun(t, asUser, {
+			...request,
+			submissionId: 'next-run',
+			completionProvider: 'openai'
+		});
+
+		expect(
+			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
+		).not.toHaveProperty('providerHandoff');
+
+		await asUser.mutation(api.agentRuntime.start, {
+			runId: nextRunId,
+			claimId: 'next-claim',
+			executionSecret
+		});
+		await asUser.mutation(api.agentRuntime.fallBackToProvider, {
+			runId: nextRunId,
+			claimId: 'next-claim',
+			executionSecret,
+			completionProvider: 'spikonado'
+		});
+		expect(
+			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
+		).toMatchObject({
+			providerHandoff: {
+				completionProvider: 'openai',
+				selectedModel: request.selectedModel,
+				reasoningEffort: request.reasoningEffort,
+				serviceTier: 'standard',
+				fastMode: false
+			}
+		});
 	});
 
 	it('reports the preferences runners read', async () => {
