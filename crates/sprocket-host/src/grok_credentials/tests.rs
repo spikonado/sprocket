@@ -14,6 +14,8 @@ use super::*;
 #[derive(Clone)]
 struct Issuer {
     inner: Arc<StdMutex<IssuerState>>,
+    hold_refresh: Arc<tokio::sync::Mutex<bool>>,
+    refresh_started: Arc<tokio::sync::Notify>,
 }
 
 struct IssuerState {
@@ -39,7 +41,17 @@ impl Issuer {
                 revoke_status: 200,
                 requests: Vec::new(),
             })),
+            hold_refresh: Arc::new(tokio::sync::Mutex::new(false)),
+            refresh_started: Arc::new(tokio::sync::Notify::new()),
         }
+    }
+
+    async fn hold_next_refresh(&self) {
+        *self.hold_refresh.lock().await = true;
+    }
+
+    async fn release_refresh(&self) {
+        *self.hold_refresh.lock().await = false;
     }
 
     fn requests(&self) -> Vec<String> {
@@ -75,15 +87,27 @@ async fn handle(State(issuer): State<Issuer>, request: Request) -> Response {
         .await
         .unwrap_or_else(|_| Bytes::new());
     let form = String::from_utf8_lossy(&body).into_owned();
-    let mut state = issuer.inner.lock().unwrap();
-    state.requests.push(format!("{method} {path} {form}"));
-    if path.ends_with("/oauth2/device/code") {
-        return json_response(200, state.device.clone());
-    }
-    if path.ends_with("/oauth2/revoke") {
-        return json_response(state.revoke_status, serde_json::json!({}));
+    {
+        let mut state = issuer.inner.lock().unwrap();
+        state.requests.push(format!("{method} {path} {form}"));
+        if path.ends_with("/oauth2/device/code") {
+            return json_response(200, state.device.clone());
+        }
+        if path.ends_with("/oauth2/revoke") {
+            return json_response(state.revoke_status, serde_json::json!({}));
+        }
     }
     if path.ends_with("/oauth2/token") {
+        if form.contains("grant_type=refresh_token") {
+            issuer.refresh_started.notify_waiters();
+            loop {
+                if !*issuer.hold_refresh.lock().await {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+        let mut state = issuer.inner.lock().unwrap();
         let (status, body) = if state.tokens.len() == 1 {
             state.tokens[0].clone()
         } else {
@@ -278,6 +302,34 @@ async fn refresh_does_not_restore_a_disconnected_account() {
         .unwrap_err();
     assert!(error.to_string().contains("Connect Grok locally"));
     assert!(!service.status("user-a").await.unwrap().connected);
+}
+
+#[tokio::test]
+async fn disconnect_during_refresh_leaves_the_account_removed() {
+    let issuer = Issuer::new();
+    issuer.set_tokens(vec![(200, token_body("access-old", "refresh-old", 1))]);
+    issuer.push_token(200, token_body("access-new", "refresh-new", 3600));
+    let (url, _server) = serve(issuer.clone()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let service = GrokService::load_with_issuer(directory.path(), &url).unwrap();
+    service.start_login("user-a").await.unwrap();
+    connected(&service, "user-a").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    issuer.hold_next_refresh().await;
+    let refresh_started = issuer.refresh_started.notified();
+    let credentials = service.for_user("user-a".into());
+    let refresh = tokio::spawn(async move { credentials.credential().await.map(|_| ()) });
+    refresh_started.await;
+    let disconnect = {
+        let service = service.clone();
+        tokio::spawn(async move { service.disconnect("user-a").await })
+    };
+    issuer.release_refresh().await;
+    let _ = refresh.await.unwrap();
+    disconnect.await.unwrap().unwrap();
+    assert!(!service.status("user-a").await.unwrap().connected);
+    let reloaded = GrokService::load_with_issuer(directory.path(), &url).unwrap();
+    assert!(!reloaded.status("user-a").await.unwrap().connected);
 }
 
 #[tokio::test]

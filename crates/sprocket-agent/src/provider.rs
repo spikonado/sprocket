@@ -651,7 +651,7 @@ impl AgentProvider {
                 })?;
                 let credentials = Arc::clone(credentials);
                 let access = credentials.credential().await?;
-                let completion_client = GatewayClient::new(
+                let completion_client = GatewayClient::without_zstd(
                     ResponsesGateway::Xai.base_url().to_string(),
                     BearerCredential {
                         token: access.access_token,

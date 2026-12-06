@@ -107,7 +107,9 @@ function UserGrokSubscriptionCard({
 				}
 			}
 
-			loginIdRef.current = null;
+			if (!stale()) {
+				loginIdRef.current = null;
+			}
 		},
 		[onStatusChange, userId]
 	);

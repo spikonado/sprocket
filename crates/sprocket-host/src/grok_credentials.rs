@@ -7,7 +7,7 @@ use anyhow::{Context, bail, ensure};
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use sprocket_agent::{GrokAccess, GrokCredentials};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
@@ -290,8 +290,7 @@ impl GrokService {
 
     async fn credential_for(&self, user: &str) -> anyhow::Result<GrokAccess> {
         self.require_storage()?;
-        let refresh_lock = self.refresh_lock(user).await;
-        let _refresh = refresh_lock.lock().await;
+        let refresh = self.refresh_lock(user).await.lock_owned().await;
         let account = self
             .state
             .lock()
@@ -305,14 +304,14 @@ impl GrokService {
         }
         let expected_refresh = account.refresh_token.clone();
         let tokens = self.refresh(&expected_refresh).await?;
-        let mut state = self.state.lock().await;
+        let mut state = Arc::clone(&self.state).lock_owned().await;
         match state.users.get(user) {
             Some(current) if current.refresh_token == expected_refresh => {}
             Some(current) => return Ok(access(current)),
             None => bail!("Connect Grok locally in Settings before starting a run."),
         }
         state.users.insert(user.to_owned(), tokens.clone());
-        self.persist(&state).await?;
+        commit_store(Arc::clone(&self.file), state, refresh).await?;
         Ok(access(&tokens))
     }
 
@@ -581,6 +580,22 @@ async fn persist_account(
     let mut stored = state.lock().await;
     stored.users.insert(user.to_owned(), tokens);
     write_store(file, &stored).await
+}
+
+/// Holds refresh and store locks until the write finishes, even if the caller is cancelled.
+async fn commit_store(
+    file: Arc<SealedFile>,
+    state: OwnedMutexGuard<Store>,
+    refresh: OwnedMutexGuard<()>,
+) -> anyhow::Result<()> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let result = write_store(&file, &state).await;
+        drop(state);
+        drop(refresh);
+        let _ = tx.send(result);
+    });
+    rx.await.context("Grok storage task stopped.")?
 }
 
 async fn write_store(file: &Arc<SealedFile>, store: &Store) -> anyhow::Result<()> {

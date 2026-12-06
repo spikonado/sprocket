@@ -401,6 +401,67 @@ it('clears a Grok login when status polling fails', async () => {
 	expect(screen.getByRole('button', { name: 'Sign in with Grok' })).toBeTruthy();
 });
 
+it('keeps a replacement Grok login cancellable after a stale recovery fetch', async () => {
+	vi.useFakeTimers();
+
+	let releaseRecovery!: (status: GrokStatus) => void;
+
+	const recovery = new Promise<GrokStatus>((resolve) => {
+		releaseRecovery = resolve;
+	});
+
+	const cancelGrokLogin = vi.fn(async () => {});
+
+	const fetchGrokStatus = vi
+		.fn<() => Promise<GrokStatus>>()
+		.mockRejectedValueOnce(new Error('Couldn’t check Grok sign-in.'))
+		.mockImplementationOnce(() => recovery)
+		.mockResolvedValue(grokFixture());
+
+	mount(new ConvexTestClient(), {
+		localApi: createChatGptApi({
+			startGrokLogin: vi
+				.fn<() => Promise<{ loginId: string; verificationUrl: string; userCode: string }>>()
+				.mockResolvedValueOnce({
+					loginId: 'login-1',
+					verificationUrl: 'https://accounts.x.ai/device',
+					userCode: 'AAAA-AAAA'
+				})
+				.mockResolvedValueOnce({
+					loginId: 'login-2',
+					verificationUrl: 'https://accounts.x.ai/device',
+					userCode: 'BBBB-BBBB'
+				}),
+			fetchGrokStatus,
+			cancelGrokLogin
+		})
+	});
+
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	});
+	expect(screen.getByText('AAAA-AAAA')).toBeTruthy();
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(4_000);
+	});
+	expect(cancelGrokLogin).toHaveBeenCalledWith('user-a', 'login-1');
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	});
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
+	});
+	expect(screen.getByText('BBBB-BBBB')).toBeTruthy();
+	await act(async () => {
+		releaseRecovery(grokFixture());
+		await recovery;
+	});
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	});
+	expect(cancelGrokLogin).toHaveBeenCalledWith('user-a', 'login-2');
+});
+
 it('shows Grok as disconnected when the status refresh after sign-out fails', async () => {
 	const view = mount(new ConvexTestClient(), {
 		grokStatus: grokFixture({ connected: true, account: 'a@x.ai' }),

@@ -112,10 +112,40 @@ impl GatewayClient {
         F: Fn() -> Fut + Send + Sync + 'static,
         Fut: Future<Output = anyhow::Result<BearerCredential>> + Send + 'static,
     {
+        Self::with_auth(base_url, credential, issue_credential, true)
+    }
+
+    /// xAI does not document zstd request bodies, unlike OpenAI's Responses API.
+    pub(crate) fn without_zstd<F, Fut>(
+        base_url: String,
+        credential: BearerCredential,
+        issue_credential: F,
+    ) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<BearerCredential>> + Send + 'static,
+    {
+        Self::with_auth(base_url, credential, issue_credential, false)
+    }
+
+    fn with_auth<F, Fut>(
+        base_url: String,
+        credential: BearerCredential,
+        issue_credential: F,
+        compress: bool,
+    ) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = anyhow::Result<BearerCredential>> + Send + 'static,
+    {
         let auth = BearerAuth::new(Some(credential), issue_credential);
-        let http = DynHttpClient::new(ReqwestClient::from(reqwest::Client::new()))
-            .with_middleware(auth)
-            .with_middleware(ZstdResponsesRequests);
+        let http =
+            DynHttpClient::new(ReqwestClient::from(reqwest::Client::new())).with_middleware(auth);
+        let http = if compress {
+            http.with_middleware(ZstdResponsesRequests)
+        } else {
+            http
+        };
         Self { base_url, http }
     }
 
