@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { z } from 'zod';
@@ -61,56 +61,67 @@ function UserGrokSubscriptionCard({
 		[localApi, userId]
 	);
 
+	const waitForLogin = useCallback(
+		async (api: LocalApi, loginId: string, attempt: number) => {
+			const stale = () => attempt !== attemptRef.current;
+
+			try {
+				for (;;) {
+					await new Promise((resolve) => setTimeout(resolve, loginPollMs));
+
+					if (stale()) return;
+
+					const next = await api.fetchGrokStatus(userId);
+
+					if (stale()) return;
+
+					onStatusChange(next);
+
+					if (next.connected || next.error) break;
+				}
+			} catch (caught) {
+				if (stale()) return;
+
+				api.cancelGrokLogin(userId, loginId).catch(() => {});
+				loginIdRef.current = null;
+
+				try {
+					const next = await api.fetchGrokStatus(userId);
+
+					if (!stale()) {
+						onStatusChange({
+							connected: next.connected,
+							account: next.account,
+							loginAvailable: next.loginAvailable,
+							error: next.error
+						});
+					}
+				} catch {
+					if (!stale()) {
+						onStatusChange({ connected: false, account: null, loginAvailable: true });
+					}
+				}
+
+				if (!stale()) {
+					setError(caughtError.parse(caught).message || 'Couldn’t check Grok sign-in.');
+				}
+			}
+
+			loginIdRef.current = null;
+		},
+		[onStatusChange, userId]
+	);
+
 	useEffect(() => {
 		if (!localApi || connected || !login) return;
+
 		if (loginIdRef.current === login.loginId) return;
+
 		const attempt = ++attemptRef.current;
 		loginIdRef.current = login.loginId;
 		connectingRef.current = true;
 		void waitForLogin(localApi, login.loginId, attempt);
-	}, [localApi, connected, login]);
-
-	async function waitForLogin(api: LocalApi, loginId: string, attempt: number) {
-		const stale = () => attempt !== attemptRef.current;
-
-		try {
-			for (;;) {
-				await new Promise((resolve) => setTimeout(resolve, loginPollMs));
-
-				if (stale()) return;
-				const next = await api.fetchGrokStatus(userId);
-
-				if (stale()) return;
-				onStatusChange(next);
-
-				if (next.connected || next.error) break;
-			}
-		} catch (caught) {
-			if (stale()) return;
-			cancelOnServer(loginId);
-			loginIdRef.current = null;
-			try {
-				const next = await api.fetchGrokStatus(userId);
-				if (!stale()) {
-					onStatusChange({
-						connected: next.connected,
-						account: next.account,
-						loginAvailable: next.loginAvailable,
-						error: next.error
-					});
-				}
-			} catch {
-				if (!stale()) {
-					onStatusChange({ connected: false, account: null, loginAvailable: true });
-				}
-			}
-			if (!stale()) {
-				setError(caughtError.parse(caught).message || 'Couldn’t check Grok sign-in.');
-			}
-		}
-
-		loginIdRef.current = null;
-	}
+	}, [localApi, connected, login, waitForLogin]);
 
 	async function startLogin() {
 		if (!localApi || pending) return;
@@ -176,13 +187,13 @@ function UserGrokSubscriptionCard({
 				loginAvailable: status?.loginAvailable ?? true
 			});
 			onDisconnected();
+
 			try {
 				onStatusChange(await localApi.fetchGrokStatus(userId));
 			} catch (refreshCaught) {
-				setError(
-					caughtError.parse(refreshCaught).message || 'Couldn’t refresh Grok status.'
-				);
+				setError(caughtError.parse(refreshCaught).message || 'Couldn’t refresh Grok status.');
 			}
+
 			setSignOutWarning(warning);
 		} catch (caught) {
 			setError(caughtError.parse(caught).message || 'Couldn’t sign out of Grok.');
