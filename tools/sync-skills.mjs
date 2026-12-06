@@ -36,6 +36,11 @@ const SKILLS = {
 };
 
 const INTEGRATION_SKILLS = [
+	{
+		integration: 'google-cloud',
+		name: 'finding-google-skills',
+		upstream: 'google/skills/main/skills/developers/finding-google-skills/SKILL.md'
+	},
 	...convex.components
 		.filter((component) => component.type === 'skill')
 		.map(({ name }) => ({
