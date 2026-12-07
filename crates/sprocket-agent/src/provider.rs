@@ -41,7 +41,7 @@ use crate::muse::Muse;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
 use crate::responses_gateway::{ResponsesGateway, gateway_responses_model, xai_subscription_model};
-use crate::stream_recovery::{StreamRecovery, is_provider_failure, is_retryable_failure};
+use crate::stream_recovery::{StreamRecovery, is_provider_failure};
 use crate::tools::{agent_tools, max_yield_ms};
 use crate::types::{
     BearerCredential, CatalogModelCapabilities, ChatGptCredentials, CompletionProvider,
@@ -1339,8 +1339,6 @@ async fn run_with_completion_model(
                                     && (target.completion_provider == CompletionProvider::Chatgpt
                                         || !target.fallback_providers.is_empty())
                                     && is_provider_failure(&error)
-                                    && !(target.completion_provider == CompletionProvider::Chatgpt
-                                        && is_retryable_failure(&error, target.completion_provider))
                                     && let Some((next_history, next_prompt)) = stream_recovery.take_input()
                                 {
                                     drop(stream);

@@ -981,21 +981,16 @@ export const finalizeCompletionCall = mutation({
 		}
 
 		if (part) {
-			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-
 			if (completionResult?.inserted) {
 				const completionProvider = run.completionProvider ?? 'spikonado';
 
 				if (run.lastCompletionProvider !== completionProvider) {
 					await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });
 				}
-
-				if (thread.completionProvider !== completionProvider) {
-					await ctx.db.patch('threadRecords', thread._id, { completionProvider });
-				}
 			}
 
 			if (args.usage) {
+				const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 				await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
 
 				if (args.usage.call) {
