@@ -41,6 +41,7 @@ function UserGrokSubscriptionCard({
 	const loginIdRef = useRef<string | null>(null);
 	const pendingStartRef = useRef<Promise<GrokLoginStart> | null>(null);
 	const attemptRef = useRef(0);
+	const refreshRef = useRef(0);
 	const connectingRef = useRef(false);
 	const login = status?.login ?? null;
 	const connected = status?.connected === true;
@@ -193,20 +194,23 @@ function UserGrokSubscriptionCard({
 		const loginId = loginIdRef.current;
 		loginIdRef.current = null;
 
-		if (status) {
-			onStatusChange({
-				connected: status.connected,
-				account: status.account,
-				loginAvailable: status.loginAvailable,
-				error: status.error
-			});
-		}
+		onStatusChange({
+			connected: status?.connected ?? false,
+			account: status?.account ?? null,
+			loginAvailable: status?.loginAvailable ?? true,
+			error: status?.error
+		});
 
 		try {
 			const started = await starting?.catch(() => null);
 			const id = started?.loginId ?? loginId;
 
-			if (id) await localApi?.cancelGrokLogin(userId, id);
+			if (id && localApi) {
+				await localApi.cancelGrokLogin(userId, id);
+				const next = await localApi.fetchGrokStatus(userId);
+				connectingRef.current = next.connected;
+				onStatusChange(next);
+			}
 		} catch (caught) {
 			setError(caughtError.parse(caught).message || 'Couldn’t cancel Grok sign-in.');
 		} finally {
@@ -217,6 +221,7 @@ function UserGrokSubscriptionCard({
 	async function refreshStatus() {
 		if (!localApi || pending) return;
 		const attempt = attemptRef.current;
+		const refresh = ++refreshRef.current;
 		setAction('refresh');
 		setError(null);
 
@@ -228,7 +233,8 @@ function UserGrokSubscriptionCard({
 			if (attempt === attemptRef.current)
 				setError(caughtError.parse(caught).message || 'Couldn’t refresh Grok status.');
 		} finally {
-			if (attempt === attemptRef.current) setAction(null);
+			if (refresh === refreshRef.current)
+				setAction((current) => (current === 'refresh' ? null : current));
 		}
 	}
 
@@ -284,7 +290,7 @@ function UserGrokSubscriptionCard({
 				<button
 					type="button"
 					className="text-primary text-[13px] disabled:opacity-50"
-					disabled={!localApi || pending || loading || !!login}
+					disabled={!localApi || pending || loading || (!connected && !!login)}
 					onClick={() => void refreshStatus()}
 				>
 					{action === 'refresh' ? 'Refreshing…' : 'Refresh'}
@@ -299,6 +305,12 @@ function UserGrokSubscriptionCard({
 				<p className="text-muted-foreground mt-4 text-[12px]" role="status">
 					Cancelling sign-in…
 				</p>
+			) : connected ? (
+				<div className="mt-5">
+					<Button variant="outline" disabled={pending} onclick={() => void signOut()}>
+						{action === 'signOut' ? 'Signing out…' : 'Sign out'}
+					</Button>
+				</div>
 			) : login || action === 'signIn' ? (
 				<DeviceSignInPanel
 					status={
@@ -308,12 +320,6 @@ function UserGrokSubscriptionCard({
 					}
 					onCancel={() => void cancelLogin()}
 				/>
-			) : connected ? (
-				<div className="mt-5">
-					<Button variant="outline" disabled={pending} onclick={() => void signOut()}>
-						{action === 'signOut' ? 'Signing out…' : 'Sign out'}
-					</Button>
-				</div>
 			) : status?.loginAvailable === false ? (
 				<p className="text-muted-foreground mt-4 text-[12px] leading-5">
 					Grok sign-in is unavailable because Sprocket can’t read its saved Grok sign-in on this
