@@ -155,16 +155,3 @@ export async function getProviderHandoff(
 
 	return undefined;
 }
-
-export async function providerHandoffReasoningCutoff(
-	ctx: QueryCtx | MutationCtx,
-	run: Doc<'runs'>
-): Promise<number | undefined> {
-	if (!(await getProviderHandoff(ctx, run))) return undefined;
-
-	return await throughPartNumberForHandoff(ctx, {
-		threadId: run.threadId,
-		runId: run._id,
-		beforePrompt: true
-	});
-}

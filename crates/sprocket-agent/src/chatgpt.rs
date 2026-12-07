@@ -362,11 +362,16 @@ async fn inference_error(response: reqwest::Response, access_token: &str) -> htt
         .map(|value| diagnostic_text(value, access_token));
     let mut message = format!("ChatGPT inference returned HTTP {status}.");
     let mut error_code = None;
+    let mut provider_message = None;
     match tokio::time::timeout(ERROR_BODY_TIMEOUT, read_error_body(response)).await {
         Ok(Ok(body)) => {
             error_code = body["error"]["code"]
                 .as_str()
                 .map(|code| redacted_diagnostic(code, access_token));
+            provider_message = body["error"]["message"]
+                .as_str()
+                .or_else(|| body["detail"].as_str())
+                .map(|message| redacted_diagnostic(message, access_token));
             let recognized = [
                 ("error.message", body["error"]["message"].as_str()),
                 ("error.code", body["error"]["code"].as_str()),
@@ -398,8 +403,9 @@ async fn inference_error(response: reqwest::Response, access_token: &str) -> htt
         message = serde_json::json!({
             "error": {
                 "code": code,
-                "message": message,
-            }
+                "message": provider_message,
+            },
+            "diagnostic": message,
         })
         .to_string();
     }

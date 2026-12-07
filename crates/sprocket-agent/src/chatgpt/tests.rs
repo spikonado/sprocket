@@ -97,11 +97,14 @@ async fn connects_to_an_available_account_without_a_selected_session() {
 
 #[tokio::test]
 async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
-    let (first, client) = stub_client("first");
+    let router = StubCredentials::connected("router");
+    let first = StubCredentials::connected("first");
+    *router.next.lock().unwrap() = Some(first.clone());
     let second = StubCredentials::connected("second");
     let third = StubCredentials::connected("third");
     *first.next.lock().unwrap() = Some(second.clone());
     *second.next.lock().unwrap() = Some(third.clone());
+    let client = ChatGptClient::connect(router.clone()).await.unwrap();
 
     let next = client.fall_back().await.unwrap().unwrap();
     let last = next.fall_back().await.unwrap().unwrap();
@@ -116,6 +119,9 @@ async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
     }
     assert!(last.fall_back().await.unwrap().is_none());
     assert_eq!(first.connection.borrow().as_deref(), Some("first"));
+    let next_run = ChatGptClient::connect(router).await.unwrap();
+    assert_eq!(next_run.attempted, ["first"]);
+    assert_eq!(next_run.connection.lock().unwrap().pinned, "first");
 }
 
 fn stub_client(connection: &str) -> (Arc<StubCredentials>, ChatGptClient) {
@@ -805,6 +811,10 @@ async fn inference_errors_preserve_structured_diagnostics() {
     assert_eq!(error["error"]["code"], "missing_required_parameter");
     assert_eq!(
         error["error"]["message"],
+        "Missing required parameter: 'tools[0].description'."
+    );
+    assert_eq!(
+        error["diagnostic"],
         "ChatGPT inference returned HTTP 400 Bad Request. error.message=\"Missing required parameter: 'tools[0].description'.\" error.code=\"missing_required_parameter\" error.param=\"tools[0].description\" request_id=\"req-test\""
     );
 }

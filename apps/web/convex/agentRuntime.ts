@@ -23,7 +23,6 @@ import {
 	contextHandoffKey,
 	existingContextSummaryPartCount,
 	getProviderHandoff,
-	providerHandoffReasoningCutoff,
 	stripReasoningThrough,
 	throughPartNumberForHandoff,
 	transcriptContext
@@ -299,14 +298,6 @@ export async function startHandler(ctx: MutationCtx, args: ObjectType<typeof sta
 		return { claimed: false, leaseDurationMs: RUN_CLAIM_LEASE_DURATION_MS };
 	}
 
-	// History is already prepared; future reads must not revive source reasoning.
-	const reasoningCutoff = await providerHandoffReasoningCutoff(ctx, run);
-
-	if (reasoningCutoff !== undefined) {
-		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-		await stripReasoningThrough(ctx, thread, reasoningCutoff);
-	}
-
 	const isSameClaimRenewal = isClaimedRunStatus(run.status) && run.claimId === args.claimId;
 
 	const claimPatch: RunClaimPatch = {
@@ -417,7 +408,6 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 	const providerHandoff = await getProviderHandoff(ctx, run);
 	const preferences = await getUiPreferences(ctx.db, run.userId);
 	const knownProviders = args.knownProviders ?? releasedClientProviders;
-	const providers = enabledProviders(preferences?.providerOrder, knownProviders);
 
 	if (!promptPart?.prompt && !run.pendingPrompt && !run.continuationOfRunId) {
 		throw new Error('Run does not contain a user prompt.');
@@ -430,11 +420,11 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 		pendingPrompt: run.pendingPrompt,
 		contextTokens,
 		providerHandoff:
-			providerHandoff && providers.includes(providerHandoff.completionProvider)
+			providerHandoff && knownProviders.includes(providerHandoff.completionProvider)
 				? providerHandoff
 				: undefined,
 		providerPreferences: {
-			enabledProviders: providers,
+			enabledProviders: enabledProviders(preferences?.providerOrder, knownProviders),
 			restrictSubagentsToProvider: false
 		},
 		cwd: thread.cwd,
@@ -991,16 +981,21 @@ export const finalizeCompletionCall = mutation({
 		}
 
 		if (part) {
+			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
+
 			if (completionResult?.inserted) {
 				const completionProvider = run.completionProvider ?? 'spikonado';
 
 				if (run.lastCompletionProvider !== completionProvider) {
 					await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });
 				}
+
+				if (thread.completionProvider !== completionProvider) {
+					await ctx.db.patch('threadRecords', thread._id, { completionProvider });
+				}
 			}
 
 			if (args.usage) {
-				const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 				await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
 
 				if (args.usage.call) {

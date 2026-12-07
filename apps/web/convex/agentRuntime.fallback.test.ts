@@ -4,23 +4,14 @@ import {
 	emptyCompletionAssignments,
 	initConvexTest,
 	insertQueuedRun,
-	readThread,
 	seedOwnedThread
 } from './test.setup';
 
 describe('provider fallback', () => {
-	it('keeps fallback run-local and hands off from the last provider that commits a turn', async () => {
+	it('drops reasoning replay on fallback and saves only the provider that commits a turn', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const executionSecret = 'fallback-secret';
-
-		await asUser.mutation(api.uiPreferences.setProviderOrder, {
-			providerOrder: [
-				{ provider: 'chatgpt', enabled: true },
-				{ provider: 'spikonado', enabled: true },
-				{ provider: 'openai', enabled: true }
-			]
-		});
 
 		const request = {
 			threadId,
@@ -112,12 +103,8 @@ describe('provider fallback', () => {
 			...completion,
 			attemptSeq: 2
 		});
-		expect(await t.run(async (ctx) => ctx.db.get('runs', runId))).toMatchObject({
-			completionProvider: 'spikonado',
-			lastCompletionProvider: 'spikonado'
-		});
 		expect(await t.run(async (ctx) => ctx.db.get('threadRecords', threadId))).toMatchObject({
-			completionProvider: 'chatgpt',
+			completionProvider: 'spikonado',
 			...settings
 		});
 
@@ -158,7 +145,7 @@ describe('provider fallback', () => {
 			lastCompletionProvider: 'openai'
 		});
 		expect(await t.run(async (ctx) => ctx.db.get('threadRecords', threadId))).toMatchObject({
-			completionProvider: 'chatgpt',
+			completionProvider: 'openai',
 			...settings
 		});
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
@@ -179,32 +166,19 @@ describe('provider fallback', () => {
 			status: 'failed'
 		});
 		expect(await t.run(async (ctx) => ctx.db.get('threadRecords', threadId))).toMatchObject({
-			completionProvider: 'chatgpt',
+			completionProvider: 'openai',
 			...settings
 		});
-
-		const preferences = await readThread(asUser, threadId);
 
 		const { runId: nextRunId } = await insertQueuedRun(t, asUser, {
 			...request,
 			submissionId: 'next-run',
-			completionProvider: preferences.completionProvider
+			completionProvider: 'openai'
 		});
-
-		const providerHandoff = {
-			completionProvider: 'openai',
-			selectedModel: request.selectedModel,
-			reasoningEffort: request.reasoningEffort,
-			serviceTier: 'standard',
-			fastMode: false
-		};
 
 		expect(
 			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
-		).toMatchObject({
-			run: { completionProvider: 'chatgpt', ...settings },
-			providerHandoff
-		});
+		).not.toHaveProperty('providerHandoff');
 
 		await asUser.mutation(api.agentRuntime.start, {
 			runId: nextRunId,
@@ -215,37 +189,19 @@ describe('provider fallback', () => {
 			runId: nextRunId,
 			claimId: 'next-claim',
 			executionSecret,
-			completionProvider: 'openai'
-		});
-		expect(
-			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
-		).not.toHaveProperty('providerHandoff');
-		await asUser.mutation(api.agentRuntime.fallBackToProvider, {
-			runId: nextRunId,
-			claimId: 'next-claim',
-			executionSecret,
 			completionProvider: 'spikonado'
 		});
 		expect(
 			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
 		).toMatchObject({
-			providerHandoff
+			providerHandoff: {
+				completionProvider: 'openai',
+				selectedModel: request.selectedModel,
+				reasoningEffort: request.reasoningEffort,
+				serviceTier: 'standard',
+				fastMode: false
+			}
 		});
-		await asUser.mutation(api.uiPreferences.setProviderOrder, {
-			providerOrder: [
-				{ provider: 'chatgpt', enabled: true },
-				{ provider: 'spikonado', enabled: true },
-				{ provider: 'openai', enabled: false }
-			]
-		});
-
-		const disabledContext = await asUser.query(api.agentRuntime.getContext, {
-			runId: nextRunId,
-			executionSecret
-		});
-
-		expect(disabledContext.run).toMatchObject({ completionProvider: 'spikonado' });
-		expect(disabledContext).not.toHaveProperty('providerHandoff');
 	});
 
 	it('reports the preferences runners read', async () => {

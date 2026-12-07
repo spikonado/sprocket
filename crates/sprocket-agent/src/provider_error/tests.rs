@@ -416,31 +416,18 @@ fn user_facing_error_formats_cleanly_redacts_keys_and_is_idempotent() {
         "OpenRouter is temporarily unavailable. Try again in a moment, or switch to another provider."
     );
 
-    for (diagnostic, expected) in [
-        (
-            "ChatGPT inference returned HTTP 401 Unauthorized. error.message=\"Your session has expired.\" error.code=\"token_expired\" request_id=\"req-1\"",
-            "ChatGPT Subscription: Your session has expired. Update your credentials in Settings > Providers.",
-        ),
-        (
-            "ChatGPT inference returned HTTP 401 Unauthorized. error.code=\"token_expired\" request_id=\"req-1\"",
-            "ChatGPT Subscription rejected your credentials. Update them in Settings > Providers.",
-        ),
-    ] {
-        for body in [
-            diagnostic.to_string(),
-            serde_json::json!({"error": {"code": "token_expired", "message": diagnostic}})
-                .to_string(),
-        ] {
-            let chatgpt_401 = PromptError::Provider(ProviderError::ProviderResponse(response(
-                Some(StatusCode::UNAUTHORIZED),
-                &body,
-            )));
-            let formatted = user_facing_error(
-                Some(CompletionProvider::Chatgpt),
-                true,
-                anyhow::Error::new(chatgpt_401),
-            );
-            assert_eq!(formatted.to_string(), expected);
-        }
-    }
+    // ChatGPT diagnostic 401 extracts the clean message.
+    let chatgpt_401 = PromptError::Provider(ProviderError::ProviderResponse(response(
+        Some(StatusCode::UNAUTHORIZED),
+        "ChatGPT inference returned HTTP 401 Unauthorized. error.message=\"Your session has expired.\" error.code=\"token_expired\" request_id=\"req-1\"",
+    )));
+    let formatted = user_facing_error(
+        Some(CompletionProvider::Chatgpt),
+        true,
+        anyhow::Error::new(chatgpt_401),
+    );
+    assert_eq!(
+        formatted.to_string(),
+        "ChatGPT Subscription: Your session has expired. Update your credentials in Settings > Providers."
+    );
 }

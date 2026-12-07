@@ -5,7 +5,6 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 import { appendTranscriptPart, getOrCreateTranscriptState } from '@convex/lib/transcriptParts';
 import { patchRunExecution } from '@convex/lib/runExecution';
 import {
-	emptyCompletionAssignments,
 	initConvexTest,
 	insertQueuedRun,
 	seedOwnedThread,
@@ -75,13 +74,6 @@ async function currentRun(
 ) {
 	const asUser = t.withIdentity({ subject: 'user_alice' });
 
-	await asUser.mutation(api.uiPreferences.setProviderOrder, {
-		providerOrder: [...providers, 'claude' as const, 'openrouter' as const].map((provider) => ({
-			provider,
-			enabled: true
-		}))
-	});
-
 	const created = await insertQueuedRun(t, asUser, {
 		threadId,
 		submissionId: crypto.randomUUID(),
@@ -126,19 +118,6 @@ describe('provider handoff provenance', () => {
 				selectedModel: 'new-model',
 				reasoningEffort: 'low',
 				fastMode: false
-			});
-			await t.withIdentity({ subject: 'user_alice' }).mutation(api.uiPreferences.setProviderOrder, {
-				providerOrder: providers.map((provider) => ({ provider, enabled: provider !== source }))
-			});
-
-			for (const args of [run, { ...run, knownProviders: providers }]) {
-				expect(await t.query(api.agentRuntime.getContext, args)).not.toHaveProperty(
-					'providerHandoff'
-				);
-			}
-
-			expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
-				reasoningStrippedThroughPartNumber: 1
 			});
 		}
 	);
@@ -231,99 +210,6 @@ describe('provider handoff provenance', () => {
 				})
 			).providerHandoff?.completionProvider
 		).toBe('openrouter');
-	});
-
-	it.each(['history', 'claim'])('keeps reasoning omitted on re-enable before %s', async (stage) => {
-		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t);
-		await historicalRun(t, threadId, 'spikonado');
-		await historicalRun(t, threadId, 'openai');
-		const run = await currentRun(t, threadId, 'chatgpt');
-
-		await asUser.mutation(api.uiPreferences.setProviderOrder, {
-			providerOrder: [
-				{ provider: 'spikonado', enabled: true },
-				{ provider: 'chatgpt', enabled: true },
-				{ provider: 'openai', enabled: false }
-			]
-		});
-
-		for (const args of [run, { ...run, knownProviders: providers }]) {
-			expect(await t.query(api.agentRuntime.getContext, args)).not.toHaveProperty(
-				'providerHandoff'
-			);
-		}
-
-		if (stage === 'claim') {
-			expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
-				historyFromNumber: 0,
-				reasoningStrippedThroughPartNumber: 1
-			});
-		}
-
-		await asUser.mutation(api.uiPreferences.setProviderOrder, {
-			providerOrder: [
-				{ provider: 'spikonado', enabled: true },
-				{ provider: 'chatgpt', enabled: true },
-				{ provider: 'openai', enabled: true }
-			]
-		});
-		expect((await t.query(api.agentRuntime.getContext, run)).providerHandoff).toMatchObject({
-			completionProvider: 'openai'
-		});
-
-		if (stage === 'history') {
-			expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
-				historyFromNumber: 0,
-				reasoningStrippedThroughPartNumber: 1
-			});
-		}
-
-		const claim = { ...run, claimId: 'claim' };
-		await t.mutation(api.agentRuntime.start, claim);
-		expect(await asUser.query(api.transcript.getState, { threadId })).toMatchObject({
-			reasoningStrippedThroughPartNumber: 1
-		});
-		await t.mutation(api.agentRuntime.registerCompletionAttempt, { ...claim, attemptSeq: 1 });
-		await t.mutation(api.agentRuntime.finalizeCompletionCall, {
-			...claim,
-			attemptSeq: 1,
-			streamId: 'continued-without-handoff',
-			items: [
-				{
-					type: 'reasoning',
-					id: 'current-reasoning',
-					text: '',
-					providerMetadata: { encrypted: 'current-provider-data' }
-				},
-				{ type: 'text', id: 'answer', text: 'Continued on the selected provider.' }
-			],
-			...emptyCompletionAssignments
-		});
-		expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
-			totalParts: 4,
-			reasoningStrippedThroughPartNumber: 1
-		});
-		await t.mutation(api.agentRuntime.finalizeExecutorRun, { ...run, status: 'completed' });
-
-		const next = await insertQueuedRun(t, asUser, {
-			threadId,
-			submissionId: 'same-provider-follow-up',
-			executionSecret: run.executionSecret,
-			completionProvider: 'chatgpt',
-			selectedModel: 'new-model',
-			reasoningEffort: 'low',
-			prompt: 'Continue again'
-		});
-
-		const nextRun = { runId: next.runId, executionSecret: run.executionSecret };
-
-		expect(await t.query(api.agentRuntime.getContext, nextRun)).not.toHaveProperty(
-			'providerHandoff'
-		);
-		expect(await t.query(api.transcript.getStateForRun, nextRun)).toMatchObject({
-			reasoningStrippedThroughPartNumber: 1
-		});
 	});
 
 	it('ignores current-run completions and completions covered by a handoff', async () => {
