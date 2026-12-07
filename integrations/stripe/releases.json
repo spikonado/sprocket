@@ -1,35 +1,35 @@
 {
-	"version": "1.55.17",
+	"version": "1.56.0",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.17/stripe_1.55.17_mac-os_arm64.tar.gz",
-			"bytes": 11038158,
-			"sha256": "e8b56a0c7193043fba8a46b50b2571c86fde598ecaed4b4d03d2f16ac6d05642"
+			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.56.0/stripe_1.56.0_mac-os_arm64.tar.gz",
+			"bytes": 11054363,
+			"sha256": "655c4cf90b99c4aa79175c3ee1a9b59f478b7b74cb57052a5b0c829db7c7e9e7"
 		},
 		"darwin-x64": {
-			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.17/stripe_1.55.17_mac-os_x86_64.tar.gz",
-			"bytes": 12181002,
-			"sha256": "fa0656a8bc59e267475e430a2cfb30be214a560c54e6e3a2f48308dd806cd8fa"
+			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.56.0/stripe_1.56.0_mac-os_x86_64.tar.gz",
+			"bytes": 12198513,
+			"sha256": "f89fb33079f55775c4b36540cf487a6adc5726c463b3c84f7dfda88af61a99b7"
 		},
 		"linux-arm64": {
-			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.17/stripe_1.55.17_linux_arm64.tar.gz",
-			"bytes": 10625623,
-			"sha256": "6b1f854aa0f469ef3abc99b255467632b73693fd52c23652a758188787c1e091"
+			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.56.0/stripe_1.56.0_linux_arm64.tar.gz",
+			"bytes": 10658642,
+			"sha256": "a79edc6544a4fc22cd67cd1934ef6c6dc1b17f661d40e7284fa4f18dbdfdeb43"
 		},
 		"linux-x64": {
-			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.17/stripe_1.55.17_linux_x86_64.tar.gz",
-			"bytes": 11765756,
-			"sha256": "70a049329a4e470948678403106b9dcef944702cb92dbe38ae3cda7d876c0bcd"
+			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.56.0/stripe_1.56.0_linux_x86_64.tar.gz",
+			"bytes": 11791666,
+			"sha256": "85c1508970251f7d0e99938e3d76a05fb85c6cf7d81237c2e7eb4f13cf2cc367"
 		},
 		"win32-arm64": {
-			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.17/stripe_1.55.17_windows_x86_64.zip",
-			"bytes": 11940119,
-			"sha256": "96683b08db83001da9b65d2a7b6de310b8e6905e0d98d2fa437c757c591242f6"
+			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.56.0/stripe_1.56.0_windows_x86_64.zip",
+			"bytes": 11962992,
+			"sha256": "b38efb3d90eb4f2856092ee31e713e0496cc49425f0fc14f9a93c888e40d80bb"
 		},
 		"win32-x64": {
-			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.55.17/stripe_1.55.17_windows_x86_64.zip",
-			"bytes": 11940119,
-			"sha256": "96683b08db83001da9b65d2a7b6de310b8e6905e0d98d2fa437c757c591242f6"
+			"url": "https://github.com/stripe/stripe-cli/releases/download/v1.56.0/stripe_1.56.0_windows_x86_64.zip",
+			"bytes": 11962992,
+			"sha256": "b38efb3d90eb4f2856092ee31e713e0496cc49425f0fc14f9a93c888e40d80bb"
 		}
 	}
 }

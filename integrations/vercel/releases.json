@@ -1,35 +1,35 @@
 {
-	"version": "68.0.0",
+	"version": "68.6.0",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://registry.npmjs.org/@vercel/vc-native-darwin-arm64/-/vc-native-darwin-arm64-68.0.0.tgz",
-			"bytes": 55462381,
-			"sha256": "45abf57858a134326164d9bacf7c2e886de84d03894ccce7f07f51429084c5b6"
+			"url": "https://registry.npmjs.org/@vercel/vc-native-darwin-arm64/-/vc-native-darwin-arm64-68.6.0.tgz",
+			"bytes": 54974114,
+			"sha256": "372a1a7609c6d70e7c24efa74ee68481ba279d832417e343c86b6fd85454e056"
 		},
 		"darwin-x64": {
-			"url": "https://registry.npmjs.org/@vercel/vc-native-darwin-x64/-/vc-native-darwin-x64-68.0.0.tgz",
-			"bytes": 57002780,
-			"sha256": "2db4d10b8be9865f1eec530dd90fb13e881983c2934fa4eda46b1455489ecf0c"
+			"url": "https://registry.npmjs.org/@vercel/vc-native-darwin-x64/-/vc-native-darwin-x64-68.6.0.tgz",
+			"bytes": 56514106,
+			"sha256": "04fecc08dda91e4fa322c47a387c22c02b61ed7b85cef6cd6d611c8baad71ce2"
 		},
 		"linux-arm64": {
-			"url": "https://registry.npmjs.org/@vercel/vc-native-linux-arm64/-/vc-native-linux-arm64-68.0.0.tgz",
-			"bytes": 60190987,
-			"sha256": "d3e87b5160f718132dd5a478cc7d18f09447d0ffe1991cf06a240bfc2b49ec2c"
+			"url": "https://registry.npmjs.org/@vercel/vc-native-linux-arm64/-/vc-native-linux-arm64-68.6.0.tgz",
+			"bytes": 59731215,
+			"sha256": "d3359f5ef7c90fcc6a6665534c0642d3e854e4134e30bd8c932b30205fa0c1de"
 		},
 		"linux-x64": {
-			"url": "https://registry.npmjs.org/@vercel/vc-native-linux-x64/-/vc-native-linux-x64-68.0.0.tgz",
-			"bytes": 60696147,
-			"sha256": "ef865584cfd877e5798cb4bafab89458676efa504a4f9b8b091c5fb6cc8742c7"
+			"url": "https://registry.npmjs.org/@vercel/vc-native-linux-x64/-/vc-native-linux-x64-68.6.0.tgz",
+			"bytes": 60233592,
+			"sha256": "33e560323cbfd2240d8de9ce73197cf732834a69e7e37d5c6fd74859c7f8ce00"
 		},
 		"win32-arm64": {
-			"url": "https://registry.npmjs.org/@vercel/vc-native-win32-arm64/-/vc-native-win32-arm64-68.0.0.tgz",
-			"bytes": 46333211,
-			"sha256": "258769ccec2a4d42f4bbc4e946f3af5ce26cea361a248630c130cef6516ef2c5"
+			"url": "https://registry.npmjs.org/@vercel/vc-native-win32-arm64/-/vc-native-win32-arm64-68.6.0.tgz",
+			"bytes": 45875747,
+			"sha256": "54754e1f2d5db939ce21ad448ddef84cb36fc6eae737e65b4f26d02214b5461d"
 		},
 		"win32-x64": {
-			"url": "https://registry.npmjs.org/@vercel/vc-native-win32-x64/-/vc-native-win32-x64-68.0.0.tgz",
-			"bytes": 50853805,
-			"sha256": "da70b9bab6475e4f6bf4266e9772bb4fdc97f9c2e85ba244e4c3986dc8f0ff25"
+			"url": "https://registry.npmjs.org/@vercel/vc-native-win32-x64/-/vc-native-win32-x64-68.6.0.tgz",
+			"bytes": 50395693,
+			"sha256": "1dbc92801ec87054bc779845c4b2c5f2159ca6e2fb218ea26462524092bc15a8"
 		}
 	}
 }
