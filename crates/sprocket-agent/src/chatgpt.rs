@@ -324,6 +324,11 @@ async fn read_error_body(
 }
 
 fn diagnostic_text(value: &str, access_token: &str) -> String {
+    serde_json::to_string(&redacted_diagnostic(value, access_token))
+        .expect("diagnostic text serializes")
+}
+
+fn redacted_diagnostic(value: &str, access_token: &str) -> String {
     let redacted = if access_token.is_empty() {
         value.to_string()
     } else {
@@ -334,7 +339,7 @@ fn diagnostic_text(value: &str, access_token: &str) -> String {
     if chars.next().is_some() {
         text.push_str("...");
     }
-    serde_json::to_string(&text).expect("diagnostic text serializes")
+    text
 }
 
 async fn inference_error(response: reqwest::Response, access_token: &str) -> http_client::Error {
@@ -356,13 +361,12 @@ async fn inference_error(response: reqwest::Response, access_token: &str) -> htt
         .and_then(|value| value.to_str().ok())
         .map(|value| diagnostic_text(value, access_token));
     let mut message = format!("ChatGPT inference returned HTTP {status}.");
-    let mut usage_limit = None;
+    let mut error_code = None;
     match tokio::time::timeout(ERROR_BODY_TIMEOUT, read_error_body(response)).await {
         Ok(Ok(body)) => {
-            usage_limit = body["error"]["code"]
+            error_code = body["error"]["code"]
                 .as_str()
-                .filter(|code| usage_limit_message(code).is_some())
-                .map(str::to_string);
+                .map(|code| redacted_diagnostic(code, access_token));
             let recognized = [
                 ("error.message", body["error"]["message"].as_str()),
                 ("error.code", body["error"]["code"].as_str()),
@@ -389,7 +393,7 @@ async fn inference_error(response: reqwest::Response, access_token: &str) -> htt
     if let Some(request_id) = request_id {
         message.push_str(&format!(" request_id={request_id}"));
     }
-    if let Some(code) = usage_limit {
+    if let Some(code) = error_code {
         // Rig must retain a structured code when it wraps this HTTP failure.
         message = serde_json::json!({
             "error": {

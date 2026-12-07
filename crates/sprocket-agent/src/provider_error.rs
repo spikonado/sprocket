@@ -252,7 +252,9 @@ fn extract_message(response: &rig::ProviderResponseError, doc: Option<&Value>) -
             })
         })
     {
-        return (raw != "{}").then(|| raw.to_string());
+        return extract_chatgpt_diagnostic_field(raw, "error.message")
+            .or_else(|| extract_chatgpt_diagnostic_field(raw, "detail"))
+            .or_else(|| (raw != "{}").then(|| raw.to_string()));
     }
     extract_chatgpt_diagnostic_field(&response.body, "error.message")
         .or_else(|| extract_chatgpt_diagnostic_field(&response.body, "detail"))

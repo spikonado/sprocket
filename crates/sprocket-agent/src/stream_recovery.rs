@@ -8,6 +8,8 @@ use rig::completion::{Message, PromptError};
 use rig::error::ErrorKind;
 use rig::{ErrorReport, ProviderError};
 
+use crate::types::CompletionProvider;
+
 const GATEWAY_STREAM_TIMEOUT_CODE: &str = "gateway_stream_timeout";
 
 type HistoryAndPrompt = (Vec<Message>, Message);
@@ -24,7 +26,7 @@ impl CompletionInput {
 #[derive(Default)]
 pub(crate) struct StreamRecovery {
     input: CompletionInput,
-    retried: bool,
+    retries: u32,
 }
 
 fn is_truncation(error: &PromptError) -> bool {
@@ -52,12 +54,29 @@ fn is_stream_timeout(error: &PromptError) -> bool {
         || is_retryable_kind(error, ErrorKind::Timeout)
 }
 
-/// Rate limits are left to provider fallback, which can serve the turn sooner.
 fn is_transient_server_failure(error: &PromptError) -> bool {
     let Some(response) = provider_response(error) else {
         return false;
     };
     crate::provider_error::is_transient_server_failure(response)
+}
+
+pub(crate) fn is_retryable_failure(error: &PromptError, provider: CompletionProvider) -> bool {
+    is_stream_timeout(error)
+        || is_truncation(error)
+        || is_retryable_kind(error, ErrorKind::Http)
+        || is_transient_server_failure(error)
+        || (provider == CompletionProvider::Chatgpt
+            && provider_response(error)
+                .and_then(crate::provider_error::classify_response)
+                .is_some_and(|classified| {
+                    classified.kind == crate::provider_error::ProviderErrorKind::RateLimit
+                        && classified.should_retry != Some(false)
+                        && !classified
+                            .code
+                            .as_deref()
+                            .is_some_and(|code| crate::chatgpt::usage_limit_message(code).is_some())
+                }))
 }
 
 pub(crate) fn provider_error_code(error: &(dyn std::error::Error + 'static)) -> Option<String> {
@@ -113,23 +132,26 @@ impl StreamRecovery {
     }
 
     pub(crate) fn reset(&mut self) {
-        self.retried = false;
+        self.retries = 0;
     }
 
     pub(crate) fn resume(
         &mut self,
         error: &PromptError,
+        provider: CompletionProvider,
     ) -> Option<(Vec<Message>, Message, Duration)> {
-        let recoverable = is_stream_timeout(error)
-            || is_truncation(error)
-            || is_retryable_kind(error, ErrorKind::Http)
-            || is_transient_server_failure(error);
-        if !recoverable || self.retried {
+        let max_retries = if provider == CompletionProvider::Chatgpt {
+            3
+        } else {
+            1
+        };
+        if !is_retryable_failure(error, provider) || self.retries >= max_retries {
             return None;
         }
         let (history, prompt) = self.input.take()?;
-        self.retried = true;
-        Some((history, prompt, Duration::from_secs(1)))
+        let delay = Duration::from_secs(1 << self.retries);
+        self.retries += 1;
+        Some((history, prompt, delay))
     }
 }
 

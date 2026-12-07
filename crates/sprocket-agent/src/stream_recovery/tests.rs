@@ -5,6 +5,35 @@ fn seed_input(recovery: &StreamRecovery) {
 }
 
 #[test]
+fn chatgpt_retries_use_bounded_backoff_and_reset_after_success() {
+    let error = PromptError::Provider(ProviderError::from_http_response(
+        http::StatusCode::TOO_MANY_REQUESTS,
+        r#"{"error":{"code":"rate_limit_exceeded"}}"#,
+    ));
+    let mut recovery = StreamRecovery::default();
+    for _ in 0..2 {
+        for delay in [1, 2, 4] {
+            seed_input(&recovery);
+            assert_eq!(
+                recovery
+                    .resume(&error, CompletionProvider::Chatgpt)
+                    .unwrap()
+                    .2,
+                Duration::from_secs(delay),
+            );
+        }
+        seed_input(&recovery);
+        assert!(
+            recovery
+                .resume(&error, CompletionProvider::Chatgpt)
+                .is_none()
+        );
+        assert!(recovery.take_input().is_some());
+        recovery.reset();
+    }
+}
+
+#[test]
 fn retries_truncation_and_transient_transport_failures_once_per_request() {
     let transport_error = || {
         ProviderError::from(rig::http_client::Error::transient(std::io::Error::new(
@@ -20,13 +49,28 @@ fn retries_truncation_and_transient_transport_failures_once_per_request() {
     ] {
         let mut recovery = StreamRecovery::default();
         seed_input(&recovery);
-        assert_eq!(recovery.resume(&error).unwrap().2.as_secs(), 1);
+        assert_eq!(
+            recovery
+                .resume(&error, CompletionProvider::Openai)
+                .unwrap()
+                .2
+                .as_secs(),
+            1
+        );
         seed_input(&recovery);
-        assert!(recovery.resume(&error).is_none());
+        assert!(
+            recovery
+                .resume(&error, CompletionProvider::Openai)
+                .is_none()
+        );
         assert!(recovery.take_input().is_some());
         recovery.reset();
         seed_input(&recovery);
-        assert!(recovery.resume(&error).is_some());
+        assert!(
+            recovery
+                .resume(&error, CompletionProvider::Openai)
+                .is_some()
+        );
     }
 }
 
@@ -35,28 +79,46 @@ fn unrecoverable_errors_preserve_the_saved_input() {
     let mut recovery = StreamRecovery::default();
     seed_input(&recovery);
     let cancelled = PromptError::cancelled(Vec::new(), "cancelled");
-    assert!(recovery.resume(&cancelled).is_none());
+    assert!(
+        recovery
+            .resume(&cancelled, CompletionProvider::Openai)
+            .is_none()
+    );
     let rejected = PromptError::Provider(ProviderError::from_provider_body(
         r#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#,
     ));
-    assert!(recovery.resume(&rejected).is_none());
+    assert!(
+        recovery
+            .resume(&rejected, CompletionProvider::Openai)
+            .is_none()
+    );
     let permanent = ProviderError::from(rig::http_client::Error::permanent("invalid request"));
     for error in [
         PromptError::Report(permanent.report()),
         PromptError::Provider(permanent),
     ] {
-        assert!(recovery.resume(&error).is_none());
+        assert!(
+            recovery
+                .resume(&error, CompletionProvider::Openai)
+                .is_none()
+        );
     }
     let mut non_retryable_timeout = ProviderError::Stalled(Duration::from_secs(300)).report();
     non_retryable_timeout.retryable = false;
     assert!(
         recovery
-            .resume(&PromptError::Report(non_retryable_timeout))
+            .resume(
+                &PromptError::Report(non_retryable_timeout),
+                CompletionProvider::Openai
+            )
             .is_none()
     );
     assert!(
         recovery
-            .resume(&PromptError::Provider(ProviderError::Truncated))
+            .resume(
+                &PromptError::Provider(ProviderError::Truncated),
+                CompletionProvider::Openai
+            )
             .is_some()
     );
 }
@@ -78,12 +140,23 @@ fn stream_timeouts_share_the_single_request_retry() {
     ] {
         let mut recovery = StreamRecovery::default();
         seed_input(&recovery);
-        assert!(recovery.resume(&error).is_some());
-        seed_input(&recovery);
-        assert!(recovery.resume(&error).is_none());
         assert!(
             recovery
-                .resume(&PromptError::Provider(ProviderError::Truncated))
+                .resume(&error, CompletionProvider::Openai)
+                .is_some()
+        );
+        seed_input(&recovery);
+        assert!(
+            recovery
+                .resume(&error, CompletionProvider::Openai)
+                .is_none()
+        );
+        assert!(
+            recovery
+                .resume(
+                    &PromptError::Provider(ProviderError::Truncated),
+                    CompletionProvider::Openai
+                )
                 .is_none()
         );
     }
@@ -132,7 +205,12 @@ fn retries_server_failures_and_empty_error_events() {
         ] {
             let mut recovery = StreamRecovery::default();
             seed_input(&recovery);
-            assert_eq!(recovery.resume(&error).is_some(), retried);
+            assert_eq!(
+                recovery
+                    .resume(&error, CompletionProvider::Openai)
+                    .is_some(),
+                retried
+            );
         }
     }
 }
