@@ -118,6 +118,7 @@ fn removed_handoff_model_uses_an_available_model_on_the_previous_provider() {
             },
             provider,
             "openai",
+            &[provider],
         )
         .expect("available handoff fallback")
         .expect("unknown historical vendor requires a handoff");
@@ -147,6 +148,7 @@ fn removed_handoff_model_filters_the_default_for_the_previous_provider() {
             },
             provider,
             "other",
+            &[provider],
         )
         .expect("provider-compatible handoff fallback")
         .expect("unknown historical vendor requires a handoff");
@@ -170,6 +172,7 @@ fn listed_handoff_model_keeps_its_settings_except_unlisted_fast_mode() {
         },
         CompletionProvider::Spikonado,
         "openai",
+        &[CompletionProvider::Spikonado],
     );
     assert!(result.is_err());
 }
@@ -177,22 +180,31 @@ fn listed_handoff_model_keeps_its_settings_except_unlisted_fast_mode() {
 #[test]
 fn same_vendor_keeps_history_only_on_the_same_provider() {
     for target_provider in [CompletionProvider::Spikonado, CompletionProvider::Openai] {
-        let handoff = select_handoff_model(
-            &catalog_payload().sprocket,
-            ProviderHandoff {
-                completion_provider: CompletionProvider::Spikonado,
-                selected_model: "vision-model".to_string(),
-                reasoning_effort: "medium".to_string(),
-                service_tier: "fast".into(),
-            },
-            target_provider,
-            "openai",
-        )
-        .expect("listed source model");
-        assert_eq!(
-            handoff.is_some(),
-            target_provider != CompletionProvider::Spikonado
-        );
+        for enabled_providers in [
+            vec![CompletionProvider::Spikonado],
+            vec![CompletionProvider::Openai],
+        ] {
+            let handoff = select_handoff_model(
+                &catalog_payload().sprocket,
+                ProviderHandoff {
+                    completion_provider: CompletionProvider::Spikonado,
+                    selected_model: "vision-model".to_string(),
+                    reasoning_effort: "medium".to_string(),
+                    service_tier: "fast".into(),
+                },
+                target_provider,
+                "openai",
+                &enabled_providers,
+            );
+            if enabled_providers.contains(&CompletionProvider::Spikonado) {
+                assert_eq!(
+                    handoff.expect("enabled source provider").is_some(),
+                    target_provider != CompletionProvider::Spikonado
+                );
+            } else {
+                assert!(handoff.is_err());
+            }
+        }
     }
 }
 

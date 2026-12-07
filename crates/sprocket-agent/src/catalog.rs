@@ -292,6 +292,7 @@ pub(crate) async fn catalog_models_for_run(
             handoff,
             run.completion_provider,
             &selected.route.vendor,
+            enabled_providers,
         ),
         None => Ok(None),
     };
@@ -306,7 +307,12 @@ fn select_handoff_model(
     mut handoff: ProviderHandoff,
     target_provider: CompletionProvider,
     target_vendor: &str,
+    enabled_providers: &[CompletionProvider],
 ) -> anyhow::Result<Option<(ProviderHandoff, CatalogModelCapabilities)>> {
+    anyhow::ensure!(
+        enabled_providers.contains(&handoff.completion_provider),
+        "previous completion provider is disabled"
+    );
     let replaced_by_fallback = if let Some(model) = catalog.find_model(&handoff.selected_model) {
         handoff.selected_model = model.id.clone();
         false
