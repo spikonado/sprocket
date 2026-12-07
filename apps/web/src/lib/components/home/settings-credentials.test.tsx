@@ -408,6 +408,36 @@ it('shows a completed Grok connection when cancellation loses the race with auth
 	expect(view.onProviderConnected).toHaveBeenCalledWith('grok');
 });
 
+it('keeps cancellation status scoped to the Grok card that requested it', async () => {
+	let finishStatus!: (status: GrokStatus) => void;
+
+	const pendingStatus = new Promise<GrokStatus>((resolve) => {
+		finishStatus = resolve;
+	});
+
+	const cancelGrokLogin = vi.fn(async () => {});
+
+	const view = mount(new ConvexTestClient(), {
+		grokStatus: grokFixture({
+			login: {
+				loginId: 'login-1',
+				verificationUrl: 'https://accounts.x.ai/device',
+				userCode: 'ABCD-EFGH'
+			}
+		}),
+		localApi: createChatGptApi({ cancelGrokLogin, fetchGrokStatus: () => pendingStatus })
+	});
+
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	});
+	view.unmount();
+	await act(async () => finishStatus(grokFixture({ connected: true })));
+	expect(cancelGrokLogin).toHaveBeenCalledWith('user-a', 'login-1');
+	expect(view.onGrokStatusChange).toHaveBeenCalledTimes(1);
+	expect(view.onGrokStatusChange).toHaveBeenLastCalledWith(grokFixture({ error: undefined }));
+});
+
 it('releases Grok refresh after adopting a login while its request is in flight', async () => {
 	let finishRefresh!: (status: GrokStatus) => void;
 

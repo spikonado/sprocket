@@ -186,7 +186,7 @@ function UserGrokSubscriptionCard({
 
 	async function cancelLogin() {
 		if (action === 'cancel') return;
-		attemptRef.current += 1;
+		const attempt = ++attemptRef.current;
 		connectingRef.current = false;
 		setAction('cancel');
 		const starting = pendingStartRef.current;
@@ -207,14 +207,19 @@ function UserGrokSubscriptionCard({
 
 			if (id && localApi) {
 				await localApi.cancelGrokLogin(userId, id);
+
+				if (attempt !== attemptRef.current) return;
 				const next = await localApi.fetchGrokStatus(userId);
+
+				if (attempt !== attemptRef.current) return;
 				connectingRef.current = next.connected;
 				onStatusChange(next);
 			}
 		} catch (caught) {
-			setError(caughtError.parse(caught).message || 'Couldn’t cancel Grok sign-in.');
+			if (attempt === attemptRef.current)
+				setError(caughtError.parse(caught).message || 'Couldn’t cancel Grok sign-in.');
 		} finally {
-			setAction(null);
+			if (attempt === attemptRef.current) setAction(null);
 		}
 	}
 
