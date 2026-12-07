@@ -14,6 +14,14 @@ describe('provider fallback', () => {
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const executionSecret = 'fallback-secret';
 
+		await asUser.mutation(api.uiPreferences.setProviderOrder, {
+			providerOrder: [
+				{ provider: 'chatgpt', enabled: true },
+				{ provider: 'spikonado', enabled: true },
+				{ provider: 'openai', enabled: true }
+			]
+		});
+
 		const request = {
 			threadId,
 			submissionId: 'fallback-run',
@@ -223,6 +231,21 @@ describe('provider fallback', () => {
 		).toMatchObject({
 			providerHandoff
 		});
+		await asUser.mutation(api.uiPreferences.setProviderOrder, {
+			providerOrder: [
+				{ provider: 'chatgpt', enabled: true },
+				{ provider: 'spikonado', enabled: true },
+				{ provider: 'openai', enabled: false }
+			]
+		});
+
+		const disabledContext = await asUser.query(api.agentRuntime.getContext, {
+			runId: nextRunId,
+			executionSecret
+		});
+
+		expect(disabledContext.run).toMatchObject({ completionProvider: 'spikonado' });
+		expect(disabledContext).not.toHaveProperty('providerHandoff');
 	});
 
 	it('reports the preferences runners read', async () => {

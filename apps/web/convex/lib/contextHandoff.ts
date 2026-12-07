@@ -2,6 +2,8 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import type { Infer } from 'convex/values';
 import type { vProviderHandoff } from '@convex/lib/docs';
+import { enabledProviders } from '@convex/lib/providerOrder';
+import { getUiPreferences } from '@convex/lib/uiPreferences';
 import {
 	getOrCreateTranscriptState,
 	getPromptPart,
@@ -154,4 +156,24 @@ export async function getProviderHandoff(
 	}
 
 	return undefined;
+}
+
+export async function disabledHandoffReasoningCutoff(
+	ctx: QueryCtx | MutationCtx,
+	run: Doc<'runs'>
+): Promise<number | undefined> {
+	const handoff = await getProviderHandoff(ctx, run);
+
+	if (!handoff) return undefined;
+	const preferences = await getUiPreferences(ctx.db, run.userId);
+
+	if (enabledProviders(preferences?.providerOrder, [handoff.completionProvider]).length > 0) {
+		return undefined;
+	}
+
+	return await throughPartNumberForHandoff(ctx, {
+		threadId: run.threadId,
+		runId: run._id,
+		beforePrompt: true
+	});
 }

@@ -5,7 +5,11 @@ import { findOwnedThreadRecord, getOwnedThreadRecordByString } from '@convex/lib
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { vTranscriptPartsResult, vTranscriptStateResult } from '@convex/lib/docs';
-import { transcriptContext, transcriptHistoryFromNumber } from '@convex/lib/contextHandoff';
+import {
+	disabledHandoffReasoningCutoff,
+	transcriptContext,
+	transcriptHistoryFromNumber
+} from '@convex/lib/contextHandoff';
 import { getTranscriptState, loadTranscriptPartsPage } from '@convex/lib/transcriptParts';
 
 export async function transcriptStateResult(
@@ -78,7 +82,21 @@ export const getStateForRun = query({
 				args.threadId ?? run.threadId
 			);
 
-			return await transcriptStateResult(ctx, thread._id, thread);
+			const state = await transcriptStateResult(ctx, thread._id, thread);
+
+			// Runners load history before claiming the run.
+			if (thread._id === run.threadId) {
+				const cutoff = await disabledHandoffReasoningCutoff(ctx, run);
+
+				if (cutoff !== undefined) {
+					state.reasoningStrippedThroughPartNumber = Math.max(
+						state.reasoningStrippedThroughPartNumber ?? -1,
+						cutoff
+					);
+				}
+			}
+
+			return state;
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}

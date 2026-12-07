@@ -21,6 +21,7 @@ import { gatewayQuotaStatus } from '@convex/lib/quota';
 import { vCompletionActor, vGetContextResult, vTranscriptMutationResult } from '@convex/lib/docs';
 import {
 	contextHandoffKey,
+	disabledHandoffReasoningCutoff,
 	existingContextSummaryPartCount,
 	getProviderHandoff,
 	stripReasoningThrough,
@@ -298,6 +299,14 @@ export async function startHandler(ctx: MutationCtx, args: ObjectType<typeof sta
 		return { claimed: false, leaseDurationMs: RUN_CLAIM_LEASE_DURATION_MS };
 	}
 
+	// Keep the pre-claim replay cutoff for later runs on the same provider.
+	const reasoningCutoff = await disabledHandoffReasoningCutoff(ctx, run);
+
+	if (reasoningCutoff !== undefined) {
+		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
+		await stripReasoningThrough(ctx, thread, reasoningCutoff);
+	}
+
 	const isSameClaimRenewal = isClaimedRunStatus(run.status) && run.claimId === args.claimId;
 
 	const claimPatch: RunClaimPatch = {
@@ -408,6 +417,7 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 	const providerHandoff = await getProviderHandoff(ctx, run);
 	const preferences = await getUiPreferences(ctx.db, run.userId);
 	const knownProviders = args.knownProviders ?? releasedClientProviders;
+	const providers = enabledProviders(preferences?.providerOrder, knownProviders);
 
 	if (!promptPart?.prompt && !run.pendingPrompt && !run.continuationOfRunId) {
 		throw new Error('Run does not contain a user prompt.');
@@ -420,11 +430,11 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 		pendingPrompt: run.pendingPrompt,
 		contextTokens,
 		providerHandoff:
-			providerHandoff && knownProviders.includes(providerHandoff.completionProvider)
+			providerHandoff && providers.includes(providerHandoff.completionProvider)
 				? providerHandoff
 				: undefined,
 		providerPreferences: {
-			enabledProviders: enabledProviders(preferences?.providerOrder, knownProviders),
+			enabledProviders: providers,
 			restrictSubagentsToProvider: false
 		},
 		cwd: thread.cwd,
