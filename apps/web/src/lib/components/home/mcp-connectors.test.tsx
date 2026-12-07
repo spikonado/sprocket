@@ -756,10 +756,7 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	expect(startOAuth).not.toHaveBeenCalled();
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
 	expect(await screen.findByLabelText('Client ID')).toBeTruthy();
-	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
-		'value',
-		'https://sprocket-test.convex.site/oauth/mcp/callback'
-	);
+	expect(screen.getByText('https://sprocket-test.convex.site/oauth/mcp/callback')).toBeTruthy();
 	expect(addRemote).toHaveBeenCalledWith({ integrationId: entry.integrationId });
 	expect(startOAuth).toHaveBeenCalledWith({ integrationId: server.integrationId });
 	expect(screen.getAllByText(entry.name)).toHaveLength(1);
@@ -782,6 +779,8 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 });
 
 it('connects X with a Native App client ID and no client secret', async () => {
+	const writeText = vi.fn(async () => {});
+	vi.stubGlobal('navigator', { clipboard: { writeText } });
 	const entry = remoteMcpIntegration('built-in:x');
 
 	if (!entry) throw new Error('Missing catalog entry.');
@@ -836,20 +835,18 @@ it('connects X with a Native App client ID and no client secret', async () => {
 		'https://developer.x.com/'
 	);
 	expect(screen.getByText(/Native App/)).toBeTruthy();
-	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
-		'value',
-		'https://sprocket-test.convex.site/oauth/mcp/callback'
-	);
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Copy callback URL' }));
+	});
+	expect(writeText).toHaveBeenCalledWith('https://sprocket-test.convex.site/oauth/mcp/callback');
+	expect(screen.getByRole('button', { name: 'Copied callback URL' })).toBeTruthy();
 	expect(screen.queryByLabelText('Client secret (optional)')).toBeNull();
 	expect(screen.queryByRole('alert')).toBeNull();
 	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: ' my-x-client ' } });
 	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 	expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Invalid client ID.');
 	expect(screen.getByLabelText('Client ID')).toHaveProperty('value', ' my-x-client ');
-	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
-		'value',
-		'https://sprocket-test.convex.site/oauth/mcp/callback'
-	);
+	expect(screen.getByText('https://sprocket-test.convex.site/oauth/mcp/callback')).toBeTruthy();
 	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://x.com/i/oauth2/authorize'));
 	expect(startOAuth).toHaveBeenLastCalledWith({
@@ -901,19 +898,15 @@ it('keeps the callback URL when a later setup attempt fails', async () => {
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
-	expect(await screen.findByLabelText('Callback URL')).toHaveProperty(
-		'value',
-		'https://sprocket-test.convex.site/oauth/mcp/callback'
-	);
+	expect(
+		await screen.findByText('https://sprocket-test.convex.site/oauth/mcp/callback')
+	).toBeTruthy();
 
 	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
 	open.mockImplementation(() => null);
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Allow popups'));
-	expect(screen.getByLabelText('Callback URL')).toHaveProperty(
-		'value',
-		'https://sprocket-test.convex.site/oauth/mcp/callback'
-	);
+	expect(screen.getByText('https://sprocket-test.convex.site/oauth/mcp/callback')).toBeTruthy();
 });
 
 it.each(['oauth', 'none'] as const)(

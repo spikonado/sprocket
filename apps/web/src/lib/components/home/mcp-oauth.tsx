@@ -1,10 +1,12 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useAction, useConvex, useMutation } from 'convex/react';
 import { ConvexError } from 'convex/values';
+import { Check, Copy } from 'lucide-react';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
 import type { RemoteMcpIntegration } from '../../../../../../integrations/catalog';
-import { inputClass, primaryButtonClass } from './connector-parts';
+import { useCopyFeedback } from '$lib/components/use-copy-feedback';
+import { inputClass, primaryButtonClass, secondaryButtonClass } from './connector-parts';
 import { caughtMessage } from './use-connectors';
 import { waitForMcpConnector } from './mcp-connectors-client';
 
@@ -20,6 +22,45 @@ type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
 export type McpOAuthTarget = { integrationId: string } | { catalog: RemoteMcpIntegration };
 
 type McpOAuthParts = { button: ReactNode; details: ReactNode };
+
+function CallbackUrl({ url }: { url: string }) {
+	const { copied, markCopied, resetCopied } = useCopyFeedback();
+	const [error, setError] = useState<string | null>(null);
+
+	async function copy() {
+		resetCopied();
+		setError(null);
+
+		try {
+			await navigator.clipboard.writeText(url);
+			markCopied(true);
+		} catch {
+			setError('Couldn’t copy. Select the URL and copy it manually.');
+		}
+	}
+
+	return (
+		<div className="space-y-1.5 text-[12px]">
+			<div className="flex items-center justify-between gap-3">
+				<p>Callback URL</p>
+				<button type="button" className={secondaryButtonClass} onClick={() => void copy()}>
+					{copied ? (
+						<Check className="size-3.5" aria-hidden="true" />
+					) : (
+						<Copy className="size-3.5" aria-hidden="true" />
+					)}
+					{copied ? 'Copied callback URL' : 'Copy callback URL'}
+				</button>
+			</div>
+			<code className="bg-hover-fill block rounded-lg p-3 break-all select-text">{url}</code>
+			{error && (
+				<p className="text-muted-foreground" role="status">
+					{error}
+				</p>
+			)}
+		</div>
+	);
+}
 
 /** The action goes in the card header; `details` holds the fields and status below it. */
 export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
@@ -153,12 +194,7 @@ export function useMcpOAuth(target: McpOAuthTarget | null): McpOAuthParts {
 							Register an OAuth client with this server, then enter its details below.
 						</p>
 					)}
-					{callbackUrl && (
-						<label className="block space-y-1.5 text-[12px]">
-							<span>Callback URL</span>
-							<input className={inputClass} value={callbackUrl} readOnly />
-						</label>
-					)}
+					{callbackUrl && <CallbackUrl key={callbackUrl} url={callbackUrl} />}
 					<label className="block space-y-1.5 text-[12px]">
 						<span>Client ID</span>
 						<input
