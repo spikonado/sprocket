@@ -21,7 +21,6 @@ import { gatewayQuotaStatus } from '@convex/lib/quota';
 import { vCompletionActor, vGetContextResult, vTranscriptMutationResult } from '@convex/lib/docs';
 import {
 	contextHandoffKey,
-	disabledHandoffReasoningCutoff,
 	existingContextSummaryPartCount,
 	getProviderHandoff,
 	stripReasoningThrough,
@@ -299,10 +298,14 @@ export async function startHandler(ctx: MutationCtx, args: ObjectType<typeof sta
 		return { claimed: false, leaseDurationMs: RUN_CLAIM_LEASE_DURATION_MS };
 	}
 
-	// Keep the pre-claim replay cutoff for later runs on the same provider.
-	const reasoningCutoff = await disabledHandoffReasoningCutoff(ctx, run);
+	// History is already prepared; future reads must not revive source reasoning.
+	if (await getProviderHandoff(ctx, run)) {
+		const reasoningCutoff = await throughPartNumberForHandoff(ctx, {
+			threadId: run.threadId,
+			runId: run._id,
+			beforePrompt: true
+		});
 
-	if (reasoningCutoff !== undefined) {
 		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 		await stripReasoningThrough(ctx, thread, reasoningCutoff);
 	}

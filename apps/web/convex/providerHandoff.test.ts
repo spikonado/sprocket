@@ -233,7 +233,7 @@ describe('provider handoff provenance', () => {
 		).toBe('openrouter');
 	});
 
-	it('continues without disabled-source reasoning and keeps it omitted in later runs', async () => {
+	it('keeps source reasoning omitted when the source is re-enabled before claim', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		await historicalRun(t, threadId, 'spikonado');
@@ -257,6 +257,17 @@ describe('provider handoff provenance', () => {
 		expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
 			historyFromNumber: 0,
 			reasoningStrippedThroughPartNumber: 1
+		});
+
+		await asUser.mutation(api.uiPreferences.setProviderOrder, {
+			providerOrder: [
+				{ provider: 'spikonado', enabled: true },
+				{ provider: 'chatgpt', enabled: true },
+				{ provider: 'openai', enabled: true }
+			]
+		});
+		expect((await t.query(api.agentRuntime.getContext, run)).providerHandoff).toMatchObject({
+			completionProvider: 'openai'
 		});
 
 		const claim = { ...run, claimId: 'claim' };
