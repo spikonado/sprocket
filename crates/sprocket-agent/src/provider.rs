@@ -1324,7 +1324,7 @@ async fn run_with_completion_model(
                                     );
                                     continue 'generations;
                                 }
-                                if let Some((next_history, next_prompt, delay)) = stream_recovery.resume(&error, target.completion_provider) {
+                                if let Some((next_history, next_prompt, delay)) = stream_recovery.resume(&error, current_usage_source!().provider) {
                                     drop(stream);
                                     tracing::warn!("provider stream was interrupted; retrying the failed turn in {delay:?}");
                                     history = next_history;

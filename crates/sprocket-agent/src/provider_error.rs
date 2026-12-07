@@ -4,6 +4,8 @@ use serde_json::Value;
 use crate::secret_redaction::redact_secrets;
 use crate::types::CompletionProvider;
 
+const CHATGPT_DIAGNOSTIC_PREFIX: &str = "ChatGPT inference returned HTTP ";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ProviderErrorKind {
     Authentication,
@@ -254,7 +256,10 @@ fn extract_message(response: &rig::ProviderResponseError, doc: Option<&Value>) -
     {
         return extract_chatgpt_diagnostic_field(raw, "error.message")
             .or_else(|| extract_chatgpt_diagnostic_field(raw, "detail"))
-            .or_else(|| (raw != "{}").then(|| raw.to_string()));
+            .or_else(|| {
+                (raw != "{}" && !raw.starts_with(CHATGPT_DIAGNOSTIC_PREFIX))
+                    .then(|| raw.to_string())
+            });
     }
     extract_chatgpt_diagnostic_field(&response.body, "error.message")
         .or_else(|| extract_chatgpt_diagnostic_field(&response.body, "detail"))
@@ -262,7 +267,7 @@ fn extract_message(response: &rig::ProviderResponseError, doc: Option<&Value>) -
 
 /// `chatgpt.rs::inference_error` encodes JSON string fields as `key="<json-escaped>"`.
 fn extract_chatgpt_diagnostic_field(body: &str, field: &str) -> Option<String> {
-    if !body.starts_with("ChatGPT inference returned HTTP ") {
+    if !body.starts_with(CHATGPT_DIAGNOSTIC_PREFIX) {
         return None;
     }
     let marker = format!(" {field}=\"");
