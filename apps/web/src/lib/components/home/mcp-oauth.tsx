@@ -35,7 +35,7 @@ function CallbackUrl({ url }: { url: string }) {
 			await navigator.clipboard.writeText(url);
 			markCopied(true);
 		} catch {
-			setError('Couldn’t copy. Select the URL and copy it manually.');
+			setError('Couldn’t copy. Select the URL with the pointer or Tab, then copy it manually.');
 		}
 	}
 
@@ -52,7 +52,19 @@ function CallbackUrl({ url }: { url: string }) {
 					{copied ? 'Copied callback URL' : 'Copy callback URL'}
 				</button>
 			</div>
-			<code className="bg-hover-fill block rounded-lg p-3 break-all select-text">{url}</code>
+			<code
+				className="bg-hover-fill focus-visible:ring-ring block rounded-lg p-3 break-all select-text focus-visible:ring-2"
+				tabIndex={0}
+				onFocus={(event) => {
+					const selection = window.getSelection();
+					const range = document.createRange();
+					range.selectNodeContents(event.currentTarget);
+					selection?.removeAllRanges();
+					selection?.addRange(range);
+				}}
+			>
+				{url}
+			</code>
 			{error && (
 				<p className="text-muted-foreground" role="status">
 					{error}
