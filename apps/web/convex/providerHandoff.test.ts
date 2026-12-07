@@ -233,7 +233,7 @@ describe('provider handoff provenance', () => {
 		).toBe('openrouter');
 	});
 
-	it('keeps source reasoning omitted when the source is re-enabled before claim', async () => {
+	it.each(['history', 'claim'])('keeps reasoning omitted on re-enable before %s', async (stage) => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		await historicalRun(t, threadId, 'spikonado');
@@ -254,10 +254,12 @@ describe('provider handoff provenance', () => {
 			);
 		}
 
-		expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
-			historyFromNumber: 0,
-			reasoningStrippedThroughPartNumber: 1
-		});
+		if (stage === 'claim') {
+			expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
+				historyFromNumber: 0,
+				reasoningStrippedThroughPartNumber: 1
+			});
+		}
 
 		await asUser.mutation(api.uiPreferences.setProviderOrder, {
 			providerOrder: [
@@ -269,6 +271,13 @@ describe('provider handoff provenance', () => {
 		expect((await t.query(api.agentRuntime.getContext, run)).providerHandoff).toMatchObject({
 			completionProvider: 'openai'
 		});
+
+		if (stage === 'history') {
+			expect(await t.query(api.transcript.getStateForRun, run)).toMatchObject({
+				historyFromNumber: 0,
+				reasoningStrippedThroughPartNumber: 1
+			});
+		}
 
 		const claim = { ...run, claimId: 'claim' };
 		await t.mutation(api.agentRuntime.start, claim);

@@ -6,7 +6,7 @@ import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { vTranscriptPartsResult, vTranscriptStateResult } from '@convex/lib/docs';
 import {
-	disabledHandoffReasoningCutoff,
+	providerHandoffReasoningCutoff,
 	transcriptContext,
 	transcriptHistoryFromNumber
 } from '@convex/lib/contextHandoff';
@@ -86,7 +86,7 @@ export const getStateForRun = query({
 
 			// Runners load history before claiming the run.
 			if (thread._id === run.threadId) {
-				const cutoff = await disabledHandoffReasoningCutoff(ctx, run);
+				const cutoff = await providerHandoffReasoningCutoff(ctx, run);
 
 				if (cutoff !== undefined) {
 					state.reasoningStrippedThroughPartNumber = Math.max(

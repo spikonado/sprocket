@@ -23,6 +23,7 @@ import {
 	contextHandoffKey,
 	existingContextSummaryPartCount,
 	getProviderHandoff,
+	providerHandoffReasoningCutoff,
 	stripReasoningThrough,
 	throughPartNumberForHandoff,
 	transcriptContext
@@ -299,13 +300,9 @@ export async function startHandler(ctx: MutationCtx, args: ObjectType<typeof sta
 	}
 
 	// History is already prepared; future reads must not revive source reasoning.
-	if (await getProviderHandoff(ctx, run)) {
-		const reasoningCutoff = await throughPartNumberForHandoff(ctx, {
-			threadId: run.threadId,
-			runId: run._id,
-			beforePrompt: true
-		});
+	const reasoningCutoff = await providerHandoffReasoningCutoff(ctx, run);
 
+	if (reasoningCutoff !== undefined) {
 		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 		await stripReasoningThrough(ctx, thread, reasoningCutoff);
 	}
