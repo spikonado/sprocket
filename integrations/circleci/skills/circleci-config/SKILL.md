@@ -24,7 +24,10 @@ Read `https://raw.githubusercontent.com/CircleCI-Public/skills/main/plugins/circ
 ## Workflow
 
 1. Build a baseline.
-   - Identify top 1-3 longest jobs and top flaky jobs.
+   - Identify top 1-3 longest jobs and top flaky jobs. With the circleci CLI,
+     `circleci run get <run-id> --timing` lists every job's duration, slowest first
+     (with the MCP server, `list_workflow_jobs` returns each job's `duration`), so read
+     that before `job get` or `job resource-usage get` on any one job.
    - Capture before metrics (duration, pass rate, retries).
 2. Remove pipeline waste.
    - Eliminate duplicate jobs/workflows.
