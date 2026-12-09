@@ -1,0 +1,30 @@
+{
+	"version": "595.0.0",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-595.0.0-darwin-arm.tar.gz",
+			"bytes": 55386147,
+			"sha256": "f78bca4bd1223f6ad86294f240e62c69744bf3ef6e81d445113d07d709b8f908"
+		},
+		"darwin-x64": {
+			"url": "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-595.0.0-darwin-x86_64.tar.gz",
+			"bytes": 55483066,
+			"sha256": "9f296e89bf68ec81162b9a208a5cd8783d21c1332cae0745a04975650893e238"
+		},
+		"linux-arm64": {
+			"url": "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-595.0.0-linux-arm.tar.gz",
+			"bytes": 91809508,
+			"sha256": "3b18e6179c79ec5b29b8adc4b8b4084f80c2d59cdd2d438bcc3cd0f960808895"
+		},
+		"linux-x64": {
+			"url": "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-595.0.0-linux-x86_64.tar.gz",
+			"bytes": 95783979,
+			"sha256": "74261a128caf8741c2b6aefff463cc452d2d39c0ece612b8d105a50526853134"
+		},
+		"win32-x64": {
+			"url": "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-595.0.0-windows-x86_64.zip",
+			"bytes": 107077943,
+			"sha256": "1e01afa1a85cb6da45faa6625cd218dd6de1e2a34509e52e536c431eef144f2f"
+		}
+	}
+}

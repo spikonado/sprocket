@@ -24,5 +24,6 @@
 			"args": ["-y", "@google-cloud/observability-mcp@0.2.3"]
 		},
 		{ "type": "skill", "name": "finding-google-skills" }
-	]
+	],
+	"installer": "google-cloud"
 }

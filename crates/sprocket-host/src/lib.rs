@@ -1,5 +1,7 @@
 pub mod agent_launch;
 pub mod artifact_watch;
+#[path = "../../../integrations/azure/installer.rs"]
+pub mod azure_integration;
 #[path = "../../../integrations/blender/installer.rs"]
 pub mod blender_integration;
 pub mod browser;
@@ -22,6 +24,8 @@ mod git_install;
 pub mod github_integration;
 #[path = "../../../integrations/godot/installer.rs"]
 pub mod godot_integration;
+#[path = "../../../integrations/google-cloud/installer.rs"]
+pub mod google_cloud_integration;
 pub mod grok_credentials;
 pub mod integration;
 pub mod integration_preferences;
@@ -131,6 +135,8 @@ pub struct Host {
     pub grok_credentials: Arc<GrokService>,
     pub github: Arc<GitHubIntegration>,
     pub vercel: Arc<VercelIntegration>,
+    pub azure: Arc<azure_integration::AzureIntegration>,
+    pub google_cloud: Arc<google_cloud_integration::GoogleCloudIntegration>,
     pub convex_integration: Arc<ConvexIntegration>,
     pub(crate) local_mcp_processes: Arc<mcp_client::LocalMcpProcesses>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
@@ -207,6 +213,14 @@ impl Host {
             grok_credentials,
             github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
             vercel: Arc::new(VercelIntegration::new(data_dir)?),
+            azure: Arc::new(azure_integration::AzureIntegration::new(
+                data_dir,
+                Arc::clone(&python),
+            )?),
+            google_cloud: Arc::new(google_cloud_integration::GoogleCloudIntegration::new(
+                data_dir,
+                Arc::clone(&python),
+            )?),
             convex_integration: Arc::new(ConvexIntegration::new(data_dir, Arc::clone(&node))?),
             local_mcp_processes: Arc::default(),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
@@ -282,6 +296,8 @@ impl Host {
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),
                     self.vercel.bin_dir(),
+                    self.azure.bin_dir(),
+                    self.google_cloud.bin_dir(),
                     self.convex_integration.bin_dir(),
                 ]
                 .into_iter()
@@ -294,6 +310,7 @@ impl Host {
         );
         environment.extend(python_install::certificate_environment());
         environment.extend(self.blender.environment());
+        environment.extend(self.google_cloud.environment());
         environment
     }
 

@@ -26,5 +26,6 @@
 			"command": "npx",
 			"args": ["-y", "@azure/mcp@3.0.1", "server", "start"]
 		}
-	]
+	],
+	"installer": "azure"
 }
