@@ -9,7 +9,6 @@ import {
 const catalogPayload = {
 	sprocket: {
 		protocolVersion: 1,
-		catalogVersion: 'test',
 		defaultModelId: 'model-small',
 		defaultReasoningEffort: 'medium',
 		defaultServiceTier: 'standard',
