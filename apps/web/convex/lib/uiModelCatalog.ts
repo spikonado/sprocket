@@ -36,5 +36,4 @@ export type ModelCatalog = {
 	featuredModelIds?: readonly string[];
 	models: readonly CatalogModel[];
 	protocolVersion?: number;
-	catalogVersion?: string;
 };

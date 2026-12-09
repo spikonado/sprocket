@@ -106,7 +106,6 @@ const gatewayModelSchema = z.looseObject({
 const gatewayModelsResponseSchema = z.object({
 	sprocket: z.object({
 		protocolVersion: z.int(),
-		catalogVersion: z.string().min(1),
 		defaultModelId: z.string().min(1),
 		defaultReasoningEffort: z.string().min(1),
 		defaultServiceTier: z.string().min(1),
@@ -128,7 +127,6 @@ function catalogFromGatewayPayload(
 
 	return {
 		protocolVersion: sprocket.protocolVersion,
-		catalogVersion: sprocket.catalogVersion,
 		defaultModelId: sprocket.defaultModelId,
 		defaultReasoningEffort: sprocket.defaultReasoningEffort,
 		featuredModelIds: sprocket.featuredModelIds,
