@@ -37,6 +37,11 @@ const SKILLS = {
 
 const INTEGRATION_SKILLS = [
 	{
+		integration: 'cloudflare',
+		name: 'wrangler',
+		upstream: 'cloudflare/skills/main/skills/wrangler/SKILL.md'
+	},
+	{
 		integration: 'google-cloud',
 		name: 'finding-google-skills',
 		upstream: 'google/skills/main/skills/developers/finding-google-skills/SKILL.md'

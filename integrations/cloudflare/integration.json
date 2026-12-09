@@ -1,0 +1,31 @@
+{
+	"id": "cloudflare",
+	"name": "Cloudflare",
+	"description": "Build Cloudflare apps and manage DNS, storage, and security.",
+	"keywords": [
+		"cloudflare",
+		"workers",
+		"pages",
+		"wrangler",
+		"deployments",
+		"dns",
+		"domains",
+		"r2",
+		"d1",
+		"kv",
+		"durable objects",
+		"queues",
+		"workers ai",
+		"zero trust",
+		"waf",
+		"cdn",
+		"analytics"
+	],
+	"iconUrl": "https://www.cloudflare.com/favicon.ico",
+	"components": [
+		{ "type": "cli", "command": "wrangler" },
+		{ "type": "mcp", "url": "https://mcp.cloudflare.com/mcp" },
+		{ "type": "skill", "name": "wrangler" }
+	],
+	"installer": "cloudflare"
+}

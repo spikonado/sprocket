@@ -211,6 +211,7 @@ impl Host {
         match installer {
             "blender" => Some(self.blender.as_ref()),
             "convex" => Some(self.convex_integration.as_ref()),
+            "cloudflare" => Some(self.cloudflare.as_ref()),
             "godot" => Some(self.godot.as_ref()),
             "vercel" => Some(self.vercel.as_ref()),
             "azure" => Some(self.azure.as_ref()),

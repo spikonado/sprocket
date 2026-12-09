@@ -12,6 +12,8 @@ mod checkout_pulls;
 pub mod claude_code_cli;
 mod cli_install;
 pub mod cli_integration;
+#[path = "../../../integrations/cloudflare/installer.rs"]
+pub mod cloudflare_integration;
 pub mod command_sessions;
 pub mod convex_clients;
 #[path = "../../../integrations/convex/installer.rs"]
@@ -36,6 +38,7 @@ pub mod kicad_scenes;
 pub mod lifetime;
 pub mod machine_identity;
 pub mod machines;
+pub mod managed_npm;
 mod mcp_client;
 pub mod mcp_store;
 pub mod muse_cli;
@@ -78,7 +81,6 @@ use crate::claude_code_cli::ClaudeCodeCli;
 use crate::cli_integration::CliIntegration;
 use crate::command_sessions::ThreadCommandSessions;
 use crate::convex_clients::ConvexClients;
-use crate::convex_integration::ConvexIntegration;
 use crate::github_integration::GitHubIntegration;
 use crate::godot_integration::GodotIntegration;
 use crate::grok_credentials::GrokService;
@@ -137,7 +139,8 @@ pub struct Host {
     pub vercel: Arc<VercelIntegration>,
     pub azure: Arc<azure_integration::AzureIntegration>,
     pub google_cloud: Arc<google_cloud_integration::GoogleCloudIntegration>,
-    pub convex_integration: Arc<ConvexIntegration>,
+    pub convex_integration: Arc<managed_npm::ManagedNpmInstaller>,
+    pub cloudflare: Arc<managed_npm::ManagedNpmInstaller>,
     pub(crate) local_mcp_processes: Arc<mcp_client::LocalMcpProcesses>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
     pub transcript: Arc<TranscriptStore>,
@@ -221,7 +224,8 @@ impl Host {
                 data_dir,
                 Arc::clone(&python),
             )?),
-            convex_integration: Arc::new(ConvexIntegration::new(data_dir, Arc::clone(&node))?),
+            convex_integration: Arc::new(convex_integration::new(data_dir, Arc::clone(&node))?),
+            cloudflare: Arc::new(cloudflare_integration::new(data_dir, Arc::clone(&node))?),
             local_mcp_processes: Arc::default(),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
             transcript_watchers: TranscriptWatchers::new(
@@ -299,6 +303,7 @@ impl Host {
                     self.azure.bin_dir(),
                     self.google_cloud.bin_dir(),
                     self.convex_integration.bin_dir(),
+                    self.cloudflare.bin_dir(),
                 ]
                 .into_iter()
                 .chain(self.cli_integrations.values().map(|cli| cli.bin_dir())),

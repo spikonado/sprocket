@@ -833,7 +833,7 @@ fn stdio_command(
         .and_then(|bundle| bundle.installer.as_deref());
     let executable = match installer {
         Some("convex") => {
-            return host.convex_integration.mcp_command();
+            return host.convex_integration.command();
         }
         Some("solidcraft") => host
             .solidcraft

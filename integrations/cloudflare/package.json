@@ -1,0 +1,11 @@
+{
+	"name": "sprocket-cloudflare-integration",
+	"private": true,
+	"dependencies": {
+		"wrangler": "4.170.0"
+	},
+	"allowScripts": {
+		"esbuild": true,
+		"workerd": true
+	}
+}
