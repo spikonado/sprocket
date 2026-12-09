@@ -97,11 +97,14 @@ async fn connects_to_an_available_account_without_a_selected_session() {
 
 #[tokio::test]
 async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
-    let (first, client) = stub_client("first");
+    let router = StubCredentials::connected("router");
+    let first = StubCredentials::connected("first");
+    *router.next.lock().unwrap() = Some(first.clone());
     let second = StubCredentials::connected("second");
     let third = StubCredentials::connected("third");
     *first.next.lock().unwrap() = Some(second.clone());
     *second.next.lock().unwrap() = Some(third.clone());
+    let client = ChatGptClient::connect(router.clone()).await.unwrap();
 
     let next = client.fall_back().await.unwrap().unwrap();
     let last = next.fall_back().await.unwrap().unwrap();
@@ -116,6 +119,9 @@ async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
     }
     assert!(last.fall_back().await.unwrap().is_none());
     assert_eq!(first.connection.borrow().as_deref(), Some("first"));
+    let next_run = ChatGptClient::connect(router).await.unwrap();
+    assert_eq!(next_run.attempted, ["first"]);
+    assert_eq!(next_run.connection.lock().unwrap().pinned, "first");
 }
 
 fn stub_client(connection: &str) -> (Arc<StubCredentials>, ChatGptClient) {
@@ -398,7 +404,7 @@ async fn siwc_recovers_a_truncated_turn_without_repeating_committed_tools() {
                 }
                 Err(error) => {
                     let (next_history, next_prompt, _) = recovery
-                        .resume(&error)
+                        .resume(&error, crate::types::CompletionProvider::Chatgpt)
                         .unwrap_or_else(|| panic!("truncated turn is recoverable: {error:?}"));
                     drop(stream);
                     history = next_history;
@@ -801,8 +807,14 @@ async fn inference_errors_preserve_structured_diagnostics() {
         panic!("expected HTTP status and diagnostics");
     };
     assert_eq!(status, http::StatusCode::BAD_REQUEST);
+    let error: serde_json::Value = serde_json::from_str(&message).unwrap();
+    assert_eq!(error["error"]["code"], "missing_required_parameter");
     assert_eq!(
-        message,
+        error["error"]["message"],
+        "Missing required parameter: 'tools[0].description'."
+    );
+    assert_eq!(
+        error["diagnostic"],
         "ChatGPT inference returned HTTP 400 Bad Request. error.message=\"Missing required parameter: 'tools[0].description'.\" error.code=\"missing_required_parameter\" error.param=\"tools[0].description\" request_id=\"req-test\""
     );
 }
@@ -826,6 +838,61 @@ async fn inference_errors_preserve_direct_admission_details() {
         message,
         "ChatGPT inference returned HTTP 503 Service Unavailable. detail=\"Direct routing is unavailable.\" request_id=\"req-test\""
     );
+}
+
+#[tokio::test]
+async fn inference_errors_distinguish_transient_failures_from_account_limits() {
+    use crate::stream_recovery::is_retryable_failure;
+    use crate::types::CompletionProvider;
+    use rig::completion::PromptError;
+
+    for (status, body, retryable) in [
+        (
+            http::StatusCode::SERVICE_UNAVAILABLE,
+            json!({"detail": "Direct routing is unavailable."}),
+            true,
+        ),
+        (http::StatusCode::BAD_GATEWAY, json!({}), true),
+        (http::StatusCode::REQUEST_TIMEOUT, json!({}), true),
+        (
+            http::StatusCode::TOO_MANY_REQUESTS,
+            json!({"error": {"code": "rate_limit_exceeded"}}),
+            true,
+        ),
+        (
+            http::StatusCode::TOO_MANY_REQUESTS,
+            json!({"error": {"code": SUBSCRIPTION_USAGE_LIMIT_CODE}}),
+            false,
+        ),
+        (
+            http::StatusCode::TOO_MANY_REQUESTS,
+            json!({"error": {"code": WORKSPACE_USAGE_LIMIT_CODE}}),
+            false,
+        ),
+        (
+            http::StatusCode::TOO_MANY_REQUESTS,
+            json!({"error": {"code": "insufficient_quota"}}),
+            false,
+        ),
+        (
+            http::StatusCode::PAYMENT_REQUIRED,
+            json!({"error": {"code": "insufficient_quota"}}),
+            false,
+        ),
+        (http::StatusCode::UNAUTHORIZED, json!({}), false),
+        (http::StatusCode::BAD_REQUEST, json!({}), false),
+    ] {
+        let error = first_stream_error(stub_model(status, body.to_string())).await;
+        for error in [
+            PromptError::Provider(error.clone()),
+            PromptError::Report(error.report()),
+        ] {
+            assert_eq!(
+                is_retryable_failure(&error, CompletionProvider::Chatgpt),
+                retryable
+            );
+        }
+    }
 }
 
 #[tokio::test]
