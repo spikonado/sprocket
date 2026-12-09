@@ -142,6 +142,53 @@ fn owned_cleanup_reports_locked_versions_and_preserves_symlink_targets() {
 }
 
 #[tokio::test]
+async fn installs_and_removes_a_nested_script_launcher() {
+    let data = tempfile::tempdir().unwrap();
+    let payload = b"script launcher";
+    let (url, server) = fixture_server(payload).await;
+    let release = serde_json::json!({
+        "version": "1.0.0",
+        "platforms": {
+            release_platform().unwrap(): {
+                "url": url,
+                "bytes": payload.len(),
+                "sha256": hex::encode(Sha256::digest(payload)),
+            },
+        },
+    });
+    let mut tool = IntegrationTool::new_with_executable(
+        data.path(),
+        "sdk",
+        &release.to_string(),
+        |download, root| {
+            std::fs::create_dir_all(root.join("sdk/bin"))?;
+            std::fs::copy(download, root.join("sdk/bin/cli.cmd"))?;
+            Ok(())
+        },
+        "sdk/bin/cli.cmd",
+    )
+    .unwrap();
+    tool.pinned.client = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert!(
+        tool.install_or_update_with(async { anyhow::bail!("runtime installation failed") })
+            .await
+            .is_err()
+    );
+    assert!(
+        matches!(tool.software_state(), SoftwareState::Retry { error } if error.contains("runtime installation failed"))
+    );
+    tool.install_or_update().await.unwrap();
+    assert_eq!(tool.software_state(), SoftwareState::Installed);
+    assert_eq!(
+        std::fs::read(tool.bin_dir().join("sdk/bin/cli.cmd")).unwrap(),
+        payload
+    );
+    tool.uninstall().await.unwrap();
+    assert_eq!(tool.software_state(), SoftwareState::NotInstalled);
+    server.abort();
+}
+
+#[tokio::test]
 async fn publishes_verified_download_and_preserves_it_on_failed_replacement() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("agent-browser");

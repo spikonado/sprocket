@@ -34,6 +34,8 @@ jobs:
           # One upstream outage shouldn't hold back the other integration.
           for entry in \
             "vercel:Vercel CLI" \
+            "google-cloud:Google Cloud CLI" \
+            "azure:Azure CLI" \
             "supabase:Supabase CLI" \
             "fly:Fly CLI" \
             "railway:Railway CLI" \

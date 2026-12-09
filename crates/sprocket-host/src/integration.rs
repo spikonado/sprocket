@@ -213,6 +213,8 @@ impl Host {
             "convex" => Some(self.convex_integration.as_ref()),
             "godot" => Some(self.godot.as_ref()),
             "vercel" => Some(self.vercel.as_ref()),
+            "azure" => Some(self.azure.as_ref()),
+            "google-cloud" => Some(self.google_cloud.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
             "solidcraft" => Some(self.solidcraft.as_ref()),
             _ => self

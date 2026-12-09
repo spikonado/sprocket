@@ -6,13 +6,14 @@ export async function pinGitHubRelease({
 	repo,
 	releasesPath,
 	packagesForVersion,
+	tagPrefix = 'v',
 	checksumAssetsForVersion = () => []
 }) {
 	const check = process.argv[2] === '--check';
 	const pinned = check ? JSON.parse(await readFile(releasesPath, 'utf8')) : undefined;
 	const requestedVersion = pinned?.version ?? process.argv[2];
-	const release = await fetchStableRelease(name, repo, requestedVersion);
-	const version = release.tag_name.slice(1);
+	const release = await fetchStableRelease(name, repo, requestedVersion, tagPrefix);
+	const version = release.tag_name.slice(tagPrefix.length);
 	const packages = packagesForVersion(version);
 	const checksums = new Map();
 
@@ -84,16 +85,23 @@ export async function pinGitHubRelease({
 	}
 }
 
-export async function fetchStableRelease(name, repo, requestedVersion) {
+export async function fetchStableRelease(name, repo, requestedVersion, tagPrefix = 'v') {
 	const repository = `https://api.github.com/repos/${repo}/releases`;
 
 	const release = await (
 		await fetchOk(
-			requestedVersion ? `${repository}/tags/v${requestedVersion}` : `${repository}/latest`
+			requestedVersion
+				? `${repository}/tags/${tagPrefix}${requestedVersion}`
+				: `${repository}/latest`
 		)
 	).json();
 
-	if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
+	if (
+		release.draft ||
+		release.prerelease ||
+		!release.tag_name.startsWith(tagPrefix) ||
+		!/^\d+\.\d+\.\d+$/.test(release.tag_name.slice(tagPrefix.length))
+	) {
 		throw new Error(`Pin a stable ${name} release (got ${release.tag_name}).`);
 	}
 

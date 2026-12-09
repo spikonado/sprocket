@@ -257,6 +257,7 @@ impl PinnedTool {
 /// An integration's tool, which the user installs, updates, and removes from Settings.
 pub(crate) struct IntegrationTool {
     pinned: PinnedRelease,
+    executable: String,
     lifecycle: Lifecycle,
 }
 
@@ -267,8 +268,25 @@ impl IntegrationTool {
         releases_json: &str,
         unpack: Unpack,
     ) -> anyhow::Result<Self> {
+        Self::new_with_executable(
+            data_dir,
+            name,
+            releases_json,
+            unpack,
+            &format!("{name}{}", std::env::consts::EXE_SUFFIX),
+        )
+    }
+
+    pub(crate) fn new_with_executable(
+        data_dir: &Path,
+        name: &'static str,
+        releases_json: &str,
+        unpack: Unpack,
+        executable: &str,
+    ) -> anyhow::Result<Self> {
         Ok(Self {
             pinned: PinnedRelease::new(data_dir, name, releases_json, unpack)?,
+            executable: executable.to_owned(),
             lifecycle: Lifecycle::default(),
         })
     }
@@ -306,13 +324,8 @@ impl IntegrationTool {
     }
 
     fn has_bin(&self, version_dir: &Path) -> bool {
-        let executable = if cfg!(windows) {
-            format!("{}.exe", self.pinned.name)
-        } else {
-            self.pinned.name.to_string()
-        };
         std::fs::symlink_metadata(version_dir).is_ok_and(|metadata| metadata.file_type().is_dir())
-            && version_dir.join("bin").join(executable).is_file()
+            && version_dir.join("bin").join(&self.executable).is_file()
     }
 
     pub(crate) fn software_state(&self) -> SoftwareState {
@@ -329,8 +342,16 @@ impl IntegrationTool {
     }
 
     pub(crate) async fn install_or_update(&self) -> anyhow::Result<()> {
+        self.install_or_update_with(async { Ok(()) }).await
+    }
+
+    pub(crate) async fn install_or_update_with(
+        &self,
+        prepare: impl Future<Output = anyhow::Result<()>>,
+    ) -> anyhow::Result<()> {
         self.lifecycle
             .run(async {
+                prepare.await?;
                 tokio::fs::create_dir_all(&self.pinned.tool_dir).await?;
                 let _lock = acquire_lock(self.pinned.tool_dir.join(INSTALL_LOCK)).await?;
                 self.pinned.lease.lock().await.take();

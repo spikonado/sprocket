@@ -74,13 +74,29 @@ impl PythonTools {
         if *ready && tokio::fs::metadata(self.python()).await.is_ok() {
             return Ok(());
         }
+        self.ensure_version(
+            PYTHON_VERSION,
+            &self.python_dir.join("installs"),
+            &self.python_bin_dir(),
+        )
+        .await?;
+        *ready = true;
+        Ok(())
+    }
+
+    pub(crate) async fn ensure_version(
+        &self,
+        version: &str,
+        install_dir: &Path,
+        bin_dir: &Path,
+    ) -> anyhow::Result<()> {
         self.uv.ensure_installed().await?;
         // uv locks its install dir, so concurrent servers sharing the data dir are safe.
         let install = tokio::process::Command::new(self.uv())
-            .args(["python", "install", PYTHON_VERSION, "--default"])
+            .args(["python", "install", version, "--default"])
             .args(["--no-registry", "--no-config", "--install-dir"])
-            .arg(self.python_dir.join("installs"))
-            .env("UV_PYTHON_BIN_DIR", self.python_bin_dir())
+            .arg(install_dir)
+            .env("UV_PYTHON_BIN_DIR", bin_dir)
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .output();
@@ -93,7 +109,6 @@ impl PythonTools {
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         );
-        *ready = true;
         Ok(())
     }
 }
