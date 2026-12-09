@@ -3,7 +3,6 @@ import Footer from '@/components/footer.astro';
 import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
 import InstallRow from '@/components/sprocket/install-row.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
-import ReleaseBadge from '@/components/sprocket/release-badge.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
 import { SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
@@ -90,9 +89,8 @@ const subheadingClass =
 		>
 			<div class="hero-mesh pointer-events-none absolute inset-0" aria-hidden="true"></div>
 			<div class="relative mx-auto max-w-4xl">
-				<ReleaseBadge release={release} />
 				<h1
-					class="mt-6 text-5xl leading-[1.05] font-semibold tracking-tight text-foreground sm:text-6xl md:text-7xl"
+					class="text-5xl leading-[1.05] font-semibold tracking-tight text-foreground sm:text-6xl md:text-7xl"
 				>
 					The best AI agent for hardware and software.
 				</h1>
