@@ -11,18 +11,21 @@ import { convexClientErrorMessage } from '$lib/convex-error';
 
 export type ApiKeyProvider = FunctionArgs<typeof api.providerCredentials.saveApiKey>['provider'];
 
-export const apiKeyProviders: readonly ApiKeyProvider[] = [
-	'anthropic',
-	'google',
-	'vertex',
-	'morph',
-	'openai',
-	'opencode',
-	'opencode-go',
-	'openrouter',
-	'vercel',
-	'xai'
-];
+/** Sorted by label so an added or renamed provider lands in place without hand-ordering. */
+export const apiKeyProviders: readonly ApiKeyProvider[] = (
+	[
+		'anthropic',
+		'google',
+		'morph',
+		'openai',
+		'opencode',
+		'opencode-go',
+		'openrouter',
+		'vercel',
+		'vertex',
+		'xai'
+	] satisfies ApiKeyProvider[]
+).toSorted((a, b) => completionProviderLabels[a].localeCompare(completionProviderLabels[b]));
 
 type ProviderConfiguration = FunctionReturnType<typeof api.providerCredentials.getMyConfiguration>;
 
