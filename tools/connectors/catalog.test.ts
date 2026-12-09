@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import {
 	builtInIntegration,
+	hasBundledLogo,
 	integrationCatalog,
 	matchesIntegration,
 	parseIntegrationId,
@@ -38,7 +39,7 @@ test('integration search discovers capabilities kept in keywords alongside descr
 	assert.equal(matchesIntegration(atlassian, ['jira', 'work']), true);
 });
 
-test('reviewed packages are all cataloged with sorted unique ids and HTTPS endpoints', async () => {
+test('reviewed packages are all cataloged with sorted unique ids, one logo source, and HTTPS endpoints', async () => {
 	const directories = (await readdir(packages, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name)
@@ -53,6 +54,12 @@ test('reviewed packages are all cataloged with sorted unique ids and HTTPS endpo
 		const { id, iconUrl, components } = entry;
 
 		assert.match(id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+		assert.notEqual(
+			Boolean(iconUrl),
+			hasBundledLogo(id),
+			`${id}: give integrations/${id}/integration.json an iconUrl, or add ${id} to bundledLogoIds in integrations/catalog.ts and ship its logo in integrationLogo (not both)`
+		);
 
 		if (iconUrl) assert.equal(new URL(iconUrl).protocol, 'https:', `${id}: ${iconUrl}`);
 

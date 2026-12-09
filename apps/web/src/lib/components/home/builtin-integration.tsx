@@ -1,13 +1,18 @@
 import type { ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import awsLogo from 'devicon/icons/amazonwebservices/amazonwebservices-original.svg';
+import azureLogo from 'devicon/icons/azure/azure-original.svg';
 import blenderLogo from 'devicon/icons/blender/blender-original.svg';
 import godotLogo from 'devicon/icons/godot/godot-original.svg';
+import googleCloudLogo from 'devicon/icons/googlecloud/googlecloud-original.svg';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
 	builtInId,
+	hasBundledLogo,
 	hasLocalMcp,
 	installsSoftware,
+	type BundledLogoId,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
@@ -28,23 +33,20 @@ export type IntegrationSoftwareApi = Pick<
 	'fetchIntegrationBundles' | 'installIntegration' | 'uninstallIntegration'
 >;
 
+const bundledLogos: Record<BundledLogoId, () => ReactNode> = {
+	aws: () => <img src={awsLogo} alt="" />,
+	azure: () => <img src={azureLogo} alt="" />,
+	blender: () => <img src={blenderLogo} alt="" />,
+	github: () => <GitHubMark />,
+	godot: () => <img src={godotLogo} alt="" />,
+	'google-cloud': () => <img src={googleCloudLogo} alt="" />,
+	kicad: () => <img src={`${import.meta.env.BASE_URL}kicad.svg`} alt="" />,
+	solidcraft: () => <img src={`${import.meta.env.BASE_URL}solidcraft.svg`} alt="" />,
+	vercel: () => <VercelMark />
+};
+
 export function integrationLogo(entry: IntegrationPackage) {
-	switch (entry.id) {
-		case 'blender':
-			return <img src={blenderLogo} alt="" />;
-		case 'godot':
-			return <img src={godotLogo} alt="" />;
-		case 'github':
-			return <GitHubMark />;
-		case 'vercel':
-			return <VercelMark />;
-		case 'kicad':
-			return <img src={`${import.meta.env.BASE_URL}kicad.svg`} alt="" />;
-		case 'solidcraft':
-			return <img src={`${import.meta.env.BASE_URL}solidcraft.svg`} alt="" />;
-		default:
-			return <McpLogo iconUrl={entry.iconUrl} />;
-	}
+	return hasBundledLogo(entry.id) ? bundledLogos[entry.id]() : <McpLogo iconUrl={entry.iconUrl} />;
 }
 
 export function IntegrationSoftwareAction({
