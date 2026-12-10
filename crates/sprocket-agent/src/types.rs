@@ -72,8 +72,9 @@ impl CompletionProvider {
             Self::Spikonado => return route.served_by_gateway.then_some(model),
             Self::Openai | Self::Chatgpt => return (route.vendor == "openai").then_some(model),
             Self::Xai | Self::Grok => return (route.vendor == "xai").then_some(model),
+            Self::Claude => return (route.vendor == "anthropic").then_some(model),
             Self::Muse => return (route.vendor == "meta").then_some(model),
-            Self::Claude | Self::Anthropic => "anthropic",
+            Self::Anthropic => "anthropic",
             Self::Vercel => "vercel",
             Self::Openrouter => "openrouter",
             Self::Opencode => "opencode",
@@ -411,6 +412,7 @@ pub struct ContextBudget {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CatalogModelCapabilities {
+    pub model_id: String,
     pub label: String,
     pub route: ModelRoute,
     pub context_budget: ContextBudget,

@@ -253,6 +253,7 @@ fn select_catalog_model(
         .find_model(model_id)
         .ok_or_else(|| anyhow!("model {model_id} is not in the AI gateway catalog"))?;
     Ok(CatalogModelCapabilities {
+        model_id: model.id.clone(),
         label: model.label.clone(),
         route: model.route.clone(),
         context_budget: ContextBudget {

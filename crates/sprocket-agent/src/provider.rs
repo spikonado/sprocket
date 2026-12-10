@@ -295,7 +295,7 @@ impl AgentProvider {
             .filter(|provider| {
                 *provider != completion_provider
                     && provider.supports_service_tier(
-                        &context.run.selected_model,
+                        &capabilities.model_id,
                         &capabilities.route,
                         &context.run.service_tier,
                         &capabilities.service_tiers,
@@ -308,10 +308,10 @@ impl AgentProvider {
             fallback_providers,
             gateway_url: gateway_url.to_string(),
             thread_id: context.run.thread_id.clone(),
-            model: context.run.selected_model.clone(),
+            model: capabilities.model_id.clone(),
             model_route: capabilities.route.clone(),
             tier_supported: completion_provider.supports_service_tier(
-                &context.run.selected_model,
+                &capabilities.model_id,
                 &capabilities.route,
                 &context.run.service_tier,
                 &capabilities.service_tiers,

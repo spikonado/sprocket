@@ -48,7 +48,7 @@ struct Cache {
 static CACHE: Mutex<Option<Cache>> = Mutex::const_new(None);
 
 /// Leaves the routes without BYOK IDs while models.dev is unreachable and nothing is cached,
-/// so Spikonado, OpenAI and ChatGPT keep working.
+/// so Spikonado and subscriptions using native model IDs keep working.
 pub(crate) async fn resolve<'a>(routes: impl IntoIterator<Item = &'a mut ModelRoute>) {
     let Some(index) = cached_index().await else {
         return;

@@ -18,7 +18,7 @@ fn providers_address_catalog_models_by_their_own_ids() {
     .into();
     let id = |provider: CompletionProvider| provider.model_id("opus-5.5", &route);
     assert_eq!(id(CompletionProvider::Spikonado), Some("opus-5.5"));
-    assert_eq!(id(CompletionProvider::Claude), Some("claude-opus-5-5"));
+    assert_eq!(id(CompletionProvider::Claude), Some("opus-5.5"));
     assert_eq!(id(CompletionProvider::Anthropic), Some("claude-opus-5-5"));
     assert_eq!(
         id(CompletionProvider::Vercel),
@@ -34,6 +34,7 @@ fn providers_address_catalog_models_by_their_own_ids() {
 
     route.vendor = "deepseek".to_string();
     assert!(!CompletionProvider::Vertex.serves(&route));
+    assert!(!CompletionProvider::Claude.serves(&route));
 
     let meta: ModelRoute = serde_json::from_value(serde_json::json!({
         "provider": "meta",
