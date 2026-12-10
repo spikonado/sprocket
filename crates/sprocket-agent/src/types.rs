@@ -412,6 +412,7 @@ pub struct ContextBudget {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CatalogModelCapabilities {
+    pub model_id: String,
     pub label: String,
     pub route: ModelRoute,
     pub context_budget: ContextBudget,

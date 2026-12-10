@@ -90,7 +90,19 @@ fn reports_selected_model_metadata_from_one_payload() {
 
     let alias =
         select_catalog_model(&catalog_payload().sprocket, "legacy-vision").expect("alias model");
-    assert_eq!(alias.label, "Vision Model");
+    assert_eq!(alias, vision);
+}
+
+#[test]
+fn claude_runtime_resolves_aliases_without_models_dev_data() {
+    let mut catalog = catalog_payload().sprocket;
+    catalog.models[0].id = "claude-opus-5-5".into();
+    catalog.models[0].route.vendor = "anthropic".into();
+    let capabilities = select_catalog_model(&catalog, "legacy-vision").unwrap();
+    assert_eq!(
+        CompletionProvider::Claude.model_id(&capabilities.model_id, &capabilities.route),
+        Some("claude-opus-5-5")
+    );
 }
 
 #[test]
