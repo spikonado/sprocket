@@ -214,9 +214,7 @@ export type SignInStatus =
 	| { state: 'waiting'; url: string; code: string | null }
 	| { state: 'failed'; error: string };
 
-export type SignInTarget = { connector: 'github'; host: string } | { connector: 'vercel' };
-
-export type CliConnector = SignInTarget['connector'];
+export type SignInTarget = { connector: 'github'; host: string };
 
 export type GitHubHostStatus = {
 	host: string;
@@ -234,27 +232,24 @@ export type GitHubStatus = {
 
 export type RepositoryVisibility = 'public' | 'private';
 
-export type VercelStatus = {
-	install: ToolInstall;
-	version: string;
-	account:
-		| { state: 'signedOut' }
-		| { state: 'signedIn'; login: string; source: 'cli' | 'environment' }
-		| { state: 'problem'; error: string };
-};
-
 export type GitHubSettingsUpdate = {
 	host: { host: string; enabled: boolean };
 };
 
 export type IntegrationPreference = { id: string; enabled: boolean };
 
-export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | 'description'> & {
-	state: 'notInstalled' | 'installing' | 'installed' | 'failed';
-	error: string | null;
-	updateAvailable: boolean;
-	version: string | null;
-};
+export type IntegrationSetupState =
+	| { state: 'notInstalled' }
+	| { state: 'installing' }
+	| { state: 'signingIn'; url: string | null; code: string | null; acceptsCode: boolean }
+	| { state: 'installed' }
+	| { state: 'failed'; error: string };
+
+export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | 'description'> &
+	IntegrationSetupState & {
+		updateAvailable: boolean;
+		version: string | null;
+	};
 
 export type ToolPolicy = 'enabled' | 'ask' | 'disabled';
 
@@ -524,13 +519,18 @@ export type LocalApi = {
 		parentPath: string;
 	}) => Promise<WorkspacePathResolution>;
 	signOutGitHub: (userId: string, host: string) => Promise<GitHubStatus>;
-	fetchVercelStatus: (userId: string) => Promise<VercelStatus>;
-	signOutVercel: (userId: string) => Promise<VercelStatus>;
 	fetchConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	startConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	cancelConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
 	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
+	fetchIntegrationBundle: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
+	submitIntegrationCode: (
+		userId: string,
+		id: string,
+		code: string
+	) => Promise<IntegrationBundleStatus>;
+	cancelIntegrationSignIn: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	uninstallIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	fetchMcpConnectors: (userId: string) => Promise<McpConnector[]>;
 	addMcpConnector: (userId: string, connector: NewMcpConnector) => Promise<McpConnector>;

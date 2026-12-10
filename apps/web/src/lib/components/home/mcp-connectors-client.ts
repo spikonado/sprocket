@@ -6,27 +6,54 @@ import type { LocalApi, McpConnector, NewMcpConnector } from '$lib/types/sprocke
 
 export type RemoteMcpServer = FunctionReturnType<typeof api.mcpServers.listMine>[number];
 
-export function waitForMcpConnector(convex: ConvexReactClient, integrationId: string) {
-	return new Promise<RemoteMcpServer>((resolve, reject) => {
+/**
+ * Resolves with the server once `done` accepts it, `undefined` meaning removed, or with
+ * `'timeout'` after `timeoutMs`. Rejects when `signal` aborts.
+ */
+export function waitForServer(
+	convex: ConvexReactClient,
+	integrationId: string,
+	done: (server: RemoteMcpServer | undefined) => boolean,
+	{ signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number } = {}
+) {
+	return new Promise<RemoteMcpServer | undefined | 'timeout'>((resolve, reject) => {
 		const watch = convex.watchQuery(api.mcpServers.listMine, {});
+
+		const timer =
+			timeoutMs === undefined ? undefined : setTimeout(() => finish('timeout'), timeoutMs);
+
+		const onAbort = () => {
+			stop();
+			reject(signal?.reason);
+		};
+
+		const stop = () => {
+			unsubscribe();
+			clearTimeout(timer);
+			signal?.removeEventListener('abort', onAbort);
+		};
+
+		const finish = (result: RemoteMcpServer | undefined | 'timeout') => {
+			stop();
+			resolve(result);
+		};
 
 		const check = () => {
 			try {
-				const server = watch
-					.localQueryResult()
-					?.find((server) => server.integrationId === integrationId);
+				const servers = watch.localQueryResult();
 
-				if (server) {
-					unsubscribe();
-					resolve(server);
-				}
+				if (servers === undefined) return;
+				const server = servers.find((server) => server.integrationId === integrationId);
+
+				if (done(server)) finish(server);
 			} catch (caught) {
-				unsubscribe();
+				stop();
 				reject(caught);
 			}
 		};
 
 		const unsubscribe = watch.onUpdate(check);
+		signal?.addEventListener('abort', onAbort, { once: true });
 		check();
 	});
 }
@@ -39,7 +66,7 @@ export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
 	};
 }
 
-function isRemoteMcpUrl(value: string): boolean {
+export function isRemoteMcpUrl(value: string): boolean {
 	const url = new URL(value);
 
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {

@@ -15,5 +15,9 @@
 		{ "type": "cli", "command": "vercel" },
 		{ "type": "skill", "name": "deploying" }
 	],
-	"installer": "vercel"
+	"installer": "vercel",
+	"login": {
+		"check": ["whoami"],
+		"steps": [["login"]]
+	}
 }

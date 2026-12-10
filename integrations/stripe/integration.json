@@ -9,5 +9,12 @@
 		{ "type": "cli", "command": "stripe" },
 		{ "type": "skill", "name": "stripe-best-practices" }
 	],
-	"installer": "stripe"
+	"installer": "stripe",
+	"login": {
+		"check": ["whoami"],
+		"steps": [
+			["login", "--non-interactive"],
+			["login", "--complete-device"]
+		]
+	}
 }

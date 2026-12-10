@@ -49,6 +49,11 @@ const INTEGRATION_SKILLS = [
 			upstream: `convex/agent-skills/main/skills/${name}/SKILL.md`
 		})),
 	{
+		integration: 'cloudflare',
+		name: 'cf-cli',
+		upstream: 'cloudflare/skills/main/skills/cf-cli/SKILL.md'
+	},
+	{
 		integration: 'github',
 		name: 'gh',
 		upstream: 'cli/cli/trunk/skills/gh/SKILL.md'

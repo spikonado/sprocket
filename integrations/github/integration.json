@@ -15,5 +15,21 @@
 		{ "type": "cli", "command": "gh" },
 		{ "type": "skill", "name": "gh" }
 	],
-	"installer": "github"
+	"installer": "github",
+	"login": {
+		"check": ["auth", "status", "--hostname", "github.com"],
+		"steps": [
+			[
+				"auth",
+				"login",
+				"--hostname",
+				"github.com",
+				"--web",
+				"--git-protocol",
+				"https",
+				"--skip-ssh-key",
+				"--clipboard=false"
+			]
+		]
+	}
 }

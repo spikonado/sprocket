@@ -301,40 +301,62 @@ export const add = action({
 	}
 });
 
+async function deleteServerRows(ctx: MutationCtx, userId: string, integrationId: string) {
+	const server = await findServer(ctx, userId, integrationId);
+
+	if (server) await ctx.db.delete('mcpServers', server._id);
+
+	for await (const policy of serverPolicies(ctx, userId, integrationId)) {
+		await ctx.db.delete('mcpToolPolicies', policy._id);
+	}
+
+	const builtIn = remoteMcpIntegration(integrationId);
+
+	if (!builtIn || !installsSoftware(builtIn)) {
+		const preference = await ctx.db
+			.query('integrationPreferences')
+			.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', integrationId))
+			.unique();
+
+		if (preference) await ctx.db.delete('integrationPreferences', preference._id);
+	}
+}
+
 export const deleteServer = internalMutation({
 	args: { userId: v.string(), integrationId: v.string() },
 	returns: v.null(),
 	handler: async (ctx, { userId, integrationId }) => {
-		const server = await findServer(ctx, userId, integrationId);
-
-		if (server) await ctx.db.delete('mcpServers', server._id);
-
-		for await (const policy of serverPolicies(ctx, userId, integrationId)) {
-			await ctx.db.delete('mcpToolPolicies', policy._id);
-		}
-
-		const builtIn = remoteMcpIntegration(integrationId);
-
-		if (!builtIn || !installsSoftware(builtIn)) {
-			const preference = await ctx.db
-				.query('integrationPreferences')
-				.withIndex('by_userId_and_id', (q) => q.eq('userId', userId).eq('id', integrationId))
-				.unique();
-
-			if (preference) await ctx.db.delete('integrationPreferences', preference._id);
-		}
+		await deleteServerRows(ctx, userId, integrationId);
 
 		return null;
 	}
 });
+
+/** A failed sign-in uninstalls a server that still needs one, but never a connected server. */
+export const deleteServerNeedingAuth = internalMutation({
+	args: { userId: v.string(), integrationId: v.string() },
+	returns: v.boolean(),
+	handler: async (ctx, { userId, integrationId }) => {
+		const server = await findServer(ctx, userId, integrationId);
+
+		if (server?.status !== 'needs_auth') return false;
+		await deleteServerRows(ctx, userId, integrationId);
+
+		return true;
+	}
+});
+
+async function deleteServerVaults(userId: string, integrationId: string) {
+	await deleteVaultObject(await credentialVaultName(userId, integrationId));
+	await deleteVaultObject(await pastedClientVaultName(userId, integrationId));
+}
 
 export const remove = action({
 	args: { integrationId: v.string() },
 	returns: v.null(),
 	handler: async (ctx, { integrationId }) => {
 		const userId = await getUserId(ctx);
-		await deleteVaultObject(await credentialVaultName(userId, integrationId));
-		await deleteVaultObject(await pastedClientVaultName(userId, integrationId));
+		await deleteServerVaults(userId, integrationId);
 		await ctx.runMutation(internal.mcpServers.deleteServer, { userId, integrationId });
 
 		return null;
@@ -749,23 +771,36 @@ export const oauthCallback = httpAction(async (ctx, request) => {
 
 	if (!consumed) return callbackPage(400, expired);
 	const { pending, serverName } = consumed;
+	const { userId, integrationId } = pending;
+
+	const fail = async (status: number, message: string) => {
+		const deleted: boolean = await ctx.runMutation(internal.mcpServers.deleteServerNeedingAuth, {
+			userId,
+			integrationId
+		});
+
+		if (deleted) await deleteServerVaults(userId, integrationId);
+
+		return callbackPage(status, `${message} Install it again from Sprocket to retry.`);
+	};
+
 	const iss = params.get('iss');
 
 	// RFC 9207: a missing or different issuer means the response may come from another server.
 	if (iss === null ? pending.issuerParameterRequired : iss !== pending.issuer) {
-		return callbackPage(400, 'The sign-in response came from an unexpected server.');
+		return fail(400, 'The sign-in response came from an unexpected server.');
 	}
 
 	const code = params.get('code');
 
-	if (!code) return callbackPage(400, `Signing in to ${serverName} was canceled or failed.`);
+	if (!code) return fail(400, `Signing in to ${serverName} was canceled or failed.`);
 
 	try {
 		await completeAuthorization(ctx, pending, code);
 	} catch (error) {
 		const reason = error instanceof ConvexError ? ` ${String(error.data)}` : '';
 
-		return callbackPage(502, `Couldn't connect ${serverName}.${reason}`);
+		return fail(502, `Couldn't connect ${serverName}.${reason}`);
 	}
 
 	return callbackPage(200, `${serverName} is connected. You can close this window.`);

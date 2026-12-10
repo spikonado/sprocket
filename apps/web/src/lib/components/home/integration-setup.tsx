@@ -1,0 +1,590 @@
+import {
+	useEffect,
+	useEffectEvent,
+	useId,
+	useRef,
+	useState,
+	useSyncExternalStore,
+	type FormEvent
+} from 'react';
+import { LoaderCircle } from 'lucide-react';
+import { useAction, useConvex, useMutation, useQuery } from 'convex/react';
+import { ConvexError } from 'convex/values';
+import { z } from 'zod';
+import { api } from '@convex/_generated/api';
+import {
+	builtInId,
+	hasRemoteMcp,
+	type IntegrationPackage
+} from '../../../../../../integrations/catalog';
+import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
+import { inputClass, primaryButtonClass, secondaryButtonClass } from './connector-parts';
+import { CallbackUrl } from './callback-url';
+import { DeviceCodePrompt, ExternalTextLink } from './device-sign-in';
+import { waitForServer, type RemoteMcpServer } from './mcp-connectors-client';
+import { caughtMessage } from './use-connectors';
+
+export type IntegrationSetupApi = Pick<
+	LocalApi,
+	| 'fetchIntegrationBundle'
+	| 'installIntegration'
+	| 'uninstallIntegration'
+	| 'submitIntegrationCode'
+	| 'cancelIntegrationSignIn'
+>;
+
+/** What Install sets up: local software and its CLI sign-in, a remote MCP server, or both. */
+export type SetupTarget = {
+	/** The account preference ID, which is also the remote MCP server's ID. */
+	integrationId: string;
+	name: string;
+	/** The bare catalog ID of the software this computer installs. */
+	softwareId: string | null;
+	remote: boolean;
+};
+
+export function setupTarget(entry: IntegrationPackage): SetupTarget {
+	return {
+		integrationId: builtInId(entry),
+		name: entry.name,
+		softwareId: entry.installer ? entry.id : null,
+		remote: hasRemoteMcp(entry)
+	};
+}
+
+const POLL_MS = 1_000;
+
+/** Matches how long Convex keeps an OAuth state. */
+const AUTHORIZATION_TIMEOUT_MS = 10 * 60_000;
+
+const clientRequiredError = z.object({
+	code: z.literal('client_required'),
+	callbackUrl: z.string().optional()
+});
+
+type Step =
+	| { step: 'idle' }
+	| { step: 'installing' }
+	| { step: 'uninstalling' }
+	| { step: 'authorizing'; url: string }
+	| { step: 'clientRequired'; callbackUrl: string | null };
+
+type Progress = { step: Step; error: string | null };
+
+type OAuthClient = { clientId: string; clientSecret?: string };
+
+class Canceled extends Error {}
+
+const IDLE: Progress = { step: { step: 'idle' }, error: null };
+
+/**
+ * In-flight setups, keyed by integration ID. They outlive the component that started them,
+ * so the list row, the detail panel, and an agent's question all show the same setup.
+ */
+const setups = {
+	progress: new Map<string, Progress>(),
+	running: new Map<string, AbortController>(),
+	listeners: new Set<() => void>(),
+	update(id: string, change: Partial<Progress>) {
+		this.progress.set(id, { ...(this.progress.get(id) ?? IDLE), ...change });
+
+		for (const listener of this.listeners) listener();
+	},
+	subscribe(listener: () => void) {
+		setups.listeners.add(listener);
+
+		return () => setups.listeners.delete(listener);
+	}
+};
+
+function pause(ms: number, signal: AbortSignal) {
+	return new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(resolve, ms);
+
+		signal.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(timer);
+				reject(new Canceled());
+			},
+			{ once: true }
+		);
+	});
+}
+
+/** Opens the window a sign-in will use, during the click that adds a remote server. */
+export function openInstallWindow() {
+	return window.sprocketDesktopBridge ? null : window.open('about:blank', '_blank');
+}
+
+/**
+ * Opens provider sign-in pages. Browsers only allow a new window during the click, so Install
+ * opens a blank one first and points it at each sign-in URL as the setup reaches it.
+ */
+function signInBrowser(preopened: Window | null | undefined) {
+	const opened = preopened === undefined ? openInstallWindow() : preopened;
+	let shown: string | null = null;
+
+	if (opened) opened.opener = null;
+
+	return {
+		show(url: string) {
+			if (shown === url) return;
+			shown = url;
+			const bridge = window.sprocketDesktopBridge;
+
+			if (bridge) void bridge.openExternal(url);
+			else if (opened && !opened.closed) opened.location.replace(url);
+		},
+		/** Closes the blank window when no sign-in page needed it. */
+		closeUnused() {
+			if (!shown) opened?.close();
+		}
+	};
+}
+
+export function useIntegrationSetup({
+	target,
+	userId,
+	localApi,
+	bundle,
+	onBundle
+}: {
+	target: SetupTarget;
+	userId: string;
+	localApi: IntegrationSetupApi | null;
+	bundle: IntegrationBundleStatus | undefined;
+	onBundle: (bundle: IntegrationBundleStatus) => void;
+}) {
+	const convex = useConvex();
+	const servers = useQuery(api.mcpServers.listMine, target.remote ? {} : 'skip');
+	const addServer = useAction(api.mcpServers.add);
+	const startOAuth = useAction(api.mcpServers.startOAuth);
+	const removeServer = useAction(api.mcpServers.remove);
+	const setEnabled = useMutation(api.integrations.setEnabled);
+	const { integrationId, softwareId } = target;
+
+	const { step, error } = useSyncExternalStore(
+		setups.subscribe,
+		() => setups.progress.get(integrationId) ?? IDLE
+	);
+
+	const update = (change: Partial<Progress>) => setups.update(integrationId, change);
+	const server = servers?.find((candidate) => candidate.integrationId === integrationId);
+	const softwareInstalled = !softwareId || bundle?.state === 'installed';
+	const installed = softwareInstalled && (!target.remote || server?.status === 'connected');
+	const loading = (softwareId !== null && !bundle) || (target.remote && servers === undefined);
+
+	const busy =
+		step.step === 'installing' ||
+		step.step === 'uninstalling' ||
+		step.step === 'authorizing' ||
+		bundle?.state === 'installing' ||
+		bundle?.state === 'signingIn';
+
+	function requireLocalApi() {
+		if (!localApi) throw new Error(`Open Sprocket on your computer to install ${target.name}.`);
+
+		return localApi;
+	}
+
+	async function installSoftware(
+		id: string,
+		browser: ReturnType<typeof signInBrowser>,
+		signal: AbortSignal
+	) {
+		const api = requireLocalApi();
+		let status = await api.installIntegration(userId, id);
+
+		for (;;) {
+			onBundle(status);
+
+			if (status.state === 'signingIn' && status.url) browser.show(status.url);
+
+			if (status.state !== 'installing' && status.state !== 'signingIn') break;
+			await pause(POLL_MS, signal);
+			status = await api.fetchIntegrationBundle(userId, id);
+		}
+
+		return status.state === 'installed';
+	}
+
+	async function connectServer(
+		browser: ReturnType<typeof signInBrowser>,
+		signal: AbortSignal,
+		client?: OAuthClient
+	) {
+		if (!server) await addServer({ integrationId });
+
+		const added = await waitForServer(convex, integrationId, (found) => found !== undefined);
+
+		if (added !== 'timeout' && added?.status === 'connected') return;
+		let authorizationUrl: string;
+
+		try {
+			({ authorizationUrl } = await startOAuth({ integrationId, client }));
+		} catch (caught) {
+			const required =
+				caught instanceof ConvexError ? clientRequiredError.safeParse(caught.data) : null;
+
+			if (!required?.success) throw caught;
+			update({ step: { step: 'clientRequired', callbackUrl: required.data.callbackUrl ?? null } });
+
+			return;
+		}
+
+		browser.show(authorizationUrl);
+		update({ step: { step: 'authorizing', url: authorizationUrl } });
+
+		let finished: RemoteMcpServer | undefined | 'timeout';
+
+		try {
+			finished = await waitForServer(
+				convex,
+				integrationId,
+				(found) => found === undefined || found.status === 'connected',
+				{ signal, timeoutMs: AUTHORIZATION_TIMEOUT_MS }
+			);
+		} catch (caught) {
+			await uninstallAll();
+
+			throw signal.aborted ? new Canceled() : caught;
+		}
+
+		if (finished !== 'timeout' && finished?.status === 'connected') return;
+		// Convex already removed a server whose sign-in failed; a timeout leaves it behind.
+		await uninstallAll();
+
+		throw new Error(`Signing in to ${target.name} didn’t finish, so it was uninstalled.`);
+	}
+
+	async function uninstallAll() {
+		if (softwareId) onBundle(await requireLocalApi().uninstallIntegration(userId, softwareId));
+
+		if (target.remote) await removeServer({ integrationId });
+	}
+
+	async function install(options: { window?: Window | null; client?: OAuthClient } = {}) {
+		if (setups.running.has(integrationId)) return;
+		const controller = new AbortController();
+		setups.running.set(integrationId, controller);
+		const browser = signInBrowser(options.window);
+
+		// A retry with an OAuth client keeps its form, so a rejected client can be corrected.
+		if (options.client) update({ error: null });
+		else update({ step: { step: 'installing' }, error: null });
+
+		try {
+			await setEnabled({ id: integrationId, enabled: true });
+
+			if (softwareId && !(await installSoftware(softwareId, browser, controller.signal))) return;
+
+			if (target.remote) await connectServer(browser, controller.signal, options.client);
+		} catch (caught) {
+			if (!(caught instanceof Canceled)) {
+				update({ error: caughtMessage.parse(caught) || `Couldn’t install ${target.name}.` });
+			}
+		} finally {
+			browser.closeUnused();
+			setups.running.delete(integrationId);
+			const current = setups.progress.get(integrationId)?.step;
+
+			if (current?.step !== 'clientRequired') update({ step: { step: 'idle' } });
+		}
+	}
+
+	async function uninstall() {
+		update({ step: { step: 'uninstalling' }, error: null });
+
+		try {
+			await uninstallAll();
+		} catch (caught) {
+			update({ error: caughtMessage.parse(caught) || `Couldn’t uninstall ${target.name}.` });
+		} finally {
+			update({ step: { step: 'idle' } });
+		}
+	}
+
+	async function cancel() {
+		setups.running.get(integrationId)?.abort();
+
+		if (step.step === 'clientRequired') update({ step: { step: 'idle' } });
+
+		if (softwareId && bundle?.state === 'signingIn') {
+			try {
+				onBundle(await requireLocalApi().cancelIntegrationSignIn(userId, softwareId));
+			} catch (caught) {
+				update({ error: caughtMessage.parse(caught) || 'Couldn’t cancel signing in.' });
+			}
+		}
+	}
+
+	async function submitCode(code: string) {
+		if (!softwareId) return;
+		onBundle(await requireLocalApi().submitIntegrationCode(userId, softwareId, code));
+	}
+
+	return {
+		target,
+		bundle,
+		server,
+		installed,
+		loading,
+		busy,
+		step,
+		error,
+		canInstall: !softwareId || localApi !== null,
+		install,
+		uninstall,
+		cancel,
+		submitCode
+	};
+}
+
+export type IntegrationSetup = ReturnType<typeof useIntegrationSetup>;
+
+/** Starts Install once, for a server that was just added in the same click. */
+export function useInstallOnMount(setup: IntegrationSetup, window: Window | null | undefined) {
+	const start = useEffectEvent(() => void setup.install({ window }));
+	const started = useRef(false);
+
+	useEffect(() => {
+		if (window === undefined || started.current) return;
+		started.current = true;
+		start();
+	}, [window]);
+}
+
+export function IntegrationSetupAction({ setup }: { setup: IntegrationSetup }) {
+	const { bundle, installed, loading, busy, step } = setup;
+
+	const label =
+		step.step === 'uninstalling'
+			? 'Uninstalling…'
+			: bundle?.state === 'signingIn' || step.step === 'authorizing'
+				? 'Signing in…'
+				: busy
+					? 'Installing…'
+					: installed
+						? 'Uninstall'
+						: 'Install';
+
+	return (
+		<div className="flex min-w-0 flex-col items-end gap-1.5">
+			<button
+				type="button"
+				className={installed ? secondaryButtonClass : primaryButtonClass}
+				disabled={loading || busy || !setup.canInstall || step.step === 'clientRequired'}
+				onClick={() => void (installed ? setup.uninstall() : setup.install())}
+			>
+				{busy && (
+					<LoaderCircle
+						className="size-3.5 animate-spin motion-reduce:animate-none"
+						aria-hidden="true"
+					/>
+				)}
+				{label}
+			</button>
+			<IntegrationSetupStatus setup={setup} />
+		</div>
+	);
+}
+
+function IntegrationSetupStatus({ setup }: { setup: IntegrationSetup }) {
+	const { bundle, step, error } = setup;
+	const cancel = () => void setup.cancel();
+
+	if (bundle?.state === 'signingIn') {
+		return (
+			<div className="bg-hover-fill/60 w-full max-w-80 rounded-lg p-3 text-left">
+				{bundle.url ? (
+					<div className="space-y-3">
+						<DeviceCodePrompt url={bundle.url} code={bundle.code} onCancel={cancel} />
+						{bundle.acceptsCode && <CodeForm setup={setup} host={hostOf(bundle.url)} />}
+					</div>
+				) : (
+					<p className="text-muted-foreground text-[12px]">Starting sign-in…</p>
+				)}
+			</div>
+		);
+	}
+
+	if (step.step === 'authorizing') {
+		return (
+			<div className="bg-hover-fill/60 w-full max-w-80 space-y-2 rounded-lg p-3 text-left">
+				<p className="text-muted-foreground text-[12px]">
+					Finish signing in to {setup.target.name} in your browser.
+				</p>
+				<div className="flex items-center gap-3">
+					<ExternalTextLink href={step.url}>{`Open ${hostOf(step.url)}`}</ExternalTextLink>
+					<CancelLink onCancel={cancel} />
+				</div>
+			</div>
+		);
+	}
+
+	if (step.step === 'clientRequired') {
+		return <ClientForm setup={setup} callbackUrl={step.callbackUrl} />;
+	}
+
+	const message = error ?? (bundle?.state === 'failed' ? bundle.error : null);
+
+	return message ? (
+		<p role="alert" className="text-destructive max-w-80 text-right text-[12px]">
+			{message}
+		</p>
+	) : null;
+}
+
+function hostOf(url: string) {
+	return URL.canParse(url) ? new URL(url).host : 'the sign-in page';
+}
+
+function CancelLink({ onCancel }: { onCancel: () => void }) {
+	return (
+		<button
+			type="button"
+			className="text-muted-foreground hover:text-foreground text-[13px]"
+			onClick={onCancel}
+		>
+			Cancel
+		</button>
+	);
+}
+
+function CodeForm({ setup, host }: { setup: IntegrationSetup; host: string }) {
+	const [code, setCode] = useState('');
+	const [error, setError] = useState<string | null>(null);
+	const [sending, setSending] = useState(false);
+
+	async function submit(event: FormEvent) {
+		event.preventDefault();
+		setSending(true);
+		setError(null);
+
+		try {
+			await setup.submitCode(code);
+			setCode('');
+		} catch (caught) {
+			setError(caughtMessage.parse(caught) || 'Couldn’t send the code.');
+		} finally {
+			setSending(false);
+		}
+	}
+
+	return (
+		<form className="space-y-1.5" onSubmit={(event) => void submit(event)}>
+			<label className="block space-y-1.5 text-[12px]">
+				<span className="text-muted-foreground">Paste the code from {host}</span>
+				<div className="flex gap-2">
+					<input
+						className={inputClass}
+						type="password"
+						value={code}
+						onChange={(event) => setCode(event.currentTarget.value)}
+						autoComplete="off"
+						required
+						disabled={sending}
+					/>
+					<button type="submit" className={primaryButtonClass} disabled={sending || !code.trim()}>
+						Continue
+					</button>
+				</div>
+			</label>
+			{error && (
+				<p role="alert" className="text-destructive text-[12px]">
+					{error}
+				</p>
+			)}
+		</form>
+	);
+}
+
+const X_INTEGRATION_ID = 'built-in:x';
+
+function ClientForm({
+	setup,
+	callbackUrl
+}: {
+	setup: IntegrationSetup;
+	callbackUrl: string | null;
+}) {
+	const formId = useId();
+	const [clientId, setClientId] = useState('');
+	const [clientSecret, setClientSecret] = useState('');
+	const isX = setup.target.integrationId === X_INTEGRATION_ID;
+
+	return (
+		<form
+			id={formId}
+			className="w-full max-w-96 space-y-3 text-left"
+			onSubmit={(event) => {
+				event.preventDefault();
+				void setup.install({
+					client: { clientId: clientId.trim(), clientSecret: clientSecret.trim() || undefined }
+				});
+				setClientSecret('');
+			}}
+		>
+			{isX ? (
+				<div className="text-muted-foreground space-y-2 text-[12px] leading-5">
+					<p>X requires your own developer app. X bills that app for API usage.</p>
+					<ol className="list-decimal space-y-1 pl-4">
+						<li>
+							Create a Native App in the{' '}
+							<a
+								className="text-foreground underline"
+								href="https://developer.x.com"
+								rel="noreferrer"
+								target="_blank"
+							>
+								X Developer Console
+							</a>
+							.
+						</li>
+						<li>Enroll it in Pay-per-use + Production and register the callback URL below.</li>
+						<li>Paste its OAuth 2.0 Client ID below, not the numeric app ID, then continue.</li>
+					</ol>
+				</div>
+			) : (
+				<p className="text-muted-foreground text-[12px] leading-5">
+					Register an OAuth client with this server, then enter its details below.
+				</p>
+			)}
+			{callbackUrl && <CallbackUrl key={callbackUrl} url={callbackUrl} />}
+			{setup.error && (
+				<p role="alert" className="text-destructive text-[12px]">
+					{setup.error}
+				</p>
+			)}
+			<label className="block space-y-1.5 text-[12px]">
+				<span>Client ID</span>
+				<input
+					className={inputClass}
+					value={clientId}
+					onChange={(event) => setClientId(event.currentTarget.value)}
+					required
+					autoComplete="off"
+				/>
+			</label>
+			{!isX && (
+				<label className="block space-y-1.5 text-[12px]">
+					<span>Client secret (optional)</span>
+					<input
+						className={inputClass}
+						type="password"
+						value={clientSecret}
+						onChange={(event) => setClientSecret(event.currentTarget.value)}
+						autoComplete="off"
+					/>
+				</label>
+			)}
+			<div className="flex justify-end gap-3">
+				<CancelLink onCancel={() => void setup.cancel()} />
+				<button type="submit" className={primaryButtonClass} disabled={!clientId.trim()}>
+					Continue
+				</button>
+			</div>
+		</form>
+	);
+}

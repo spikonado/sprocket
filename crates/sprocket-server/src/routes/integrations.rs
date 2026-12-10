@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use serde::Deserialize;
-use sprocket_host::integration::{BundleStatus, SetupState};
+use sprocket_host::integration::BundleStatus;
 
 use crate::AppState;
 use crate::routes::api_error::ApiError;
@@ -20,10 +20,26 @@ impl UserScoped for UserRequest {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CodeRequest {
+    user_id: String,
+    code: String,
+}
+
+impl UserScoped for CodeRequest {
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+}
+
 pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/integrations/bundles", get(list))
+        .route("/integrations/{id}", get(status))
         .route("/integrations/{id}/install", post(install))
+        .route("/integrations/{id}/sign-in/code", post(submit_code))
+        .route("/integrations/{id}/sign-in/cancel", post(cancel_sign_in))
         .route("/integrations/{id}/uninstall", post(uninstall))
 }
 
@@ -34,24 +50,47 @@ async fn list(
     Json(state.host.integration_bundle_statuses().await)
 }
 
+async fn status(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    AuthorizedQuery(_): AuthorizedQuery<UserRequest>,
+) -> Result<Json<BundleStatus>, ApiError> {
+    current(&state, &id).await
+}
+
 async fn install(
     State(state): State<AppState>,
     Path(id): Path<String>,
     AuthorizedJson(_): AuthorizedJson<UserRequest>,
 ) -> Result<Json<BundleStatus>, ApiError> {
-    let mut status = state
+    state
         .host
-        .integration_software_status(&id)
+        .start_integration_setup(&id)
+        .await
+        .map(Json)
+        .map_err(ApiError::bad_request)
+}
+
+async fn submit_code(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    AuthorizedJson(request): AuthorizedJson<CodeRequest>,
+) -> Result<Json<BundleStatus>, ApiError> {
+    state
+        .host
+        .submit_integration_code(&id, &request.code)
         .await
         .map_err(ApiError::bad_request)?;
-    tokio::spawn(async move {
-        if let Err(error) = state.host.install_integration(&id).await {
-            tracing::warn!("Integration {id} setup failed: {error:#}");
-        }
-    });
-    status.state = SetupState::Installing;
-    status.error = None;
-    Ok(Json(status))
+    current(&state, &id).await
+}
+
+async fn cancel_sign_in(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    AuthorizedJson(_): AuthorizedJson<UserRequest>,
+) -> Result<Json<BundleStatus>, ApiError> {
+    state.host.cancel_integration_sign_in(&id);
+    current(&state, &id).await
 }
 
 async fn uninstall(
@@ -66,13 +105,17 @@ async fn uninstall(
             .uninstall_integration(&id)
             .await
             .map_err(ApiError::bad_request)?;
-        state
-            .host
-            .integration_bundle_status(&id)
-            .await
-            .map(Json)
-            .map_err(ApiError::internal)
+        current(&state, &id).await
     })
     .await
     .map_err(|error| ApiError::internal(error.into()))?
+}
+
+async fn current(state: &AppState, id: &str) -> Result<Json<BundleStatus>, ApiError> {
+    state
+        .host
+        .integration_bundle_status(id)
+        .await
+        .map(Json)
+        .map_err(ApiError::bad_request)
 }

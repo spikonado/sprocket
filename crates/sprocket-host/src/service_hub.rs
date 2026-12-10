@@ -317,10 +317,10 @@ impl RunServiceHub {
         if !enabled(preferences, &bundle.integration_id) {
             return false;
         }
-        let Some(installer) = self.host.integration_installer(bundle) else {
+        if self.host.integration_installer(bundle).is_none() {
             return local_commands_available(bundle, &self.host.tool_environment());
-        };
-        tokio::time::timeout(CLI_STATUS_TIMEOUT, installer.ready())
+        }
+        tokio::time::timeout(CLI_STATUS_TIMEOUT, self.host.integration_ready(bundle))
             .await
             .unwrap_or(false)
     }

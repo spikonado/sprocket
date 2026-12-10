@@ -49,5 +49,19 @@
 		{ "type": "skill", "name": "convex-test" },
 		{ "type": "skill", "name": "convex-verify" }
 	],
-	"installer": "convex"
+	"installer": "convex",
+	"login": {
+		"check": ["login", "status"],
+		"steps": [
+			[
+				"login",
+				"--no-open",
+				"--login-flow",
+				"poll",
+				"--device-name",
+				"Sprocket",
+				"--accept-opt-ins"
+			]
+		]
+	}
 }

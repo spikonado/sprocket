@@ -1,13 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { api as convexApi } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type { GitHubStatus, IntegrationPreference } from '$lib/types/sprocket';
-import GitHubConnector, { type GitHubApi } from './github-connector';
-
-afterEach(() => {
-	vi.useRealTimers();
-});
+import { GitHubHosts, type GitHubApi } from './github-connector';
 
 const signedIn: GitHubStatus = {
 	install: { state: 'installed' },
@@ -52,54 +48,27 @@ function mount(status: GitHubStatus = signedIn) {
 
 	render(
 		<ConvexTestProvider client={convex}>
-			<GitHubConnector userId="user-a" localApi={api} />
+			<GitHubHosts userId="user-a" localApi={api} />
 		</ConvexTestProvider>
 	);
 
 	return { ...api, setEnabled };
 }
 
-it('shows how each host signs in', async () => {
-	mount();
+it('removes signed-in Enterprise hosts but leaves github.com to Uninstall', async () => {
+	const api = mount({
+		...signedIn,
+		hosts: [
+			...signedIn.hosts,
+			{ host: 'ghe.acme.com', enabled: true, source: 'gitHubCli', login: 'hubot', problem: null }
+		]
+	});
 
 	expect(await screen.findByText('Signed in as octocat · gh login')).toBeTruthy();
 	expect(screen.getByText('Not signed in')).toBeTruthy();
 	expect(screen.getByText('Signed in as robot · environment token')).toBeTruthy();
-	expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1);
-	expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(1);
-});
-
-it('shows a CLI installation failure as an alert', async () => {
-	mount({ ...signedIn, install: { state: 'failed', error: 'Could not install GitHub CLI.' } });
-
-	expect((await screen.findByRole('alert')).textContent).toBe('Could not install GitHub CLI.');
-});
-
-it('turns GitHub on, signs in to a host with a device code, and refreshes once it finishes', async () => {
-	vi.useFakeTimers({ shouldAdvanceTime: true });
-	const api = mount();
-
-	fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
-
-	expect(api.setEnabled).toHaveBeenCalledWith({ id: 'built-in:github', enabled: true });
-	await waitFor(() =>
-		expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
-			connector: 'github',
-			host: 'ghe.example.com'
-		})
-	);
-	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
-	expect(screen.getByRole('link', { name: 'Open github.com' })).toHaveProperty(
-		'href',
-		'https://github.com/login/device'
-	);
-	await act(() => vi.advanceTimersByTimeAsync(2000));
-	expect(api.fetchConnectorSignIn).toHaveBeenCalledWith('user-a', {
-		connector: 'github',
-		host: 'ghe.example.com'
-	});
-	await waitFor(() => expect(api.fetchGitHubStatus).toHaveBeenCalledTimes(2));
-	expect(screen.queryByText('ABCD-1234')).toBeNull();
+	fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+	await waitFor(() => expect(api.signOutGitHub).toHaveBeenCalledWith('user-a', 'ghe.acme.com'));
 });
 
 it('signs in to a new Enterprise host', async () => {

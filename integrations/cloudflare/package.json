@@ -1,0 +1,7 @@
+{
+	"name": "sprocket-cloudflare-integration",
+	"private": true,
+	"dependencies": {
+		"cf": "1.0.0"
+	}
+}

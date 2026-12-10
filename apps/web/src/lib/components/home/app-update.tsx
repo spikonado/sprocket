@@ -70,7 +70,8 @@ export default function AppUpdate({
 		) ?? [];
 
 	const pending = outdated.filter((bundle) => bundle.state !== 'installing');
-	const bundleError = outdated.find((bundle) => bundle.error)?.error ?? null;
+	const failed = outdated.find((bundle) => bundle.state === 'failed');
+	const bundleError = failed?.state === 'failed' ? failed.error : null;
 
 	const sprocketWorking =
 		updateState?.status === 'downloading' || updateState?.status === 'installing';
@@ -78,7 +79,7 @@ export default function AppUpdate({
 	const bundlesLoading = Boolean(localApi && userId && bundles === null);
 	const working = busy || sprocketWorking || bundlesInstalling || bundlesLoading;
 	const restartReady = updateState?.status === 'installed' || updateState?.status === 'downloaded';
-	const restartAwaitsBundles = restartReady && pending.some((bundle) => !bundle.error);
+	const restartAwaitsBundles = restartReady && pending.some((bundle) => bundle.state !== 'failed');
 	const restartNow = restartReady && !restartAwaitsBundles;
 
 	const requestError =

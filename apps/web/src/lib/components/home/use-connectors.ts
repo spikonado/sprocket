@@ -76,7 +76,7 @@ export function pollWhileInstalling(status: { install: ToolInstall } | null) {
 }
 
 function pollInstallations(statuses: { state: string }[] | null) {
-	return statuses?.some((status) => status.state === 'installing')
+	return statuses?.some((status) => status.state === 'installing' || status.state === 'signingIn')
 		? INSTALL_POLL_MS
 		: UPDATE_POLL_MS;
 }

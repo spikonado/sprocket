@@ -6,11 +6,12 @@ use std::time::Duration;
 use anyhow::{Context, ensure};
 use futures::future::BoxFuture;
 use serde::Serialize;
+use sprocket_workspace::github::CredentialSource;
 use sprocket_workspace::github::status::GitHubStatus;
 use sprocket_workspace::github::{self, GitHubSettings, PUBLIC_HOST, gh_command};
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
-use crate::integration::Installer;
+use crate::integration::{Installer, Software};
 use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall};
 
 const FILE_NAME: &str = "github-settings.json";
@@ -92,7 +93,7 @@ impl GitHubIntegration {
         let github = Arc::clone(self);
         let signed_in_host = host.to_string();
         self.sign_ins
-            .start(host, command, move |result| async move {
+            .start(host, vec![command], false, move |result| async move {
                 if result.is_ok()
                     && let Err(error) = github.remember_host(&signed_in_host, true).await
                 {
@@ -143,26 +144,33 @@ fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
     }
 }
 
-/// The host installs `gh` like its other tools, so this integration only signs in.
+impl GitHubIntegration {
+    async fn signed_in(&self) -> bool {
+        github::status::status()
+            .await
+            .hosts
+            .iter()
+            .any(|host| host.enabled && host.login.is_some())
+    }
+}
+
+/// The host keeps `gh` installed for git, so this integration counts as installed once
+/// `gh` is signed in to a GitHub host, and uninstalling signs it out.
 impl Installer for GitHubIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move {
             match self.gh.install_state().await {
-                ToolInstall::NotInstalled | ToolInstall::Installing => SoftwareState::Installing,
-                ToolInstall::Installed => SoftwareState::Installed,
+                ToolInstall::Installing => SoftwareState::Installing,
                 ToolInstall::Failed { error } => SoftwareState::Retry { error },
+                ToolInstall::Installed if self.signed_in().await => SoftwareState::Installed,
+                ToolInstall::Installed | ToolInstall::NotInstalled => SoftwareState::NotInstalled,
             }
         })
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
         Box::pin(async move {
-            self.gh.install_state().await == ToolInstall::Installed
-                && github::status::status()
-                    .await
-                    .hosts
-                    .iter()
-                    .any(|host| host.enabled && host.login.is_some())
+            self.gh.install_state().await == ToolInstall::Installed && self.signed_in().await
         })
     }
 
@@ -171,6 +179,24 @@ impl Installer for GitHubIntegration {
             crate::gh_install::executable(&self.gh)
                 .is_file()
                 .then(|| self.gh.version().to_string())
+        })
+    }
+}
+
+impl Software for GitHubIntegration {
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(self.gh.ensure_installed())
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(async move {
+            self.sign_ins.cancel_all().await;
+            for host in github::status::status().await.hosts {
+                if matches!(host.source, Some(CredentialSource::GitHubCli)) {
+                    self.sign_out(&host.host).await?;
+                }
+            }
+            Ok(())
         })
     }
 }

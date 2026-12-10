@@ -62,7 +62,7 @@ impl Software for CliIntegration {
 pub(crate) fn load_all(
     data_dir: &Path,
 ) -> anyhow::Result<BTreeMap<&'static str, Arc<CliIntegration>>> {
-    let entries: [(&'static str, &'static str, &str, Unpack); 4] = [
+    let entries: [(&'static str, &'static str, &str, Unpack); 5] = [
         (
             "supabase",
             "supabase",
@@ -86,6 +86,12 @@ pub(crate) fn load_all(
             "stripe",
             include_str!("../../../integrations/stripe/releases.json"),
             unpack_stripe,
+        ),
+        (
+            "vercel",
+            "vercel",
+            include_str!("../../../integrations/vercel/releases.json"),
+            unpack_vercel,
         ),
     ];
     let mut integrations = BTreeMap::new();
@@ -117,6 +123,23 @@ fn unpack_railway(archive: &Path, bin: &Path) -> anyhow::Result<()> {
 
 fn unpack_stripe(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     unpack_single_binary(archive, bin, "stripe", &[])
+}
+
+/// Extracts the binary from Vercel's per-platform npm package tarball.
+fn unpack_vercel(archive: &Path, bin: &Path) -> anyhow::Result<()> {
+    let file_name = format!("vercel{}", std::env::consts::EXE_SUFFIX);
+    let entry_path = Path::new("package/bin").join(&file_name);
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(File::open(archive)?));
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        if entry.path()? == entry_path {
+            let vercel = bin.join(&file_name);
+            entry.unpack(&vercel)?;
+            set_executable(&vercel)?;
+            return Ok(());
+        }
+    }
+    anyhow::bail!("Vercel CLI archive has no {}", entry_path.display())
 }
 
 fn unpack_single_binary(

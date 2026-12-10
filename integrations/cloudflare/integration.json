@@ -1,0 +1,31 @@
+{
+	"id": "cloudflare",
+	"name": "Cloudflare",
+	"description": "Build and deploy Workers, and manage Cloudflare accounts, zones, and DNS.",
+	"iconUrl": "https://www.cloudflare.com/favicon.ico",
+	"keywords": [
+		"cloudflare",
+		"cf",
+		"workers",
+		"pages",
+		"kv",
+		"r2",
+		"d1",
+		"durable objects",
+		"queues",
+		"workers ai",
+		"dns",
+		"zones",
+		"waf",
+		"hosting"
+	],
+	"components": [
+		{ "type": "cli", "command": "cf" },
+		{ "type": "skill", "name": "cf-cli" }
+	],
+	"installer": "cloudflare",
+	"login": {
+		"check": ["accounts", "list"],
+		"steps": [["auth", "login", "--no-browser"]]
+	}
+}

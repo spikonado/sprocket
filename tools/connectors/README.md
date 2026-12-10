@@ -27,7 +27,7 @@ registry namespace proves. Domain checks use the Public Suffix List, including p
 Domains already in remote MCP package components are skipped.
 
 `excluded.json` rejects suggestion ids, which are the first label of the registrable domain, for
-example `smithery` for `ai.smithery`. It lists GitHub and Vercel because their integrations use CLIs.
+example `smithery` for `ai.smithery`. It lists Cloudflare, GitHub, and Vercel because their integrations use CLIs.
 
 Run `bun tools/connectors/suggest-connectors.ts` from the repository root after `bun install`, and
 the tests with `node --test tools/connectors/*.test.ts`. The weekly workflow opens a PR with the

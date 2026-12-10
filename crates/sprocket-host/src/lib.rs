@@ -14,8 +14,6 @@ mod cli_install;
 pub mod cli_integration;
 pub mod command_sessions;
 pub mod convex_clients;
-#[path = "../../../integrations/convex/installer.rs"]
-pub mod convex_integration;
 mod desktop_install;
 pub mod device_sign_in;
 mod gh_install;
@@ -29,6 +27,7 @@ pub mod google_cloud_integration;
 pub mod grok_credentials;
 pub mod integration;
 pub mod integration_preferences;
+pub mod integration_setup;
 mod kicad_cache;
 #[path = "../../../integrations/kicad/installer.rs"]
 pub mod kicad_integration;
@@ -41,6 +40,7 @@ pub mod mcp_store;
 pub mod muse_cli;
 pub mod native_auth;
 mod node_install;
+pub mod npm_integration;
 pub mod package_update;
 pub mod profile;
 pub mod project_attachments;
@@ -54,8 +54,6 @@ mod subagent_launcher;
 mod tool_install;
 pub mod transcript_client;
 pub mod transcript_watch;
-#[path = "../../../integrations/vercel/installer.rs"]
-pub mod vercel_integration;
 mod wakatime;
 mod watch_registry;
 mod work_sync;
@@ -78,10 +76,10 @@ use crate::claude_code_cli::ClaudeCodeCli;
 use crate::cli_integration::CliIntegration;
 use crate::command_sessions::ThreadCommandSessions;
 use crate::convex_clients::ConvexClients;
-use crate::convex_integration::ConvexIntegration;
 use crate::github_integration::GitHubIntegration;
 use crate::godot_integration::GodotIntegration;
 use crate::grok_credentials::GrokService;
+use crate::integration_setup::IntegrationSetups;
 use crate::kicad_integration::KiCadIntegration;
 use crate::kicad_scenes::KiCadScenes;
 use crate::lifetime::HostLifetime;
@@ -90,6 +88,7 @@ use crate::machines::MachineManager;
 use crate::mcp_store::McpStore;
 use crate::muse_cli::MuseCli;
 use crate::native_auth::{BrowserSessions, NativeAuthManager};
+use crate::npm_integration::NpmIntegration;
 use crate::package_update::PackageUpdateManager;
 use crate::project_attachments::{ProjectAttachmentRecord, ProjectAttachmentStore};
 use crate::python_install::PythonTools;
@@ -99,7 +98,6 @@ pub use crate::tool_install::ToolInstall;
 use crate::tool_install::{PinnedTool, append_path, prepend_path};
 use crate::transcript_client::UserConvexClient;
 use crate::transcript_watch::TranscriptWatchers;
-use crate::vercel_integration::VercelIntegration;
 use crate::workspace_search::WorkspaceSearchIndex;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -134,10 +132,11 @@ pub struct Host {
     pub chatgpt_credentials: Arc<ChatGptService>,
     pub grok_credentials: Arc<GrokService>,
     pub github: Arc<GitHubIntegration>,
-    pub vercel: Arc<VercelIntegration>,
     pub azure: Arc<azure_integration::AzureIntegration>,
     pub google_cloud: Arc<google_cloud_integration::GoogleCloudIntegration>,
-    pub convex_integration: Arc<ConvexIntegration>,
+    pub convex_integration: Arc<NpmIntegration>,
+    pub cloudflare: Arc<NpmIntegration>,
+    pub integration_setups: Arc<IntegrationSetups>,
     pub(crate) local_mcp_processes: Arc<mcp_client::LocalMcpProcesses>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
     pub transcript: Arc<TranscriptStore>,
@@ -212,7 +211,6 @@ impl Host {
             chatgpt_credentials,
             grok_credentials,
             github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
-            vercel: Arc::new(VercelIntegration::new(data_dir)?),
             azure: Arc::new(azure_integration::AzureIntegration::new(
                 data_dir,
                 Arc::clone(&python),
@@ -221,7 +219,17 @@ impl Host {
                 data_dir,
                 Arc::clone(&python),
             )?),
-            convex_integration: Arc::new(ConvexIntegration::new(data_dir, Arc::clone(&node))?),
+            convex_integration: Arc::new(NpmIntegration::new(
+                data_dir,
+                Arc::clone(&node),
+                &npm_integration::CONVEX,
+            )?),
+            cloudflare: Arc::new(NpmIntegration::new(
+                data_dir,
+                Arc::clone(&node),
+                &npm_integration::CLOUDFLARE,
+            )?),
+            integration_setups: Arc::new(IntegrationSetups::new(data_dir)),
             local_mcp_processes: Arc::default(),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
             transcript_watchers: TranscriptWatchers::new(
@@ -295,10 +303,10 @@ impl Host {
                     self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),
-                    self.vercel.bin_dir(),
                     self.azure.bin_dir(),
                     self.google_cloud.bin_dir(),
                     self.convex_integration.bin_dir(),
+                    self.cloudflare.bin_dir(),
                 ]
                 .into_iter()
                 .chain(self.cli_integrations.values().map(|cli| cli.bin_dir())),
@@ -449,6 +457,7 @@ impl Host {
 
     pub fn start(&self) -> HostTasks {
         self.prepare_tools();
+        self.recover_integration_setups();
         let transcript = Arc::clone(&self.transcript);
         let transcript_cleanup = tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn manual_lifecycle_resolves_only_user_managed_installers() {
+fn every_installer_and_login_manifest_resolves() {
     let directory = tempfile::tempdir().unwrap();
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
@@ -12,44 +12,22 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
     })
     .unwrap();
 
-    for id in [
-        "blender",
-        "convex",
-        "godot",
-        "kicad",
-        "vercel",
-        "solidcraft",
-        "supabase",
-        "fly",
-        "railway",
-        "stripe",
-    ] {
-        assert!(host.software_installer(id).is_ok(), "{id}");
-    }
-    for id in ["github", "atlassian", "unknown"] {
-        assert!(host.software_installer(id).is_err(), "{id}");
-    }
-}
-
-#[tokio::test]
-async fn bundle_status_does_not_wait_for_account_readiness() {
-    struct SlowAuthInstaller;
-
-    impl Installer for SlowAuthInstaller {
-        fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
-            Box::pin(async { SoftwareState::Installed })
+    for bundle in bundles() {
+        if let Some(installer) = &bundle.installer {
+            assert!(host.software(installer).is_some(), "{}", bundle.id);
         }
-
-        fn ready(&self) -> BoxFuture<'_, bool> {
-            panic!("bundle_status must not check account readiness")
-        }
-
-        fn version(&self) -> BoxFuture<'_, Option<String>> {
-            Box::pin(async { Some("1.0.0".to_string()) })
+        if let Some(login) = &bundle.login {
+            assert!(
+                bundle.installer.is_some(),
+                "{} signs in without software",
+                bundle.id
+            );
+            assert!(
+                bundle.cli_commands().next().is_some(),
+                "{} has no CLI",
+                bundle.id
+            );
+            assert!(!login.steps.is_empty(), "{} has no login steps", bundle.id);
         }
     }
-
-    let status = bundle_status(bundle("vercel").unwrap(), &SlowAuthInstaller).await;
-    assert_eq!(status.state, SetupState::Installed);
-    assert_eq!(status.version.as_deref(), Some("1.0.0"));
 }

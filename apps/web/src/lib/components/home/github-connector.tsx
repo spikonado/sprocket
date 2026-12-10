@@ -1,17 +1,14 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
-import github from '../../../../../../integrations/github/integration.json';
 import { cn } from '$lib/utils';
 import type { GitHubHostStatus, LocalApi } from '$lib/types/sprocket';
 import {
-	ConnectorPanel,
 	PanelSection,
 	Switch,
 	inputClass,
 	primaryButtonClass,
 	secondaryButtonClass,
-	useConnectorAction,
-	useOnConnected
+	useConnectorAction
 } from './connector-parts';
 import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
@@ -19,22 +16,15 @@ import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 export type GitHubApi = SignInApi &
 	Pick<LocalApi, 'fetchGitHubStatus' | 'updateGitHubSettings' | 'signOutGitHub'>;
 
+const PUBLIC_HOST = 'github.com';
+
 const sourceLabels: Record<NonNullable<GitHubHostStatus['source']>, string> = {
 	environment: 'environment token',
 	gitHubCli: 'gh login'
 };
 
-export default function GitHubConnector({
-	userId,
-	localApi,
-	onConnected,
-	actions
-}: {
-	userId: string;
-	localApi: GitHubApi;
-	onConnected?: () => void;
-	actions?: ReactNode;
-}) {
+/** The hosts `gh` uses. Install signs in to github.com; Enterprise hosts are added here. */
+export function GitHubHosts({ userId, localApi }: { userId: string; localApi: GitHubApi }) {
 	const fetchStatus = useCallback(() => localApi.fetchGitHubStatus(userId), [localApi, userId]);
 
 	const { status, setStatus, loadError, reload } = usePolledStatus(
@@ -44,95 +34,61 @@ export default function GitHubConnector({
 	);
 
 	const { pending, error, act } = useConnectorAction<string>('GitHub');
-
-	const installed = status?.install.state === 'installed';
 	const busy = pending !== null;
 
-	const activeHosts = status?.hosts.filter((host) => host.enabled) ?? [];
-	useOnConnected(
-		installed &&
-			!activeHosts.some((host) => host.problem) &&
-			activeHosts.some((host) => host.login),
-		onConnected
-	);
-
 	return (
-		<ConnectorPanel
-			logo={<GitHubMark />}
-			name="GitHub"
-			description={github.description}
-			actions={actions}
-			error={
-				error ?? loadError ?? (status?.install.state === 'failed' ? status.install.error : null)
-			}
-		>
-			{status && (
-				<PanelSection title="Accounts">
-					<ul className="divide-border divide-y">
-						{status.hosts.map((host) => (
-							<HostRow
-								key={host.host}
-								userId={userId}
-								signInApi={localApi}
-								host={host}
-								disabled={busy || !installed}
-								onEnabledChange={(next) =>
-									void act(host.host, async () =>
-										setStatus(
-											await localApi.updateGitHubSettings(userId, {
-												host: { host: host.host, enabled: next }
-											})
-										)
-									)
-								}
-								onSignOut={() =>
-									void act(host.host, async () =>
-										setStatus(await localApi.signOutGitHub(userId, host.host))
-									)
-								}
-								onSignedIn={() => void reload()}
-							/>
-						))}
-						<AddHost
-							userId={userId}
-							signInApi={localApi}
-							disabled={busy || !installed}
-							onSignedIn={() => void reload()}
-						/>
-					</ul>
-				</PanelSection>
+		<PanelSection title="Accounts">
+			{(error ?? loadError) && (
+				<p role="alert" className="text-destructive px-5 pt-3 text-[12px]">
+					{error ?? loadError}
+				</p>
 			)}
-		</ConnectorPanel>
+			<ul className="divide-border divide-y">
+				{status?.hosts.map((host) => (
+					<HostRow
+						key={host.host}
+						host={host}
+						disabled={busy}
+						onEnabledChange={(next) =>
+							void act(host.host, async () =>
+								setStatus(
+									await localApi.updateGitHubSettings(userId, {
+										host: { host: host.host, enabled: next }
+									})
+								)
+							)
+						}
+						onRemove={() =>
+							void act(host.host, async () =>
+								setStatus(await localApi.signOutGitHub(userId, host.host))
+							)
+						}
+					/>
+				))}
+				{status && (
+					<AddHost
+						userId={userId}
+						signInApi={localApi}
+						disabled={busy}
+						onSignedIn={() => void reload()}
+					/>
+				)}
+			</ul>
+		</PanelSection>
 	);
 }
 
 function HostRow({
-	userId,
-	signInApi,
 	host,
 	disabled,
 	onEnabledChange,
-	onSignOut,
-	onSignedIn
+	onRemove
 }: {
-	userId: string;
-	signInApi: SignInApi;
 	host: GitHubHostStatus;
 	disabled: boolean;
 	onEnabledChange: (enabled: boolean) => void;
-	onSignOut: () => void;
-	onSignedIn: () => void;
+	onRemove: () => void;
 }) {
-	const signIn = useDeviceSignIn(
-		signInApi,
-		userId,
-		{ connector: 'github', host: host.host },
-		onSignedIn
-	);
-
-	const canSignIn = host.enabled && !host.login && host.source !== 'environment';
-	const canSignOut = host.enabled && host.source === 'gitHubCli';
-
 	return (
 		<li className="px-5 py-3">
 			<div className="flex items-center gap-3">
@@ -147,24 +103,14 @@ function HostRow({
 						{hostAccount(host)}
 					</p>
 				</div>
-				{canSignIn && !signIn.running && (
-					<button
-						type="button"
-						className={primaryButtonClass}
-						disabled={disabled}
-						onClick={() => void signIn.start()}
-					>
-						Sign in
-					</button>
-				)}
-				{canSignOut && (
+				{host.host !== PUBLIC_HOST && host.source === 'gitHubCli' && (
 					<button
 						type="button"
 						className={secondaryButtonClass}
-						disabled={disabled || signIn.running}
-						onClick={onSignOut}
+						disabled={disabled}
+						onClick={onRemove}
 					>
-						Sign out
+						Remove
 					</button>
 				)}
 				<Switch
@@ -174,7 +120,6 @@ function HostRow({
 					onChange={onEnabledChange}
 				/>
 			</div>
-			<DeviceSignInPanel status={signIn.status} onCancel={() => void signIn.cancel()} />
 		</li>
 	);
 }

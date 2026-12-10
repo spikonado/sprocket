@@ -658,33 +658,43 @@ describe('transcript attachment fetch', () => {
 	});
 });
 
-describe('connector CLI status', () => {
-	it.each([
-		{
-			method: 'fetchGitHubStatus',
-			connector: 'github',
-			status: { install: { state: 'installing' }, cliVersion: null, hosts: [] }
-		},
-		{
-			method: 'fetchVercelStatus',
-			connector: 'vercel',
-			status: { install: { state: 'notInstalled' }, version: '', account: { state: 'signedOut' } }
-		}
-	] as const)(
-		'reads $connector status before its CLI is installed',
-		async ({ method, connector, status }) => {
-			const fetch = vi.fn(async () => Response.json(status));
-			vi.stubGlobal('fetch', fetch);
+describe('integration setup status', () => {
+	it('reads a GitHub status before its CLI is installed', async () => {
+		const status = { install: { state: 'installing' }, cliVersion: null, hosts: [] };
+		const fetch = vi.fn(async () => Response.json(status));
+		vi.stubGlobal('fetch', fetch);
 
-			await expect(createLocalClient('http://127.0.0.1:7731')[method]('user-1')).resolves.toEqual(
-				status
-			);
-			expect(fetch).toHaveBeenCalledExactlyOnceWith(
-				`http://127.0.0.1:7731/api/connectors/${connector}?userId=user-1`,
-				expect.objectContaining({ credentials: 'include' })
-			);
-		}
-	);
+		await expect(
+			createLocalClient('http://127.0.0.1:7731').fetchGitHubStatus('user-1')
+		).resolves.toEqual(status);
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(
+			'http://127.0.0.1:7731/api/connectors/github?userId=user-1',
+			expect.objectContaining({ credentials: 'include' })
+		);
+	});
+
+	it('reads a sign-in that is waiting on a pasted code', async () => {
+		const status = {
+			id: 'google-cloud',
+			name: 'Google Cloud',
+			description: 'Manage Google Cloud.',
+			state: 'signingIn',
+			url: 'https://accounts.google.com/o/oauth2/auth',
+			code: null,
+			acceptsCode: true,
+			updateAvailable: false,
+			version: '550.0.0'
+		};
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json(status))
+		);
+
+		await expect(
+			createLocalClient('http://127.0.0.1:7731').fetchIntegrationBundle('user-1', 'google-cloud')
+		).resolves.toEqual(status);
+	});
 });
 
 describe('chatgpt local sign-in', () => {
