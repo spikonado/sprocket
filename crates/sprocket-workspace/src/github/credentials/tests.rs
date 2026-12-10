@@ -34,6 +34,20 @@ fn enterprise_token_only_reaches_the_configured_host() {
 }
 
 #[test]
+fn gh_uses_the_updated_executable_without_restarting() {
+    let previous = tempfile::NamedTempFile::new().unwrap();
+    let updated = tempfile::NamedTempFile::new().unwrap();
+
+    for executable in [previous.path(), updated.path()] {
+        use_pinned_gh(executable.to_path_buf());
+        assert_eq!(
+            gh_command(&["auth", "status"]).as_std().get_program(),
+            executable.as_os_str()
+        );
+    }
+}
+
+#[test]
 fn gh_runs_without_prompts_or_inherited_tokens() {
     let command = gh_command(&["auth", "token", "--hostname", "ghe.example.com"]);
     let command = command.as_std();

@@ -11,12 +11,14 @@ import {
 import {
 	builtInIntegration,
 	hasLocalMcp,
+	installsSoftware,
 	integrationEnabled,
 	parseIntegrationId,
 	remoteMcpIntegration,
-	type IntegrationPackage
+	type IntegrationPackage,
+	type RemoteMcpIntegration
 } from '../../../../../../integrations/catalog';
-import { BuiltinIntegration } from './builtin-integration';
+import { BuiltinIntegration, IntegrationInstallAction } from './builtin-integration';
 import { primaryButtonClass, useConnectorAction, useOnConnected } from './connector-parts';
 import {
 	CatalogConnectorSetup,
@@ -233,7 +235,7 @@ function ConnectorRequest({
 					onConnected={connected}
 				/>
 			) : catalog ? (
-				<CatalogConnectorSetup
+				<CatalogConnectorRequest
 					userId={setup.userId}
 					localApi={setup.localApi}
 					entry={catalog}
@@ -261,6 +263,42 @@ function ConnectorRequest({
 				</p>
 			)}
 		</div>
+	);
+}
+
+function CatalogConnectorRequest({
+	entry,
+	userId,
+	localApi,
+	onConnected
+}: {
+	entry: RemoteMcpIntegration;
+	userId: string;
+	localApi: ConnectorsApi | null;
+	onConnected?: () => void;
+}) {
+	const software = installsSoftware(entry);
+	const { bundles, replace } = useIntegrationBundles(userId, software ? localApi : null);
+	const bundle = bundles?.find((bundle) => bundle.id === entry.id);
+
+	return (
+		<CatalogConnectorSetup
+			userId={userId}
+			localApi={localApi}
+			entry={entry}
+			onConnected={!software || bundle?.state === 'installed' ? onConnected : undefined}
+			softwareAction={
+				software && (
+					<IntegrationInstallAction
+						userId={userId}
+						localApi={localApi}
+						entry={entry}
+						bundle={bundle}
+						onChange={replace}
+					/>
+				)
+			}
+		/>
 	);
 }
 

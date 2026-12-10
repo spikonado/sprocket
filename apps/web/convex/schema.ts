@@ -77,7 +77,8 @@ export default defineSchema({
 		catalogId: v.optional(v.string()),
 		auth: vMcpServerAuth,
 		headerNames: v.array(v.string()),
-		status: vMcpServerStatus
+		status: vMcpServerStatus,
+		currentOAuthState: v.optional(v.id('mcpOAuthStates'))
 	}).index('by_userId_and_integrationId', ['userId', 'integrationId']),
 	integrationPreferences: defineTable({
 		userId: v.string(),

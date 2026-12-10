@@ -147,7 +147,7 @@ function serverPolicies(ctx: QueryCtx | MutationCtx, userId: string, integration
 export const listMine = query({
 	args: {},
 	returns: v.array(
-		schema.tables.mcpServers.validator.omit('userId', 'catalogId').extend({
+		schema.tables.mcpServers.validator.omit('userId', 'catalogId', 'currentOAuthState').extend({
 			policies: v.array(schema.tables.mcpToolPolicies.validator.pick('tool', 'policy'))
 		})
 	),
@@ -176,7 +176,7 @@ export const listMine = query({
 });
 
 export const insertServer = internalMutation({
-	args: schema.tables.mcpServers.validator.omit('catalogId').fields,
+	args: schema.tables.mcpServers.validator.omit('catalogId', 'currentOAuthState').fields,
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		const existing = await ctx.db
@@ -302,10 +302,21 @@ export const add = action({
 });
 
 export const deleteServer = internalMutation({
-	args: { userId: v.string(), integrationId: v.string() },
+	args: {
+		userId: v.string(),
+		integrationId: v.string(),
+		oauthStateId: v.optional(v.id('mcpOAuthStates'))
+	},
 	returns: v.null(),
-	handler: async (ctx, { userId, integrationId }) => {
+	handler: async (ctx, { userId, integrationId, oauthStateId }) => {
 		const server = await findServer(ctx, userId, integrationId);
+
+		if (
+			oauthStateId !== undefined &&
+			(!server || server.status !== 'needs_auth' || server.currentOAuthState !== oauthStateId)
+		) {
+			return null;
+		}
 
 		if (server) await ctx.db.delete('mcpServers', server._id);
 
@@ -523,10 +534,18 @@ async function selectClient(
 }
 
 export const insertOAuthState = internalMutation({
-	args: schema.tables.mcpOAuthStates.validator.fields,
+	args: {
+		...schema.tables.mcpOAuthStates.validator.fields,
+		serverId: v.id('mcpServers')
+	},
 	returns: v.null(),
-	handler: async (ctx, args) => {
+	handler: async (ctx, { serverId, ...args }) => {
+		if (!(await ctx.db.get('mcpServers', serverId))) {
+			throw new ConvexError('The integration was removed during sign-in.');
+		}
+
 		const stateId = await ctx.db.insert('mcpOAuthStates', args);
+		await ctx.db.patch('mcpServers', serverId, { currentOAuthState: stateId });
 		await ctx.scheduler.runAt(args.expiresAt, internal.mcpServers.expireOAuthState, { stateId });
 
 		return null;
@@ -537,11 +556,27 @@ export const expireOAuthState = internalMutation({
 	args: { stateId: v.id('mcpOAuthStates') },
 	returns: v.null(),
 	handler: async (ctx, { stateId }) => {
-		if (await ctx.db.get('mcpOAuthStates', stateId)) await ctx.db.delete('mcpOAuthStates', stateId);
+		const pending = await ctx.db.get('mcpOAuthStates', stateId);
+
+		if (pending) {
+			await removeFailedOAuthServer(ctx, pending);
+			await ctx.db.delete('mcpOAuthStates', stateId);
+		}
 
 		return null;
 	}
 });
+
+async function removeFailedOAuthServer(
+	ctx: ActionCtx | MutationCtx,
+	pending: Doc<'mcpOAuthStates'>
+) {
+	await ctx.runMutation(internal.mcpServers.deleteServer, {
+		userId: pending.userId,
+		integrationId: pending.integrationId,
+		oauthStateId: pending._id
+	});
+}
 
 export const startOAuth = action({
 	args: {
@@ -570,6 +605,7 @@ export const startOAuth = action({
 		const codeVerifier = randomToken();
 
 		await ctx.runMutation(internal.mcpServers.insertOAuthState, {
+			serverId: server._id,
 			state,
 			userId,
 			integrationId: server.integrationId,
@@ -607,6 +643,10 @@ export const startOAuth = action({
 
 export const consumeOAuthState = internalMutation({
 	args: { state: v.string() },
+	returns: v.union(
+		v.null(),
+		v.object({ pending: schema.doc('mcpOAuthStates'), serverName: v.string() })
+	),
 	handler: async (ctx, args) => {
 		const pending = await ctx.db
 			.query('mcpOAuthStates')
@@ -615,9 +655,16 @@ export const consumeOAuthState = internalMutation({
 
 		if (!pending) return null;
 		await ctx.db.delete('mcpOAuthStates', pending._id);
+
+		if (pending.expiresAt <= Date.now()) {
+			await removeFailedOAuthServer(ctx, pending);
+
+			return null;
+		}
+
 		const server = await findServer(ctx, pending.userId, pending.integrationId);
 
-		return pending.expiresAt > Date.now() && server
+		return server && server._creationTime <= pending._creationTime
 			? { pending, serverName: serverName(server) }
 			: null;
 	}
@@ -753,16 +800,23 @@ export const oauthCallback = httpAction(async (ctx, request) => {
 
 	// RFC 9207: a missing or different issuer means the response may come from another server.
 	if (iss === null ? pending.issuerParameterRequired : iss !== pending.issuer) {
+		await removeFailedOAuthServer(ctx, pending);
+
 		return callbackPage(400, 'The sign-in response came from an unexpected server.');
 	}
 
 	const code = params.get('code');
 
-	if (!code) return callbackPage(400, `Signing in to ${serverName} was canceled or failed.`);
+	if (!code || params.has('error')) {
+		await removeFailedOAuthServer(ctx, pending);
+
+		return callbackPage(400, `Signing in to ${serverName} was canceled or failed.`);
+	}
 
 	try {
 		await completeAuthorization(ctx, pending, code);
 	} catch (error) {
+		await removeFailedOAuthServer(ctx, pending);
 		const reason = error instanceof ConvexError ? ` ${String(error.data)}` : '';
 
 		return callbackPage(502, `Couldn't connect ${serverName}.${reason}`);

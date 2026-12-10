@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use tokio::process::Command;
@@ -23,11 +23,13 @@ type TokenCache = HashMap<String, (Option<String>, Instant)>;
 
 static TOKENS: LazyLock<Mutex<TokenCache>> = LazyLock::new(Default::default);
 
-static PINNED_GH: OnceLock<PathBuf> = OnceLock::new();
+static PINNED_GH: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Runs `gh` from `executable` once it's installed, instead of the one on the `PATH`.
 pub fn use_pinned_gh(executable: PathBuf) {
-    let _ = PINNED_GH.set(executable);
+    *PINNED_GH
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(executable);
 }
 
 pub(super) struct ResolvedCredential {
@@ -123,8 +125,11 @@ async fn gh_auth_token(host: &str) -> Option<String> {
 /// Runs the pinned `gh` without prompts or the environment's tokens; callers that read
 /// stderr pipe it themselves.
 pub fn gh_command(args: &[&str]) -> Command {
-    let program = PINNED_GH
-        .get()
+    let pinned = PINNED_GH
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let program = pinned
+        .as_ref()
         .filter(|executable| executable.is_file())
         .map_or(OsStr::new("gh"), |executable| executable.as_os_str());
     let mut command = Command::new(program);

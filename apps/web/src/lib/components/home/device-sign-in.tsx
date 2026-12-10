@@ -1,36 +1,168 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LoaderCircle } from 'lucide-react';
-import { useMutation } from 'convex/react';
-import { api } from '@convex/_generated/api';
-import { builtInId } from '../../../../../../integrations/catalog';
 import type { LocalApi, SignInStatus, SignInTarget } from '$lib/types/sprocket';
 import { caughtMessage } from './use-connectors';
 
 const SIGN_IN_POLL_MS = 2_000;
+const WINDOW_POLL_MS = 500;
 
 export type SignInApi = Pick<
 	LocalApi,
 	'fetchConnectorSignIn' | 'startConnectorSignIn' | 'cancelConnectorSignIn'
 >;
 
+type SignInOperation = {
+	state: 'starting' | 'running' | 'cancelling';
+	completion: PromiseWithResolvers<void>;
+	request: Promise<SignInStatus>;
+};
+
+type SignInBrowser =
+	| { type: 'popup'; window: Window; url: string | null }
+	| { type: 'desktop'; openExternal: (url: string) => Promise<void>; url: string | null };
+
 export function useDeviceSignIn(
-	signInApi: SignInApi,
+	signInApi: SignInApi | null,
 	userId: string,
-	target: SignInTarget,
-	onSignedIn: () => void
+	target: SignInTarget | null,
+	onSignedIn?: () => void
 ) {
 	const [status, setStatus] = useState<SignInStatus>({ state: 'idle' });
-	const setEnabled = useMutation(api.integrations.setEnabled);
-	const fetchStatus = useEffectEvent(() => signInApi.fetchConnectorSignIn(userId, target));
-	const signedIn = useEffectEvent(onSignedIn);
-	const pendingStart = useRef<Promise<unknown> | null>(null);
+
+	const fetchStatus = useEffectEvent(() =>
+		signInApi && target ? signInApi.fetchConnectorSignIn(userId, target) : null
+	);
+
+	const operation = useRef<SignInOperation | null>(null);
+	const browser = useRef<SignInBrowser | null>(null);
+	const mounted = useRef(true);
+
+	function prepare() {
+		if (!target || browser.current) return;
+		const bridge = window.sprocketDesktopBridge;
+
+		if (bridge) {
+			browser.current = { type: 'desktop', openExternal: bridge.openExternal, url: null };
+
+			return;
+		}
+
+		const popup = window.open('about:blank', '_blank');
+
+		if (!popup) {
+			throw new Error('Your browser blocked the sign-in window. Allow popups and try again.');
+		}
+
+		popup.opener = null;
+		browser.current = { type: 'popup', window: popup, url: null };
+	}
+
+	function release() {
+		if (browser.current?.type === 'popup') browser.current.window.close();
+		browser.current = null;
+	}
+
+	async function stop(error: string) {
+		const current = operation.current;
+
+		if (current?.state === 'cancelling') return;
+
+		if (current) current.state = 'cancelling';
+		release();
+
+		try {
+			// Cancelling before the machine has started would leave its sign-in running.
+			await current?.request.catch(() => {});
+
+			if (signInApi && target) await signInApi.cancelConnectorSignIn(userId, target);
+		} catch (caught) {
+			error = caughtMessage.parse(caught) || 'Couldn’t cancel the sign-in.';
+		} finally {
+			operation.current = null;
+			setStatus({ state: 'failed', error });
+			current?.completion.reject(new Error(error));
+		}
+	}
+
+	function receive(next: SignInStatus) {
+		setStatus(next);
+
+		if (next.state === 'failed') {
+			release();
+			operation.current?.completion.reject(new Error(next.error));
+			operation.current = null;
+		} else if (next.state === 'idle') {
+			release();
+			operation.current?.completion.resolve();
+			operation.current = null;
+			onSignedIn?.();
+		} else if (next.state === 'waiting') {
+			const reserved = browser.current;
+
+			if (!reserved || reserved.url === next.url) return;
+			reserved.url = next.url;
+
+			try {
+				if (reserved.type === 'desktop') {
+					void reserved
+						.openExternal(next.url)
+						.catch((caught) =>
+							stop(caughtMessage.parse(caught) || 'Couldn’t open the sign-in page.')
+						);
+				} else {
+					if (reserved.window.closed) throw new Error('The sign-in window was closed.');
+					reserved.window.location.replace(next.url);
+				}
+			} catch (caught) {
+				void stop(caughtMessage.parse(caught) || 'Couldn’t open the sign-in page.');
+			}
+		}
+	}
+
+	const receivePolled = useEffectEvent(receive);
+	const stopPolled = useEffectEvent(stop);
+
+	useEffect(() => {
+		mounted.current = true;
+
+		return () => {
+			mounted.current = false;
+			release();
+
+			if (operation.current) void stopPolled('Sign-in was cancelled.');
+		};
+	}, []);
+
+	useEffect(() => {
+		if (status.state !== 'starting' && status.state !== 'waiting') return;
+
+		const timer = setInterval(() => {
+			if (browser.current?.type === 'popup' && browser.current.window.closed) {
+				const current = operation.current;
+				fetchStatus()?.then(
+					(next) => {
+						if (operation.current !== current || current?.state === 'cancelling') return;
+
+						if (next.state === 'idle') receivePolled(next);
+						else void stopPolled('The sign-in window was closed.');
+					},
+					() => void stopPolled('The sign-in window was closed.')
+				);
+			}
+		}, WINDOW_POLL_MS);
+
+		return () => clearInterval(timer);
+	}, [status.state]);
 
 	useEffect(() => {
 		let stopped = false;
-		// A sign-in keeps running on the machine while this page is closed.
-		fetchStatus().then(
+		fetchStatus()?.then(
 			(current) => {
-				if (!stopped && (current.state === 'starting' || current.state === 'waiting')) {
+				if (
+					!stopped &&
+					!operation.current &&
+					(current.state === 'starting' || current.state === 'waiting')
+				) {
 					setStatus(current);
 				}
 			},
@@ -44,25 +176,20 @@ export function useDeviceSignIn(
 
 	useEffect(() => {
 		if (status.state !== 'starting' && status.state !== 'waiting') return;
+		const current = operation.current;
 		let stopped = false;
 
 		const timer = setTimeout(() => {
-			// The machine reports `idle` until the start request reaches it; start's response restarts polling.
-			if (pendingStart.current) return;
+			if (operation.current !== current || (current && current.state !== 'running')) return;
 
-			fetchStatus().then(
+			fetchStatus()?.then(
 				(next) => {
-					if (stopped) return;
-					setStatus(next);
-
-					if (next.state === 'idle') signedIn();
+					if (stopped || operation.current !== current || current?.state === 'cancelling') return;
+					receivePolled(next);
 				},
 				(caught) => {
-					if (stopped) return;
-					setStatus({
-						state: 'failed',
-						error: caughtMessage.parse(caught) || 'Couldn’t check the sign-in.'
-					});
+					if (stopped || operation.current !== current || current?.state === 'cancelling') return;
+					void stopPolled(caughtMessage.parse(caught) || 'Couldn’t check the sign-in.');
 				}
 			);
 		}, SIGN_IN_POLL_MS);
@@ -73,49 +200,65 @@ export function useDeviceSignIn(
 		};
 	}, [status]);
 
-	async function start() {
+	function start(): Promise<void> {
+		if (operation.current) return operation.current.completion.promise;
+
+		if (!mounted.current) return Promise.reject(new Error('Sign-in was cancelled.'));
+
+		if (!signInApi || !target) return Promise.reject(new Error('Sign-in is unavailable.'));
+
+		try {
+			prepare();
+
+			if (browser.current?.type === 'popup' && browser.current.window.closed) {
+				throw new Error('The sign-in window was closed.');
+			}
+		} catch (caught) {
+			release();
+			const error = caughtMessage.parse(caught) || 'Couldn’t open the sign-in page.';
+			setStatus({ state: 'failed', error });
+
+			return Promise.reject(new Error(error));
+		}
+
 		setStatus({ state: 'starting' });
 
-		const request = setEnabled({ id: builtInId({ id: target.connector }), enabled: true }).then(
-			() => signInApi.startConnectorSignIn(userId, target)
+		const current: SignInOperation = {
+			state: 'starting',
+			completion: Promise.withResolvers<void>(),
+			request: signInApi.startConnectorSignIn(userId, target)
+		};
+
+		operation.current = current;
+
+		void current.request.then(
+			(started) => {
+				if (operation.current === current && current.state !== 'cancelling') {
+					current.state = 'running';
+					receive(started);
+				}
+			},
+			(caught) => {
+				if (operation.current === current && current.state !== 'cancelling') {
+					receive({
+						state: 'failed',
+						error: caughtMessage.parse(caught) || 'Couldn’t start the sign-in.'
+					});
+				}
+			}
 		);
 
-		pendingStart.current = request;
-
-		try {
-			const started = await request;
-
-			if (pendingStart.current === request) setStatus(started);
-		} catch (caught) {
-			if (pendingStart.current !== request) return;
-			setStatus({
-				state: 'failed',
-				error: caughtMessage.parse(caught) || 'Couldn’t start the sign-in.'
-			});
-		} finally {
-			if (pendingStart.current === request) pendingStart.current = null;
-		}
+		return current.completion.promise;
 	}
 
-	async function cancel() {
-		const starting = pendingStart.current;
-		pendingStart.current = null;
-
-		try {
-			// Cancelling before the machine has started would leave its sign-in running.
-			await starting?.catch(() => {});
-			setStatus(await signInApi.cancelConnectorSignIn(userId, target));
-		} catch (caught) {
-			setStatus({
-				state: 'failed',
-				error: caughtMessage.parse(caught) || 'Couldn’t cancel the sign-in.'
-			});
-		}
+	function cancel() {
+		return stop('Sign-in was cancelled.');
 	}
 
-	const running = status.state === 'starting' || status.state === 'waiting';
+	const running =
+		operation.current !== null || status.state === 'starting' || status.state === 'waiting';
 
-	return { status, running, start, cancel };
+	return { status, running, prepare, release, start, cancel };
 }
 
 export function DeviceSignInPanel({
@@ -146,7 +289,12 @@ export function DeviceSignInPanel({
 					<CancelButton onCancel={onCancel} />
 				</div>
 			) : (
-				<DeviceCodePrompt url={status.url} code={status.code} onCancel={onCancel} />
+				<DeviceCodePrompt
+					url={status.url}
+					code={status.code}
+					onCancel={onCancel}
+					showLink={false}
+				/>
 			)}
 		</div>
 	);
@@ -155,11 +303,13 @@ export function DeviceSignInPanel({
 export function DeviceCodePrompt({
 	url,
 	code,
-	onCancel
+	onCancel,
+	showLink = true
 }: {
 	url: string;
 	code: string | null;
 	onCancel: () => void;
+	showLink?: boolean;
 }) {
 	const host = URL.canParse(url) ? new URL(url).host : 'the sign-in page';
 
@@ -175,7 +325,7 @@ export function DeviceCodePrompt({
 				</div>
 			)}
 			<div className="flex flex-wrap items-center gap-3">
-				<ExternalTextLink href={url}>{`Open ${host}`}</ExternalTextLink>
+				{showLink && <ExternalTextLink href={url}>{`Open ${host}`}</ExternalTextLink>}
 				<span className="text-muted-foreground text-[12px]">Waiting for sign-in…</span>
 				<CancelButton onCancel={onCancel} />
 			</div>

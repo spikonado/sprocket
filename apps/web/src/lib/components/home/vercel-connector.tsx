@@ -1,17 +1,11 @@
 import { useCallback, type ReactNode } from 'react';
 import vercel from '../../../../../../integrations/vercel/integration.json';
 import type { LocalApi, VercelStatus } from '$lib/types/sprocket';
-import {
-	ConnectorPanel,
-	primaryButtonClass,
-	secondaryButtonClass,
-	useConnectorAction,
-	useOnConnected
-} from './connector-parts';
-import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
+import { ConnectorPanel, useOnConnected } from './connector-parts';
+import type { SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
-export type VercelApi = SignInApi & Pick<LocalApi, 'fetchVercelStatus' | 'signOutVercel'>;
+export type VercelApi = SignInApi & Pick<LocalApi, 'fetchVercelStatus'>;
 
 export default function VercelConnector({
 	userId,
@@ -26,68 +20,24 @@ export default function VercelConnector({
 }) {
 	const fetchStatus = useCallback(() => localApi.fetchVercelStatus(userId), [localApi, userId]);
 
-	const { status, setStatus, loadError, reload } = usePolledStatus(
+	const { status, loadError } = usePolledStatus(
 		fetchStatus,
 		pollWhileInstalling,
 		"Couldn't check Vercel on this computer."
 	);
 
-	const signIn = useDeviceSignIn(localApi, userId, { connector: 'vercel' }, () => void reload());
-	const { pending, error, act } = useConnectorAction<'signOut'>('Vercel');
 	const account = status?.install.state === 'installed' ? status.account : null;
-	const busy = pending !== null;
 
 	useOnConnected(account?.state === 'signedIn', onConnected);
-
-	let action = null;
-
-	if (account?.state === 'signedIn' && account.source === 'cli') {
-		action = (
-			<button
-				type="button"
-				className={secondaryButtonClass}
-				disabled={busy}
-				onClick={() =>
-					void act('signOut', async () => setStatus(await localApi.signOutVercel(userId)))
-				}
-			>
-				Sign out
-			</button>
-		);
-	} else if (account && account.state !== 'signedIn' && !signIn.running) {
-		action = (
-			<button
-				type="button"
-				className={primaryButtonClass}
-				disabled={busy}
-				onClick={() => void signIn.start()}
-			>
-				Sign in
-			</button>
-		);
-	}
 
 	return (
 		<ConnectorPanel
 			logo={<VercelMark />}
 			name="Vercel"
 			description={account ? accountDetail(account) : vercel.description}
-			actions={
-				<>
-					{actions}
-					{action}
-				</>
-			}
-			error={
-				error ?? loadError ?? (status?.install.state === 'failed' ? status.install.error : null)
-			}
-		>
-			{signIn.status.state !== 'idle' && (
-				<div className="-mt-3 px-5 pb-5">
-					<DeviceSignInPanel status={signIn.status} onCancel={() => void signIn.cancel()} />
-				</div>
-			)}
-		</ConnectorPanel>
+			actions={actions}
+			error={loadError ?? (status?.install.state === 'failed' ? status.install.error : null)}
+		/>
 	);
 }
 

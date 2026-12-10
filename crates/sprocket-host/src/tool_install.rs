@@ -173,7 +173,6 @@ impl PinnedRelease {
 pub(crate) struct PinnedTool {
     pinned: PinnedRelease,
     ready: Mutex<bool>,
-    failure: std::sync::Mutex<Option<String>>,
 }
 
 impl PinnedTool {
@@ -186,47 +185,16 @@ impl PinnedTool {
         Ok(Self {
             pinned: PinnedRelease::new(data_dir, name, releases_json, unpack)?,
             ready: Mutex::new(false),
-            failure: std::sync::Mutex::new(None),
         })
     }
 
     pub fn prepare(self: &Arc<Self>) {
-        self.set_failure(None);
         let tool = Arc::clone(self);
         tokio::spawn(async move {
-            let failure = tool.ensure_installed().await.err().map(|error| {
+            if let Err(error) = tool.ensure_installed().await {
                 tracing::warn!("{} setup failed: {error:#}", tool.pinned.name);
-                format!("{error:#}")
-            });
-            tool.set_failure(failure);
+            }
         });
-    }
-
-    /// Kept for `install_state` until the next attempt.
-    fn set_failure(&self, failure: Option<String>) {
-        *self.lock_failure() = failure;
-    }
-
-    pub(crate) async fn install_state(&self) -> ToolInstall {
-        let failure = self.lock_failure().clone();
-        if let Some(error) = failure {
-            return ToolInstall::Failed { error };
-        }
-        if is_dir(&self.bin_dir()).await {
-            ToolInstall::Installed
-        } else {
-            ToolInstall::Installing
-        }
-    }
-
-    fn lock_failure(&self) -> std::sync::MutexGuard<'_, Option<String>> {
-        self.failure
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    pub(crate) fn version(&self) -> &str {
-        &self.pinned.release.version
     }
 
     pub(crate) fn version_dir(&self) -> PathBuf {

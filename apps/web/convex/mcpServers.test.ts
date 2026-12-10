@@ -27,7 +27,17 @@ const machine = {
 	appVersion: '0.6.0'
 };
 
-type TokenHandler = (params: URLSearchParams) => Response;
+type TokenHandler = (params: URLSearchParams) => Response | Promise<Response>;
+
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+
+	const promise = new Promise<T>((done) => {
+		resolve = done;
+	});
+
+	return { promise, resolve };
+}
 
 function oauthServer(
 	metadata: Record<string, string | boolean | string[]>,
@@ -120,6 +130,7 @@ describe('remote MCP servers', () => {
 	});
 
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		vi.unstubAllEnvs();
 	});
@@ -289,6 +300,177 @@ describe('remote MCP servers', () => {
 		});
 		expect((await callback(expired)).status).toBe(400);
 		expect(await t.run((ctx) => ctx.db.query('mcpOAuthStates').collect())).toEqual([]);
+		expect(await t.withIdentity({ subject: USER }).query(api.mcpServers.listMine, {})).toEqual([
+			expect.objectContaining({ integrationId: 'linear', status: 'connected' })
+		]);
+	});
+
+	it.each([
+		['denied', { error: 'access_denied', iss: ISSUER }, 400],
+		['issuer mismatch', { code: 'code-1', iss: 'https://other.example.com' }, 400],
+		['missing issuer', { code: 'code-1' }, 400],
+		['token rejection', { code: 'code-1', iss: ISSUER }, 502]
+	] as const)('removes an incomplete integration after %s', async (_reason, params, status) => {
+		stubVault(
+			oauthServer(
+				{
+					client_id_metadata_document_supported: true,
+					authorization_response_iss_parameter_supported: true
+				},
+				() => Response.json({ error: 'invalid_grant' }, { status: 400 })
+			).handler
+		);
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
+		await seedServer(t, 'custom:linear');
+		await asUser.mutation(api.integrations.setEnabled, { id: 'custom:linear', enabled: false });
+		const state = (await startOAuth(t, 'custom:linear')).get('state')!;
+		const query = new URLSearchParams({ ...params, state });
+
+		expect((await t.fetch(`/oauth/mcp/callback?${query}`)).status).toBe(status);
+		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([]);
+		expect(await asUser.query(api.integrations.listMine, {})).toEqual([]);
+	});
+
+	it.each(['callback', 'scheduled'] as const)(
+		'removes an incomplete integration when OAuth expires via %s',
+		async (expiry) => {
+			vi.useFakeTimers();
+			stubVault(oauthServer({ client_id_metadata_document_supported: true }).handler);
+			const t = initConvexTest();
+			await seedServer(t, 'linear');
+			const state = (await startOAuth(t, 'linear')).get('state')!;
+
+			if (expiry === 'callback') {
+				vi.setSystemTime(Date.now() + 60 * 60_000);
+				expect((await t.fetch(`/oauth/mcp/callback?state=${state}&code=code-1`)).status).toBe(400);
+			}
+
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+			expect(await t.withIdentity({ subject: USER }).query(api.mcpServers.listMine, {})).toEqual(
+				[]
+			);
+		}
+	);
+
+	it('keeps a newer successful authorization when older attempts fail or expire', async () => {
+		vi.useFakeTimers();
+
+		const vault = stubVault(
+			oauthServer({ client_id_metadata_document_supported: true }, (params) =>
+				params.get('code') === 'new-code'
+					? tokenResponse('new-access', 'new-refresh')
+					: Response.json({ error: 'invalid_grant' }, { status: 400 })
+			).handler
+		);
+
+		const t = initConvexTest();
+		await seedServer(t, 'linear');
+		const denied = (await startOAuth(t, 'linear')).get('state')!;
+		const rejected = (await startOAuth(t, 'linear')).get('state')!;
+		await startOAuth(t, 'linear');
+		const latest = (await startOAuth(t, 'linear')).get('state')!;
+
+		expect(
+			(await t.fetch(`/oauth/mcp/callback?state=${latest}&code=new-code&iss=${ISSUER}`)).status
+		).toBe(200);
+		expect(
+			(await t.fetch(`/oauth/mcp/callback?state=${denied}&error=access_denied&iss=${ISSUER}`))
+				.status
+		).toBe(400);
+		expect(
+			(await t.fetch(`/oauth/mcp/callback?state=${rejected}&code=old-code&iss=${ISSUER}`)).status
+		).toBe(502);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+		expect(await t.withIdentity({ subject: USER }).query(api.mcpServers.listMine, {})).toEqual([
+			expect.objectContaining({ integrationId: 'linear', status: 'connected' })
+		]);
+		const stored = vault.get(await credentialName('sprocket-mcp-', `${USER}/linear`));
+		expect(JSON.parse(stored!.value)).toMatchObject({ accessToken: 'new-access' });
+	});
+
+	it('keeps a replacement installation when an old OAuth attempt expires', async () => {
+		vi.useFakeTimers();
+		stubVault(oauthServer({ client_id_metadata_document_supported: true }).handler);
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
+		await seedServer(t, 'linear');
+		await startOAuth(t, 'linear');
+		await asUser.action(api.mcpServers.remove, { integrationId: 'linear' });
+		await seedServer(t, 'linear');
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([
+			expect.objectContaining({ integrationId: 'linear', status: 'needs_auth' })
+		]);
+	});
+
+	it.each(['denied', 'expired'] as const)(
+		'keeps a newer token exchange in flight when an older attempt is %s',
+		async (failure) => {
+			const exchanging = deferred<void>();
+			const token = deferred<Response>();
+			stubVault(
+				oauthServer({ client_id_metadata_document_supported: true }, () => {
+					exchanging.resolve();
+
+					return token.promise;
+				}).handler
+			);
+			const t = initConvexTest();
+			await seedServer(t, 'linear');
+			const oldState = (await startOAuth(t, 'linear')).get('state')!;
+			const newState = (await startOAuth(t, 'linear')).get('state')!;
+			const callback = t.fetch(`/oauth/mcp/callback?state=${newState}&code=new-code&iss=${ISSUER}`);
+			await exchanging.promise;
+
+			if (failure === 'denied') {
+				await t.fetch(`/oauth/mcp/callback?state=${oldState}&error=access_denied&iss=${ISSUER}`);
+			} else {
+				const pending = await t.run((ctx) =>
+					ctx.db
+						.query('mcpOAuthStates')
+						.withIndex('by_state', (q) => q.eq('state', oldState))
+						.unique()
+				);
+
+				await t.mutation(internal.mcpServers.expireOAuthState, { stateId: pending!._id });
+			}
+
+			token.resolve(tokenResponse('new-access', 'new-refresh'));
+			expect((await callback).status).toBe(200);
+			expect(await t.withIdentity({ subject: USER }).query(api.mcpServers.listMine, {})).toEqual([
+				expect.objectContaining({ integrationId: 'linear', status: 'connected' })
+			]);
+		}
+	);
+
+	it('rejects OAuth startup if the installation was replaced during discovery', async () => {
+		const discovering = deferred<void>();
+		const resume = deferred<void>();
+		const remote = oauthServer({ client_id_metadata_document_supported: true });
+		stubVault(async (url, init) => {
+			if (url.href === SERVER_URL) {
+				discovering.resolve();
+				await resume.promise;
+			}
+
+			return remote.handler(url, init);
+		});
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
+		await seedServer(t, 'linear');
+		const authorization = startOAuth(t, 'linear');
+		await discovering.promise;
+		await asUser.action(api.mcpServers.remove, { integrationId: 'linear' });
+		await seedServer(t, 'linear');
+		resume.resolve();
+
+		await expect(authorization).rejects.toThrow('The integration was removed during sign-in.');
+		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([
+			expect.objectContaining({ integrationId: 'linear', status: 'needs_auth' })
+		]);
 	});
 
 	describe('issueCredential', () => {

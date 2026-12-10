@@ -9,15 +9,13 @@ import {
 	Switch,
 	inputClass,
 	primaryButtonClass,
-	secondaryButtonClass,
 	useConnectorAction,
 	useOnConnected
 } from './connector-parts';
 import { DeviceSignInPanel, useDeviceSignIn, type SignInApi } from './device-sign-in';
 import { pollWhileInstalling, usePolledStatus } from './use-connectors';
 
-export type GitHubApi = SignInApi &
-	Pick<LocalApi, 'fetchGitHubStatus' | 'updateGitHubSettings' | 'signOutGitHub'>;
+export type GitHubApi = SignInApi & Pick<LocalApi, 'fetchGitHubStatus' | 'updateGitHubSettings'>;
 
 const sourceLabels: Record<NonNullable<GitHubHostStatus['source']>, string> = {
 	environment: 'environment token',
@@ -72,8 +70,6 @@ export default function GitHubConnector({
 						{status.hosts.map((host) => (
 							<HostRow
 								key={host.host}
-								userId={userId}
-								signInApi={localApi}
 								host={host}
 								disabled={busy || !installed}
 								onEnabledChange={(next) =>
@@ -85,12 +81,6 @@ export default function GitHubConnector({
 										)
 									)
 								}
-								onSignOut={() =>
-									void act(host.host, async () =>
-										setStatus(await localApi.signOutGitHub(userId, host.host))
-									)
-								}
-								onSignedIn={() => void reload()}
 							/>
 						))}
 						<AddHost
@@ -107,32 +97,14 @@ export default function GitHubConnector({
 }
 
 function HostRow({
-	userId,
-	signInApi,
 	host,
 	disabled,
-	onEnabledChange,
-	onSignOut,
-	onSignedIn
+	onEnabledChange
 }: {
-	userId: string;
-	signInApi: SignInApi;
 	host: GitHubHostStatus;
 	disabled: boolean;
 	onEnabledChange: (enabled: boolean) => void;
-	onSignOut: () => void;
-	onSignedIn: () => void;
 }) {
-	const signIn = useDeviceSignIn(
-		signInApi,
-		userId,
-		{ connector: 'github', host: host.host },
-		onSignedIn
-	);
-
-	const canSignIn = host.enabled && !host.login && host.source !== 'environment';
-	const canSignOut = host.enabled && host.source === 'gitHubCli';
-
 	return (
 		<li className="px-5 py-3">
 			<div className="flex items-center gap-3">
@@ -147,26 +119,6 @@ function HostRow({
 						{hostAccount(host)}
 					</p>
 				</div>
-				{canSignIn && !signIn.running && (
-					<button
-						type="button"
-						className={primaryButtonClass}
-						disabled={disabled}
-						onClick={() => void signIn.start()}
-					>
-						Sign in
-					</button>
-				)}
-				{canSignOut && (
-					<button
-						type="button"
-						className={secondaryButtonClass}
-						disabled={disabled || signIn.running}
-						onClick={onSignOut}
-					>
-						Sign out
-					</button>
-				)}
 				<Switch
 					label={`Use ${host.host}`}
 					checked={host.enabled}
@@ -174,7 +126,6 @@ function HostRow({
 					onChange={onEnabledChange}
 				/>
 			</div>
-			<DeviceSignInPanel status={signIn.status} onCancel={() => void signIn.cancel()} />
 		</li>
 	);
 }
@@ -209,7 +160,7 @@ function AddHost({
 	const signIn = useDeviceSignIn(
 		signInApi,
 		userId,
-		{ connector: 'github', host: normalizedHost },
+		normalizedHost ? { connector: 'github', host: normalizedHost } : null,
 		() => {
 			setOpen(false);
 			setHost('');
@@ -220,7 +171,7 @@ function AddHost({
 	function submit(event: FormEvent) {
 		event.preventDefault();
 
-		if (normalizedHost) void signIn.start();
+		if (normalizedHost && !disabled && !signIn.running) void signIn.start().catch(() => {});
 	}
 
 	if (!open) {
@@ -257,7 +208,7 @@ function AddHost({
 					className={cn(primaryButtonClass, 'h-9')}
 					disabled={disabled || signIn.running || !normalizedHost}
 				>
-					Sign in
+					Continue
 				</button>
 				{!signIn.running && (
 					<button

@@ -23,7 +23,7 @@ import type {
 import { cn } from '$lib/utils';
 import {
 	BuiltinIntegration,
-	IntegrationSoftwareAction,
+	IntegrationInstallAction,
 	integrationLogo,
 	type IntegrationSoftwareApi
 } from './builtin-integration';
@@ -32,7 +32,6 @@ import {
 	ConnectorRow,
 	Switch,
 	inputClass,
-	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction
 } from './connector-parts';
@@ -319,7 +318,7 @@ function ConnectorList({
 											loading={preferences === undefined}
 										/>
 										{installsSoftware(entry) && (
-											<IntegrationSoftwareAction
+											<IntegrationInstallAction
 												userId={userId}
 												localApi={localApi}
 												entry={entry}
@@ -346,7 +345,7 @@ function ConnectorList({
 											enabled={enabled}
 											loading={preferences === undefined}
 										/>
-										<IntegrationSoftwareAction
+										<IntegrationInstallAction
 											userId={userId}
 											localApi={localApi}
 											entry={entry}
@@ -406,14 +405,14 @@ function ConnectorList({
 												enabled={integrationEnabled(preferences, id)}
 												loading={preferences === undefined}
 											/>
-											{server.status === 'needs_auth' ? (
-												<button
-													type="button"
-													className={primaryButtonClass}
-													onClick={() => onSelect({ type: 'remote', integrationId: id })}
-												>
-													Install
-												</button>
+											{catalog && installsSoftware(catalog) ? (
+												<IntegrationInstallAction
+													userId={userId}
+													localApi={localApi}
+													entry={catalog}
+													bundle={bundles?.find((bundle) => bundle.id === catalog.id)}
+													onChange={onChange}
+												/>
 											) : (
 												<McpRemoveButton
 													userId={userId}
@@ -465,25 +464,6 @@ function ConnectorList({
 							logo={integrationLogo(selection.entry)}
 							name={selection.entry.name}
 							detail={selection.entry.description}
-							actions={
-								selection.type === 'builtin' && installsSoftware(selection.entry) ? (
-									<IntegrationSoftwareAction
-										userId={userId}
-										localApi={localApi}
-										entry={selection.entry}
-										bundle={bundles?.find((bundle) => bundle.id === selection.entry.id)}
-										onChange={onChange}
-									/>
-								) : (
-									<button
-										type="button"
-										className={primaryButtonClass}
-										onClick={() => onSelect(selection)}
-									>
-										Install
-									</button>
-								)
-							}
 							onOpen={() => onSelect(selection)}
 						/>
 					))}
@@ -537,12 +517,13 @@ function ConnectorDetail({
 
 	const softwareAction =
 		catalogEntry && installsSoftware(catalogEntry) ? (
-			<IntegrationSoftwareAction
+			<IntegrationInstallAction
 				userId={userId}
 				localApi={localApi}
 				entry={catalogEntry}
 				bundle={bundle}
 				onChange={onChange}
+				onRemoved={onRemoved}
 			/>
 		) : null;
 

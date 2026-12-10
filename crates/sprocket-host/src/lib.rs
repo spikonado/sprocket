@@ -168,7 +168,6 @@ pub struct Host {
     pub muse: sprocket_agent::Muse,
     bun: Arc<PinnedTool>,
     desktop: Arc<PinnedTool>,
-    gh: Arc<PinnedTool>,
     git: Option<Arc<PinnedTool>>,
     node: Arc<PinnedTool>,
     python: Arc<PythonTools>,
@@ -206,15 +205,13 @@ impl Host {
         let python = Arc::new(PythonTools::new(data_dir)?);
         let claude_code_cli = Arc::new(ClaudeCodeCli::new());
         let muse_cli = Arc::new(MuseCli::new());
-        let gh = Arc::new(gh_install::installer(data_dir)?);
-        sprocket_workspace::github::use_pinned_gh(gh_install::executable(&gh));
         let convex = ConvexClients::new(convex_deployment_url, Arc::clone(&native_auth));
         let node = Arc::new(node_install::installer(data_dir)?);
         Ok(Self {
             lifetime: HostLifetime::new(),
             chatgpt_credentials,
             grok_credentials,
-            github: GitHubIntegration::load(data_dir, Arc::clone(&gh)),
+            github: GitHubIntegration::load(data_dir)?,
             vercel: Arc::new(VercelIntegration::new(data_dir)?),
             azure: Arc::new(azure_integration::AzureIntegration::new(
                 data_dir,
@@ -264,7 +261,6 @@ impl Host {
             muse_cli,
             bun: Arc::new(bun_install::installer(data_dir)?),
             desktop: Arc::new(desktop_install::installer(data_dir)?),
-            gh,
             git: cfg!(windows)
                 .then(|| git_install::installer(data_dir))
                 .transpose()?
@@ -279,7 +275,6 @@ impl Host {
         self.browsers.prepare_tools();
         self.bun.prepare();
         self.desktop.prepare();
-        self.gh.prepare();
         if let Some(git) = &self.git {
             git.prepare();
         }
@@ -298,7 +293,7 @@ impl Host {
                     self.kicad.bin_dir(),
                     self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),
-                    self.gh.bin_dir(),
+                    self.github.bin_dir(),
                     self.vercel.bin_dir(),
                     self.azure.bin_dir(),
                     self.google_cloud.bin_dir(),
@@ -331,7 +326,6 @@ impl Host {
             (python, vec!["python", "python3"]),
             (self.browsers.bin_dir(), vec!["agent-browser"]),
             (self.desktop.bin_dir(), vec!["agent-desktop"]),
-            (self.gh.bin_dir(), vec!["gh"]),
         ];
         if let Some(git) = &self.git {
             groups.push((git_install::path_dir(git), vec!["git"]));

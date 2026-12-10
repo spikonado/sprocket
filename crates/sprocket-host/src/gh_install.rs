@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::ensure;
 
-use crate::tool_install::{PinnedTool, set_executable};
+use crate::tool_install::{IntegrationTool, set_executable};
 
 const GH: &str = if cfg!(windows) { "gh.exe" } else { "gh" };
 
-pub(crate) fn installer(data_dir: &Path) -> anyhow::Result<PinnedTool> {
-    PinnedTool::new(
+pub(crate) fn installer(data_dir: &Path) -> anyhow::Result<IntegrationTool> {
+    IntegrationTool::new(
         data_dir,
         "gh",
         include_str!("../../../tools/gh/releases.json"),
@@ -16,7 +16,7 @@ pub(crate) fn installer(data_dir: &Path) -> anyhow::Result<PinnedTool> {
     )
 }
 
-pub(crate) fn executable(gh: &PinnedTool) -> PathBuf {
+pub(crate) fn executable(gh: &IntegrationTool) -> PathBuf {
     gh.bin_dir().join(GH)
 }
 

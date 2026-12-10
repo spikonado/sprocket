@@ -199,16 +199,13 @@ pub struct BundleStatus {
 
 impl Host {
     pub(crate) fn integration_installer(&self, bundle: &Bundle) -> Option<&dyn Installer> {
-        match bundle.installer.as_deref()? {
-            "github" => Some(self.github.as_ref()),
-            installer => self
-                .software(installer)
-                .map(|software| software as &dyn Installer),
-        }
+        self.software(bundle.installer.as_deref()?)
+            .map(|software| software as &dyn Installer)
     }
 
     fn software(&self, installer: &str) -> Option<&dyn Software> {
         match installer {
+            "github" => Some(self.github.as_ref()),
             "blender" => Some(self.blender.as_ref()),
             "convex" => Some(self.convex_integration.as_ref()),
             "cloudflare" => Some(self.cloudflare.as_ref()),

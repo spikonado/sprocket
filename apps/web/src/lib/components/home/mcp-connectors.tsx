@@ -22,6 +22,7 @@ import {
 } from './connector-parts';
 import { caughtMessage, usePolledStatus } from './use-connectors';
 import {
+	isRemoteMcpUrl,
 	remoteMcpConnector,
 	useAddMcpConnector,
 	type AddedConnector,
@@ -165,8 +166,8 @@ export function McpConnectorPanel({
 				<>
 					{enablement}
 					{softwareAction}
-					{oauth.button}
-					{!notConnected && (
+					{!softwareAction && oauth.button}
+					{!softwareAction && !notConnected && !needsAuth && !oauth.installing && (
 						<McpRemoveButton
 							userId={userId}
 							localApi={localApi}
@@ -191,7 +192,7 @@ export function McpConnectorPanel({
 					: undefined
 			}
 		>
-			{oauth.details}
+			{!softwareAction && oauth.details}
 			{toolsApi && (
 				<PanelSection title="Tools">
 					<McpToolList
@@ -486,26 +487,52 @@ export function CustomConnectorForm({
 	const [url, setUrl] = useState('');
 	const [secrets, setSecrets] = useState<SecretRow[]>([]);
 	const { pending, error, act } = useConnectorAction<'add'>('the integration');
-	const busy = pending !== null;
 	const target = type === 'stdio' ? command.trim() : url.trim();
+	const parsedUrl = URL.parse(url);
+
+	const remote =
+		type === 'http' &&
+		parsedUrl !== null &&
+		['http:', 'https:'].includes(parsedUrl.protocol) &&
+		isRemoteMcpUrl(url);
+
+	async function add() {
+		return await addConnector({
+			id,
+			name: name.trim(),
+			transport:
+				type === 'stdio'
+					? {
+							type,
+							command: command.trim(),
+							args: args.split('\n').filter((arg) => arg.trim()),
+							env: secretRecord(secrets)
+						}
+					: { type, url: url.trim(), headers: secretRecord(secrets) }
+		});
+	}
+
+	const oauth = useMcpOAuth(remote ? { integrationId: `custom:${id}` } : null, {
+		skipSignIn: Object.keys(secretRecord(secrets)).length > 0,
+		install: async () => {
+			await add();
+		},
+		onInstalled: () => onAdded({ type: 'remote', integrationId: `custom:${id}` })
+	});
+
+	const busy = pending !== null || oauth.installing;
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
 
+		if (remote) {
+			void oauth.connect(event);
+
+			return;
+		}
+
 		void act('add', async () => {
-			const added = await addConnector({
-				id,
-				name: name.trim(),
-				transport:
-					type === 'stdio'
-						? {
-								type,
-								command: command.trim(),
-								args: args.split('\n').filter((arg) => arg.trim()),
-								env: secretRecord(secrets)
-							}
-						: { type, url: url.trim(), headers: secretRecord(secrets) }
-			});
+			const added = await add();
 
 			onAdded(added);
 			setName('');
@@ -652,15 +679,20 @@ export function CustomConnectorForm({
 					</button>
 				</fieldset>
 				<div className="flex justify-end">
-					<button
-						type="submit"
-						className={primaryButtonClass}
-						disabled={busy || !name.trim() || !validIntegrationId(id) || !target}
-					>
-						Install
-					</button>
+					{oauth.installing ? (
+						oauth.button
+					) : (
+						<button
+							type="submit"
+							className={primaryButtonClass}
+							disabled={busy || !name.trim() || !validIntegrationId(id) || !target}
+						>
+							{busy ? 'Installing…' : 'Install'}
+						</button>
+					)}
 				</div>
 			</form>
+			{oauth.details}
 		</ConnectorPanel>
 	);
 }
@@ -690,29 +722,53 @@ export function RequestedConnectorSetup({
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [id, setId] = useState(() => integrationSlug(connector.name));
 	const { pending, error, act } = useConnectorAction<'add'>(connector.name);
-	const busy = pending !== null;
 
 	useOnConnected(addedConnector?.type === 'local', onConnected);
 
-	function submit(event: FormEvent) {
-		event.preventDefault();
+	async function add() {
 		const secrets = Object.fromEntries(names.map((name) => [name, values[name] ?? '']));
 
+		return await addConnector({
+			id,
+			name: connector.name,
+			transport:
+				connector.type === 'stdio'
+					? { type: 'stdio', command: connector.command, args: connector.args, env: secrets }
+					: { type: 'http', url: connector.url, headers: secrets }
+		});
+	}
+
+	const isRemote = connector.type === 'http' && isRemoteMcpUrl(connector.url);
+
+	const oauth = useMcpOAuth(isRemote ? { integrationId: `custom:${id}` } : null, {
+		skipSignIn: connector.type === 'http' && connector.headers.length > 0,
+		install: async () => {
+			await add();
+		},
+		onInstalled: () => {
+			setAddedConnector({ type: 'remote', integrationId: `custom:${id}` });
+		}
+	});
+
+	const busy = pending !== null || oauth.installing;
+
+	function submit(event: FormEvent) {
+		event.preventDefault();
+
+		if (isRemote) {
+			void oauth.connect(event);
+
+			return;
+		}
+
 		void act('add', async () => {
-			const added = await addConnector({
-				id,
-				name: connector.name,
-				transport:
-					connector.type === 'stdio'
-						? { type: 'stdio', command: connector.command, args: connector.args, env: secrets }
-						: { type: 'http', url: connector.url, headers: secrets }
-			});
+			const added = await add();
 
 			setAddedConnector(added);
 		});
 	}
 
-	if (remote) {
+	if (remote && !oauth.installing) {
 		return (
 			<McpConnectorPanel
 				userId={userId}
@@ -769,15 +825,20 @@ export function RequestedConnectorSetup({
 					<p className="text-muted-foreground text-[12px]">The agent never sees these values.</p>
 				)}
 				<div className="flex justify-end">
-					<button
-						type="submit"
-						className={primaryButtonClass}
-						disabled={busy || addedRemoteId !== null || !validIntegrationId(id)}
-					>
-						Install
-					</button>
+					{oauth.installing ? (
+						oauth.button
+					) : (
+						<button
+							type="submit"
+							className={primaryButtonClass}
+							disabled={busy || addedRemoteId !== null || !validIntegrationId(id)}
+						>
+							{busy ? 'Installing…' : 'Install'}
+						</button>
+					)}
 				</div>
 			</form>
+			{oauth.details}
 		</ConnectorPanel>
 	);
 }

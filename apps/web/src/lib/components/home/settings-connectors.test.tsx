@@ -13,6 +13,7 @@ import SettingsConnectors, { type ConnectorsApi } from './settings-connectors';
 afterEach(() => {
 	cleanup();
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 });
 
 function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBundleStatus {
@@ -73,8 +74,6 @@ function mount(
 					fetchGitHubStatus: unused,
 					fetchVercelStatus: unused,
 					updateGitHubSettings: unused,
-					signOutGitHub: unused,
-					signOutVercel: unused,
 					fetchConnectorSignIn: unused,
 					startConnectorSignIn: unused,
 					cancelConnectorSignIn: unused,
@@ -212,7 +211,111 @@ it('saves an MCP tool permission and reverts it when the save fails', async () =
 	expect(within(control).getByRole('button', { name: 'Enabled', pressed: true })).toBeTruthy();
 });
 
-it('renders a hybrid integration once and exposes both remote MCP and CLI actions', async () => {
+it('installs and uninstalls a hybrid integration through one lifecycle action', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+
+	const supabaseBundle = (state: IntegrationBundleStatus['state']): IntegrationBundleStatus => ({
+		id: 'supabase',
+		name: 'Supabase',
+		description: 'Manage Supabase projects and databases.',
+		state,
+		error: null,
+		updateAvailable: false,
+		version: state === 'installed' ? '3.5.0' : null
+	});
+
+	let bundleState: IntegrationBundleStatus['state'] = 'notInstalled';
+
+	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () => {
+		bundleState = 'installed';
+
+		return supabaseBundle(bundleState);
+	});
+
+	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => {
+		bundleState = 'notInstalled';
+
+		return supabaseBundle(bundleState);
+	});
+
+	const remote = {
+		integrationId: 'built-in:supabase',
+		name: 'Supabase',
+		url: 'https://mcp.supabase.com/mcp',
+		auth: 'oauth' as const,
+		headerNames: [],
+		status: 'needs_auth' as const,
+		policies: []
+	};
+
+	const { client } = mount(
+		async () => [supabaseBundle(bundleState)],
+		{ installIntegration, uninstallIntegration },
+		[{ id: 'built-in:supabase', enabled: true }]
+	);
+
+	const addRemote = vi.fn(async () => {
+		client.registerQuery(api.mcpServers.listMine, [remote]);
+
+		return null;
+	});
+
+	const removeRemote = vi.fn(async () => {
+		client.registerQuery(api.mcpServers.listMine, []);
+
+		return null;
+	});
+
+	const startOAuth = vi.fn(async () => ({
+		authorizationUrl: 'https://auth.supabase.test/authorize'
+	}));
+
+	client.handleAction(api.mcpServers.add, addRemote);
+	client.handleAction(api.mcpServers.remove, removeRemote);
+	client.handleAction(api.mcpServers.startOAuth, startOAuth);
+	const replace = vi.fn();
+	const close = vi.fn();
+	const open = vi.fn(() => ({ location: { replace }, close, opener: window }));
+	vi.stubGlobal('sprocketDesktopBridge', undefined);
+	vi.stubGlobal('open', open);
+
+	const available = screen.getByRole('list', { name: 'Available integrations' });
+	const matches = await within(available).findAllByRole('button', { name: /^Supabase/ });
+	expect(matches).toHaveLength(1);
+
+	await act(async () => fireEvent.click(matches[0]));
+	expect(await screen.findAllByRole('button', { name: 'Install' })).toHaveLength(1);
+
+	await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Install' })));
+	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+	expect(addRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
+	await waitFor(() =>
+		expect(startOAuth).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' })
+	);
+	expect(installIntegration.mock.invocationCallOrder[0]).toBeLessThan(
+		addRemote.mock.invocationCallOrder[0]
+	);
+	expect(addRemote.mock.invocationCallOrder[0]).toBeLessThan(
+		startOAuth.mock.invocationCallOrder[0]
+	);
+	expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+	expect(replace).toHaveBeenCalledWith('https://auth.supabase.test/authorize');
+
+	await act(async () =>
+		client.registerQuery(api.mcpServers.listMine, [{ ...remote, status: 'connected' }])
+	);
+	expect(await screen.findAllByRole('button', { name: 'Uninstall' })).toHaveLength(1);
+	expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+
+	fireEvent.click(screen.getByRole('button', { name: 'Uninstall' }));
+	await waitFor(() => {
+		expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+		expect(removeRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
+	});
+});
+
+it('rolls back hybrid software when OAuth is cancelled', async () => {
 	const supabaseBundle = (state: IntegrationBundleStatus['state']): IntegrationBundleStatus => ({
 		id: 'supabase',
 		name: 'Supabase',
@@ -227,16 +330,195 @@ it('renders a hybrid integration once and exposes both remote MCP and CLI action
 		supabaseBundle('installed')
 	);
 
-	mount(async () => [supabaseBundle('notInstalled')], { installIntegration });
+	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () =>
+		supabaseBundle('notInstalled')
+	);
+
+	const { client } = mount(
+		async () => [supabaseBundle('notInstalled')],
+		{ installIntegration, uninstallIntegration },
+		[{ id: 'built-in:supabase', enabled: true }]
+	);
+
+	const server = {
+		integrationId: 'built-in:supabase',
+		name: 'Supabase',
+		url: 'https://mcp.supabase.com/mcp',
+		auth: 'oauth' as const,
+		headerNames: [],
+		status: 'needs_auth' as const,
+		policies: []
+	};
+
+	const addRemote = vi.fn(async () => {
+		client.registerQuery(api.mcpServers.listMine, [server]);
+
+		return null;
+	});
+
+	const removeRemote = vi.fn(async () => {
+		client.registerQuery(api.mcpServers.listMine, []);
+
+		return null;
+	});
+
+	client.handleAction(api.mcpServers.add, addRemote);
+	client.handleAction(api.mcpServers.remove, removeRemote);
+
+	const startOAuth = vi.fn(async () => ({
+		authorizationUrl: 'https://auth.supabase.test/authorize'
+	}));
+
+	client.handleAction(api.mcpServers.startOAuth, startOAuth);
+	const close = vi.fn();
+	const popup = { location: { replace: vi.fn() }, close, opener: window, closed: false };
+	vi.stubGlobal('sprocketDesktopBridge', undefined);
+	vi.stubGlobal(
+		'open',
+		vi.fn(() => popup)
+	);
 
 	const available = screen.getByRole('list', { name: 'Available integrations' });
-	const matches = await within(available).findAllByRole('button', { name: /^Supabase/ });
-	expect(matches).toHaveLength(1);
+	await act(async () =>
+		fireEvent.click(await within(available).findByRole('button', { name: /^Supabase/ }))
+	);
+	fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
 
-	await act(async () => fireEvent.click(matches[0]));
-	expect(await screen.findAllByRole('button', { name: 'Install' })).toHaveLength(2);
+	await waitFor(() => {
+		expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+		expect(addRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
+	});
+	await waitFor(() =>
+		expect(startOAuth).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' })
+	);
+	popup.closed = true;
+	await waitFor(() => {
+		expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+	});
+	expect(removeRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
+	expect(close).toHaveBeenCalled();
+	expect(await screen.findByText('Sign-in was canceled.')).toBeTruthy();
+	expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
+	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+});
 
-	await act(async () => fireEvent.click(screen.getAllByRole('button', { name: 'Install' })[0]));
-	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+function githubBundle(state: IntegrationBundleStatus['state']): IntegrationBundleStatus {
+	return {
+		id: 'github',
+		name: 'GitHub',
+		description: 'Use GitHub from this computer.',
+		state,
+		error: null,
+		updateAvailable: false,
+		version: state === 'installed' ? '2.81.0' : null
+	};
+}
+
+it('installs GitHub and starts device sign-in, then rolls both back when sign-in is canceled', async () => {
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
+	let state: IntegrationBundleStatus['state'] = 'notInstalled';
+
+	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () => {
+		state = 'installed';
+
+		return githubBundle(state);
+	});
+
+	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => {
+		state = 'notInstalled';
+
+		return githubBundle(state);
+	});
+
+	const startConnectorSignIn = vi.fn<LocalApi['startConnectorSignIn']>(async () => ({
+		state: 'waiting',
+		url: 'https://github.com/login/device',
+		code: 'WXYZ-9876'
+	}));
+
+	const cancelConnectorSignIn = vi.fn<LocalApi['cancelConnectorSignIn']>(async () => ({
+		state: 'idle'
+	}));
+
+	mount(async () => [githubBundle(state)], {
+		installIntegration,
+		uninstallIntegration,
+		fetchGitHubStatus: async () => ({
+			install: { state: 'installed' },
+			cliVersion: '2.81.0',
+			hosts: [{ host: 'github.com', enabled: true, source: null, login: null, problem: null }]
+		}),
+		fetchConnectorSignIn: async () => ({ state: 'idle' }),
+		startConnectorSignIn,
+		cancelConnectorSignIn
+	});
+
+	await openAvailable('GitHub');
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+	fireEvent.click(install);
+
+	expect(await screen.findByText('WXYZ-9876')).toBeTruthy();
+	expect(installIntegration).toHaveBeenCalledWith('user-a', 'github');
+	expect(startConnectorSignIn).toHaveBeenCalledWith('user-a', {
+		connector: 'github',
+		host: 'github.com'
+	});
+	expect(installIntegration.mock.invocationCallOrder[0]).toBeLessThan(
+		startConnectorSignIn.mock.invocationCallOrder[0]
+	);
+	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+
+	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	await waitFor(() => expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'github'));
+	expect(cancelConnectorSignIn).toHaveBeenCalledWith('user-a', {
+		connector: 'github',
+		host: 'github.com'
+	});
+	expect(await screen.findByText('Sign-in was cancelled.')).toBeTruthy();
+	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
+	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+});
+
+it('does not start GitHub sign-in when the account is already signed in', async () => {
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
+
+	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
+		githubBundle('installed')
+	);
+
+	const startConnectorSignIn = vi.fn<LocalApi['startConnectorSignIn']>(async () => ({
+		state: 'waiting',
+		url: 'https://github.com/login/device',
+		code: 'WXYZ-9876'
+	}));
+
+	mount(async () => [githubBundle('notInstalled')], {
+		installIntegration,
+		fetchGitHubStatus: async () => ({
+			install: { state: 'installed' },
+			cliVersion: '2.81.0',
+			hosts: [
+				{
+					host: 'github.com',
+					enabled: true,
+					source: 'gitHubCli',
+					login: 'octocat',
+					problem: null
+				}
+			]
+		}),
+		fetchConnectorSignIn: async () => ({ state: 'idle' }),
+		startConnectorSignIn
+	});
+
+	await openAvailable('GitHub');
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	fireEvent.click(install);
+	await waitFor(() => expect(installIntegration).toHaveBeenCalledWith('user-a', 'github'));
+	expect(startConnectorSignIn).not.toHaveBeenCalled();
 	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 });

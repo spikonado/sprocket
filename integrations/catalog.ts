@@ -209,7 +209,7 @@ export function integrationEnabled(
 }
 
 export function installsSoftware({ installer }: Pick<IntegrationPackage, 'installer'>) {
-	return Boolean(installer && installer !== github.installer);
+	return Boolean(installer);
 }
 
 export function hasRemoteMcp({ components }: Pick<IntegrationPackage, 'components'>) {

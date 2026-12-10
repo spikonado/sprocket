@@ -1,7 +1,7 @@
 use super::*;
 
-#[test]
-fn manual_lifecycle_resolves_only_user_managed_installers() {
+#[tokio::test]
+async fn manual_lifecycle_resolves_only_user_managed_installers() {
     let directory = tempfile::tempdir().unwrap();
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
@@ -16,6 +16,7 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
         "blender",
         "cloudflare",
         "convex",
+        "github",
         "godot",
         "kicad",
         "vercel",
@@ -27,9 +28,41 @@ fn manual_lifecycle_resolves_only_user_managed_installers() {
     ] {
         assert!(host.software_installer(id).is_ok(), "{id}");
     }
-    for id in ["github", "atlassian", "unknown"] {
+    for id in ["atlassian", "unknown"] {
         assert!(host.software_installer(id).is_err(), "{id}");
     }
+
+    assert_eq!(
+        host.integration_software_status("github")
+            .await
+            .unwrap()
+            .state,
+        SetupState::NotInstalled
+    );
+    let gh = crate::gh_install::installer(directory.path()).unwrap();
+    let executable = crate::gh_install::executable(&gh);
+    std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
+    std::fs::write(&executable, b"existing gh").unwrap();
+    let settings = directory.path().join("github-settings.json");
+    let saved_settings = br#"{"signedInHosts":["ghe.example.com"]}"#;
+    std::fs::write(&settings, saved_settings).unwrap();
+
+    host.install_integration("github").await.unwrap();
+    let status = host.integration_software_status("github").await.unwrap();
+    assert_eq!(status.state, SetupState::Installed);
+    assert_eq!(status.version.as_deref(), Some(gh.version()));
+    assert_eq!(std::fs::read(&executable).unwrap(), b"existing gh");
+
+    host.uninstall_integration("github").await.unwrap();
+    assert_eq!(
+        host.integration_software_status("github")
+            .await
+            .unwrap()
+            .state,
+        SetupState::NotInstalled
+    );
+    assert!(!executable.exists());
+    assert_eq!(std::fs::read(settings).unwrap(), saved_settings);
 }
 
 #[tokio::test]

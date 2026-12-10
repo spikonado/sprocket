@@ -31,6 +31,54 @@ export function waitForMcpConnector(convex: ConvexReactClient, integrationId: st
 	});
 }
 
+export function waitForMcpAuthorization(
+	convex: ConvexReactClient,
+	integrationId: string,
+	loginWindow: Window | null
+) {
+	return new Promise<void>((resolve, reject) => {
+		let settled = false;
+		const watch = convex.watchQuery(api.mcpServers.listMine, {});
+
+		const finish = (error?: Error) => {
+			if (settled) return;
+			settled = true;
+			unsubscribe();
+			clearInterval(closedTimer);
+			clearTimeout(timeout);
+
+			if (error) reject(error);
+			else resolve();
+		};
+
+		const check = () => {
+			try {
+				const servers = watch.localQueryResult();
+
+				if (!servers) return;
+				const server = servers.find((server) => server.integrationId === integrationId);
+
+				if (!server) finish(new Error('Sign-in failed or was canceled.'));
+				else if (server.status === 'connected') finish();
+			} catch (caught) {
+				finish(caught instanceof Error ? caught : new Error('Couldn’t check sign-in.'));
+			}
+		};
+
+		const unsubscribe = watch.onUpdate(check);
+
+		const closedTimer = setInterval(() => {
+			if (loginWindow?.closed) {
+				check();
+				finish(new Error('Sign-in was canceled.'));
+			}
+		}, 500);
+
+		const timeout = setTimeout(() => finish(new Error('Sign-in timed out.')), 10 * 60 * 1_000);
+		check();
+	});
+}
+
 export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
 	return {
 		id: server.integrationId,
@@ -39,7 +87,7 @@ export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
 	};
 }
 
-function isRemoteMcpUrl(value: string): boolean {
+export function isRemoteMcpUrl(value: string): boolean {
 	const url = new URL(value);
 
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
