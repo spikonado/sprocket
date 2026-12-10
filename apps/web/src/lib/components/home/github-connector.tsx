@@ -220,7 +220,11 @@ function AddHost({
 					</button>
 				)}
 			</form>
-			<DeviceSignInPanel status={signIn.status} onCancel={() => void signIn.cancel()} />
+			<DeviceSignInPanel
+				status={signIn.status}
+				onCancel={() => void signIn.cancel()}
+				showLink={false}
+			/>
 		</li>
 	);
 }

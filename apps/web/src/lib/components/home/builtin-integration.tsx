@@ -192,6 +192,7 @@ export function IntegrationInstallAction({
 				<DeviceSignInPanel
 					status={deviceSignIn.status}
 					onCancel={() => void deviceSignIn.cancel()}
+					showLink={false}
 				/>
 			)}
 			{(error ?? bundle?.error) && (

@@ -263,10 +263,12 @@ export function useDeviceSignIn(
 
 export function DeviceSignInPanel({
 	status,
-	onCancel
+	onCancel,
+	showLink = true
 }: {
 	status: SignInStatus;
 	onCancel: () => void;
+	showLink?: boolean;
 }) {
 	if (status.state === 'idle') return null;
 
@@ -293,7 +295,7 @@ export function DeviceSignInPanel({
 					url={status.url}
 					code={status.code}
 					onCancel={onCancel}
-					showLink={false}
+					showLink={showLink}
 				/>
 			)}
 		</div>
