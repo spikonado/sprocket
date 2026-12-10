@@ -321,6 +321,15 @@ const integrationBundleSchema = z.object({
 	version: z.string().nullable()
 });
 
+const integrationSetupSchema = z.object({
+	id: z.string(),
+	state: z.enum(['installing', 'signingIn', 'waiting', 'awaitingRemote', 'completed', 'failed']),
+	url: z.string().optional(),
+	code: z.string().nullable().optional(),
+	inputPrompt: z.string().optional(),
+	error: z.string().optional()
+});
+
 const mcpConnectorSchema = z.object({
 	id: z.string(),
 	name: z.string(),
@@ -917,6 +926,47 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
+		startIntegrationSetup: (userId, integrationId) =>
+			request(
+				`/api/integrations/${encodeURIComponent(integrationId)}/setup`,
+				integrationSetupSchema,
+				{
+					method: 'POST',
+					body: JSON.stringify({ userId })
+				}
+			),
+		fetchIntegrationSetup: (userId, integrationId) =>
+			request(
+				`/api/integrations/${encodeURIComponent(integrationId)}/setup?${new URLSearchParams({ userId })}`,
+				integrationSetupSchema.nullable()
+			),
+		completeIntegrationSetup: (userId, integrationId, setupId) =>
+			request(
+				`/api/integrations/${encodeURIComponent(integrationId)}/setup/complete`,
+				integrationSetupSchema,
+				{
+					method: 'POST',
+					body: JSON.stringify({ userId, setupId })
+				}
+			),
+		submitIntegrationSetupInput: (userId, integrationId, setupId, value) =>
+			request(
+				`/api/integrations/${encodeURIComponent(integrationId)}/setup/input`,
+				integrationSetupSchema,
+				{
+					method: 'POST',
+					body: JSON.stringify({ userId, setupId, value })
+				}
+			),
+		cancelIntegrationSetup: (userId, integrationId, setupId) =>
+			request(
+				`/api/integrations/${encodeURIComponent(integrationId)}/setup/cancel`,
+				integrationSetupSchema,
+				{
+					method: 'POST',
+					body: JSON.stringify({ userId, setupId })
+				}
+			),
 		fetchMcpConnectors: async (userId) =>
 			await request(
 				`/api/connectors/mcp?${new URLSearchParams({ userId }).toString()}`,

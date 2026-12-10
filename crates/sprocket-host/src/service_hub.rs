@@ -314,7 +314,9 @@ impl RunServiceHub {
         bundle: &Bundle,
         preferences: &[IntegrationPreference],
     ) -> bool {
-        if !enabled(preferences, &bundle.integration_id) {
+        if !enabled(preferences, &bundle.integration_id)
+            || self.host.integration_setups.active(&bundle.id).await
+        {
             return false;
         }
         let Some(installer) = self.host.integration_installer(bundle) else {
@@ -388,6 +390,13 @@ impl RunServiceHub {
     }
 
     async fn connection(&self, server: &McpServer) -> anyhow::Result<Arc<McpClient>> {
+        if let Some(bundle) = integration::built_in(&server.connector.id) {
+            ensure!(
+                !self.host.integration_setups.active(&bundle.id).await,
+                "{} setup is still running.",
+                bundle.name
+            );
+        }
         if let Some(bundle) = integration::built_in(&server.connector.id)
             && bundle.has_local_mcp()
             && let Some(installer) = self.host.integration_installer(bundle)

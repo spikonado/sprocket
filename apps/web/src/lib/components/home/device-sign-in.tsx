@@ -310,7 +310,7 @@ export function DeviceCodePrompt({
 }: {
 	url: string;
 	code: string | null;
-	onCancel: () => void;
+	onCancel?: () => void;
 	showLink?: boolean;
 }) {
 	const host = URL.canParse(url) ? new URL(url).host : 'the sign-in page';
@@ -329,7 +329,7 @@ export function DeviceCodePrompt({
 			<div className="flex flex-wrap items-center gap-3">
 				{showLink && <ExternalTextLink href={url}>{`Open ${host}`}</ExternalTextLink>}
 				<span className="text-muted-foreground text-[12px]">Waiting for sign-in…</span>
-				<CancelButton onCancel={onCancel} />
+				{onCancel && <CancelButton onCancel={onCancel} />}
 			</div>
 		</div>
 	);

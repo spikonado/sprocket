@@ -42,6 +42,11 @@ impl AzureIntegration {
         self.tool.bin_dir().join("bin")
     }
 
+    pub(crate) fn command(&self) -> anyhow::Result<tokio::process::Command> {
+        ensure!(self.state().is_available(), "Azure CLI is not installed");
+        Ok(tokio::process::Command::new(self.tool.bin_dir().join(AZ)))
+    }
+
     fn state(&self) -> SoftwareState {
         let state = self.tool.software_state();
         if state.is_available()

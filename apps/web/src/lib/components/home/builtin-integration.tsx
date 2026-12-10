@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import awsLogo from 'devicon/icons/amazonwebservices/amazonwebservices-original.svg';
 import azureLogo from 'devicon/icons/azure/azure-original.svg';
@@ -21,6 +21,7 @@ import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
 import {
 	ConnectorPanel,
 	PanelSection,
+	inputClass,
 	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction,
@@ -30,19 +31,11 @@ import GitHubConnector, { GitHubMark, type GitHubApi } from './github-connector'
 import { McpLogo, McpToolList, type McpApi } from './mcp-connectors';
 import VercelConnector, { VercelMark, type VercelApi } from './vercel-connector';
 import { useMcpOAuth } from './mcp-oauth';
-import { DeviceSignInPanel, useDeviceSignIn } from './device-sign-in';
+import { DeviceCodePrompt } from './device-sign-in';
+import { setupPending, useIntegrationSetup, type IntegrationSetupApi } from './integration-setup';
+import { reserveSignInBrowser, type OpenSignIn } from './sign-in-browser';
 
-export type IntegrationSoftwareApi = Pick<
-	LocalApi,
-	| 'fetchIntegrationBundles'
-	| 'installIntegration'
-	| 'uninstallIntegration'
-	| 'fetchConnectorSignIn'
-	| 'startConnectorSignIn'
-	| 'cancelConnectorSignIn'
-	| 'fetchGitHubStatus'
-	| 'fetchVercelStatus'
->;
+export type IntegrationSoftwareApi = IntegrationSetupApi & Pick<LocalApi, 'uninstallIntegration'>;
 
 const bundledLogos: Record<BundledLogoId, () => ReactNode> = {
 	aws: () => <img src={awsLogo} alt="" />,
@@ -56,8 +49,61 @@ const bundledLogos: Record<BundledLogoId, () => ReactNode> = {
 	vercel: () => <VercelMark />
 };
 
+type NativeSetupOperation = {
+	controller: AbortController;
+	browser: ReturnType<typeof reserveSignInBrowser> | null;
+};
+
 export function integrationLogo(entry: IntegrationPackage) {
 	return hasBundledLogo(entry.id) ? bundledLogos[entry.id]() : <McpLogo iconUrl={entry.iconUrl} />;
+}
+
+function SetupInput({
+	prompt,
+	submit
+}: {
+	prompt: string;
+	submit: (value: string) => Promise<void>;
+}) {
+	const [value, setValue] = useState('');
+	const { pending, error, act } = useConnectorAction<'submit'>('installation');
+
+	return (
+		<form
+			className="space-y-2"
+			onSubmit={(event) => {
+				event.preventDefault();
+				const input = value;
+				setValue('');
+				void act('submit', () => submit(input));
+			}}
+		>
+			<label className="block space-y-1 text-[12px]">
+				<span>{prompt}</span>
+				<input
+					className={inputClass}
+					type="password"
+					autoComplete="off"
+					required
+					value={value}
+					onChange={(event) => setValue(event.currentTarget.value)}
+					disabled={pending !== null}
+				/>
+			</label>
+			<button
+				type="submit"
+				className={primaryButtonClass}
+				disabled={pending !== null || !value.trim()}
+			>
+				Continue
+			</button>
+			{error && (
+				<p role="alert" className="text-destructive text-[12px]">
+					{error}
+				</p>
+			)}
+		</form>
+	);
 }
 
 export function IntegrationInstallAction({
@@ -67,7 +113,8 @@ export function IntegrationInstallAction({
 	bundle,
 	onChange,
 	onRemoved,
-	onComplete
+	onComplete,
+	onSetupChange
 }: {
 	userId: string;
 	localApi: IntegrationSoftwareApi | null;
@@ -76,6 +123,7 @@ export function IntegrationInstallAction({
 	onChange: (bundle: IntegrationBundleStatus) => void;
 	onRemoved?: () => void;
 	onComplete?: () => void;
+	onSetupChange?: (pending: boolean) => void;
 }) {
 	const setEnabled = useMutation(api.integrations.setEnabled);
 	const removeRemote = useAction(api.mcpServers.remove);
@@ -83,91 +131,122 @@ export function IntegrationInstallAction({
 	const servers = useQuery(api.mcpServers.listMine, remoteMcp ? {} : 'skip');
 	const remote = servers?.find((server) => server.integrationId === builtInId(entry));
 	const { pending, error, act } = useConnectorAction<'install' | 'uninstall'>(entry.name);
-	const installing = bundle?.state === 'installing';
+	const [cancelError, setCancelError] = useState<string | null>(null);
+	const nativeOperation = useRef<NativeSetupOperation | null>(null);
+	const setup = useIntegrationSetup(localApi, userId, entry.id, onChange);
+	const installing = setupPending(setup.setup) || bundle?.state === 'installing';
 	const installed = bundle?.state === 'installed' || Boolean(remote);
 	const busy = pending !== null || installing;
+	useEffect(() => () => nativeOperation.current?.controller.abort(), []);
+	useEffect(() => {
+		onSetupChange?.(setup.loading || installing || pending === 'install');
+	}, [setup.loading, installing, pending, onSetupChange]);
 
-	const deviceSignIn = useDeviceSignIn(
-		localApi,
-		userId,
-		entry.id === 'github'
-			? { connector: 'github', host: 'github.com' }
-			: entry.id === 'vercel'
-				? { connector: 'vercel' }
-				: null
-	);
-
-	async function installSoftware() {
-		if (!localApi) return;
+	async function installSoftware(openSignIn: OpenSignIn, signal: AbortSignal) {
 		await setEnabled({ id: builtInId(entry), enabled: true });
-		let next = await localApi.installIntegration(userId, entry.id);
-		onChange(next);
-
-		while (next.state === 'installing') {
-			await new Promise((resolve) => setTimeout(resolve, 1_000));
-			const bundles = await localApi.fetchIntegrationBundles(userId);
-			const current = bundles.find((bundle) => bundle.id === entry.id);
-
-			if (!current) throw new Error(`Couldn’t check ${entry.name} installation.`);
-			next = current;
-			onChange(next);
-		}
-
-		if (next.state !== 'installed')
-			throw new Error(next.error ?? `Couldn’t install ${entry.name}.`);
+		signal.throwIfAborted();
+		await setup.run(openSignIn, signal);
 	}
 
 	const catalog = remoteMcpIntegration(builtInId(entry));
 
 	const oauth = useMcpOAuth(catalog ? { catalog } : null, {
 		install: installSoftware,
-		uninstall: async () => {
-			if (localApi) onChange(await localApi.uninstallIntegration(userId, entry.id));
+		cancelSetup: setup.cancel,
+		complete: setup.complete,
+		onInstalled: async () => {
+			await setup.refresh();
+			onComplete?.();
 		},
-		disabled: !localApi || !bundle || pending !== null || (remoteMcp && servers === undefined)
+		disabled:
+			setup.loading ||
+			!localApi ||
+			!bundle ||
+			pending !== null ||
+			(remoteMcp && servers === undefined)
 	});
+
+	const resumeSetup = useEffectEvent(() => {
+		if (!setupPending(setup.setup)) return;
+
+		if (catalog) void oauth.resume();
+		else void installNative(true);
+	});
+
+	useEffect(() => {
+		if (!setup.loading) resumeSetup();
+	}, [setup.loading]);
+
+	async function installNative(resuming = false) {
+		if (nativeOperation.current) return;
+		const active: NativeSetupOperation = { controller: new AbortController(), browser: null };
+		nativeOperation.current = active;
+		await act('install', async () => {
+			try {
+				if (entry.components.some((component) => component.type === 'cli')) {
+					active.browser = reserveSignInBrowser(resuming, false);
+				}
+
+				await installSoftware(
+					async (url) => active.browser?.openSignIn(url),
+					active.controller.signal
+				);
+				active.controller.signal.throwIfAborted();
+				active.browser?.close();
+				onComplete?.();
+			} catch (caught) {
+				if (active.controller.signal.aborted) return;
+				active.browser?.close();
+				await setup.cancel();
+				throw caught;
+			} finally {
+				if (nativeOperation.current === active) nativeOperation.current = null;
+			}
+		});
+	}
+
+	async function cancelNative() {
+		nativeOperation.current?.controller.abort();
+		nativeOperation.current?.browser?.close();
+
+		try {
+			await setup.cancel();
+		} catch (caught) {
+			setCancelError(caught instanceof Error ? caught.message : 'Couldn’t cancel installation.');
+		}
+	}
+
+	const failure =
+		cancelError ??
+		error ??
+		bundle?.error ??
+		(!catalog && setup.setup?.state === 'failed' ? setup.setup.error : null);
 
 	return (
 		<div className="flex max-w-64 min-w-0 flex-col items-end gap-1.5">
-			{catalog && (!installed || oauth.installing) ? (
+			{catalog && (!installed || oauth.installing || installing) ? (
 				oauth.button
 			) : (
 				<button
 					type="button"
 					className={installed ? secondaryButtonClass : primaryButtonClass}
-					disabled={!localApi || !bundle || busy || (remoteMcp && servers === undefined)}
+					disabled={
+						setup.loading || !localApi || !bundle || busy || (remoteMcp && servers === undefined)
+					}
 					onClick={() => {
 						if (!localApi) return;
-						void act(installed ? 'uninstall' : 'install', async () => {
-							if (installed) {
-								onChange(await localApi.uninstallIntegration(userId, entry.id));
 
-								if (remote) await removeRemote({ integrationId: remote.integrationId });
-								onRemoved?.();
-							} else {
-								try {
-									deviceSignIn.prepare();
-									await installSoftware();
+						if (!installed) {
+							void installNative();
 
-									if (entry.id === 'github') {
-										const status = await localApi.fetchGitHubStatus(userId);
+							return;
+						}
 
-										if (!status.hosts.some((host) => host.enabled && host.login && !host.problem)) {
-											await deviceSignIn.start();
-										}
-									} else if (entry.id === 'vercel') {
-										const status = await localApi.fetchVercelStatus(userId);
+						void act('uninstall', async () => {
+							onChange(await localApi.uninstallIntegration(userId, entry.id));
 
-										if (status.account.state !== 'signedIn') await deviceSignIn.start();
-									}
-								} catch (caught) {
-									onChange(await localApi.uninstallIntegration(userId, entry.id));
-									throw caught;
-								} finally {
-									deviceSignIn.release();
-								}
-							}
-
+							if (remote) await removeRemote({ integrationId: remote.integrationId });
+							onRemoved?.();
 							onComplete?.();
 						});
 					}}
@@ -188,16 +267,24 @@ export function IntegrationInstallAction({
 				</button>
 			)}
 			{oauth.details}
-			{deviceSignIn.running && (
-				<DeviceSignInPanel
-					status={deviceSignIn.status}
-					onCancel={() => void deviceSignIn.cancel()}
-					showLink={false}
+			{setup.setup?.state === 'waiting' && setup.setup.url && (
+				<DeviceCodePrompt url={setup.setup.url} code={setup.setup.code ?? null} showLink />
+			)}
+			{!catalog && setupPending(setup.setup) && (
+				<button type="button" className={secondaryButtonClass} onClick={() => void cancelNative()}>
+					Cancel
+				</button>
+			)}
+			{setup.setup?.state === 'waiting' && setup.setup.inputPrompt && (
+				<SetupInput
+					key={`${setup.setup.id}:${setup.setup.inputPrompt}`}
+					prompt={setup.setup.inputPrompt}
+					submit={setup.submitInput}
 				/>
 			)}
-			{(error ?? bundle?.error) && (
+			{failure && (
 				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">
-					{error ?? bundle?.error}
+					{failure}
 				</p>
 			)}
 		</div>
@@ -224,13 +311,14 @@ export function BuiltinIntegration({
 	onConnected?: () => void;
 }) {
 	const [accountVersion, setAccountVersion] = useState(0);
+	const [setupBusy, setSetupBusy] = useState(installsSoftware(entry));
 
 	const AccountPanel =
 		entry.id === 'github' ? GitHubConnector : entry.id === 'vercel' ? VercelConnector : null;
 
 	const software = installsSoftware(entry);
 	const installed = bundle?.state === 'installed';
-	const ready = !entry.installer || installed;
+	const ready = !setupBusy && (!entry.installer || installed);
 	useOnConnected(!AccountPanel && ready, onConnected);
 
 	const actions = (
@@ -244,6 +332,7 @@ export function BuiltinIntegration({
 					bundle={bundle}
 					onChange={onChange}
 					onComplete={() => setAccountVersion((version) => version + 1)}
+					onSetupChange={setSetupBusy}
 				/>
 			)}
 		</>
@@ -256,7 +345,7 @@ export function BuiltinIntegration({
 				userId={userId}
 				localApi={localApi}
 				actions={actions}
-				onConnected={onConnected}
+				onConnected={ready ? onConnected : undefined}
 			/>
 		);
 	}

@@ -278,6 +278,7 @@ function CatalogConnectorRequest({
 	onConnected?: () => void;
 }) {
 	const software = installsSoftware(entry);
+	const [setupBusy, setSetupBusy] = useState(software);
 	const { bundles, replace } = useIntegrationBundles(userId, software ? localApi : null);
 	const bundle = bundles?.find((bundle) => bundle.id === entry.id);
 
@@ -286,7 +287,9 @@ function CatalogConnectorRequest({
 			userId={userId}
 			localApi={localApi}
 			entry={entry}
-			onConnected={!software || bundle?.state === 'installed' ? onConnected : undefined}
+			onConnected={
+				!software || (bundle?.state === 'installed' && !setupBusy) ? onConnected : undefined
+			}
 			softwareAction={
 				software && (
 					<IntegrationInstallAction
@@ -295,6 +298,7 @@ function CatalogConnectorRequest({
 						entry={entry}
 						bundle={bundle}
 						onChange={replace}
+						onSetupChange={setSetupBusy}
 					/>
 				)
 			}

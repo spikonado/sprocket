@@ -6,9 +6,18 @@ import type { LocalApi, McpConnector, NewMcpConnector } from '$lib/types/sprocke
 
 export type RemoteMcpServer = FunctionReturnType<typeof api.mcpServers.listMine>[number];
 
-export function waitForMcpConnector(convex: ConvexReactClient, integrationId: string) {
+export function waitForMcpConnector(
+	convex: ConvexReactClient,
+	integrationId: string,
+	signal?: AbortSignal
+) {
 	return new Promise<RemoteMcpServer>((resolve, reject) => {
 		const watch = convex.watchQuery(api.mcpServers.listMine, {});
+
+		const abort = () => {
+			unsubscribe();
+			reject(new Error('Sign-in was canceled.'));
+		};
 
 		const check = () => {
 			try {
@@ -18,15 +27,20 @@ export function waitForMcpConnector(convex: ConvexReactClient, integrationId: st
 
 				if (server) {
 					unsubscribe();
+					signal?.removeEventListener('abort', abort);
 					resolve(server);
 				}
 			} catch (caught) {
 				unsubscribe();
+				signal?.removeEventListener('abort', abort);
 				reject(caught);
 			}
 		};
 
 		const unsubscribe = watch.onUpdate(check);
+		signal?.addEventListener('abort', abort, { once: true });
+
+		if (signal?.aborted) abort();
 		check();
 	});
 }
@@ -34,7 +48,8 @@ export function waitForMcpConnector(convex: ConvexReactClient, integrationId: st
 export function waitForMcpAuthorization(
 	convex: ConvexReactClient,
 	integrationId: string,
-	loginWindow: Window | null
+	loginWindow: Window | null,
+	signal?: AbortSignal
 ) {
 	return new Promise<void>((resolve, reject) => {
 		let settled = false;
@@ -46,6 +61,7 @@ export function waitForMcpAuthorization(
 			unsubscribe();
 			clearInterval(closedTimer);
 			clearTimeout(timeout);
+			signal?.removeEventListener('abort', abort);
 
 			if (error) reject(error);
 			else resolve();
@@ -75,6 +91,10 @@ export function waitForMcpAuthorization(
 		}, 500);
 
 		const timeout = setTimeout(() => finish(new Error('Sign-in timed out.')), 10 * 60 * 1_000);
+		const abort = () => finish(new Error('Sign-in was canceled.'));
+		signal?.addEventListener('abort', abort, { once: true });
+
+		if (signal?.aborted) abort();
 		check();
 	});
 }

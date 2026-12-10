@@ -1,0 +1,30 @@
+{
+	"version": "2.43.6",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://awscli.amazonaws.com/AWSCLIV2-2.43.6.pkg",
+			"bytes": 66282180,
+			"sha256": "c26b8c6e26e2cf1347fb7d57c1c696a3d72e1b1224af99f939d69149c55f67bf"
+		},
+		"darwin-x64": {
+			"url": "https://awscli.amazonaws.com/AWSCLIV2-2.43.6.pkg",
+			"bytes": 66282180,
+			"sha256": "c26b8c6e26e2cf1347fb7d57c1c696a3d72e1b1224af99f939d69149c55f67bf"
+		},
+		"linux-arm64": {
+			"url": "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.43.6.zip",
+			"bytes": 77719875,
+			"sha256": "c42638d9089dccc1ff2cec9c3aa7cd8559a557b37b0c5f7e9c997b46788b29e3"
+		},
+		"linux-x64": {
+			"url": "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.43.6.zip",
+			"bytes": 80264850,
+			"sha256": "c435cfde7e21708fb004da4e8cf18b6bb0a2b1da8069f542df5a62627759d794"
+		},
+		"win32-x64": {
+			"url": "https://awscli.amazonaws.com/AWSCLIV2-2.43.6.msi",
+			"bytes": 55693312,
+			"sha256": "8c7623c4c1057950c304a96e23f692ae61818e9ddec38ee26d9b3adad95681ce"
+		}
+	}
+}

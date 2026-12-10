@@ -7,11 +7,13 @@ import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
+	IntegrationSetup,
 	McpConnector
 } from '$lib/types/sprocket';
 import { remoteMcpIntegration } from '../../../../../../integrations/catalog';
 import { RequestedConnectorSetup, type McpApi } from './mcp-connectors';
-import type { RemoteMcpServer } from './mcp-connectors-client';
+import { waitForMcpAuthorization, type RemoteMcpServer } from './mcp-connectors-client';
+import { reserveSignInBrowser } from './sign-in-browser';
 import SettingsConnectors, { type ConnectorsApi } from './settings-connectors';
 import AgentQuestion from './agent-question';
 
@@ -41,7 +43,11 @@ function localApi(overrides: Partial<ConnectorsApi> = {}): ConnectorsApi {
 
 	return {
 		fetchIntegrationBundles: async () => [],
-		installIntegration: unused,
+		startIntegrationSetup: unused,
+		fetchIntegrationSetup: async () => null,
+		completeIntegrationSetup: unused,
+		cancelIntegrationSetup: unused,
+		submitIntegrationSetupInput: unused,
 		uninstallIntegration: unused,
 		fetchGitHubStatus: unused,
 		updateGitHubSettings: unused,
@@ -91,6 +97,61 @@ function stubDesktop() {
 
 	return openExternal;
 }
+
+it.each(['complete', 'cancel'] as const)(
+	'lets Stripe authorization %s after COOP detaches its popup',
+	async (outcome) => {
+		vi.useFakeTimers();
+		const popup = stubPopup();
+		const browser = reserveSignInBrowser();
+		const url = 'https://access.stripe.com/stripecli/oauth2/device?user_code=XXXX-XXXX';
+		await browser.openSignIn(url);
+		expect(popup.location.replace).toHaveBeenCalledWith(url);
+		expect(browser.window).toBeNull();
+		popup.closed = true;
+		await browser.openSignIn(url);
+		expect(window.open).toHaveBeenCalledTimes(1);
+		expect(browser.window).toBeNull();
+		const oauthPopup = { ...popup, closed: false };
+		vi.stubGlobal(
+			'open',
+			vi.fn(() => oauthPopup)
+		);
+		const authorizationUrl = 'https://dashboard.stripe.com/oauth/authorize';
+		await browser.openSignIn(authorizationUrl);
+		expect(window.open).toHaveBeenLastCalledWith(authorizationUrl, '_blank');
+		expect(browser.window).toBeNull();
+		const server = remoteServer({ integrationId: 'built-in:stripe' });
+		const convex = client([server]);
+		const controller = new AbortController();
+		const settled = vi.fn();
+
+		const authorization = waitForMcpAuthorization(
+			convex,
+			server.integrationId,
+			browser.window,
+			controller.signal
+		).then(
+			() => settled('connected'),
+			(error: Error) => settled(error.message)
+		);
+
+		oauthPopup.closed = true;
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(settled).not.toHaveBeenCalled();
+
+		if (outcome === 'complete') {
+			convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }]);
+		} else {
+			controller.abort();
+		}
+
+		await authorization;
+		expect(settled).toHaveBeenCalledWith(
+			outcome === 'complete' ? 'connected' : 'Sign-in was canceled.'
+		);
+	}
+);
 
 function handleSetEnabled(convex: ConvexTestClient) {
 	const setEnabled = vi.fn<(preference: IntegrationPreference) => Promise<null>>(async () => null);
@@ -592,7 +653,7 @@ it('enables before reconnecting', async () => {
 });
 
 it.each(['notInstalled', 'failed'] as const)(
-	'installs requested Vercel software from %s and then starts sign-in',
+	'waits for host-managed Vercel setup from %s before answering',
 	async (state) => {
 		const id = 'vercel';
 		const onAnswer = vi.fn();
@@ -607,7 +668,7 @@ it.each(['notInstalled', 'failed'] as const)(
 			.mockRejectedValueOnce(new Error('Account unavailable.'))
 			.mockReturnValueOnce(enabled.promise.then(() => null));
 
-		let bundle: IntegrationBundleStatus = {
+		const bundle: IntegrationBundleStatus = {
 			id,
 			name: id,
 			description: '',
@@ -617,22 +678,17 @@ it.each(['notInstalled', 'failed'] as const)(
 			version: null
 		};
 
-		const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
-			...bundle,
-			state: 'installing',
-			error: null
-		}));
+		let setup: IntegrationSetup = { id: 'setup-vercel', state: 'installing' };
+		const startIntegrationSetup = vi.fn<ConnectorsApi['startIntegrationSetup']>(async () => setup);
+
+		const fetchIntegrationSetup = vi.fn<ConnectorsApi['fetchIntegrationSetup']>(async () =>
+			startIntegrationSetup.mock.calls.length ? setup : null
+		);
 
 		const uninstallIntegration = vi.fn<ConnectorsApi['uninstallIntegration']>(async () => ({
 			...bundle,
 			state: 'notInstalled',
 			error: null
-		}));
-
-		const startConnectorSignIn = vi.fn<ConnectorsApi['startConnectorSignIn']>(async () => ({
-			state: 'waiting',
-			url: 'https://vercel.com/oauth/device',
-			code: 'ABCD-1234'
 		}));
 
 		render(
@@ -648,10 +704,14 @@ it.each(['notInstalled', 'failed'] as const)(
 					connectorSetup={{
 						userId: 'user-a',
 						localApi: localApi({
-							fetchIntegrationBundles: async () => [bundle],
-							installIntegration,
+							fetchIntegrationBundles: async () => [
+								setup.state === 'completed'
+									? { ...bundle, state: 'installed', error: null }
+									: bundle
+							],
+							startIntegrationSetup,
+							fetchIntegrationSetup,
 							uninstallIntegration,
-							startConnectorSignIn,
 							fetchVercelStatus: async () => ({
 								install: { state: 'installed' },
 								version: '50.1',
@@ -675,32 +735,36 @@ it.each(['notInstalled', 'failed'] as const)(
 		expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 		fireEvent.click(install);
 		await screen.findByText('Account unavailable.');
-		expect(installIntegration).not.toHaveBeenCalled();
-		expect(uninstallIntegration).toHaveBeenCalledWith('user-a', id);
-		expect(startConnectorSignIn).not.toHaveBeenCalled();
+		expect(startIntegrationSetup).not.toHaveBeenCalled();
+		expect(uninstallIntegration).not.toHaveBeenCalled();
 		fireEvent.click(install);
 		expect(setEnabled).toHaveBeenLastCalledWith({ id: `built-in:${id}`, enabled: true });
-		expect(installIntegration).not.toHaveBeenCalled();
+		expect(startIntegrationSetup).not.toHaveBeenCalled();
 		await act(async () => enabled.resolve());
-		expect(installIntegration).toHaveBeenCalledExactlyOnceWith('user-a', id);
+		expect(startIntegrationSetup).toHaveBeenCalledExactlyOnceWith('user-a', id);
 		expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
-		bundle = { ...bundle, state: 'installed', error: null };
-		await act(() => vi.advanceTimersByTimeAsync(2000));
-		await waitFor(() =>
-			expect(startConnectorSignIn).toHaveBeenCalledWith('user-a', { connector: 'vercel' })
-		);
-		expect(await screen.findByText('ABCD-1234')).toBeTruthy();
-		expect(uninstallIntegration).toHaveBeenCalledTimes(1);
+		setup = {
+			id: setup.id,
+			state: 'waiting',
+			url: 'https://vercel.com/oauth/device',
+			code: 'ABCD-1234'
+		};
+		await act(() => vi.advanceTimersByTimeAsync(1000));
+		expect(fetchIntegrationSetup).toHaveBeenCalledWith('user-a', id);
+		expect(screen.getByText('ABCD-1234')).toBeTruthy();
+		expect(uninstallIntegration).not.toHaveBeenCalled();
 		expect(onAnswer).not.toHaveBeenCalled();
 		signedIn = true;
-		await act(() => vi.advanceTimersByTimeAsync(2000));
+		setup = { id: setup.id, state: 'completed' };
+		await act(() => vi.advanceTimersByTimeAsync(1000));
 		expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
 		await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('connected'));
 		expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 	}
 );
 
-it('rolls back requested Vercel software when device sign-in is canceled', async () => {
+it('cancels host-managed Vercel setup when device sign-in is canceled', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
 	stubDesktop();
 	const convex = client();
 
@@ -714,22 +778,19 @@ it('rolls back requested Vercel software when device sign-in is canceled', async
 		version: null
 	};
 
-	const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
-		...bundle,
-		state: 'installed',
-		version: '50.1'
-	}));
-
 	const uninstallIntegration = vi.fn<ConnectorsApi['uninstallIntegration']>(async () => bundle);
 
-	const startConnectorSignIn = vi.fn<ConnectorsApi['startConnectorSignIn']>(async () => ({
+	const startIntegrationSetup = vi.fn<ConnectorsApi['startIntegrationSetup']>(async () => ({
+		id: 'setup-vercel',
 		state: 'waiting',
 		url: 'https://vercel.com/oauth/device',
 		code: 'ABCD-1234'
 	}));
 
-	const cancelConnectorSignIn = vi.fn<ConnectorsApi['cancelConnectorSignIn']>(async () => ({
-		state: 'idle'
+	const cancelIntegrationSetup = vi.fn<ConnectorsApi['cancelIntegrationSetup']>(async () => ({
+		id: 'setup-vercel',
+		state: 'failed',
+		error: 'Sign-in was canceled.'
 	}));
 
 	const onAnswer = vi.fn();
@@ -748,10 +809,9 @@ it('rolls back requested Vercel software when device sign-in is canceled', async
 					userId: 'user-a',
 					localApi: localApi({
 						fetchIntegrationBundles: async () => [bundle],
-						installIntegration,
+						startIntegrationSetup,
 						uninstallIntegration,
-						startConnectorSignIn,
-						cancelConnectorSignIn,
+						cancelIntegrationSetup,
 						fetchVercelStatus: async () => ({
 							install: { state: 'installed' },
 							version: '50.1',
@@ -767,24 +827,22 @@ it('rolls back requested Vercel software when device sign-in is canceled', async
 	await waitFor(() => expect(install).toHaveProperty('disabled', false));
 	fireEvent.click(install);
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
-	expect(installIntegration).toHaveBeenCalledExactlyOnceWith('user-a', 'vercel');
-	expect(startConnectorSignIn).toHaveBeenCalledWith('user-a', { connector: 'vercel' });
-	expect(installIntegration.mock.invocationCallOrder[0]).toBeLessThan(
-		startConnectorSignIn.mock.invocationCallOrder[0]
-	);
+	expect(startIntegrationSetup).toHaveBeenCalledExactlyOnceWith('user-a', 'vercel');
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 	expect(onAnswer).not.toHaveBeenCalled();
 
 	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-	await waitFor(() => expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'vercel'));
-	expect(cancelConnectorSignIn).toHaveBeenCalledWith('user-a', { connector: 'vercel' });
-	expect(await screen.findByText('Sign-in was cancelled.')).toBeTruthy();
+	await waitFor(() =>
+		expect(cancelIntegrationSetup).toHaveBeenCalledWith('user-a', 'vercel', 'setup-vercel')
+	);
+	expect(uninstallIntegration).not.toHaveBeenCalled();
+	await act(() => vi.advanceTimersByTimeAsync(1000));
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 	expect(onAnswer).not.toHaveBeenCalled();
 });
 
-it('completes a hybrid agent request only after software installation and remote sign-in', async () => {
+it('resumes hybrid setup without duplicating the remote server or answering before host completion', async () => {
 	const entry = remoteMcpIntegration('built-in:supabase');
 
 	if (!entry) throw new Error('Missing catalog entry.');
@@ -801,27 +859,35 @@ it('completes a hybrid agent request only after software installation and remote
 	convex.handleAction(api.mcpServers.add, addRemote);
 	convex.handleAction(api.mcpServers.remove, removeRemote);
 	convex.handleAction(api.mcpServers.startOAuth, startOAuth);
-	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	const popup = stubPopup();
+	let setup: IntegrationSetup = { id: 'setup-supabase', state: 'installing' };
+	const startIntegrationSetup = vi.fn<ConnectorsApi['startIntegrationSetup']>(async () => setup);
 
-	let bundleState: IntegrationBundleStatus['state'] = 'notInstalled';
+	const fetchIntegrationSetup = vi.fn<ConnectorsApi['fetchIntegrationSetup']>(async () =>
+		startIntegrationSetup.mock.calls.length ? setup : null
+	);
 
-	const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => {
-		bundleState = 'installed';
+	const completed = Promise.withResolvers<IntegrationSetup>();
 
-		return {
-			id: 'supabase',
-			name: 'Supabase',
-			description: entry.description,
-			state: bundleState,
-			error: null,
-			updateAvailable: false,
-			version: null
-		};
+	const completeIntegrationSetup = vi.fn<ConnectorsApi['completeIntegrationSetup']>(
+		() => completed.promise
+	);
+
+	const cancelIntegrationSetup = vi.fn<ConnectorsApi['cancelIntegrationSetup']>(async () => ({
+		id: setup.id,
+		state: 'failed'
+	}));
+
+	const fetchMcpTools = vi.fn<McpApi['fetchMcpTools']>(async () => {
+		if (setup.state !== 'completed') throw new Error('Integration setup is still running.');
+
+		return [{ name: 'list_tables', readOnly: true, destructive: false, policy: 'ask' }];
 	});
 
 	const onAnswer = vi.fn();
 
-	render(
+	const question = (
 		<ConvexTestProvider client={convex}>
 			<AgentQuestion
 				question="Set up Supabase"
@@ -839,25 +905,43 @@ it('completes a hybrid agent request only after software installation and remote
 								id: 'supabase',
 								name: 'Supabase',
 								description: entry.description,
-								state: bundleState,
+								state: setup.state === 'completed' ? 'installed' : 'notInstalled',
 								error: null,
 								updateAvailable: false,
-								version: bundleState === 'installed' ? '3.5.0' : null
+								version: null
 							}
 						],
-						installIntegration
+						startIntegrationSetup,
+						fetchIntegrationSetup,
+						completeIntegrationSetup,
+						cancelIntegrationSetup,
+						fetchMcpTools
 					})
 				}}
 			/>
 		</ConvexTestProvider>
 	);
 
+	const initial = render(question);
+
 	expect(await screen.findAllByRole('button', { name: 'Install' })).toHaveLength(1);
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-	await waitFor(() => {
-		expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
-		expect(addRemote).toHaveBeenCalledWith({ integrationId: entry.integrationId });
-	});
+	await waitFor(() => expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase'));
+	setup = {
+		id: setup.id,
+		state: 'waiting',
+		url: 'https://supabase.test/cli/login',
+		code: 'ABCD-1234'
+	};
+	await act(() => vi.advanceTimersByTimeAsync(1000));
+	expect(fetchIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase');
+	expect(screen.getByText('ABCD-1234')).toBeTruthy();
+	expect(popup.location.replace).toHaveBeenCalledWith(setup.url);
+	expect(addRemote).not.toHaveBeenCalled();
+	expect(onAnswer).not.toHaveBeenCalled();
+	setup = { id: setup.id, state: 'awaitingRemote' };
+	await act(() => vi.advanceTimersByTimeAsync(1000));
+	expect(addRemote).toHaveBeenCalledWith({ integrationId: entry.integrationId });
 	expect(onAnswer).not.toHaveBeenCalled();
 
 	const server = remoteServer({
@@ -871,15 +955,44 @@ it('completes a hybrid agent request only after software installation and remote
 	await waitFor(() =>
 		expect(startOAuth).toHaveBeenCalledWith({ integrationId: entry.integrationId })
 	);
+	expect(window.open).toHaveBeenCalledTimes(1);
+	expect(popup.location.replace).toHaveBeenLastCalledWith('https://auth.supabase.test/authorize');
+	await act(async () => initial.unmount());
+	expect(cancelIntegrationSetup).not.toHaveBeenCalled();
+	expect(removeRemote).not.toHaveBeenCalled();
+
+	const awaitingAuthorization = render(question);
+	await waitFor(() => expect(startOAuth).toHaveBeenCalledTimes(2));
+	expect(addRemote).toHaveBeenCalledTimes(1);
+	expect(completeIntegrationSetup).not.toHaveBeenCalled();
+	await act(async () => awaitingAuthorization.unmount());
+	expect(cancelIntegrationSetup).not.toHaveBeenCalled();
+	expect(removeRemote).not.toHaveBeenCalled();
 	await act(async () =>
 		convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }])
 	);
+	render(question);
+	await waitFor(() =>
+		expect(completeIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase', setup.id)
+	);
+	expect(addRemote).toHaveBeenCalledTimes(1);
+	expect(startOAuth).toHaveBeenCalledTimes(2);
+	expect(onAnswer).not.toHaveBeenCalled();
+	expect(await screen.findByText('Integration setup is still running.')).toBeTruthy();
+	await act(async () => {
+		setup = { id: setup.id, state: 'completed' };
+		completed.resolve(setup);
+	});
 	await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('connected'));
+	await act(() => vi.advanceTimersByTimeAsync(2000));
+	expect(fetchMcpTools).toHaveBeenCalledWith('user-a', entry.integrationId);
+	expect(screen.getByRole('group', { name: 'list_tables permission' })).toBeTruthy();
+	expect(cancelIntegrationSetup).not.toHaveBeenCalled();
 	expect(removeRemote).not.toHaveBeenCalled();
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 });
 
-it('rolls back hybrid software and the remote server when OAuth is canceled', async () => {
+it('cancels host setup and removes the remote server when hybrid OAuth is canceled', async () => {
 	const entry = remoteMcpIntegration('built-in:supabase');
 
 	if (!entry) throw new Error('Missing catalog entry.');
@@ -925,13 +1038,19 @@ it('rolls back hybrid software and the remote server when OAuth is canceled', as
 		version: null
 	};
 
-	const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
-		...bundle,
-		state: 'installed',
-		version: '3.5.0'
+	const startIntegrationSetup = vi.fn<ConnectorsApi['startIntegrationSetup']>(async () => ({
+		id: 'setup-supabase',
+		state: 'awaitingRemote'
 	}));
 
 	const uninstallIntegration = vi.fn<ConnectorsApi['uninstallIntegration']>(async () => bundle);
+
+	const cancelIntegrationSetup = vi.fn<ConnectorsApi['cancelIntegrationSetup']>(async () => ({
+		id: 'setup-supabase',
+		state: 'failed',
+		error: 'Sign-in was canceled.'
+	}));
+
 	const onAnswer = vi.fn();
 
 	render(
@@ -948,7 +1067,8 @@ it('rolls back hybrid software and the remote server when OAuth is canceled', as
 					userId: 'user-a',
 					localApi: localApi({
 						fetchIntegrationBundles: async () => [bundle],
-						installIntegration,
+						startIntegrationSetup,
+						cancelIntegrationSetup,
 						uninstallIntegration
 					})
 				}}
@@ -962,7 +1082,7 @@ it('rolls back hybrid software and the remote server when OAuth is canceled', as
 	await waitFor(() =>
 		expect(startOAuth).toHaveBeenCalledWith({ integrationId: entry.integrationId })
 	);
-	expect(installIntegration.mock.invocationCallOrder[0]).toBeLessThan(
+	expect(startIntegrationSetup.mock.invocationCallOrder[0]).toBeLessThan(
 		addRemote.mock.invocationCallOrder[0]
 	);
 	expect(addRemote.mock.invocationCallOrder[0]).toBeLessThan(
@@ -973,10 +1093,11 @@ it('rolls back hybrid software and the remote server when OAuth is canceled', as
 
 	popup.closed = true;
 	await waitFor(() => {
-		expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+		expect(cancelIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase', 'setup-supabase');
 		expect(removeRemote).toHaveBeenCalledWith({ integrationId: entry.integrationId });
 	});
-	expect(await screen.findByText('Sign-in was canceled.')).toBeTruthy();
+	expect(uninstallIntegration).not.toHaveBeenCalled();
+	await screen.findAllByText('Sign-in was canceled.');
 	expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 	expect(onAnswer).not.toHaveBeenCalled();
@@ -1000,9 +1121,11 @@ it('does not open hybrid OAuth when software installation fails', async () => {
 	convex.handleAction(api.mcpServers.remove, removeRemote);
 	convex.handleAction(api.mcpServers.startOAuth, startOAuth);
 
-	const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => {
-		throw new Error('Download failed.');
-	});
+	const startIntegrationSetup = vi.fn<ConnectorsApi['startIntegrationSetup']>(async () => ({
+		id: 'setup-supabase',
+		state: 'failed',
+		error: 'Download failed.'
+	}));
 
 	const uninstallIntegration = vi.fn<ConnectorsApi['uninstallIntegration']>(async () => ({
 		id: 'supabase',
@@ -1038,7 +1161,7 @@ it('does not open hybrid OAuth when software installation fails', async () => {
 								version: null
 							}
 						],
-						installIntegration,
+						startIntegrationSetup,
 						uninstallIntegration
 					})
 				}}
@@ -1049,9 +1172,9 @@ it('does not open hybrid OAuth when software installation fails', async () => {
 	const install = await screen.findByRole('button', { name: 'Install' });
 	await waitFor(() => expect(install).toHaveProperty('disabled', false));
 	fireEvent.click(install);
-	expect(await screen.findByText('Download failed.')).toBeTruthy();
-	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
-	expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+	await screen.findAllByText('Download failed.');
+	expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase');
+	expect(uninstallIntegration).not.toHaveBeenCalled();
 	expect(addRemote).not.toHaveBeenCalled();
 	expect(startOAuth).not.toHaveBeenCalled();
 	expect(removeRemote).toHaveBeenCalledWith({ integrationId: entry.integrationId });

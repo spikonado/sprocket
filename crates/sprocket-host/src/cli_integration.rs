@@ -12,6 +12,7 @@ use crate::tool_install::{IntegrationTool, SoftwareState, Unpack, set_executable
 
 pub struct CliIntegration {
     tool: IntegrationTool,
+    binary: &'static str,
 }
 
 impl CliIntegration {
@@ -23,6 +24,7 @@ impl CliIntegration {
     ) -> anyhow::Result<Self> {
         Ok(Self {
             tool: IntegrationTool::new(data_dir, binary, releases_json, unpack)?,
+            binary,
         })
     }
 
@@ -32,6 +34,15 @@ impl CliIntegration {
 
     pub(crate) fn is_available(&self) -> bool {
         self.tool.software_state().is_available()
+    }
+
+    pub(crate) fn command(&self) -> anyhow::Result<tokio::process::Command> {
+        ensure!(self.is_available(), "{} is not installed", self.binary);
+        Ok(tokio::process::Command::new(self.bin_dir().join(format!(
+            "{}{}",
+            self.binary,
+            std::env::consts::EXE_SUFFIX
+        ))))
     }
 }
 

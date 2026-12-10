@@ -2,6 +2,7 @@
 	"id": "aws",
 	"name": "AWS",
 	"description": "Manage AWS infrastructure and consult current AWS documentation and regional availability.",
+	"installer": "aws",
 	"keywords": [
 		"aws",
 		"amazon web services",

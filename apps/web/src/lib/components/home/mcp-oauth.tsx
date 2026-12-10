@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useAction, useConvex, useMutation } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { Check, Copy } from 'lucide-react';
@@ -9,6 +9,7 @@ import { useCopyFeedback } from '$lib/components/use-copy-feedback';
 import { inputClass, primaryButtonClass, secondaryButtonClass } from './connector-parts';
 import { caughtMessage } from './use-connectors';
 import { waitForMcpAuthorization, waitForMcpConnector } from './mcp-connectors-client';
+import { reserveSignInBrowser, type OpenSignIn } from './sign-in-browser';
 
 const clientRequiredError = z.object({
 	code: z.literal('client_required'),
@@ -17,7 +18,14 @@ const clientRequiredError = z.object({
 
 const X_INTEGRATION_ID = 'built-in:x';
 
-type OAuthStatus = 'ready' | 'starting' | 'client_required' | 'authorizing';
+type OAuthStatus =
+	'ready' | 'starting' | 'client_required' | 'authorizing' | 'completing' | 'cancelling';
+
+type OAuthOperation = {
+	controller: AbortController;
+	browser: ReturnType<typeof reserveSignInBrowser> | null;
+	request?: Promise<unknown>;
+};
 
 export type McpOAuthTarget = { integrationId: string } | { catalog: RemoteMcpIntegration };
 
@@ -26,13 +34,15 @@ type McpOAuthParts = {
 	details: ReactNode;
 	installing: boolean;
 	connect: (event: FormEvent) => Promise<void>;
+	resume: () => Promise<void>;
 };
 
 type InstallOptions = {
-	install?: () => Promise<void>;
-	uninstall?: () => Promise<void>;
+	install?: (openSignIn: OpenSignIn, signal: AbortSignal) => Promise<void>;
+	cancelSetup?: () => Promise<void>;
 	disabled?: boolean;
-	onInstalled?: () => void;
+	onInstalled?: () => void | Promise<void>;
+	complete?: () => Promise<void>;
 	skipSignIn?: boolean;
 };
 
@@ -105,11 +115,15 @@ export function useMcpOAuth(
 	const [clientSecret, setClientSecret] = useState('');
 	const [callbackUrl, setCallbackUrl] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [authorizationUrl, setAuthorizationUrl] = useState<string | null>(null);
+	const operation = useRef<OAuthOperation | null>(null);
 
-	async function uninstall(integrationId: string) {
+	useEffect(() => () => operation.current?.controller.abort(), []);
+
+	async function rollback(integrationId: string) {
 		const cleanup = await Promise.allSettled([
 			Promise.resolve().then(() => removeRemote({ integrationId })),
-			Promise.resolve().then(() => options.uninstall?.())
+			Promise.resolve().then(() => options.cancelSetup?.())
 		]);
 
 		const failure = cleanup.find((result) => result.status === 'rejected');
@@ -119,59 +133,98 @@ export function useMcpOAuth(
 
 	async function connect(event: FormEvent) {
 		event.preventDefault();
+		await run();
+	}
 
-		if (!target) return;
+	async function run(resuming = false) {
+		if (!target || operation.current) return;
 		const needsClient = status === 'client_required';
-		const bridge = window.sprocketDesktopBridge;
-		const loginWindow = bridge || options.skipSignIn ? null : window.open('about:blank', '_blank');
+		const active: OAuthOperation = { controller: new AbortController(), browser: null };
+		operation.current = active;
+		const signal = active.controller.signal;
 		setStatus('starting');
 		setError(null);
 
 		const integrationId =
 			'integrationId' in target ? target.integrationId : target.catalog.integrationId;
 
+		let committed = false;
+
 		try {
-			if (!bridge && !loginWindow && !options.skipSignIn) {
-				throw new Error('Allow popups to connect this server.');
+			if (!options.skipSignIn) active.browser = reserveSignInBrowser(resuming);
+
+			const openSignIn: OpenSignIn = async (url) => {
+				signal.throwIfAborted();
+				setAuthorizationUrl(url);
+				await active.browser?.openSignIn(url);
+			};
+
+			if (!needsClient) {
+				active.request = options.install?.(openSignIn, signal);
+				await active.request;
 			}
 
-			if (loginWindow) loginWindow.opener = null;
+			signal.throwIfAborted();
 
-			if (!needsClient) await options.install?.();
+			const existing =
+				resuming || needsClient
+					? (await convex.query(api.mcpServers.listMine, {})).find(
+							(server) => server.integrationId === integrationId
+						)
+					: undefined;
 
-			if ('catalog' in target) {
-				await addRemote({ integrationId });
+			signal.throwIfAborted();
+
+			if ('catalog' in target && !existing) {
+				active.request = addRemote({ integrationId });
 			} else {
-				await setEnabled({ id: integrationId, enabled: true });
+				active.request = setEnabled({ id: integrationId, enabled: true });
 			}
 
-			const server = await waitForMcpConnector(convex, integrationId);
+			await active.request;
+			signal.throwIfAborted();
+
+			const server = await waitForMcpConnector(convex, integrationId, signal);
+			signal.throwIfAborted();
 
 			if (server.status === 'connected') {
-				loginWindow?.close();
+				setStatus('completing');
+				await options.complete?.();
+				committed = true;
+				signal.throwIfAborted();
+				active.browser?.close();
 				setStatus('ready');
-				options.onInstalled?.();
+				await options.onInstalled?.();
 
 				return;
 			}
 
-			const { authorizationUrl } = await startOAuth({
+			const oauthRequest = startOAuth({
 				integrationId,
 				...(needsClient && {
 					client: { clientId: clientId.trim(), clientSecret: clientSecret.trim() || undefined }
 				})
 			});
 
-			if (bridge) await bridge.openExternal(authorizationUrl);
-			else loginWindow?.location.replace(authorizationUrl);
+			active.request = oauthRequest;
+			const { authorizationUrl } = await oauthRequest;
+			signal.throwIfAborted();
+
+			await openSignIn(authorizationUrl);
 			setClientSecret('');
 			setStatus('authorizing');
-			await waitForMcpAuthorization(convex, integrationId, loginWindow);
-			loginWindow?.close();
+			await waitForMcpAuthorization(convex, integrationId, active.browser?.window ?? null, signal);
+			signal.throwIfAborted();
+			setStatus('completing');
+			await options.complete?.();
+			committed = true;
+			signal.throwIfAborted();
+			active.browser?.close();
 			setStatus('ready');
-			options.onInstalled?.();
+			await options.onInstalled?.();
 		} catch (caught) {
-			loginWindow?.close();
+			if (signal.aborted) return;
+			active.browser?.close();
 
 			const required =
 				caught instanceof ConvexError ? clientRequiredError.safeParse(caught.data) : null;
@@ -179,9 +232,9 @@ export function useMcpOAuth(
 			const requiresClient = required?.success === true;
 			let cleanupError: unknown;
 
-			if (!requiresClient) {
+			if (!requiresClient && !committed) {
 				try {
-					await uninstall(integrationId);
+					await rollback(integrationId);
 				} catch (caughtCleanup) {
 					cleanupError = caughtCleanup;
 				}
@@ -198,12 +251,35 @@ export function useMcpOAuth(
 					? null
 					: caughtMessage.parse(cleanupError ?? caught) || 'Couldn’t install integration.'
 			);
+		} finally {
+			if (operation.current === active) operation.current = null;
 		}
 	}
 
+	async function cancel() {
+		if (!target) return;
+		const active = operation.current;
+		active?.controller.abort();
+		active?.browser?.close();
+		setStatus('cancelling');
+
+		try {
+			await active?.request?.catch(() => {});
+			await rollback(
+				'integrationId' in target ? target.integrationId : target.catalog.integrationId
+			);
+			setStatus('ready');
+		} catch (caught) {
+			setError(caughtMessage.parse(caught) || 'Couldn’t cancel installation.');
+			setStatus('ready');
+		}
+	}
+
+	const resume = () => run(true);
+
 	const installing = status !== 'ready';
 
-	if (!target) return { button: null, details: null, installing, connect };
+	if (!target) return { button: null, details: null, installing, connect, resume };
 
 	const integrationId =
 		'integrationId' in target ? target.integrationId : target.catalog.integrationId;
@@ -215,9 +291,9 @@ export function useMcpOAuth(
 			type="submit"
 			form={formId}
 			className={primaryButtonClass}
-			disabled={options.disabled || status === 'starting' || status === 'authorizing'}
+			disabled={options.disabled || (status !== 'ready' && status !== 'client_required')}
 		>
-			{status === 'starting' || status === 'authorizing'
+			{status !== 'ready' && status !== 'client_required'
 				? 'Installing…'
 				: isX && status === 'client_required'
 					? 'Continue'
@@ -286,22 +362,15 @@ export function useMcpOAuth(
 			{status === 'authorizing' && (
 				<p role="status" className="text-muted-foreground text-[12px]">
 					Finish connecting in your browser. This card updates when sign-in completes.
+					{authorizationUrl && (
+						<a href={authorizationUrl} target="_blank" rel="noreferrer" className="ml-1 underline">
+							Open sign-in page
+						</a>
+					)}
 				</p>
 			)}
-			{(status === 'authorizing' || status === 'client_required') && (
-				<button
-					type="button"
-					className={secondaryButtonClass}
-					onClick={() => {
-						void (
-							status === 'authorizing'
-								? removeRemote({ integrationId })
-								: uninstall(integrationId).then(() => setStatus('ready'))
-						).catch((caught) =>
-							setError(caughtMessage.parse(caught) || 'Couldn’t cancel installation.')
-						);
-					}}
-				>
+			{status !== 'ready' && status !== 'completing' && status !== 'cancelling' && (
+				<button type="button" className={secondaryButtonClass} onClick={() => void cancel()}>
 					Cancel
 				</button>
 			)}
@@ -313,5 +382,5 @@ export function useMcpOAuth(
 		</form>
 	);
 
-	return { button, details, installing, connect };
+	return { button, details, installing, connect, resume };
 }

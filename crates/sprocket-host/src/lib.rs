@@ -1,5 +1,7 @@
 pub mod agent_launch;
 pub mod artifact_watch;
+#[path = "../../../integrations/aws/installer.rs"]
+pub mod aws_integration;
 #[path = "../../../integrations/azure/installer.rs"]
 pub mod azure_integration;
 #[path = "../../../integrations/blender/installer.rs"]
@@ -31,6 +33,8 @@ pub mod google_cloud_integration;
 pub mod grok_credentials;
 pub mod integration;
 pub mod integration_preferences;
+pub mod integration_setup;
+mod integration_sign_in;
 mod kicad_cache;
 #[path = "../../../integrations/kicad/installer.rs"]
 pub mod kicad_integration;
@@ -137,6 +141,7 @@ pub struct Host {
     pub grok_credentials: Arc<GrokService>,
     pub github: Arc<GitHubIntegration>,
     pub vercel: Arc<VercelIntegration>,
+    pub aws: Arc<aws_integration::AwsIntegration>,
     pub azure: Arc<azure_integration::AzureIntegration>,
     pub google_cloud: Arc<google_cloud_integration::GoogleCloudIntegration>,
     pub convex_integration: Arc<managed_npm::ManagedNpmInstaller>,
@@ -160,6 +165,7 @@ pub struct Host {
     pub kicad: Arc<KiCadIntegration>,
     pub solidcraft: Arc<SolidCraftIntegration>,
     pub cli_integrations: BTreeMap<&'static str, Arc<CliIntegration>>,
+    pub(crate) integration_setups: Arc<integration_setup::IntegrationSetups>,
     pub kicad_scenes: Arc<KiCadScenes>,
     pub mcp: Arc<McpStore>,
     pub claude_code_cli: Arc<ClaudeCodeCli>,
@@ -213,6 +219,7 @@ impl Host {
             grok_credentials,
             github: GitHubIntegration::load(data_dir)?,
             vercel: Arc::new(VercelIntegration::new(data_dir)?),
+            aws: Arc::new(aws_integration::AwsIntegration::new(data_dir)?),
             azure: Arc::new(azure_integration::AzureIntegration::new(
                 data_dir,
                 Arc::clone(&python),
@@ -250,6 +257,7 @@ impl Host {
             kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
             solidcraft: Arc::new(SolidCraftIntegration::new(data_dir)?),
             cli_integrations: cli_integration::load_all(data_dir)?,
+            integration_setups: Arc::new(integration_setup::IntegrationSetups::load(data_dir)?),
             kicad_scenes: Arc::default(),
             mcp: Arc::new(McpStore::new(data_dir, sealed_file::os_key_store())),
             claude_code: sprocket_agent::ClaudeCode::new(
@@ -295,6 +303,7 @@ impl Host {
                     self.desktop.bin_dir(),
                     self.github.bin_dir(),
                     self.vercel.bin_dir(),
+                    self.aws.bin_dir(),
                     self.azure.bin_dir(),
                     self.google_cloud.bin_dir(),
                     self.convex_integration.bin_dir(),
@@ -479,6 +488,7 @@ impl Host {
             artifact_sync: self.artifact_watchers.start(),
             recovery: run_recovery::spawn(self.clone()),
             checkout_pulls: checkout_pulls::spawn(self.clone()),
+            integration_recovery: self.recover_integration_setups(),
             host: self.clone(),
             transcript_cleanup,
             command_cleanup,
@@ -493,6 +503,7 @@ pub struct HostTasks {
     command_cleanup: JoinHandle<()>,
     recovery: JoinHandle<()>,
     checkout_pulls: JoinHandle<()>,
+    integration_recovery: JoinHandle<()>,
 }
 
 impl HostTasks {
@@ -504,6 +515,7 @@ impl HostTasks {
             self.recovery,
             self.command_cleanup,
             self.checkout_pulls,
+            self.integration_recovery,
         ] {
             task.abort();
             let _ = task.await;

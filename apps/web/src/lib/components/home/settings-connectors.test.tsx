@@ -5,6 +5,7 @@ import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
+	IntegrationSetup,
 	LocalApi,
 	McpConnector
 } from '$lib/types/sprocket';
@@ -45,9 +46,12 @@ function mount(
 
 	if (preferences !== null) client.registerQuery(api.integrations.listMine, preferences);
 
-	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
-		kicad({ state: 'installing' })
-	);
+	const startIntegrationSetup = vi.fn<LocalApi['startIntegrationSetup']>(async () => ({
+		id: 'setup-a',
+		state: 'installing'
+	}));
+
+	const fetchIntegrationSetup = vi.fn<LocalApi['fetchIntegrationSetup']>(async () => null);
 
 	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => kicad());
 
@@ -69,7 +73,11 @@ function mount(
 				userId="user-a"
 				localApi={{
 					fetchIntegrationBundles,
-					installIntegration,
+					startIntegrationSetup,
+					fetchIntegrationSetup,
+					submitIntegrationSetupInput: unused,
+					completeIntegrationSetup: unused,
+					cancelIntegrationSetup: unused,
 					uninstallIntegration,
 					fetchGitHubStatus: unused,
 					fetchVercelStatus: unused,
@@ -88,7 +96,7 @@ function mount(
 		</ConvexTestProvider>
 	);
 
-	return { client, installIntegration, uninstallIntegration, setEnabled };
+	return { client, startIntegrationSetup, fetchIntegrationSetup, uninstallIntegration, setEnabled };
 }
 
 async function openIntegration(name: string) {
@@ -105,22 +113,32 @@ async function openAvailable(name: string) {
 
 it('keeps account enablement separate from installing and uninstalling software', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
 	let installed = false;
 
-	const calls = mount(async () => [
-		kicad(installed ? { state: 'installed', version: '10.0.1' } : {})
-	]);
+	const fetchIntegrationSetup = vi.fn<LocalApi['fetchIntegrationSetup']>(async () =>
+		installed ? { id: 'setup-a', state: 'completed' } : null
+	);
+
+	const calls = mount(
+		async () => [kicad(installed ? { state: 'installed', version: '10.0.1' } : {})],
+		{ fetchIntegrationSetup }
+	);
 
 	await openAvailable('KiCad');
 	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 
-	await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Install' })));
-	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	await act(async () => fireEvent.click(install));
+	expect(calls.startIntegrationSetup).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(
 		(await screen.findByRole<HTMLButtonElement>('button', { name: 'Installing…' })).disabled
 	).toBe(true);
 	installed = true;
-	await act(() => vi.advanceTimersByTimeAsync(2000));
+	await act(() => vi.advanceTimersByTimeAsync(1000));
+	expect(fetchIntegrationSetup).toHaveBeenLastCalledWith('user-a', 'kicad');
+	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
 	installed = false;
 	fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
 	expect(calls.uninstallIntegration).toHaveBeenCalledWith('user-a', 'kicad');
@@ -134,13 +152,15 @@ it('keeps account enablement separate from installing and uninstalling software'
 });
 
 it('enables a disabled integration when installing it', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
 	const calls = mount(async () => [kicad()], {}, [{ id: 'built-in:kicad', enabled: false }]);
 	await openAvailable('KiCad');
 	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
 	const install = await screen.findByRole('button', { name: 'Install' });
 	await waitFor(() => expect(install).toHaveProperty('disabled', false));
 	await act(async () => fireEvent.click(install));
-	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
+	expect(calls.startIntegrationSetup).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
 		'disabled',
 		true
@@ -148,6 +168,84 @@ it('enables a disabled integration when installing it', async () => {
 	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'built-in:kicad', enabled: true });
 });
+
+it.each(['completed', 'failed'] as const)(
+	'resumes native setup and polls until %s',
+	async (state) => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		let installed = false;
+
+		const active = {
+			id: 'existing-setup',
+			state: 'waiting' as const,
+			inputPrompt: 'Enter the authentication token'
+		};
+
+		let current: IntegrationSetup = active;
+		const startIntegrationSetup = vi.fn<LocalApi['startIntegrationSetup']>(async () => active);
+
+		const submission =
+			Promise.withResolvers<Awaited<ReturnType<LocalApi['submitIntegrationSetupInput']>>>();
+
+		const submitIntegrationSetupInput = vi
+			.fn<LocalApi['submitIntegrationSetupInput']>()
+			.mockImplementationOnce(() => submission.promise)
+			.mockImplementation(async () => {
+				current = { id: active.id, state, ...(state === 'failed' && { error: 'Disk is full.' }) };
+
+				return { id: active.id, state: 'signingIn' };
+			});
+
+		const fetchIntegrationSetup = vi.fn<LocalApi['fetchIntegrationSetup']>(async () => {
+			installed = current.state === 'completed';
+
+			return current;
+		});
+
+		const { uninstallIntegration } = mount(
+			async () => [kicad(installed ? { state: 'installed' } : {})],
+			{ startIntegrationSetup, fetchIntegrationSetup, submitIntegrationSetupInput }
+		);
+
+		await openAvailable('KiCad');
+		await waitFor(() => expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', 'kicad'));
+		expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
+			'disabled',
+			true
+		);
+		const input = await screen.findByLabelText<HTMLInputElement>(active.inputPrompt);
+		expect(input.type).toBe('password');
+		expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+		fireEvent.change(input, { target: { value: 'first-secret' } });
+		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue' })));
+		expect(submitIntegrationSetupInput).toHaveBeenCalledWith(
+			'user-a',
+			'kicad',
+			active.id,
+			'first-secret'
+		);
+		expect(input.value).toBe('');
+		await act(async () => submission.reject(new Error('Invalid authentication token.')));
+		expect(await screen.findByText('Invalid authentication token.')).toBeTruthy();
+		expect(input.value).toBe('');
+		fireEvent.change(input, { target: { value: 'replacement-secret' } });
+		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue' })));
+		expect(submitIntegrationSetupInput).toHaveBeenLastCalledWith(
+			'user-a',
+			'kicad',
+			active.id,
+			'replacement-secret'
+		);
+		await act(() => vi.advanceTimersByTimeAsync(1000));
+		expect(fetchIntegrationSetup).toHaveBeenLastCalledWith('user-a', 'kicad');
+
+		if (state === 'failed') expect(await screen.findByText('Disk is full.')).toBeTruthy();
+		expect(
+			await screen.findByRole('button', { name: installed ? 'Uninstall' : 'Install' })
+		).toHaveProperty('disabled', false);
+		expect(uninstallIntegration).not.toHaveBeenCalled();
+	}
+);
 
 it('waits for account preferences and preserves them when saving fails', async () => {
 	const { client } = mount(
@@ -226,11 +324,21 @@ it('installs and uninstalls a hybrid integration through one lifecycle action', 
 
 	let bundleState: IntegrationBundleStatus['state'] = 'notInstalled';
 
-	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () => {
+	const startIntegrationSetup = vi.fn<LocalApi['startIntegrationSetup']>(async () => {
 		bundleState = 'installed';
 
-		return supabaseBundle(bundleState);
+		return { id: 'supabase-setup', state: 'installing' };
 	});
+
+	const fetchIntegrationSetup = vi
+		.fn<LocalApi['fetchIntegrationSetup']>()
+		.mockResolvedValueOnce(null)
+		.mockResolvedValue({ id: 'supabase-setup', state: 'awaitingRemote' });
+
+	const completeIntegrationSetup = vi.fn<LocalApi['completeIntegrationSetup']>(async () => ({
+		id: 'supabase-setup',
+		state: 'completed'
+	}));
 
 	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => {
 		bundleState = 'notInstalled';
@@ -250,7 +358,12 @@ it('installs and uninstalls a hybrid integration through one lifecycle action', 
 
 	const { client } = mount(
 		async () => [supabaseBundle(bundleState)],
-		{ installIntegration, uninstallIntegration },
+		{
+			startIntegrationSetup,
+			fetchIntegrationSetup,
+			completeIntegrationSetup,
+			uninstallIntegration
+		},
 		[{ id: 'built-in:supabase', enabled: true }]
 	);
 
@@ -287,12 +400,15 @@ it('installs and uninstalls a hybrid integration through one lifecycle action', 
 	expect(await screen.findAllByRole('button', { name: 'Install' })).toHaveLength(1);
 
 	await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Install' })));
-	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+	expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase');
+	expect(addRemote).not.toHaveBeenCalled();
+	await act(() => vi.advanceTimersByTimeAsync(1000));
+	expect(fetchIntegrationSetup).toHaveBeenLastCalledWith('user-a', 'supabase');
 	expect(addRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
 	await waitFor(() =>
 		expect(startOAuth).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' })
 	);
-	expect(installIntegration.mock.invocationCallOrder[0]).toBeLessThan(
+	expect(startIntegrationSetup.mock.invocationCallOrder[0]).toBeLessThan(
 		addRemote.mock.invocationCallOrder[0]
 	);
 	expect(addRemote.mock.invocationCallOrder[0]).toBeLessThan(
@@ -300,9 +416,13 @@ it('installs and uninstalls a hybrid integration through one lifecycle action', 
 	);
 	expect(open).toHaveBeenCalledWith('about:blank', '_blank');
 	expect(replace).toHaveBeenCalledWith('https://auth.supabase.test/authorize');
+	expect(completeIntegrationSetup).not.toHaveBeenCalled();
 
 	await act(async () =>
 		client.registerQuery(api.mcpServers.listMine, [{ ...remote, status: 'connected' }])
+	);
+	await waitFor(() =>
+		expect(completeIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase', 'supabase-setup')
 	);
 	expect(await screen.findAllByRole('button', { name: 'Uninstall' })).toHaveLength(1);
 	expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
@@ -315,7 +435,9 @@ it('installs and uninstalls a hybrid integration through one lifecycle action', 
 	});
 });
 
-it('rolls back hybrid software when OAuth is cancelled', async () => {
+it('asks the host to cancel hybrid setup when OAuth is cancelled', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+
 	const supabaseBundle = (state: IntegrationBundleStatus['state']): IntegrationBundleStatus => ({
 		id: 'supabase',
 		name: 'Supabase',
@@ -326,9 +448,18 @@ it('rolls back hybrid software when OAuth is cancelled', async () => {
 		version: state === 'installed' ? '3.5.0' : null
 	});
 
-	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
-		supabaseBundle('installed')
-	);
+	const startIntegrationSetup = vi.fn<LocalApi['startIntegrationSetup']>(async () => ({
+		id: 'supabase-setup',
+		state: 'awaitingRemote'
+	}));
+
+	const cancelIntegrationSetup = vi.fn<LocalApi['cancelIntegrationSetup']>(async () => ({
+		id: 'supabase-setup',
+		state: 'failed',
+		error: 'Sign-in was canceled.'
+	}));
+
+	const completeIntegrationSetup = vi.fn<LocalApi['completeIntegrationSetup']>();
 
 	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () =>
 		supabaseBundle('notInstalled')
@@ -336,7 +467,12 @@ it('rolls back hybrid software when OAuth is cancelled', async () => {
 
 	const { client } = mount(
 		async () => [supabaseBundle('notInstalled')],
-		{ installIntegration, uninstallIntegration },
+		{
+			startIntegrationSetup,
+			cancelIntegrationSetup,
+			completeIntegrationSetup,
+			uninstallIntegration
+		},
 		[{ id: 'built-in:supabase', enabled: true }]
 	);
 
@@ -378,35 +514,40 @@ it('rolls back hybrid software when OAuth is cancelled', async () => {
 		vi.fn(() => popup)
 	);
 
-	const available = screen.getByRole('list', { name: 'Available integrations' });
-	await act(async () =>
-		fireEvent.click(await within(available).findByRole('button', { name: /^Supabase/ }))
-	);
-	fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+	await openAvailable('Supabase');
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	await act(async () => fireEvent.click(install));
 
 	await waitFor(() => {
-		expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+		expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase');
 		expect(addRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
 	});
 	await waitFor(() =>
 		expect(startOAuth).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' })
 	);
 	popup.closed = true;
+	await act(() => vi.advanceTimersByTimeAsync(500));
 	await waitFor(() => {
-		expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'supabase');
+		expect(cancelIntegrationSetup).toHaveBeenCalledWith('user-a', 'supabase', 'supabase-setup');
 	});
+	expect(uninstallIntegration).not.toHaveBeenCalled();
+	expect(completeIntegrationSetup).not.toHaveBeenCalled();
 	expect(removeRemote).toHaveBeenCalledWith({ integrationId: 'built-in:supabase' });
 	expect(close).toHaveBeenCalled();
-	expect(await screen.findByText('Sign-in was canceled.')).toBeTruthy();
+	expect(await screen.findAllByText('Sign-in was canceled.')).not.toHaveLength(0);
 	expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 });
 
-function githubBundle(state: IntegrationBundleStatus['state']): IntegrationBundleStatus {
+function cliBundle(
+	id: 'github' | 'vercel',
+	state: IntegrationBundleStatus['state']
+): IntegrationBundleStatus {
 	return {
-		id: 'github',
-		name: 'GitHub',
-		description: 'Use GitHub from this computer.',
+		id,
+		name: id === 'github' ? 'GitHub' : 'Vercel',
+		description: 'Use the CLI from this computer.',
 		state,
 		error: null,
 		updateAvailable: false,
@@ -414,88 +555,99 @@ function githubBundle(state: IntegrationBundleStatus['state']): IntegrationBundl
 	};
 }
 
-it('installs GitHub and starts device sign-in, then rolls both back when sign-in is canceled', async () => {
+it.each(['github', 'vercel'] as const)('cancels %s setup through the host', async (id) => {
 	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
-	let state: IntegrationBundleStatus['state'] = 'notInstalled';
 
-	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () => {
-		state = 'installed';
-
-		return githubBundle(state);
-	});
-
-	const uninstallIntegration = vi.fn<LocalApi['uninstallIntegration']>(async () => {
-		state = 'notInstalled';
-
-		return githubBundle(state);
-	});
-
-	const startConnectorSignIn = vi.fn<LocalApi['startConnectorSignIn']>(async () => ({
+	const startIntegrationSetup = vi.fn<LocalApi['startIntegrationSetup']>(async () => ({
+		id: 'cli-setup',
 		state: 'waiting',
-		url: 'https://github.com/login/device',
+		url: `https://${id}.com/login/device`,
 		code: 'WXYZ-9876'
 	}));
 
-	const cancelConnectorSignIn = vi.fn<LocalApi['cancelConnectorSignIn']>(async () => ({
-		state: 'idle'
+	const cancelIntegrationSetup = vi.fn<LocalApi['cancelIntegrationSetup']>(async () => ({
+		id: 'cli-setup',
+		state: 'failed',
+		error: 'Sign-in was cancelled.'
 	}));
 
-	mount(async () => [githubBundle(state)], {
-		installIntegration,
-		uninstallIntegration,
+	const { uninstallIntegration } = mount(async () => [cliBundle(id, 'notInstalled')], {
+		startIntegrationSetup,
+		cancelIntegrationSetup,
 		fetchGitHubStatus: async () => ({
 			install: { state: 'installed' },
 			cliVersion: '2.81.0',
 			hosts: [{ host: 'github.com', enabled: true, source: null, login: null, problem: null }]
 		}),
-		fetchConnectorSignIn: async () => ({ state: 'idle' }),
-		startConnectorSignIn,
-		cancelConnectorSignIn
+		fetchVercelStatus: async () => ({
+			install: { state: 'installed' },
+			version: '1.0.0',
+			account: { state: 'signedOut' }
+		})
 	});
 
-	await openAvailable('GitHub');
+	await openAvailable(id === 'github' ? 'GitHub' : 'Vercel');
 	const install = await screen.findByRole('button', { name: 'Install' });
 	await waitFor(() => expect(install).toHaveProperty('disabled', false));
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 	fireEvent.click(install);
 
 	expect(await screen.findByText('WXYZ-9876')).toBeTruthy();
-	expect(installIntegration).toHaveBeenCalledWith('user-a', 'github');
-	expect(startConnectorSignIn).toHaveBeenCalledWith('user-a', {
-		connector: 'github',
-		host: 'github.com'
-	});
-	expect(installIntegration.mock.invocationCallOrder[0]).toBeLessThan(
-		startConnectorSignIn.mock.invocationCallOrder[0]
-	);
+	expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', id);
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 
 	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-	await waitFor(() => expect(uninstallIntegration).toHaveBeenCalledWith('user-a', 'github'));
-	expect(cancelConnectorSignIn).toHaveBeenCalledWith('user-a', {
-		connector: 'github',
-		host: 'github.com'
-	});
-	expect(await screen.findByText('Sign-in was cancelled.')).toBeTruthy();
+	await waitFor(() =>
+		expect(cancelIntegrationSetup).toHaveBeenCalledWith('user-a', id, 'cli-setup')
+	);
+	expect(uninstallIntegration).not.toHaveBeenCalled();
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 });
 
-it('does not start GitHub sign-in when the account is already signed in', async () => {
-	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
-
-	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
-		githubBundle('installed')
+it.each([
+	['github', 'completed'],
+	['vercel', 'completed'],
+	['github', 'waiting'],
+	['vercel', 'waiting']
+] as const)('handles %s popup closure with host setup %s', async (id, state) => {
+	const popup = { location: { replace: vi.fn() }, close: vi.fn(), opener: window, closed: false };
+	vi.stubGlobal(
+		'open',
+		vi.fn(() => popup)
 	);
+	let installed = false;
 
-	const startConnectorSignIn = vi.fn<LocalApi['startConnectorSignIn']>(async () => ({
+	const waiting: IntegrationSetup = {
+		id: 'cli-setup',
 		state: 'waiting',
-		url: 'https://github.com/login/device',
+		url: `https://${id}.com/login/device`,
 		code: 'WXYZ-9876'
+	};
+
+	const startIntegrationSetup = vi.fn<LocalApi['startIntegrationSetup']>(async () => {
+		installed = state === 'completed';
+		popup.closed = true;
+
+		return waiting;
+	});
+
+	const fetchIntegrationSetup = vi
+		.fn<LocalApi['fetchIntegrationSetup']>(async () =>
+			installed ? { id: 'cli-setup', state: 'completed' } : waiting
+		)
+		.mockResolvedValueOnce(null);
+
+	const cancelIntegrationSetup = vi.fn<LocalApi['cancelIntegrationSetup']>(async () => ({
+		id: 'cli-setup',
+		state: 'failed',
+		error: 'Sign-in was cancelled.'
 	}));
 
-	mount(async () => [githubBundle('notInstalled')], {
-		installIntegration,
+	mount(async () => [cliBundle(id, installed ? 'installed' : 'notInstalled')], {
+		startIntegrationSetup,
+		fetchIntegrationSetup,
+		cancelIntegrationSetup,
 		fetchGitHubStatus: async () => ({
 			install: { state: 'installed' },
 			cliVersion: '2.81.0',
@@ -509,16 +661,28 @@ it('does not start GitHub sign-in when the account is already signed in', async 
 				}
 			]
 		}),
-		fetchConnectorSignIn: async () => ({ state: 'idle' }),
-		startConnectorSignIn
+		fetchVercelStatus: async () => ({
+			install: { state: 'installed' },
+			version: '1.0.0',
+			account: { state: 'signedIn', source: 'cli', login: 'octocat' }
+		})
 	});
 
-	await openAvailable('GitHub');
+	await openAvailable(id === 'github' ? 'GitHub' : 'Vercel');
 	const install = await screen.findByRole('button', { name: 'Install' });
 	await waitFor(() => expect(install).toHaveProperty('disabled', false));
 	fireEvent.click(install);
-	await waitFor(() => expect(installIntegration).toHaveBeenCalledWith('user-a', 'github'));
-	expect(startConnectorSignIn).not.toHaveBeenCalled();
-	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+	await waitFor(() => expect(startIntegrationSetup).toHaveBeenCalledWith('user-a', id));
+
+	if (state === 'completed') {
+		expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+		expect(cancelIntegrationSetup).not.toHaveBeenCalled();
+		expect(screen.queryByText('The sign-in window was closed.')).toBeNull();
+	} else {
+		expect(await screen.findByText('The sign-in window was closed.')).toBeTruthy();
+		expect(cancelIntegrationSetup).toHaveBeenCalledWith('user-a', id, 'cli-setup');
+		expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
+	}
+
 	expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
 });

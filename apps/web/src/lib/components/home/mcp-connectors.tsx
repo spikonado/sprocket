@@ -340,7 +340,11 @@ export function McpToolList({
 		status: tools,
 		setStatus: setTools,
 		loadError
-	} = usePolledStatus(fetchTools, noPolling, 'Could not load tools for this integration.');
+	} = usePolledStatus(
+		fetchTools,
+		(tools) => (remote && tools === null ? 2_000 : null),
+		'Could not load tools for this integration.'
+	);
 
 	const [saveError, setSaveError] = useState<string | null>(null);
 

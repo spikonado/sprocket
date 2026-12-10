@@ -211,6 +211,7 @@ impl Host {
             "cloudflare" => Some(self.cloudflare.as_ref()),
             "godot" => Some(self.godot.as_ref()),
             "vercel" => Some(self.vercel.as_ref()),
+            "aws" => Some(self.aws.as_ref()),
             "azure" => Some(self.azure.as_ref()),
             "google-cloud" => Some(self.google_cloud.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
@@ -244,6 +245,15 @@ impl Host {
     }
 
     pub async fn install_integration(&self, id: &str) -> anyhow::Result<()> {
+        let _operation = self.integration_setups.operation(id).await?;
+        anyhow::ensure!(
+            !self.integration_setups.active(id).await,
+            "Integration setup is still running."
+        );
+        self.install_integration_software(id).await
+    }
+
+    pub(crate) async fn install_integration_software(&self, id: &str) -> anyhow::Result<()> {
         let software = self.software_installer(id)?;
         let bundle = bundle(id).expect("software installer has a bundle");
         let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
@@ -251,6 +261,16 @@ impl Host {
     }
 
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
+        let _operation = self.integration_setups.operation(id).await?;
+        if self.integration_setups.active(id).await
+            && let Some(setup) = self.integration_setup(id).await
+        {
+            self.cancel_integration_setup(id, &setup.id).await?;
+        }
+        self.uninstall_integration_software(id).await
+    }
+
+    pub(crate) async fn uninstall_integration_software(&self, id: &str) -> anyhow::Result<()> {
         let software = self.software_installer(id)?;
         let bundle = bundle(id).expect("software installer has a bundle");
         let mut processes = self.local_mcp_processes.lock(&bundle.integration_id).await;

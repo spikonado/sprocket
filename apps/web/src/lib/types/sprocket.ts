@@ -256,6 +256,15 @@ export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | '
 	version: string | null;
 };
 
+export type IntegrationSetup = {
+	id: string;
+	state: 'installing' | 'signingIn' | 'waiting' | 'awaitingRemote' | 'completed' | 'failed';
+	url?: string;
+	code?: string | null;
+	inputPrompt?: string;
+	error?: string;
+};
+
 export type ToolPolicy = 'enabled' | 'ask' | 'disabled';
 
 /** Env and header values are write-only, so connectors list their names only. */
@@ -532,6 +541,27 @@ export type LocalApi = {
 	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
 	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	uninstallIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
+	startIntegrationSetup: (userId: string, integrationId: string) => Promise<IntegrationSetup>;
+	fetchIntegrationSetup: (
+		userId: string,
+		integrationId: string
+	) => Promise<IntegrationSetup | null>;
+	completeIntegrationSetup: (
+		userId: string,
+		integrationId: string,
+		setupId: string
+	) => Promise<IntegrationSetup>;
+	submitIntegrationSetupInput: (
+		userId: string,
+		integrationId: string,
+		setupId: string,
+		value: string
+	) => Promise<IntegrationSetup>;
+	cancelIntegrationSetup: (
+		userId: string,
+		integrationId: string,
+		setupId: string
+	) => Promise<IntegrationSetup>;
 	fetchMcpConnectors: (userId: string) => Promise<McpConnector[]>;
 	addMcpConnector: (userId: string, connector: NewMcpConnector) => Promise<McpConnector>;
 	removeMcpConnector: (userId: string, id: string) => Promise<void>;
