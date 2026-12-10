@@ -1,5 +1,7 @@
 use super::*;
-use crate::types::CompletionProvider::{Anthropic, Chatgpt, Openai, Openrouter, Spikonado, Vercel};
+use crate::types::CompletionProvider::{
+    Anthropic, Chatgpt, Claude, Openai, Openrouter, Spikonado, Vercel,
+};
 
 fn catalog() -> ModelCatalog {
     let mut catalog: ModelCatalog = serde_json::from_value(serde_json::json!({
@@ -78,6 +80,30 @@ fn new_threads_use_the_catalog_default_on_the_first_serving_provider() {
             .unwrap()
             .provider,
         Spikonado
+    );
+}
+
+#[test]
+fn claude_subscription_routes_without_models_dev_data() {
+    let mut catalog = catalog();
+    let model = &mut catalog.models[0];
+    model.id = "claude-opus-5-5".into();
+    model.route.provider_model_ids.clear();
+    let resolved = resolve_settings(
+        &catalog,
+        &[Claude],
+        None,
+        &SettingsOverrides {
+            model: Some("legacy-default".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(resolved.provider, Claude);
+    assert_eq!(resolved.service_tier, "standard");
+    assert_eq!(
+        Claude.model_id(&resolved.model, &catalog.models[0].route),
+        Some("claude-opus-5-5")
     );
 }
 
