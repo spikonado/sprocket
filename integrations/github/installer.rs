@@ -105,8 +105,13 @@ impl GitHubIntegration {
         self.sign_ins.cancel(host)
     }
 
-    pub async fn sign_out(&self, host: &str) -> anyhow::Result<()> {
-        let mut command = gh_command(&["auth", "logout", "--hostname", host]);
+    /// Signs out `user`, which gh needs when the host has more than one account.
+    pub async fn sign_out(&self, host: &str, user: Option<&str>) -> anyhow::Result<()> {
+        let mut args = vec!["auth", "logout", "--hostname", host];
+        if let Some(user) = user {
+            args.extend(["--user", user]);
+        }
+        let mut command = gh_command(&args);
         let output =
             tokio::time::timeout(SIGN_OUT_TIMEOUT, command.stderr(Stdio::piped()).output())
                 .await
@@ -164,7 +169,10 @@ impl Installer for GitHubIntegration {
                 // A gh account on a host the user turned off still counts, so its switch stays
                 // reachable.
                 ToolInstall::Installed
-                    if !github::status::cli_hosts().await.is_empty() || self.signed_in().await =>
+                    if github::status::cli_accounts()
+                        .await
+                        .is_ok_and(|accounts| !accounts.is_empty())
+                        || self.signed_in().await =>
                 {
                     SoftwareState::Installed
                 }
@@ -196,8 +204,8 @@ impl Software for GitHubIntegration {
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(async move {
             self.sign_ins.cancel_all().await;
-            for host in github::status::cli_hosts().await {
-                self.sign_out(&host).await?;
+            for (host, login) in github::status::cli_accounts().await? {
+                self.sign_out(&host, Some(&login)).await?;
             }
             Ok(())
         })

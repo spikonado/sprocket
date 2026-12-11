@@ -174,7 +174,7 @@ export function useIntegrationSetup({
 
 	const update = (change: Partial<Progress>) => setups.update(key, change);
 	const server = servers?.find((candidate) => candidate.integrationId === integrationId);
-	const softwareInstalled = !softwareId || bundle?.state === 'installed';
+	const softwareInstalled = softwareId ? bundle?.state === 'installed' : target.remote;
 	const installed = softwareInstalled && (!target.remote || server?.status === 'connected');
 	const loading = (softwareId !== null && !bundle) || (target.remote && servers === undefined);
 
@@ -227,6 +227,12 @@ export function useIntegrationSetup({
 		try {
 			({ authorizationUrl } = await startOAuth({ integrationId, client }));
 		} catch (caught) {
+			if (signal.aborted) {
+				await uninstallAll();
+
+				throw new Canceled();
+			}
+
 			const required =
 				caught instanceof ConvexError ? clientRequiredError.safeParse(caught.data) : null;
 
@@ -321,12 +327,16 @@ export function useIntegrationSetup({
 	}
 
 	async function cancel() {
-		setups.running.get(key)?.abort();
+		const running = setups.running.get(key);
+		running?.abort();
 
 		if (step.step === 'clientRequired') {
 			// Canceling a sign-in uninstalls what Install set up, as a failed one does.
 			update({ step: { step: 'uninstalling' } });
+		}
 
+		// A pending retry uninstalls once it stops and stays busy until then.
+		if (step.step === 'clientRequired' && !running) {
 			try {
 				await uninstallAll();
 			} catch (caught) {

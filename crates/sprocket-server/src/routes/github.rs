@@ -183,7 +183,7 @@ async fn sign_out_handler(
     state
         .host
         .github
-        .sign_out(&request.host()?)
+        .sign_out(&request.host()?, None)
         .await
         .map_err(|error| ApiError::internal_with("failed to sign out of GitHub", error))?;
     Ok(Json(state.host.github.status().await))
