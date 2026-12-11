@@ -305,9 +305,18 @@ export function useIntegrationSetup({
 		} catch (caught) {
 			if (caught instanceof Canceled) return;
 
+			if (!controller.signal.aborted) {
+				update({ error: caughtMessage.parse(caught) || `Couldn’t install ${target.name}.` });
+
+				return;
+			}
+
 			// A cancel that a failure overtook still uninstalls, as the canceled steps would have.
-			if (controller.signal.aborted) await uninstallAll().catch(() => undefined);
-			else update({ error: caughtMessage.parse(caught) || `Couldn’t install ${target.name}.` });
+			try {
+				await uninstallAll();
+			} catch (cleanup) {
+				update({ error: caughtMessage.parse(cleanup) || `Couldn’t uninstall ${target.name}.` });
+			}
 		} finally {
 			browser.closeUnused();
 			setups.running.delete(key);
