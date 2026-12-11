@@ -204,8 +204,8 @@ impl Host {
             for id in ids {
                 if bundle(&id).is_none() {
                     let _ = tokio::fs::remove_file(host.integration_setups.marker(&id)).await;
-                } else {
-                    host.roll_back(&id).await;
+                } else if let Err(error) = host.roll_back(&id).await {
+                    tracing::warn!("Integration {id} recovery failed: {error:#}");
                 }
                 host.integration_setups.set(&id, None);
             }
@@ -221,12 +221,7 @@ impl Host {
             // An unfinished sign-in's rollback that failed earlier still owes its uninstall, so
             // the update retries it instead of installing software that startup would remove.
             Some(_) if tokio::fs::try_exists(setups.marker(id)).await? => {
-                self.roll_back(id).await;
-                anyhow::ensure!(
-                    !tokio::fs::try_exists(setups.marker(id)).await?,
-                    "Couldn't finish removing {} after its sign-in didn't finish.",
-                    bundle.name
-                );
+                self.roll_back(id).await?;
                 setups.set(id, None);
                 return Ok(());
             }
@@ -261,7 +256,7 @@ impl Host {
         {
             Ok(steps) => steps,
             Err(error) => {
-                self.roll_back(id).await;
+                self.roll_back(id).await?;
                 return Err(error);
             }
         };
@@ -290,12 +285,18 @@ impl Host {
                         setups.set(id, failed);
                     }
                     Err(error) => {
-                        host.roll_back(id).await;
-                        let failed = (error != CANCELED).then_some(Setup::Failed {
-                            error,
-                            updating: false,
-                        });
-                        setups.set(id, failed);
+                        // A failed cleanup is reported even for a canceled sign-in.
+                        let error = match host.roll_back(id).await {
+                            Ok(()) => (error != CANCELED).then_some(error),
+                            Err(cleanup) => Some(format!("{cleanup:#}")),
+                        };
+                        setups.set(
+                            id,
+                            error.map(|error| Setup::Failed {
+                                error,
+                                updating: false,
+                            }),
+                        );
                     }
                 }
             });
@@ -315,7 +316,7 @@ impl Host {
                 Ok(())
             }
             Err(error) => {
-                self.roll_back(id).await;
+                self.roll_back(id).await?;
                 Err(anyhow::Error::new(error).context("Couldn't record the finished sign-in"))
             }
         }
@@ -323,15 +324,12 @@ impl Host {
 
     /// Uninstalls an integration whose sign-in didn't finish. Its marker stays when that fails,
     /// so the next start tries again.
-    async fn roll_back(&self, id: &str) {
-        match self.remove_software(id).await {
-            Ok(()) => {
-                let _ = tokio::fs::remove_file(self.integration_setups.marker(id)).await;
-            }
-            Err(error) => {
-                tracing::warn!("Couldn't remove {id} after its sign-in didn't finish: {error:#}");
-            }
-        }
+    async fn roll_back(&self, id: &str) -> anyhow::Result<()> {
+        self.remove_software(id)
+            .await
+            .context("Couldn't remove it after its sign-in didn't finish")?;
+        let _ = tokio::fs::remove_file(self.integration_setups.marker(id)).await;
+        Ok(())
     }
 
     async fn remove_software(&self, id: &str) -> anyhow::Result<()> {

@@ -431,7 +431,9 @@ export function IntegrationSetupAction({
 				<button
 					type="button"
 					className={installed ? secondaryButtonClass : primaryButtonClass}
-					disabled={loading || busy || !setup.canInstall || step.step === 'clientRequired'}
+					disabled={
+						loading || busy || (!installed && !setup.canInstall) || step.step === 'clientRequired'
+					}
 					onClick={() => void (installed ? setup.uninstall() : setup.install())}
 				>
 					{busy && (
