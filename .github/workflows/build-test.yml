@@ -82,6 +82,7 @@ jobs:
       - if: runner.os == 'Windows'
         uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
         with:
+          drive-size: 20GB
           workspace-copy: true
           env-mapping: |
             CARGO_HOME,{{ DEV_DRIVE }}/.cargo
