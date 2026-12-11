@@ -86,10 +86,6 @@ function section(state: InboxState, rows: Thread[]): InboxSectionData {
 	return { state, rows, loading: false, canLoadMore: false, loadMore() {} };
 }
 
-function demoInboxState(thread: Thread): InboxState {
-	return thread.status === 'running' ? 'working' : storedInbox(thread).state;
-}
-
 function waitingRun({ questionId, question, options, continueWith }: DemoQuestion): RunState {
 	return {
 		status: 'waiting',
@@ -189,10 +185,17 @@ export class DemoState implements Store<number> {
 			return INBOX_STATES.map((state) =>
 				section(
 					state,
-					roots.filter((thread) => demoInboxState(thread) === state)
+					roots.filter((thread) => this.#inboxState(thread) === state)
 				)
 			);
 		});
+	}
+
+	#inboxState(thread: Thread): InboxState {
+		const working =
+			thread.status === 'running' || this.treeSummary(thread._id).workingDescendantCount > 0;
+
+		return working ? 'working' : storedInbox(thread).state;
 	}
 
 	children(threadId: string): Thread[] {

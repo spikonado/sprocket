@@ -268,7 +268,17 @@ function parseRootCursor(cursor: string | undefined): RootListCursor {
 
 	if (separator < 0 || !state) throw new Error('Invalid cursor.');
 
-	return { state, cursor: cursor.slice(separator + 1) || null };
+	return { state, cursor: upgradeLegacyPosition(state, cursor.slice(separator + 1)) };
+}
+
+// Unsettled cursors from before `inbox.settledAt` joined the sort key lack that leading field.
+function upgradeLegacyPosition(state: RootListCursor['state'], position: string) {
+	if (!position) return null;
+	if (state !== 'unsettled') return position;
+
+	const key: unknown = JSON.parse(position);
+
+	return Array.isArray(key) && key.length === 3 ? JSON.stringify(['undefined', ...key]) : position;
 }
 
 function formatRootCursor(position: RootListCursor) {
