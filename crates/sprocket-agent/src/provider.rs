@@ -1310,13 +1310,6 @@ async fn run_with_completion_model(
                             Some(Err(error)) => {
                                 let source = current_usage_source!();
                                 let failed_usage = source.failed_claude_call(&error);
-                                if let Some(usage) = &failed_usage
-                                    && let Err(error) = runtime.record_model_call(
-                                        &request.run_id, &request.claim_id, observed_calls, usage,
-                                    ).await
-                                {
-                                    break 'agent_run transcript_error(error);
-                                }
                                 generation_tracker.capture_failure(
                                     &source,
                                     current_reasoning_effort!(),
@@ -1324,6 +1317,13 @@ async fn run_with_completion_model(
                                     failed_usage.as_ref(),
                                     &error,
                                 );
+                                if let Some(usage) = &failed_usage
+                                    && let Err(error) = runtime.record_model_call(
+                                        &request.run_id, &request.claim_id, observed_calls, usage,
+                                    ).await
+                                {
+                                    break 'agent_run transcript_error(error);
+                                }
                                 if let Some(handoff_history) = context_handoff_hook.take_handoff_history() {
                                     history = handoff_history;
                                     prompt = handoff_prompt();

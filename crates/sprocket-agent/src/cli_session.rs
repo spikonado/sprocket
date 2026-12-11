@@ -588,6 +588,8 @@ struct TurnStream<C: Cli> {
     state: OwnedMutexGuard<RunState<C::Process>>,
     turn: Turn,
     resumed: bool,
+    /// The CLI can exit after its tool_use delta, before it takes the answers.
+    answered_tools: bool,
     started: bool,
     finished: bool,
     tool_uses: Vec<String>,
@@ -606,6 +608,7 @@ impl<C: Cli> TurnStream<C> {
             resume.as_ref(),
         );
         let resumed = matches!(planned, Plan::Resume { .. });
+        let answered_tools = matches!(planned, Plan::AnswerTools(_));
         match planned {
             Plan::AnswerTools(results) => {
                 let session = state
@@ -655,6 +658,7 @@ impl<C: Cli> TurnStream<C> {
             state,
             turn,
             resumed,
+            answered_tools,
             started: false,
             finished: false,
             tool_uses: Vec::new(),
@@ -696,7 +700,7 @@ impl<C: Cli> TurnStream<C> {
                     }
                 }
                 Event::TurnEnd { error } => return Some(self.fail(&error)),
-                Event::Exited(reason) if !self.started && self.resumed => {
+                Event::Exited(reason) if !self.started && (self.resumed || self.answered_tools) => {
                     if let Some(frame) = self.restart_fresh(&reason) {
                         return Some(frame);
                     }
@@ -761,6 +765,7 @@ impl<C: Cli> TurnStream<C> {
             C::NAME
         );
         self.resumed = false;
+        self.answered_tools = false;
         if let Err(error) = spawn_fresh(&self.run, &mut self.state, &self.turn) {
             return Some(self.fail(&error_event(C::ERROR_CODE, &format!("{error:#}"))));
         }
