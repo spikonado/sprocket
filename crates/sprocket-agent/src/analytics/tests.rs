@@ -187,6 +187,11 @@ fn model_failures_are_reported_only_when_sprocket_is_at_fault() {
     ] {
         assert!(reportable_model_failure(error));
     }
+    // Rig relays a stream's unparsable reply as a report rather than the typed error.
+    let relayed = PromptError::Report(
+        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()).report(),
+    );
+    assert!(is_reportable_model_failure(&relayed, None));
     for error in [
         ProviderError::from(rig::http_client::Error::transient(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
@@ -247,6 +252,10 @@ fn run_failures_split_sprocket_faults_from_user_states() {
     )));
     assert!(is_sprocket_run_fault(&unparsable));
     assert!(!is_reportable_run_failure(&unparsable));
+    let relayed = anyhow!(PromptError::Report(
+        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()).report()
+    ));
+    assert!(!is_reportable_run_failure(&relayed));
     let interrupted = anyhow!(PromptError::Provider(ProviderError::from(
         rig::http_client::Error::transient(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
