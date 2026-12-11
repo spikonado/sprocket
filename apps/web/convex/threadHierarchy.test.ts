@@ -47,6 +47,10 @@ async function summary(t: Backend, threadId: Id<'threadRecords'>) {
 	});
 }
 
+async function inbox(t: Backend, threadId: Id<'threadRecords'>) {
+	return (await t.run((ctx) => ctx.db.get('threadRecords', threadId)))?.inbox;
+}
+
 describe('thread hierarchy', () => {
 	it('maintains complete wide-tree counts and any-depth activity without changing root ordering', async () => {
 		const t = initConvexTest();
@@ -96,6 +100,7 @@ describe('thread hierarchy', () => {
 		});
 		const after = await t.run((ctx) => ctx.db.get('threadRecords', threadId));
 		expect(after?.archivedAt).toBeUndefined();
+		expect(after?.inbox).toEqual({ state: 'unsettled' });
 		expect(after?.lastMessageAt).toBe(before?.lastMessageAt);
 		await expect(asUser.mutation(api.threads.settle, { threadId })).rejects.toThrow(/active work/);
 
@@ -372,6 +377,7 @@ describe('thread hierarchy', () => {
 		});
 		expect((await summary(t, queued)).workingDescendantCount).toBe(1);
 		expect((await summary(t, running)).workingDescendantCount).toBe(0);
+		expect(await inbox(t, threadId)).toEqual({ state: 'working' });
 
 		const transition = (runId: Id<'runs'>, status: Doc<'runs'>['status']) =>
 			t.run(async (ctx) => {
@@ -406,6 +412,34 @@ describe('thread hierarchy', () => {
 			descendantsActive: false,
 			waitingForInput: false
 		});
+		expect(await inbox(t, threadId)).toEqual({ state: 'unsettled' });
+
+		await asUser.mutation(api.threads.settle, { threadId });
+
+		const rootRun = await t.run(async (ctx) => {
+			const runId = await changeThreadActivity(ctx, threadId, () =>
+				ctx.db.insert('runs', {
+					threadId,
+					userId: 'user_alice',
+					submissionId: 'root-run',
+					status: 'queued',
+					executionSecretHash: 'fixture',
+					selectedModel: 'gpt-5.6-sol',
+					reasoningEffort: 'high',
+					fastMode: false
+				})
+			);
+
+			await setRunAndThreadStatus(ctx, (await ctx.db.get('runs', runId))!, 'running');
+
+			return runId;
+		});
+
+		const working = await t.run((ctx) => ctx.db.get('threadRecords', threadId));
+		expect(working?.inbox).toEqual({ state: 'working' });
+		expect(working?.archivedAt).toBeUndefined();
+		await transition(rootRun, 'completed');
+		expect(await inbox(t, threadId)).toEqual({ state: 'unsettled' });
 
 		const beforeTerminalTransition = await t.run((ctx) =>
 			ctx.db.query('threadHierarchyStates').collect()

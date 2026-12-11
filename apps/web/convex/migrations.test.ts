@@ -623,6 +623,39 @@ test('run backfills missing completion providers as spikonado', async () => {
 	vi.useRealTimers();
 });
 
+test('run backfills root inbox states from settlement and current work', async () => {
+	vi.useFakeTimers();
+	const t = initConvexTest();
+	const ids = [];
+
+	for (let i = 0; i < 4; i += 1) ids.push(await seedThreadRecord(t, 'user_alice', 'alpha'));
+	const [unsettled, settled, working, child] = ids;
+	await t.run(async (ctx) => {
+		await ctx.db.patch('threadRecords', settled, { archivedAt: 5 });
+		await ctx.db.patch('threadRecords', working, { status: 'running' });
+		await ctx.db.patch('threadRecords', child, { parentThreadId: unsettled });
+	});
+
+	await t.mutation(internal.migrations.run, {});
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+	const inboxes = await t.run(async (ctx) =>
+		Promise.all(
+			[unsettled, settled, working, child].map(
+				async (id) => (await ctx.db.get('threadRecords', id))?.inbox ?? null
+			)
+		)
+	);
+
+	expect(inboxes).toEqual([
+		{ state: 'unsettled' },
+		{ state: 'settled', settledAt: 5 },
+		{ state: 'working' },
+		null
+	]);
+	vi.useRealTimers();
+});
+
 test('run removes the retired conversation sharing preference', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();
