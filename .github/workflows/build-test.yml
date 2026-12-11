@@ -74,28 +74,43 @@ jobs:
       matrix:
         os: [macos-latest, windows-2022]
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7.0.1
+      # NTFS and Defender slow Cargo's many small files, so Windows builds on a Dev Drive.
+      - if: runner.os == 'Windows'
+        uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        with:
+          drive-size: 20GB
+          workspace-copy: true
+          env-mapping: |
+            CARGO_HOME,{{ DEV_DRIVE }}/.cargo
+            RUSTUP_HOME,{{ DEV_DRIVE }}/.rustup
       - run: rustup toolchain install
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
       - name: Clippy native server
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
         run: cargo clippy --locked -p sprocket-server -- -D warnings
-      - name: Test native credential storage
-        run: cargo test --locked -p sprocket-host native_auth::credentials::tests
-      - name: Test private file permissions
-        run: cargo test --locked -p sprocket-host profile::tests
-      - name: Test workspace patch replacement
-        run: cargo test --locked -p sprocket-workspace patch::tests
-      - name: Test workspace command shells
-        run: cargo test --locked -p sprocket-workspace command_shell
-      - name: Test failed command launch cleanup
-        run: cargo test --locked -p sprocket-workspace commands::tests::failed_process_launch
-      - name: Test zombie process group cleanup
-        run: cargo test --locked -p sprocket-workspace commands::tests::stopping_a_process_group_of_only_zombies
-      - name: Test command container cleanup
-        run: cargo test --locked -p sprocket-workspace commands::tests::container_kill
-      - name: Test pinned tool installs
-        run: cargo test --locked -p sprocket-host -- tool_install::tests python_install::tests gh_install::tests git_install::tests
+      # One invocation resolves features once, so no crate compiles twice.
+      - name: Test native platform behavior
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
+        run: >-
+          cargo test --locked --lib -p sprocket-host -p sprocket-workspace --
+          native_auth::credentials::tests
+          profile::tests
+          tool_install::tests
+          python_install::tests
+          gh_install::tests
+          git_install::tests
+          patch::tests
+          command_shell
+          commands::tests::failed_process_launch
+          commands::tests::stopping_a_process_group_of_only_zombies
+          commands::tests::container_kill
 
   web:
     needs: changes
@@ -143,9 +158,12 @@ jobs:
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      # nextest runs test binaries in parallel but skips doctests.
       - name: Cargo test
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
-        run: cargo test --locked
+        run: |
+          cargo nextest run --locked --workspace
+          cargo test --locked --workspace --doc
 
   # The one check the ruleset requires. A skipped matrix job reports under its unexpanded name,
   # and jobs skipped because `changes` failed would pass on their own.
