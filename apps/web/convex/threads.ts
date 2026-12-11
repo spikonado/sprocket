@@ -274,6 +274,7 @@ function parseRootCursor(cursor: string | undefined): RootListCursor {
 // Unsettled cursors from before `inbox.settledAt` joined the sort key lack that leading field.
 function upgradeLegacyPosition(state: RootListCursor['state'], position: string) {
 	if (!position) return null;
+
 	if (state !== 'unsettled') return position;
 
 	const key: unknown = JSON.parse(position);
