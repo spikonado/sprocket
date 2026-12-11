@@ -6,7 +6,6 @@ use std::time::Duration;
 use anyhow::{Context, ensure};
 use futures::future::BoxFuture;
 use serde::Serialize;
-use sprocket_workspace::github::CredentialSource;
 use sprocket_workspace::github::status::GitHubStatus;
 use sprocket_workspace::github::{self, GitHubSettings, PUBLIC_HOST, gh_command};
 
@@ -162,7 +161,13 @@ impl Installer for GitHubIntegration {
             match self.gh.install_state().await {
                 ToolInstall::Installing => SoftwareState::Installing,
                 ToolInstall::Failed { error } => SoftwareState::Retry { error },
-                ToolInstall::Installed if self.signed_in().await => SoftwareState::Installed,
+                // A gh account on a host the user turned off still counts, so its switch stays
+                // reachable.
+                ToolInstall::Installed
+                    if !github::status::cli_hosts().await.is_empty() || self.signed_in().await =>
+                {
+                    SoftwareState::Installed
+                }
                 ToolInstall::Installed | ToolInstall::NotInstalled => SoftwareState::NotInstalled,
             }
         })
@@ -191,10 +196,8 @@ impl Software for GitHubIntegration {
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(async move {
             self.sign_ins.cancel_all().await;
-            for host in github::status::status().await.hosts {
-                if matches!(host.source, Some(CredentialSource::GitHubCli)) {
-                    self.sign_out(&host.host).await?;
-                }
+            for host in github::status::cli_hosts().await {
+                self.sign_out(&host).await?;
             }
             Ok(())
         })

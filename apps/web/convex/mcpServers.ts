@@ -639,7 +639,9 @@ export const consumeOAuthState = internalMutation({
 		await ctx.db.delete('mcpOAuthStates', pending._id);
 		const server = await findServer(ctx, pending.userId, pending.integrationId);
 
-		return pending.expiresAt > Date.now() && server
+		// A server added after this sign-in started is a reinstall, which a stale callback must
+		// neither connect nor remove.
+		return pending.expiresAt > Date.now() && server && server._creationTime < pending._creationTime
 			? { pending, serverName: serverName(server) }
 			: null;
 	}

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use futures::future::join_all;
@@ -15,6 +15,9 @@ use crate::integration::{Bundle, BundleStatus, Login, SetupState, Software, bund
 use crate::tool_install::SoftwareState;
 
 const ACCOUNT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a passed account check is trusted, so a CLI that signs out elsewhere stops being
+/// offered to agents.
+const SIGNED_IN_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// Install takes an integration from nothing to signed in. A sign-in that fails, is canceled,
 /// or is cut short by a restart uninstalls the integration again.
@@ -29,8 +32,8 @@ pub struct IntegrationSetups {
 struct SetupProgress {
     /// Setups between the Install click and the start of their sign-in.
     installing: HashSet<String>,
-    /// Integrations whose account check passed since they were installed.
-    signed_in: HashSet<String>,
+    /// When each integration's account check last passed.
+    signed_in: HashMap<String, Instant>,
     errors: HashMap<String, String>,
 }
 
@@ -52,7 +55,14 @@ impl IntegrationSetups {
     }
 
     pub(crate) fn remember_signed_in(&self, id: &str) {
-        self.lock().signed_in.insert(id.to_string());
+        self.lock().signed_in.insert(id.to_string(), Instant::now());
+    }
+
+    fn recently_signed_in(&self, id: &str) -> bool {
+        self.lock()
+            .signed_in
+            .get(id)
+            .is_some_and(|checked| checked.elapsed() < SIGNED_IN_TTL)
     }
 
     fn fail(&self, id: &str, error: String) {
@@ -127,6 +137,9 @@ impl Host {
         };
         installer.ready().await
             && match &bundle.login {
+                // GitHub's readiness already requires a signed-in host, Enterprise ones included,
+                // while its login check covers only github.com.
+                Some(_) if bundle.id == "github" => true,
                 Some(login) => self.signed_in(bundle, login).await,
                 None => true,
             }
@@ -144,30 +157,45 @@ impl Host {
         if ids.is_empty() {
             return;
         }
+        // Installs of these wait until recovery is done, so it can't remove a new install.
+        self.integration_setups
+            .lock()
+            .installing
+            .extend(ids.iter().cloned());
         let host = self.clone();
         tokio::spawn(async move {
             for id in ids {
-                if bundle(&id).is_some()
-                    && let Err(error) = host.uninstall_integration(&id).await
-                {
-                    tracing::warn!("Couldn't remove {id} after an interrupted sign-in: {error:#}");
-                    continue;
+                if bundle(&id).is_none() {
+                    let _ = tokio::fs::remove_file(host.integration_setups.marker(&id)).await;
+                } else {
+                    host.roll_back(&id).await;
                 }
-                let _ = tokio::fs::remove_file(host.integration_setups.marker(&id)).await;
+                host.integration_setups.lock().installing.remove(&id);
             }
         });
     }
 
     async fn set_up(&self, bundle: &'static Bundle) -> anyhow::Result<()> {
         let (_, software) = software_bundle(self, &bundle.id)?;
-        {
-            let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
-            software.install_or_update().await?;
-        }
         let Some(login) = &bundle.login else {
-            return Ok(());
+            let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
+            return software.install_or_update().await;
         };
+        // Written before installing, so a restart before sign-in finishes uninstalls it.
+        let marker = self.integration_setups.marker(&bundle.id);
+        tokio::fs::create_dir_all(&self.integration_setups.markers).await?;
+        tokio::fs::write(&marker, []).await?;
+        let installed = {
+            let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
+            software.install_or_update().await
+        };
+        if let Err(error) = installed {
+            // The installer reports its own failure and cleans up a partial install.
+            let _ = tokio::fs::remove_file(&marker).await;
+            return Err(error);
+        }
         if self.signed_in(bundle, login).await {
+            let _ = tokio::fs::remove_file(&marker).await;
             return Ok(());
         }
         let steps = match login
@@ -178,13 +206,10 @@ impl Host {
         {
             Ok(steps) => steps,
             Err(error) => {
-                self.uninstall_integration(&bundle.id).await?;
+                self.roll_back(&bundle.id).await;
                 return Err(error);
             }
         };
-        let marker = self.integration_setups.marker(&bundle.id);
-        tokio::fs::create_dir_all(&self.integration_setups.markers).await?;
-        tokio::fs::write(&marker, []).await?;
         let host = self.clone();
         self.integration_setups.sign_ins.start(
             &bundle.id,
@@ -198,31 +223,35 @@ impl Host {
                         if id == "github" {
                             sprocket_workspace::github::forget_cached_credentials();
                         }
+                        let _ = tokio::fs::remove_file(host.integration_setups.marker(id)).await;
                     }
                     Err(error) => {
-                        if let Err(error) = host.uninstall_integration(id).await {
-                            tracing::warn!(
-                                "Couldn't remove {id} after its sign-in failed: {error:#}"
-                            );
-                        }
+                        host.roll_back(id).await;
                         if error != CANCELED {
                             host.integration_setups.fail(id, error);
                         }
                     }
                 }
-                let _ = tokio::fs::remove_file(marker).await;
             },
         );
         Ok(())
     }
 
+    /// Uninstalls an integration whose sign-in didn't finish. Its marker stays when that fails,
+    /// so the next start tries again.
+    async fn roll_back(&self, id: &str) {
+        match self.uninstall_integration(id).await {
+            Ok(()) => {
+                let _ = tokio::fs::remove_file(self.integration_setups.marker(id)).await;
+            }
+            Err(error) => {
+                tracing::warn!("Couldn't remove {id} after its sign-in didn't finish: {error:#}");
+            }
+        }
+    }
+
     async fn signed_in(&self, bundle: &Bundle, login: &Login) -> bool {
-        if self
-            .integration_setups
-            .lock()
-            .signed_in
-            .contains(&bundle.id)
-        {
+        if self.integration_setups.recently_signed_in(&bundle.id) {
             return true;
         }
         let Ok(mut command) = cli_command(self, bundle, &login.check) else {
@@ -233,13 +262,20 @@ impl Host {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);
-        let signed_in = tokio::time::timeout(ACCOUNT_CHECK_TIMEOUT, command.status())
-            .await
-            .is_ok_and(|status| status.is_ok_and(|status| status.success()));
-        if signed_in {
-            self.integration_setups.remember_signed_in(&bundle.id);
-        }
-        signed_in
+        let setups = self.integration_setups.clone();
+        let id = bundle.id.clone();
+        // Runs on its own task, so a caller with a shorter deadline still caches the result.
+        tokio::spawn(async move {
+            let signed_in = tokio::time::timeout(ACCOUNT_CHECK_TIMEOUT, command.status())
+                .await
+                .is_ok_and(|status| status.is_ok_and(|status| status.success()));
+            if signed_in {
+                setups.remember_signed_in(&id);
+            }
+            signed_in
+        })
+        .await
+        .unwrap_or(false)
     }
 
     async fn bundle_status(

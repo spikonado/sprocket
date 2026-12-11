@@ -17,6 +17,12 @@ export function waitForServer(
 	{ signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number } = {}
 ) {
 	return new Promise<RemoteMcpServer | undefined | 'timeout'>((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(signal.reason);
+
+			return;
+		}
+
 		const watch = convex.watchQuery(api.mcpServers.listMine, {});
 
 		const timer =

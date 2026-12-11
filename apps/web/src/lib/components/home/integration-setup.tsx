@@ -78,7 +78,7 @@ class Canceled extends Error {}
 const IDLE: Progress = { step: { step: 'idle' }, error: null };
 
 /**
- * In-flight setups, keyed by integration ID. They outlive the component that started them,
+ * In-flight setups, keyed by account and integration ID. They outlive the component that started them,
  * so the list row, the detail panel, and an agent's question all show the same setup.
  */
 const setups = {
@@ -162,14 +162,17 @@ export function useIntegrationSetup({
 	const startOAuth = useAction(api.mcpServers.startOAuth);
 	const removeServer = useAction(api.mcpServers.remove);
 	const setEnabled = useMutation(api.integrations.setEnabled);
-	const { integrationId, softwareId } = target;
+	const { integrationId } = target;
+	// Without Sprocket on this computer, only the account-level remote server can be managed.
+	const softwareId = localApi ? target.softwareId : null;
+	const key = `${userId}:${integrationId}`;
 
 	const { step, error } = useSyncExternalStore(
 		setups.subscribe,
-		() => setups.progress.get(integrationId) ?? IDLE
+		() => setups.progress.get(key) ?? IDLE
 	);
 
-	const update = (change: Partial<Progress>) => setups.update(integrationId, change);
+	const update = (change: Partial<Progress>) => setups.update(key, change);
 	const server = servers?.find((candidate) => candidate.integrationId === integrationId);
 	const softwareInstalled = !softwareId || bundle?.state === 'installed';
 	const installed = softwareInstalled && (!target.remote || server?.status === 'connected');
@@ -227,10 +230,22 @@ export function useIntegrationSetup({
 			const required =
 				caught instanceof ConvexError ? clientRequiredError.safeParse(caught.data) : null;
 
-			if (!required?.success) throw caught;
+			if (!required?.success) {
+				// A rejected client stays correctable in its form; Cancel there uninstalls.
+				if (!client) await uninstallAll();
+
+				throw caught;
+			}
+
 			update({ step: { step: 'clientRequired', callbackUrl: required.data.callbackUrl ?? null } });
 
 			return;
+		}
+
+		if (signal.aborted) {
+			await uninstallAll();
+
+			throw new Canceled();
 		}
 
 		browser.show(authorizationUrl);
@@ -265,9 +280,9 @@ export function useIntegrationSetup({
 	}
 
 	async function install(options: { window?: Window | null; client?: OAuthClient } = {}) {
-		if (setups.running.has(integrationId)) return;
+		if (setups.running.has(key)) return;
 		const controller = new AbortController();
-		setups.running.set(integrationId, controller);
+		setups.running.set(key, controller);
 		const browser = signInBrowser(options.window);
 
 		// A retry with an OAuth client keeps its form, so a rejected client can be corrected.
@@ -286,8 +301,8 @@ export function useIntegrationSetup({
 			}
 		} finally {
 			browser.closeUnused();
-			setups.running.delete(integrationId);
-			const current = setups.progress.get(integrationId)?.step;
+			setups.running.delete(key);
+			const current = setups.progress.get(key)?.step;
 
 			if (current?.step !== 'clientRequired') update({ step: { step: 'idle' } });
 		}
@@ -306,9 +321,20 @@ export function useIntegrationSetup({
 	}
 
 	async function cancel() {
-		setups.running.get(integrationId)?.abort();
+		setups.running.get(key)?.abort();
 
-		if (step.step === 'clientRequired') update({ step: { step: 'idle' } });
+		if (step.step === 'clientRequired') {
+			// Canceling a sign-in uninstalls what Install set up, as a failed one does.
+			update({ step: { step: 'uninstalling' } });
+
+			try {
+				await uninstallAll();
+			} catch (caught) {
+				update({ error: caughtMessage.parse(caught) || `Couldn’t uninstall ${target.name}.` });
+			} finally {
+				update({ step: { step: 'idle' } });
+			}
+		}
 
 		if (softwareId && bundle?.state === 'signingIn') {
 			try {
@@ -333,7 +359,7 @@ export function useIntegrationSetup({
 		busy,
 		step,
 		error,
-		canInstall: !softwareId || localApi !== null,
+		canInstall: !target.softwareId || localApi !== null,
 		install,
 		uninstall,
 		cancel,

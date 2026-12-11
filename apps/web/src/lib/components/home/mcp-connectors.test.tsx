@@ -855,6 +855,41 @@ it('connects X with a Native App client ID and no client secret', async () => {
 	expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
 });
 
+it('uninstalls a catalog server when its OAuth client form is canceled', async () => {
+	const entry = remoteMcpIntegration('built-in:linear');
+
+	if (!entry) throw new Error('Missing catalog entry.');
+	const convex = client();
+
+	const server = remoteServer({
+		integrationId: entry.integrationId,
+		name: undefined,
+		url: entry.url
+	});
+
+	convex.handleAction(api.mcpServers.add, async () => null);
+	const remove = vi.fn(async () => null);
+	convex.handleAction(api.mcpServers.remove, remove);
+
+	convex.handleAction(api.mcpServers.startOAuth, async () => {
+		throw new ConvexError({ code: 'client_required', message: 'Enter your client ID.' });
+	});
+
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
+	renderConnectors(convex, null);
+	fireEvent.change(screen.getByRole('searchbox', { name: 'Search integrations' }), {
+		target: { value: entry.name }
+	});
+	fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${entry.name}`) }));
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
+	expect(await screen.findByLabelText('Client ID')).toBeTruthy();
+	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	await waitFor(() =>
+		expect(remove).toHaveBeenCalledExactlyOnceWith({ integrationId: entry.integrationId })
+	);
+});
+
 it.each(['oauth', 'none'] as const)(
 	'settles a catalog request after its %s connection completes',
 	async (auth) => {

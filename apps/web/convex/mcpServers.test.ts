@@ -291,7 +291,7 @@ describe('remote MCP servers', () => {
 		expect(await t.run((ctx) => ctx.db.query('mcpOAuthStates').collect())).toEqual([]);
 	});
 
-	it('uninstalls a server whose first sign-in fails, but keeps a connected one', async () => {
+	it('uninstalls a server whose first sign-in fails, but keeps a connected or reinstalled one', async () => {
 		stubVault(oauthServer({ client_id_metadata_document_supported: true }).handler);
 		const t = initConvexTest();
 		const asUser = t.withIdentity({ subject: USER });
@@ -308,6 +308,15 @@ describe('remote MCP servers', () => {
 		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([
 			expect.objectContaining({ integrationId: 'notion', status: 'connected' })
 		]);
+
+		await seedServer(t, 'linear');
+		const stale = (await startOAuth(t, 'linear')).get('state')!;
+		await asUser.action(api.mcpServers.remove, { integrationId: 'linear' });
+		await seedServer(t, 'linear');
+		expect((await t.fetch(`/oauth/mcp/callback?state=${stale}&iss=${ISSUER}`)).status).toBe(400);
+		expect(await asUser.query(api.mcpServers.listMine, {})).toContainEqual(
+			expect.objectContaining({ integrationId: 'linear', status: 'needs_auth' })
+		);
 	});
 
 	describe('issueCredential', () => {

@@ -698,6 +698,17 @@ export function RequestedConnectorSetup({
 		addedRemoteId ? server.integrationId === addedRemoteId : server.url === requestedUrl
 	);
 
+	const [sawAdded, setSawAdded] = useState(false);
+
+	if (addedRemoteId && remote && !sawAdded) setSawAdded(true);
+
+	// A failed or canceled sign-in removes the server, so the form can install it again.
+	if (sawAdded && remoteServers !== undefined && !remote) {
+		setSawAdded(false);
+		setAddedConnector(null);
+		setInstallWindow(undefined);
+	}
+
 	const names = secretNames(connector);
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [id, setId] = useState(() => integrationSlug(connector.name));

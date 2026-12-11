@@ -230,7 +230,10 @@ function ConnectorList({
 }) {
 	const [query, setQuery] = useState('');
 	const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
-	const loading = mcp.remote === undefined || (localApi !== null && bundles === null);
+
+	// A failed bundle load shows its error but still lists the catalog.
+	const loading =
+		mcp.remote === undefined || (localApi !== null && bundles === null && loadError === null);
 
 	const catalog = integrationCatalog.map((entry) => ({
 		entry,

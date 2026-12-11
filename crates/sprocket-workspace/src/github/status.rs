@@ -138,6 +138,15 @@ fn parse_cli_version(output: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// Hosts that gh has stored accounts for, whether or not Sprocket uses them.
+pub async fn cli_hosts() -> Vec<String> {
+    credentials::gh_output(&["auth", "status", "--json", "hosts"])
+        .await
+        .as_deref()
+        .map(parse_cli_hosts)
+        .unwrap_or_default()
+}
+
 /// Hosts from `gh auth status --json hosts`, which gh has had since 2.81.
 /// Older versions reject the flag, so they only show the hosts known otherwise.
 fn parse_cli_hosts(output: &str) -> Vec<String> {

@@ -213,16 +213,17 @@ impl DeviceSignIns {
             tokio::spawn(forward_lines(stderr, lines));
         }
         let mut last_line = None;
+        let mut read = |line: String| {
+            if prompt.read(&line)
+                && let Some(status) = prompt.status(watch.accepts_code)
+            {
+                self.update(&watch.key, watch.id, status);
+            }
+            keep_last_line(&mut last_line, &line);
+        };
         let exit = loop {
             tokio::select! {
-                Some(line) = output.recv() => {
-                    if prompt.read(&line)
-                        && let Some(status) = prompt.status(watch.accepts_code)
-                    {
-                        self.update(&watch.key, watch.id, status);
-                    }
-                    keep_last_line(&mut last_line, &line);
-                }
+                Some(line) = output.recv() => read(line),
                 exit = child.wait() => break exit,
                 _ = &mut *canceled => {
                     let _ = child.kill().await;
@@ -231,14 +232,13 @@ impl DeviceSignIns {
             }
         };
         watch.stdin.lock().await.take();
+        // A step can exit right after printing the URL that the next step waits on.
+        while let Ok(Some(line)) = tokio::time::timeout(FINAL_OUTPUT_WAIT, output.recv()).await {
+            read(line);
+        }
         match exit {
             Ok(status) if status.success() => Ok(()),
             Ok(status) => {
-                while let Ok(Some(line)) =
-                    tokio::time::timeout(FINAL_OUTPUT_WAIT, output.recv()).await
-                {
-                    keep_last_line(&mut last_line, &line);
-                }
                 Err(last_line.unwrap_or_else(|| format!("Signing in exited with {status}.")))
             }
             Err(error) => Err(format!("Signing in failed: {error}")),
