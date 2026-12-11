@@ -116,8 +116,12 @@ async fn restart_uninstalls_an_interrupted_sign_in() {
 
     host.recover_integration_setups();
     assert!(
-        !host.integration_setups.claim("railway"),
+        !host.integration_setups.claim("railway", &host.lifetime),
         "an Install during recovery could be removed by it"
+    );
+    assert!(
+        host.request_restart().is_err(),
+        "a restart during recovery would leave it unfinished"
     );
 
     assert_eq!(settled(&host, "railway").await, SetupState::NotInstalled);

@@ -12,6 +12,7 @@ use tokio::process::Command;
 use crate::Host;
 use crate::device_sign_in::{CANCELED, DeviceSignIns, SignInStatus};
 use crate::integration::{Bundle, BundleStatus, Login, SetupState, Software, bundle, bundles};
+use crate::lifetime::HostLifetime;
 use crate::tool_install::SoftwareState;
 
 const ACCOUNT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -63,16 +64,18 @@ impl IntegrationSetups {
         };
     }
 
-    /// Claims the integration for a new setup, unless one is already running.
-    fn claim(&self, id: &str) -> bool {
+    /// Claims the integration for a new setup, unless one is already running or Sprocket is
+    /// stopping, which would interrupt it.
+    fn claim(&self, id: &str, lifetime: &HostLifetime) -> bool {
         let mut setups = self.setups();
         let running = matches!(setups.get(id), Some(Setup::Installing | Setup::SigningIn))
             // The login's session outlives the callback that ends its setup by a moment.
             || self.sign_ins.status(id).is_running();
-        if !running {
+        let claimed = !running && !lifetime.is_stopping();
+        if claimed {
             setups.insert(id.to_string(), Setup::Installing);
         }
-        !running
+        claimed
     }
 
     fn signed_in_cache(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
@@ -124,7 +127,7 @@ impl Host {
 
     async fn start_setup(&self, id: &str, updating: bool) -> anyhow::Result<BundleStatus> {
         let (bundle, software) = software_bundle(self, id)?;
-        if self.integration_setups.claim(id) {
+        if self.integration_setups.claim(id, &self.lifetime) {
             let host = self.clone();
             tokio::spawn(async move {
                 if let Err(error) = host.set_up(bundle, updating).await {
@@ -136,6 +139,19 @@ impl Host {
             });
         }
         Ok(self.bundle_status(bundle, software).await)
+    }
+
+    /// Restarts Sprocket unless an integration is being set up, since startup uninstalls one
+    /// whose sign-in a restart interrupts. Setups can't start once the restart is requested.
+    pub fn request_restart(&self) -> anyhow::Result<()> {
+        let setups = self.integration_setups.setups();
+        if let Some(id) = setups.iter().find_map(|(id, setup)| {
+            matches!(setup, Setup::Installing | Setup::SigningIn).then_some(id)
+        }) {
+            let name = bundle(id).map_or(id.as_str(), |bundle| bundle.name.as_str());
+            anyhow::bail!("Finish or cancel setting up {name} before restarting Sprocket.");
+        }
+        self.lifetime.request_restart()
     }
 
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
@@ -202,6 +218,18 @@ impl Host {
         let (_, software) = software_bundle(self, id)?;
         let login = match &bundle.login {
             Some(login) if !updating => login,
+            // An unfinished sign-in's rollback that failed earlier still owes its uninstall, so
+            // the update retries it instead of installing software that startup would remove.
+            Some(_) if tokio::fs::try_exists(setups.marker(id)).await? => {
+                self.roll_back(id).await;
+                anyhow::ensure!(
+                    !tokio::fs::try_exists(setups.marker(id)).await?,
+                    "Couldn't finish removing {} after its sign-in didn't finish.",
+                    bundle.name
+                );
+                setups.set(id, None);
+                return Ok(());
+            }
             _ => {
                 let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
                 software.install_or_update().await?;
