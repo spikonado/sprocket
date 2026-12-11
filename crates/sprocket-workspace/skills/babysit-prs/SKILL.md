@@ -11,4 +11,5 @@ Repeat these steps for the PRs the user names, or the ones you opened, until eve
 3. Fix the CI failures the PR caused.
 4. Implement the review findings that are correct and relevant. For each finding you skip, reply in its thread with your reasoning.
 5. Commit and push.
-6. When an AI review bot doesn't re-review after your push, comment `@<bot-name> review` to ask it. Resolve the threads you addressed that the bot left open.
+6. When an AI review bot doesn't re-review after your push, comment `@<bot-name> review` to ask it.
+  Resolve the threads you addressed that the bot left open.
