@@ -92,7 +92,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
+      # Linux clippy already lints the code macOS shares with Linux; only Windows has its own code to lint.
       - name: Clippy native server
+        if: runner.os == 'Windows'
         working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
         run: cargo clippy --locked -p sprocket-server -- -D warnings
       # One invocation resolves features once, so no crate compiles twice.
@@ -109,7 +111,7 @@ jobs:
           patch::tests
           command_shell
           commands::tests::failed_process_launch
-          commands::tests::stopping_a_process_group_of_only_zombies
+          commands::process::tests::stopping_a_process_group_of_only_zombies
           commands::tests::container_kill
 
   web:
@@ -137,12 +139,10 @@ jobs:
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
         run: bun run test
 
-  rust:
+  clippy:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -158,6 +158,24 @@ jobs:
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    env:
+      # Panic messages carry file and line without debuginfo, and the cache shrinks by a third.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/setup-nix-shell
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cmd-format: nix develop ./sprocket-shell -c {0}
+          # Cached build scripts embed Nix interpreter paths from flake.lock.
+          prefix-key: v0-rust-${{ hashFiles('flake.lock') }}
+
       # nextest runs test binaries in parallel but skips doctests.
       - name: Cargo test
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
@@ -169,7 +187,7 @@ jobs:
   # and jobs skipped because `changes` failed would pass on their own.
   build_test_passed:
     if: always()
-    needs: [changes, non_linux_tests, web, rust]
+    needs: [changes, non_linux_tests, web, clippy, rust]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
