@@ -155,9 +155,6 @@ impl Stream {
                 self.attach_internal_usage(&mut event["delta"]);
                 self.reset();
             }
-            // The terminal delta ends Rig's stream. A native message_stop can
-            // arrive after the next Rig completion already started.
-            "message_stop" => return None,
             _ => {}
         }
         Some(event)

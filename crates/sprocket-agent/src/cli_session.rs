@@ -679,15 +679,14 @@ impl<C: Cli> TurnStream<C> {
             };
             match event {
                 Event::Stream(mut event) => {
-                    if !self.started && event["type"] == "message_stop" {
+                    // Rig ends its stream at the terminal message_delta, so a CLI's
+                    // message_stop would otherwise open the next completion.
+                    if event["type"] == "message_stop" {
                         continue;
                     }
                     self.started = true;
                     self.observe(&event);
                     self.stamp_session(&mut event);
-                    if event["type"] == "message_stop" {
-                        self.finished = true;
-                    }
                     return Some(sse(&event));
                 }
                 Event::TurnEnd { error } if !self.started && self.resumed => {
@@ -724,7 +723,6 @@ impl<C: Cli> TurnStream<C> {
             }
             Some("message_delta") => {
                 if let Some(reason) = event["delta"]["stop_reason"].as_str() {
-                    // Rig stops reading here, before message_stop.
                     self.finish(reason);
                 }
             }

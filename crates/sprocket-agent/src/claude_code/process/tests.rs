@@ -142,10 +142,7 @@ fn usage_source() -> UsageSource {
         provider: CompletionProvider::Claude,
         model: "claude-opus-5-5".into(),
         service_tier: "standard".into(),
-        pricing: UsagePricing {
-            cache_write_ttl: None,
-            direct_api: None,
-        },
+        pricing: UsagePricing::default(),
     }
 }
 
@@ -183,7 +180,12 @@ async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
             .iter()
             .map(|e| e["type"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["message_start", "content_block_start", "content_block_stop"],
+        [
+            "message_start",
+            "content_block_start",
+            "content_block_stop",
+            "message_stop"
+        ],
     );
 
     send_stream(
