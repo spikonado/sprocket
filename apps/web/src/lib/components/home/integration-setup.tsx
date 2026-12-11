@@ -217,7 +217,15 @@ export function useIntegrationSetup({
 		signal: AbortSignal,
 		client?: OAuthClient
 	) {
-		if (!server) await addServer({ integrationId });
+		if (!server) {
+			try {
+				await addServer({ integrationId });
+			} catch (caught) {
+				await uninstallAll();
+
+				throw caught;
+			}
+		}
 
 		const added = await waitForServer(convex, integrationId, (found) => found !== undefined);
 

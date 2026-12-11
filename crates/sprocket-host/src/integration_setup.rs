@@ -156,6 +156,10 @@ impl Host {
 
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
         self.remove_software(id).await?;
+        // A marker left by a failed rollback would make the next start uninstall it again.
+        self.remove_marker(id)
+            .await
+            .context("Couldn't clear its unfinished sign-in")?;
         let mut setups = self.integration_setups.setups();
         if matches!(setups.get(id), Some(Setup::Failed { .. })) {
             setups.remove(id);
@@ -202,12 +206,19 @@ impl Host {
         let host = self.clone();
         tokio::spawn(async move {
             for id in ids {
-                if bundle(&id).is_none() {
-                    let _ = tokio::fs::remove_file(host.integration_setups.marker(&id)).await;
-                } else if let Err(error) = host.roll_back(&id).await {
-                    tracing::warn!("Integration {id} recovery failed: {error:#}");
-                }
-                host.integration_setups.set(&id, None);
+                let failed = if bundle(&id).is_none() {
+                    let _ = host.remove_marker(&id).await;
+                    None
+                } else {
+                    host.roll_back(&id).await.err().map(|error| {
+                        tracing::warn!("Integration {id} recovery failed: {error:#}");
+                        Setup::Failed {
+                            error: format!("{error:#}"),
+                            updating: false,
+                        }
+                    })
+                };
+                host.integration_setups.set(&id, failed);
             }
         });
     }
@@ -245,7 +256,8 @@ impl Host {
             let _ = tokio::fs::remove_file(&marker).await;
             return Err(error);
         }
-        if self.signed_in(bundle, login).await {
+        // Skips the cache, which can predate a sign-out outside Sprocket.
+        if self.check_signed_in(bundle, login).await {
             return self.finish_sign_in(id).await;
         }
         let steps = match login
@@ -348,9 +360,11 @@ impl Host {
     }
 
     async fn signed_in(&self, bundle: &Bundle, login: &Login) -> bool {
-        if self.integration_setups.recently_signed_in(&bundle.id) {
-            return true;
-        }
+        self.integration_setups.recently_signed_in(&bundle.id)
+            || self.check_signed_in(bundle, login).await
+    }
+
+    async fn check_signed_in(&self, bundle: &Bundle, login: &Login) -> bool {
         let Ok(mut command) = cli_command(self, bundle, &login.check) else {
             return false;
         };
