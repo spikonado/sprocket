@@ -100,21 +100,13 @@ async fn restart_uninstalls_an_interrupted_sign_in() {
     std::fs::write(host.integration_setups.marker("railway"), []).unwrap();
 
     host.recover_integration_setups();
-
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while host.integration_setups.marker("railway").exists() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        host.integration_bundle_status("railway")
-            .await
-            .unwrap()
-            .state,
-        SetupState::NotInstalled
+    assert!(
+        !host.integration_setups.claim("railway"),
+        "an Install during recovery could be removed by it"
     );
+
+    assert_eq!(settled(&host, "railway").await, SetupState::NotInstalled);
+    assert!(!host.integration_setups.marker("railway").exists());
     assert!(
         std::fs::read_dir(&tool_dir).unwrap().all(|entry| !entry
             .unwrap()

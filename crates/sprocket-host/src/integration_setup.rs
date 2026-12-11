@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -22,51 +22,77 @@ const SIGNED_IN_TTL: Duration = Duration::from_secs(5 * 60);
 /// Install takes an integration from nothing to signed in. A sign-in that fails, is canceled,
 /// or is cut short by a restart uninstalls the integration again.
 pub struct IntegrationSetups {
+    setups: Mutex<HashMap<String, Setup>>,
+    /// When each integration's account check last passed.
+    signed_in: Mutex<HashMap<String, Instant>>,
     sign_ins: Arc<DeviceSignIns>,
-    state: Mutex<SetupProgress>,
     /// Holds one empty file per integration that is signing in, so a restart can undo it.
     markers: PathBuf,
 }
 
-#[derive(Default)]
-struct SetupProgress {
-    /// Setups between the Install click and the start of their sign-in.
-    installing: HashSet<String>,
-    /// When each integration's account check last passed.
-    signed_in: HashMap<String, Instant>,
-    errors: HashMap<String, String>,
+/// An Install in progress, or the error that ended the last one.
+#[derive(Clone)]
+enum Setup {
+    /// Installing the software, or undoing a sign-in that a restart interrupted.
+    Installing,
+    /// Running the CLI login, whose prompt `sign_ins` holds.
+    SigningIn,
+    Failed(String),
 }
 
 impl IntegrationSetups {
     pub(crate) fn new(data_dir: &Path) -> Self {
         Self {
+            setups: Mutex::default(),
+            signed_in: Mutex::default(),
             sign_ins: Arc::default(),
-            state: Mutex::default(),
             markers: data_dir.join("integration-sign-ins"),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, SetupProgress> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    fn setups(&self) -> MutexGuard<'_, HashMap<String, Setup>> {
+        self.setups.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn marker(&self, id: &str) -> PathBuf {
-        self.markers.join(id)
+    fn set(&self, id: &str, setup: Option<Setup>) {
+        let mut setups = self.setups();
+        match setup {
+            Some(setup) => setups.insert(id.to_string(), setup),
+            None => setups.remove(id),
+        };
+    }
+
+    /// Claims the integration for a new setup, unless one is already running.
+    fn claim(&self, id: &str) -> bool {
+        let mut setups = self.setups();
+        let running = matches!(setups.get(id), Some(Setup::Installing | Setup::SigningIn))
+            // The login's session outlives the callback that ends its setup by a moment.
+            || self.sign_ins.status(id).is_running();
+        if !running {
+            setups.insert(id.to_string(), Setup::Installing);
+        }
+        !running
+    }
+
+    fn signed_in_cache(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
+        self.signed_in
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn remember_signed_in(&self, id: &str) {
-        self.lock().signed_in.insert(id.to_string(), Instant::now());
+        self.signed_in_cache()
+            .insert(id.to_string(), Instant::now());
     }
 
     fn recently_signed_in(&self, id: &str) -> bool {
-        self.lock()
-            .signed_in
+        self.signed_in_cache()
             .get(id)
             .is_some_and(|checked| checked.elapsed() < SIGNED_IN_TTL)
     }
 
-    fn fail(&self, id: &str, error: String) {
-        self.lock().errors.insert(id.to_string(), error);
+    fn marker(&self, id: &str) -> PathBuf {
+        self.markers.join(id)
     }
 }
 
@@ -87,38 +113,25 @@ impl Host {
     /// Installs the software, then signs in to its CLI if it isn't already, in the background.
     pub async fn start_integration_setup(&self, id: &str) -> anyhow::Result<BundleStatus> {
         let (bundle, software) = software_bundle(self, id)?;
-        let started = {
-            let mut progress = self.integration_setups.lock();
-            let busy = progress.installing.contains(id)
-                || self.integration_setups.sign_ins.status(id).is_running();
-            if !busy {
-                progress.installing.insert(id.to_string());
-                progress.errors.remove(id);
-            }
-            !busy
-        };
-        if started {
+        if self.integration_setups.claim(id) {
             let host = self.clone();
             tokio::spawn(async move {
                 if let Err(error) = host.set_up(bundle).await {
                     tracing::warn!("Integration {} setup failed: {error:#}", bundle.id);
                     host.integration_setups
-                        .fail(&bundle.id, format!("{error:#}"));
+                        .set(&bundle.id, Some(Setup::Failed(format!("{error:#}"))));
                 }
-                host.integration_setups.lock().installing.remove(&bundle.id);
             });
         }
         Ok(self.bundle_status(bundle, software).await)
     }
 
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
-        let (bundle, software) = software_bundle(self, id)?;
-        let mut processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
-        processes.stop().await?;
-        software.uninstall().await?;
-        let mut progress = self.integration_setups.lock();
-        progress.signed_in.remove(id);
-        progress.errors.remove(id);
+        self.remove_software(id).await?;
+        let mut setups = self.integration_setups.setups();
+        if matches!(setups.get(id), Some(Setup::Failed(_))) {
+            setups.remove(id);
+        }
         Ok(())
     }
 
@@ -154,14 +167,10 @@ impl Host {
             .filter_map(Result::ok)
             .filter_map(|entry| entry.file_name().into_string().ok())
             .collect();
-        if ids.is_empty() {
-            return;
-        }
         // Installs of these wait until recovery is done, so it can't remove a new install.
-        self.integration_setups
-            .lock()
-            .installing
-            .extend(ids.iter().cloned());
+        for id in &ids {
+            self.integration_setups.set(id, Some(Setup::Installing));
+        }
         let host = self.clone();
         tokio::spawn(async move {
             for id in ids {
@@ -170,20 +179,24 @@ impl Host {
                 } else {
                     host.roll_back(&id).await;
                 }
-                host.integration_setups.lock().installing.remove(&id);
+                host.integration_setups.set(&id, None);
             }
         });
     }
 
     async fn set_up(&self, bundle: &'static Bundle) -> anyhow::Result<()> {
-        let (_, software) = software_bundle(self, &bundle.id)?;
+        let id = &bundle.id;
+        let setups = &self.integration_setups;
+        let (_, software) = software_bundle(self, id)?;
         let Some(login) = &bundle.login else {
             let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
-            return software.install_or_update().await;
+            software.install_or_update().await?;
+            setups.set(id, None);
+            return Ok(());
         };
         // Written before installing, so a restart before sign-in finishes uninstalls it.
-        let marker = self.integration_setups.marker(&bundle.id);
-        tokio::fs::create_dir_all(&self.integration_setups.markers).await?;
+        let marker = setups.marker(id);
+        tokio::fs::create_dir_all(&setups.markers).await?;
         tokio::fs::write(&marker, []).await?;
         let installed = {
             let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
@@ -196,6 +209,7 @@ impl Host {
         }
         if self.signed_in(bundle, login).await {
             let _ = tokio::fs::remove_file(&marker).await;
+            setups.set(id, None);
             return Ok(());
         }
         let steps = match login
@@ -206,41 +220,41 @@ impl Host {
         {
             Ok(steps) => steps,
             Err(error) => {
-                self.roll_back(&bundle.id).await;
+                self.roll_back(id).await;
                 return Err(error);
             }
         };
+        // Set before the login starts, so its callback always comes after.
+        setups.set(id, Some(Setup::SigningIn));
         let host = self.clone();
-        self.integration_setups.sign_ins.start(
-            &bundle.id,
-            steps,
-            login.accepts_code,
-            move |result| async move {
+        setups
+            .sign_ins
+            .start(id, steps, login.accepts_code, move |result| async move {
+                let setups = &host.integration_setups;
                 let id = &bundle.id;
                 match result {
                     Ok(()) => {
-                        host.integration_setups.remember_signed_in(id);
+                        setups.remember_signed_in(id);
                         if id == "github" {
                             sprocket_workspace::github::forget_cached_credentials();
                         }
-                        let _ = tokio::fs::remove_file(host.integration_setups.marker(id)).await;
+                        let _ = tokio::fs::remove_file(setups.marker(id)).await;
+                        setups.set(id, None);
                     }
                     Err(error) => {
                         host.roll_back(id).await;
-                        if error != CANCELED {
-                            host.integration_setups.fail(id, error);
-                        }
+                        let failed = (error != CANCELED).then_some(Setup::Failed(error));
+                        setups.set(id, failed);
                     }
                 }
-            },
-        );
+            });
         Ok(())
     }
 
     /// Uninstalls an integration whose sign-in didn't finish. Its marker stays when that fails,
     /// so the next start tries again.
     async fn roll_back(&self, id: &str) {
-        match self.uninstall_integration(id).await {
+        match self.remove_software(id).await {
             Ok(()) => {
                 let _ = tokio::fs::remove_file(self.integration_setups.marker(id)).await;
             }
@@ -248,6 +262,15 @@ impl Host {
                 tracing::warn!("Couldn't remove {id} after its sign-in didn't finish: {error:#}");
             }
         }
+    }
+
+    async fn remove_software(&self, id: &str) -> anyhow::Result<()> {
+        let (bundle, software) = software_bundle(self, id)?;
+        let mut processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
+        processes.stop().await?;
+        software.uninstall().await?;
+        self.integration_setups.signed_in_cache().remove(id);
+        Ok(())
     }
 
     async fn signed_in(&self, bundle: &Bundle, login: &Login) -> bool {
@@ -285,39 +308,32 @@ impl Host {
     ) -> BundleStatus {
         let installed = software.software_state().await;
         let update_available = matches!(installed, SoftwareState::UpdateAvailable);
-        let sign_in = self.integration_setups.sign_ins.status(&bundle.id);
-        let (installing, error) = {
-            let progress = self.integration_setups.lock();
-            (
-                progress.installing.contains(&bundle.id),
-                progress.errors.get(&bundle.id).cloned(),
-            )
-        };
-        let state = match (sign_in, installed) {
-            (
-                SignInStatus::Waiting {
-                    url,
-                    code,
-                    accepts_code,
-                },
-                _,
-            ) => SetupState::SigningIn {
-                url: Some(url),
-                code,
-                accepts_code,
-            },
-            (SignInStatus::Starting, _) => SetupState::SigningIn {
-                url: None,
-                code: None,
-                accepts_code: false,
-            },
-            (_, SoftwareState::Installing) => SetupState::Installing,
-            _ if installing => SetupState::Installing,
+        let setup = self.integration_setups.setups().get(&bundle.id).cloned();
+        let state = match (setup, installed) {
+            (Some(Setup::SigningIn), _) => {
+                match self.integration_setups.sign_ins.status(&bundle.id) {
+                    SignInStatus::Waiting {
+                        url,
+                        code,
+                        accepts_code,
+                    } => SetupState::SigningIn {
+                        url: Some(url),
+                        code,
+                        accepts_code,
+                    },
+                    _ => SetupState::SigningIn {
+                        url: None,
+                        code: None,
+                        accepts_code: false,
+                    },
+                }
+            }
+            (Some(Setup::Installing), _) | (_, SoftwareState::Installing) => SetupState::Installing,
             (_, SoftwareState::Retry { error }) => SetupState::Failed { error },
-            (_, SoftwareState::NotInstalled) => match error {
-                Some(error) => SetupState::Failed { error },
-                None => SetupState::NotInstalled,
-            },
+            (Some(Setup::Failed(error)), SoftwareState::NotInstalled) => {
+                SetupState::Failed { error }
+            }
+            (_, SoftwareState::NotInstalled) => SetupState::NotInstalled,
             (_, SoftwareState::Installed | SoftwareState::UpdateAvailable) => SetupState::Installed,
         };
         BundleStatus {
