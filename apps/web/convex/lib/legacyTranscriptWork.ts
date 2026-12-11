@@ -75,11 +75,15 @@ export async function deriveLegacyCompletionWork(
 						.gte('number', firstPart.number)
 				)
 				.order('desc')) {
-				if (part.runId !== args.runId || !part.completion) continue;
+				// Released clients can't open threads with R2 bodies, so a blob part only needs to
+				// advance the section ordinal. It closes its section instead of reading its text.
+				const items = part.completion?.items;
+
+				if (part.runId !== args.runId || !(items || part.blob)) continue;
 				const range = part.work.ranges.at(-1);
 
 				if (!range) {
-					closed ||= hasText(part.completion.items);
+					closed ||= !items || hasText(items);
 					continue;
 				}
 
@@ -88,8 +92,9 @@ export async function deriveLegacyCompletionWork(
 
 				if (
 					!closed &&
+					items &&
 					range.sectionKey.startsWith(`agent:${args.runId}:${args.claimId}:`) &&
-					!hasText(part.completion.items.slice(range.end))
+					!hasText(items.slice(range.end))
 				) {
 					openSection = range.sectionKey;
 				}

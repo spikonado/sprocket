@@ -241,6 +241,19 @@ describe('numbered transcript parts', () => {
 		await expect(asUser.query(api.transcript.getPartsPage, range)).rejects.toThrow(
 			'Update Sprocket to open this thread.'
 		);
+
+		const next = await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+			...base,
+			attemptSeq: 1,
+			streamId: 'blob-stream-2',
+			items: [{ ...call, callId: 'call-2', toolInvocationId: 'blob-invocation-2' }],
+			blob: { sha256: 'c'.repeat(64), size: 4096 },
+			returnParts: true
+		});
+
+		expect(next).toMatchObject({
+			completion: { work: { ranges: [{ sectionKey: expect.stringMatching(/:section:2$/u) }] } }
+		});
 	});
 
 	it('assigns contiguous zero-based numbers to prompts and is idempotent on retry', async () => {
