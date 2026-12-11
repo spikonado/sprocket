@@ -221,7 +221,8 @@ export function useIntegrationSetup({
 			try {
 				await addServer({ integrationId });
 			} catch (caught) {
-				await uninstallAll();
+				// The add may have failed because another tab added the server, which must stay.
+				await uninstallSoftware();
 
 				throw caught;
 			}
@@ -287,8 +288,12 @@ export function useIntegrationSetup({
 		throw new Error(`Signing in to ${target.name} didn’t finish, so it was uninstalled.`);
 	}
 
-	async function uninstallAll() {
+	async function uninstallSoftware() {
 		if (softwareId) onBundle(await requireLocalApi().uninstallIntegration(userId, softwareId));
+	}
+
+	async function uninstallAll() {
+		await uninstallSoftware();
 
 		if (target.remote) await removeServer({ integrationId });
 	}
