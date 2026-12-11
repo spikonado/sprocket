@@ -1,7 +1,7 @@
 use rig::completion::Usage;
 use serde_json::json;
 
-use super::UsageSource;
+use super::{CLAUDE_INTERNAL_USAGE, UsageSource};
 use crate::types::{CompletionProvider, DirectApiPricing, LongContextPricing, UsagePricing};
 
 fn source(fast: bool, long_context_threshold_tokens: Option<u64>) -> UsageSource {
@@ -95,6 +95,21 @@ fn stays_in_the_standard_band_without_a_long_context_price() {
 
     assert_eq!(call["longContext"], false);
     assert_eq!(call["serviceTier"], "standard");
+}
+
+#[test]
+fn claude_retry_usage_does_not_move_a_call_into_the_long_context_band() {
+    let mut source = source(false, Some(272_000));
+    source.provider = CompletionProvider::Claude;
+    let final_request = Usage::new().input_tokens(200_000).output_tokens(10);
+    let internal = Usage::new().input_tokens(100_000).output_tokens(10);
+    let call = source
+        .call_usage(final_request, &json!({ CLAUDE_INTERNAL_USAGE: internal }))
+        .unwrap();
+
+    assert_eq!(call.input_tokens, 300_000);
+    assert!(!call.long_context);
+    assert_eq!(source.cost_usd(&call), Some(0.6002));
 }
 
 #[test]

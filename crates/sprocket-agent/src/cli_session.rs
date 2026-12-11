@@ -36,6 +36,7 @@ pub(crate) trait Cli: Send + Sync + 'static {
 
     const NAME: &'static str;
     const ERROR_CODE: &'static str;
+    const TOOL_PREFIX: &'static str = "";
 
     fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Self::Process>;
 }
@@ -367,7 +368,7 @@ fn resumed_content(tail: &[Value]) -> Option<Vec<Value>> {
     if !results.is_empty() {
         let mut text = String::from("Sprocket recorded these results for your tool calls:\n");
         for result in results {
-            render_block(result, &mut text, &mut content);
+            render_block(result, &mut text, &mut content, "");
         }
         content.push(json!({ "type": "text", "text": text }));
     }
@@ -375,7 +376,7 @@ fn resumed_content(tail: &[Value]) -> Option<Vec<Value>> {
     (!content.is_empty()).then_some(content)
 }
 
-fn checkpoint(messages: &[Value]) -> Vec<Value> {
+fn checkpoint(messages: &[Value], tool_prefix: &str) -> Vec<Value> {
     let latest_start = messages
         .iter()
         .rposition(|message| message["role"] != "user")
@@ -393,7 +394,7 @@ fn checkpoint(messages: &[Value]) -> Vec<Value> {
             let role = message["role"].as_str().unwrap_or("user");
             text.push_str(&format!("<{role}>\n"));
             for block in message["content"].as_array().into_iter().flatten() {
-                render_block(block, &mut text, &mut content);
+                render_block(block, &mut text, &mut content, tool_prefix);
             }
             text.push_str(&format!("</{role}>\n"));
         }
@@ -408,7 +409,7 @@ fn checkpoint(messages: &[Value]) -> Vec<Value> {
     content
 }
 
-fn render_block(block: &Value, text: &mut String, content: &mut Vec<Value>) {
+fn render_block(block: &Value, text: &mut String, content: &mut Vec<Value>, tool_prefix: &str) {
     match block["type"].as_str() {
         Some("text") => {
             text.push_str(block["text"].as_str().unwrap_or_default());
@@ -419,7 +420,7 @@ fn render_block(block: &Value, text: &mut String, content: &mut Vec<Value>) {
             content.push(block.clone());
         }
         Some("tool_use") => text.push_str(&format!(
-            "<tool_call id=\"{}\" name=\"{}\">{}</tool_call>\n",
+            "<tool_call id=\"{}\" name=\"{tool_prefix}{}\">{}</tool_call>\n",
             block["id"].as_str().unwrap_or_default(),
             block["name"].as_str().unwrap_or_default(),
             block["input"]
@@ -441,7 +442,7 @@ fn render_block(block: &Value, text: &mut String, content: &mut Vec<Value>) {
                 }
                 Value::Array(items) => {
                     for item in items {
-                        render_block(item, text, content);
+                        render_block(item, text, content, tool_prefix);
                     }
                 }
                 _ => {}
@@ -590,7 +591,6 @@ struct TurnStream<C: Cli> {
     started: bool,
     finished: bool,
     tool_uses: Vec<String>,
-    stop_reason: Option<String>,
 }
 
 impl<C: Cli> TurnStream<C> {
@@ -658,7 +658,6 @@ impl<C: Cli> TurnStream<C> {
             started: false,
             finished: false,
             tool_uses: Vec::new(),
-            stop_reason: None,
         })
     }
 
@@ -680,11 +679,14 @@ impl<C: Cli> TurnStream<C> {
             };
             match event {
                 Event::Stream(mut event) => {
+                    if !self.started && event["type"] == "message_stop" {
+                        continue;
+                    }
                     self.started = true;
                     self.observe(&event);
                     self.stamp_session(&mut event);
                     if event["type"] == "message_stop" {
-                        self.finish();
+                        self.finished = true;
                     }
                     return Some(sse(&event));
                 }
@@ -714,7 +716,6 @@ impl<C: Cli> TurnStream<C> {
         match event["type"].as_str() {
             Some("message_start") => {
                 self.tool_uses.clear();
-                self.stop_reason = None;
             }
             Some("content_block_start") if event["content_block"]["type"] == "tool_use" => {
                 if let Some(id) = event["content_block"]["id"].as_str() {
@@ -723,7 +724,8 @@ impl<C: Cli> TurnStream<C> {
             }
             Some("message_delta") => {
                 if let Some(reason) = event["delta"]["stop_reason"].as_str() {
-                    self.stop_reason = Some(reason.to_string());
+                    // Rig stops reading here, before message_stop.
+                    self.finish(reason);
                 }
             }
             _ => {}
@@ -738,12 +740,14 @@ impl<C: Cli> TurnStream<C> {
         }
     }
 
-    fn finish(&mut self) {
+    fn finish(&mut self, stop_reason: &str) {
         self.finished = true;
-        if self.stop_reason.as_deref() == Some("tool_use")
-            && let Some(session) = self.state.session.as_mut()
-        {
-            session.live.awaiting = Awaiting::ToolResults(std::mem::take(&mut self.tool_uses));
+        if let Some(session) = self.state.session.as_mut() {
+            session.live.awaiting = if stop_reason == "tool_use" {
+                Awaiting::ToolResults(std::mem::take(&mut self.tool_uses))
+            } else {
+                Awaiting::TurnEnd
+            };
         }
     }
 
@@ -786,7 +790,13 @@ fn spawn_fresh<C: Cli>(
     turn: &Turn,
 ) -> anyhow::Result<()> {
     let start = SessionStart::New(uuid::Uuid::now_v7().to_string());
-    spawn(run, state, turn, start, checkpoint(&turn.messages))
+    spawn(
+        run,
+        state,
+        turn,
+        start,
+        checkpoint(&turn.messages, C::TOOL_PREFIX),
+    )
 }
 
 fn spawn<C: Cli>(

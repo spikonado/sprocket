@@ -1,7 +1,10 @@
+use rig::agent::PromptError;
 use rig::completion::Usage;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::types::{CompletionProvider, LongContextPricing, UsagePricing};
+
+pub(crate) const CLAUDE_INTERNAL_USAGE: &str = "sprocket_claude_internal_usage";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UsageSource {
@@ -29,11 +32,32 @@ pub(crate) struct ModelCallUsage {
 }
 
 impl UsageSource {
+    pub(crate) fn failed_claude_call(&self, error: &PromptError) -> Option<ModelCallUsage> {
+        if self.provider != CompletionProvider::Claude {
+            return None;
+        }
+        let response = crate::stream_recovery::provider_response(error)?;
+        let raw = serde_json::from_str(&response.body).ok()?;
+        self.call_usage(Usage::default(), &raw)
+    }
+
     pub(crate) fn call_usage(
         &self,
         usage: Usage,
         raw: &serde_json::Value,
     ) -> Option<ModelCallUsage> {
+        let long_context = self
+            .long_context_pricing(usage.input_tokens.unwrap_or(0))
+            .is_some();
+        let usage = if self.provider == CompletionProvider::Claude
+            // Rig preserves the native delta's fields in its reassembled raw reply.
+            && let Some(internal) = raw.get(CLAUDE_INTERNAL_USAGE)
+            && let Ok(internal) = Usage::deserialize(internal)
+        {
+            usage + internal
+        } else {
+            usage
+        };
         if usage.input_tokens.is_none() && usage.output_tokens.is_none() {
             return None;
         }
@@ -53,7 +77,7 @@ impl UsageSource {
                 .clone()
                 .unwrap_or_else(|| self.service_tier.clone()),
             served_service_tier,
-            long_context: self.long_context_pricing(input_tokens).is_some(),
+            long_context,
             cache_write_ttl: self.pricing.cache_write_ttl.clone(),
             input_tokens,
             cache_read_tokens,
@@ -75,14 +99,13 @@ impl UsageSource {
             None if call.cache_write_tokens > 0 => return None,
             None => 0.0,
         };
-        let (input_multiplier, output_multiplier) = self
-            .long_context_pricing(call.input_tokens)
-            .map_or((1.0, 1.0), |long_context| {
-                (
-                    long_context.input_multiplier,
-                    long_context.output_multiplier,
-                )
-            });
+        let (input_multiplier, output_multiplier) = match &pricing.long_context {
+            Some(long_context) if call.long_context => (
+                long_context.input_multiplier,
+                long_context.output_multiplier,
+            ),
+            _ => (1.0, 1.0),
+        };
         let tier_multiplier = if call.service_tier == "standard" {
             1.0
         } else {
