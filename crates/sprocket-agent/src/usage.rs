@@ -1,10 +1,11 @@
-use rig::agent::PromptError;
-use rig::completion::Usage;
+use rig::completion::{PromptError, Usage};
 use serde::{Deserialize, Serialize};
 
 use crate::types::{CompletionProvider, LongContextPricing, UsagePricing};
 
 pub(crate) const CLAUDE_INTERNAL_USAGE: &str = "sprocket_claude_internal_usage";
+/// The usage of the request a failed Claude Code turn ended on.
+pub(crate) const CLAUDE_FINAL_USAGE: &str = "sprocket_claude_final_usage";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UsageSource {
@@ -37,8 +38,12 @@ impl UsageSource {
             return None;
         }
         let response = crate::stream_recovery::provider_response(error)?;
-        let raw = serde_json::from_str(&response.body).ok()?;
-        self.call_usage(Usage::default(), &raw)
+        let raw: serde_json::Value = serde_json::from_str(&response.body).ok()?;
+        let final_request = raw
+            .get(CLAUDE_FINAL_USAGE)
+            .and_then(|usage| Usage::deserialize(usage).ok())
+            .unwrap_or_default();
+        self.call_usage(final_request, &raw)
     }
 
     pub(crate) fn call_usage(

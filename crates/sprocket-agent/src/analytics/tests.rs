@@ -260,3 +260,56 @@ fn run_totals_summarize_priced_and_unpriced_calls() {
     totals.record_call(None, None);
     assert_eq!(totals.summary().cost_usd, None);
 }
+
+#[test]
+fn failed_calls_keep_reported_usage_in_run_analytics() {
+    let source = UsageSource {
+        provider: CompletionProvider::Claude,
+        model: "claude-opus-5-5".into(),
+        service_tier: "standard".into(),
+        pricing: UsagePricing::default(),
+    };
+    let usage = source
+        .call_usage(
+            Usage::new()
+                .input_tokens(100)
+                .cached_input_tokens(60)
+                .output_tokens(20),
+            &Value::Null,
+        )
+        .unwrap();
+    let tracker = super::GenerationTracker::new(super::GenerationContext {
+        user_id: "user",
+        run_id: "run",
+        thread_id: "thread",
+        initial_provider: source.provider,
+        context_budget: crate::types::ContextBudget {
+            context_window_tokens: 1_000_000,
+            auto_handoff_token_limit: 900_000,
+        },
+        session_id: None,
+        client: None,
+        is_subagent: false,
+    });
+    {
+        let mut state = tracker.state.lock().unwrap();
+        state.in_flight_turn = Some(1);
+        state.turns.insert(
+            1,
+            super::PendingModelCall {
+                started_at: Instant::now(),
+                first_token_at: None,
+                event: None,
+            },
+        );
+    }
+    let error = PromptError::Provider(ProviderError::from_provider_body(
+        r#"{"error":{"message":"CLI stopped"}}"#,
+    ));
+    tracker.capture_failure(&source, "medium", false, Some(&usage), &error);
+    let summary = tracker.summary();
+    assert_eq!(summary.input_tokens, 100);
+    assert_eq!(summary.cache_read_tokens, 60);
+    assert_eq!(summary.output_tokens, 20);
+    assert_eq!(summary.turns, 1);
+}

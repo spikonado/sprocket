@@ -2,7 +2,7 @@ use super::*;
 use rmcp::model::ContentBlock;
 use tokio::io::{AsyncWriteExt, DuplexStream};
 
-use crate::types::{CompletionProvider, UsagePricing};
+use crate::types::{CompletionProvider, DirectApiPricing, LongContextPricing, UsagePricing};
 use crate::usage::UsageSource;
 
 #[test]
@@ -40,10 +40,10 @@ async fn sprocket_tools_answer_over_the_control_protocol() {
     let (events, _events) = mpsc::unbounded_channel();
     let calls = Arc::<Mutex<ToolCalls>>::default();
     let tool = Tool::new("exec_cmd", "Run a command", serde_json::Map::new());
-    let (output, from_server) =
+    let (mut output, from_server) =
         Output::new(input.downgrade(), events, Arc::clone(&calls), vec![tool]);
     let (mut stdout, claude_stdout) = tokio::io::duplex(64 * 1024);
-    tokio::spawn(output.run(claude_stdout, from_server));
+    tokio::spawn(async move { output.run(claude_stdout, from_server).await });
 
     let initialize = json!({
         "jsonrpc": "2.0",
@@ -89,7 +89,7 @@ async fn sprocket_tools_answer_over_the_control_protocol() {
     assert_eq!(result["result"]["content"][0]["text"], "Cargo.toml");
 }
 
-fn test_output() -> (Output, mpsc::UnboundedReceiver<Event>) {
+fn test_output() -> (Output, FromServer, mpsc::UnboundedReceiver<Event>) {
     let (input, _) = mpsc::unbounded_channel();
     let (events, receiver) = mpsc::unbounded_channel();
     let tools = vec![Tool::new(
@@ -97,8 +97,8 @@ fn test_output() -> (Output, mpsc::UnboundedReceiver<Event>) {
         "Look up weather",
         serde_json::Map::new(),
     )];
-    let (output, _) = Output::new(input.downgrade(), events, Arc::default(), tools);
-    (output, receiver)
+    let (output, from_server) = Output::new(input.downgrade(), events, Arc::default(), tools);
+    (output, from_server, receiver)
 }
 
 fn send_stream(output: &mut Output, events: impl IntoIterator<Item = Value>) {
@@ -151,7 +151,7 @@ fn usage_source() -> UsageSource {
 
 #[tokio::test]
 async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
-    let (mut output, mut events) = test_output();
+    let (mut output, _, mut events) = test_output();
     send_stream(
         &mut output,
         [
@@ -171,7 +171,10 @@ async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
     send_stream(
         &mut output,
         [
-            stop("tool_use", json!({"output_tokens": 7})),
+            stop(
+                "tool_use",
+                json!({"input_tokens": 0, "cache_read_input_tokens": null, "output_tokens": 7}),
+            ),
             json!({"type": "message_stop"}),
         ],
     );
@@ -187,7 +190,7 @@ async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
         &mut output,
         [start(
             "msg_retry",
-            json!({"input_tokens": 3, "cache_creation_input_tokens": 17}),
+            json!({"input_tokens": 3, "cache_read_input_tokens": 11, "cache_creation_input_tokens": 17}),
         )],
     );
     send_stream(&mut output, tool(0, "missing", "mcp__sprocket__missing"));
@@ -195,7 +198,14 @@ async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
         &mut output,
         tool(1, "external", "mcp__sprocket__lookup_weather"),
     );
-    send_stream(&mut output, [stop("tool_use", json!({"output_tokens": 5}))]);
+    assert!(stream_events(&mut events).is_empty());
+    send_stream(
+        &mut output,
+        [stop(
+            "tool_use",
+            json!({"input_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": null, "output_tokens": 5}),
+        )],
+    );
     let frames = stream_events(&mut events);
     let [start, delta, stop, terminal] = frames.as_slice() else {
         panic!("expected one external tool block and its terminal delta: {frames:?}");
@@ -207,6 +217,8 @@ async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
     assert_eq!(stop["index"], start["index"]);
     assert_eq!(terminal["delta"]["stop_reason"], "tool_use");
     assert_eq!(terminal["usage"]["input_tokens"], 3);
+    assert_eq!(terminal["usage"]["cache_read_input_tokens"], 0);
+    assert_eq!(terminal["usage"]["cache_creation_input_tokens"], 17);
     assert_eq!(terminal["usage"]["output_tokens"], 5);
 
     let usage = rig::completion::Usage::new()
@@ -229,11 +241,21 @@ async fn cli_owned_tools_retry_without_reaching_rig_or_double_counting_usage() {
 
 #[tokio::test]
 async fn output_limit_continuations_count_once_and_leave_the_next_completion_clean() {
-    let (mut output, mut events) = test_output();
+    let (mut output, _, mut events) = test_output();
+    send_stream(
+        &mut output,
+        [start(
+            "msg_cut",
+            json!({"input_tokens": 10, "output_tokens": 1}),
+        )],
+    );
+    send_stream(
+        &mut output,
+        tool(0, "abandoned", "mcp__sprocket__lookup_weather"),
+    );
     send_stream(
         &mut output,
         [
-            start("msg_cut", json!({"input_tokens": 10, "output_tokens": 1})),
             stop("max_tokens", json!({"output_tokens": 7})),
             start(
                 "msg_continue",
@@ -280,38 +302,67 @@ async fn output_limit_continuations_count_once_and_leave_the_next_completion_cle
 
 #[tokio::test]
 async fn a_cli_failure_carries_usage_without_turning_a_cut_short_reply_into_success() {
-    let (mut output, mut events) = test_output();
-    send_stream(
-        &mut output,
-        [
-            start(
-                "msg_cut",
-                json!({"input_tokens": 10, "cache_read_input_tokens": 75}),
+    for eof in [false, true] {
+        let (mut output, from_server, mut events) = test_output();
+        send_stream(
+            &mut output,
+            [
+                start(
+                    "msg_cut",
+                    json!({"input_tokens": 10, "cache_read_input_tokens": 75}),
+                ),
+                stop("max_tokens", json!({"output_tokens": 7})),
+                start(
+                    "msg_continue",
+                    json!({"input_tokens": 15, "cache_read_input_tokens": 80}),
+                ),
+                stop("max_tokens", json!({"output_tokens": 4})),
+            ],
+        );
+        assert_eq!(stream_events(&mut events).len(), 1);
+        let expected_message = if eof {
+            output.run(tokio::io::empty(), from_server).await;
+            output.exited("test EOF".to_string());
+            "Claude Code stopped unexpectedly: test EOF"
+        } else {
+            output.handle(json!({"type": "result", "is_error": true, "subtype": "success", "result": "The output limit was reached."}));
+            "The output limit was reached."
+        };
+        let Event::TurnEnd { error } = events.try_recv().unwrap() else {
+            panic!("expected the CLI error")
+        };
+        assert_eq!(error["error"]["message"], expected_message);
+        let error = rig::completion::PromptError::Provider(rig::ProviderError::from_provider_body(
+            error.to_string(),
+        ));
+        // Only the final request (95 input tokens) crosses this threshold.
+        let source = UsageSource {
+            pricing: UsagePricing {
+                cache_write_ttl: None,
+                direct_api: Some(DirectApiPricing {
+                    input: 1.0,
+                    cache_read: 0.1,
+                    cache_write: Default::default(),
+                    output: 1.0,
+                    service_tier_multipliers: Default::default(),
+                    long_context: Some(LongContextPricing {
+                        threshold_input_tokens: 90,
+                        input_multiplier: 2.0,
+                        output_multiplier: 1.5,
+                    }),
+                }),
+            },
+            ..usage_source()
+        };
+        let call = source.failed_claude_call(&error).unwrap();
+        assert_eq!(
+            (
+                call.input_tokens,
+                call.cache_read_tokens,
+                call.output_tokens
             ),
-            stop("max_tokens", json!({"output_tokens": 7})),
-            start(
-                "msg_continue",
-                json!({"input_tokens": 15, "cache_read_input_tokens": 80}),
-            ),
-            stop("max_tokens", json!({"output_tokens": 4})),
-        ],
-    );
-    assert_eq!(stream_events(&mut events).len(), 1);
-    output.handle(json!({"type": "result", "is_error": true, "subtype": "success", "result": "The output limit was reached."}));
-    let Event::TurnEnd { error } = events.try_recv().unwrap() else {
-        panic!("expected the CLI error")
-    };
-    assert_eq!(error["error"]["message"], "The output limit was reached.");
-    let error = rig::agent::PromptError::Provider(rig::ProviderError::from_provider_body(
-        error.to_string(),
-    ));
-    let call = usage_source().failed_claude_call(&error).unwrap();
-    assert_eq!(
-        (
-            call.input_tokens,
-            call.cache_read_tokens,
-            call.output_tokens
-        ),
-        (180, 155, 11)
-    );
+            (180, 155, 11)
+        );
+        assert_eq!(serde_json::to_value(&call).unwrap()["longContext"], true);
+    }
 }

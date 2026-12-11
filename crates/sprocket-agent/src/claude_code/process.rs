@@ -17,9 +17,12 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use super::{ClaudeCodeCli, result_error};
+use super::{ClaudeCodeCli, ERROR_CODE, result_error};
 use crate::cli_session::mcp::{Server, ToolCall, tool_error};
-use crate::cli_session::{CliProcess, Event, MCP_SERVER, SessionStart, Spawn, read_stderr};
+use crate::cli_session::{
+    CliProcess, Event, MCP_SERVER, SessionStart, Spawn, error_event, read_stderr,
+};
+use crate::usage::{CLAUDE_FINAL_USAGE, CLAUDE_INTERNAL_USAGE};
 
 mod stream;
 
@@ -312,24 +315,39 @@ impl Output {
         (output, from_server)
     }
 
-    async fn read(self, stdout: ChildStdout, stderr: ChildStderr, from_server: FromServer) {
+    async fn read(mut self, stdout: ChildStdout, stderr: ChildStderr, from_server: FromServer) {
         let stderr_tail = Arc::new(Mutex::new(String::new()));
         let stderr_reader = tokio::spawn(read_stderr(stderr, Arc::clone(&stderr_tail)));
-        let events = self.events.clone();
         self.run(stdout, from_server).await;
         let _ = tokio::time::timeout(STDERR_DRAIN_TIMEOUT, stderr_reader).await;
         let reason = stderr_tail
             .lock()
             .map(|tail| tail.trim().to_string())
             .unwrap_or_default();
-        let _ = events.send(Event::Exited(if reason.is_empty() {
+        self.exited(if reason.is_empty() {
             "it exited without an error message".to_string()
         } else {
             reason
-        }));
+        });
     }
 
-    async fn run(mut self, stdout: impl AsyncRead + Unpin, mut from_server: FromServer) {
+    fn exited(&mut self, reason: String) {
+        let mut error = error_event(
+            ERROR_CODE,
+            &format!("Claude Code stopped unexpectedly: {reason}"),
+        );
+        let _ = self.stream.finish_turn(false, &mut error);
+        let event = if error.get(CLAUDE_INTERNAL_USAGE).is_some()
+            || error.get(CLAUDE_FINAL_USAGE).is_some()
+        {
+            Event::TurnEnd { error }
+        } else {
+            Event::Exited(reason)
+        };
+        let _ = self.events.send(event);
+    }
+
+    async fn run(&mut self, stdout: impl AsyncRead + Unpin, mut from_server: FromServer) {
         let mut lines = BufReader::new(stdout).lines();
         loop {
             tokio::select! {
@@ -362,9 +380,10 @@ impl Output {
                     .retain(|_, request_id| *request_id != message["request_id"]);
             }
             "stream_event" if message["parent_tool_use_id"].is_null() => {
-                if let Some(event) = self.stream.push(message["event"].take()) {
-                    let _ = self.events.send(Event::Stream(event));
-                }
+                let events = &self.events;
+                self.stream.push(message["event"].take(), |event| {
+                    let _ = events.send(Event::Stream(event));
+                });
             }
             "rate_limit_event" => self.rate_limit = Some(message["rate_limit_info"].take()),
             "result" => {
