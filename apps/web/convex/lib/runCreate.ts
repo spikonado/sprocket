@@ -23,7 +23,7 @@ import {
 import { assertThreadCanStartRun } from '@convex/lib/runs';
 import { getUiPreferences } from '@convex/lib/uiPreferences';
 import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
-import { registerChildThread, threadRoot } from '@convex/lib/threadHierarchy';
+import { registerChildThread, treeSettled } from '@convex/lib/threadHierarchy';
 import { insertQueuedRun } from '@convex/lib/threadRunStatus';
 import { startRunLifecycle } from '@convex/runLifecycle';
 import { firstUserPromptPart, getPromptPart } from '@convex/lib/transcriptParts';
@@ -248,7 +248,7 @@ export async function createQueuedRunRecord(
 				!(await automaticAgentContinuationEnabled(ctx.db, args.userId)) ||
 				!isAutomaticallyRecoverableRun(parent, machineId) ||
 				recordsPrompt ||
-				(await threadRoot(ctx.db, threadRecord)).archivedAt !== undefined)
+				(await treeSettled(ctx.db, threadRecord)))
 		) {
 			throw new ConvexError('This run cannot recover automatically.');
 		}

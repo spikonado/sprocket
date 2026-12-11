@@ -333,7 +333,8 @@ export async function seedThreadRecord(
 			selectedModel: 'gpt-5.6-sol',
 			reasoningEffort: 'medium',
 			serviceTier: 'standard',
-			lastMessageAt: Date.now()
+			lastMessageAt: Date.now(),
+			inbox: { state: 'unsettled' }
 		});
 
 		const runId = await ctx.db.insert('runs', {
@@ -356,6 +357,10 @@ export async function seedThreadRecord(
 
 		return threadId;
 	});
+}
+
+export function settledFields(at: number) {
+	return { archivedAt: at, inbox: { state: 'settled', settledAt: at } } as const;
 }
 
 export async function abandonRun(t: ConvexTestInstance, runId: Id<'runs'>) {

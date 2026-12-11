@@ -7,7 +7,12 @@ import {
 	formatQuestionContinuationPrompt,
 	normalizeQuestionAnswer
 } from '@convex/lib/agentQuestions';
-import type { InboxState } from '@convex/lib/inboxState';
+import {
+	INBOX_STATES,
+	storedInbox,
+	type InboxState,
+	type Settlement
+} from '@convex/lib/inboxState';
 import { reasoningEffortIds, type SupportedReasoningEffort } from '@convex/lib/models';
 import type { TokenUsageTotals } from '@convex/lib/validators';
 import { fetchGatewayModelCatalog, type ModelCatalog } from '$lib/chat/model-catalog';
@@ -79,6 +84,10 @@ function byRecency(left: Thread, right: Thread) {
 
 function section(state: InboxState, rows: Thread[]): InboxSectionData {
 	return { state, rows, loading: false, canLoadMore: false, loadMore() {} };
+}
+
+function demoInboxState(thread: Thread): InboxState {
+	return thread.status === 'running' ? 'working' : storedInbox(thread).state;
 }
 
 function waitingRun({ questionId, question, options, continueWith }: DemoQuestion): RunState {
@@ -177,16 +186,12 @@ export class DemoState implements Store<number> {
 				(thread) => thread.parentThreadId === undefined && inProjects(thread) && matches(thread)
 			);
 
-			return [
+			return INBOX_STATES.map((state) =>
 				section(
-					'unsettled',
-					roots.filter((thread) => thread.archivedAt === undefined)
-				),
-				section(
-					'settled',
-					roots.filter((thread) => thread.archivedAt !== undefined)
+					state,
+					roots.filter((thread) => demoInboxState(thread) === state)
 				)
-			];
+			);
 		});
 	}
 
@@ -257,7 +262,7 @@ export class DemoState implements Store<number> {
 		}));
 	}
 
-	setInboxState(threadId: string, state: InboxState) {
+	setInboxState(threadId: string, state: Settlement) {
 		this.#patch(threadId, { archivedAt: state === 'settled' ? Date.now() : undefined });
 	}
 

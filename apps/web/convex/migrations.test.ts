@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { api, internal } from '@convex/_generated/api';
+import type { Id } from '@convex/_generated/dataModel';
 import type { TranscriptCompletionItem } from '@convex/lib/validators';
 import { credentialName } from '@convex/lib/workosVault';
 import {
@@ -626,11 +627,13 @@ test('run backfills missing completion providers as spikonado', async () => {
 test('run backfills root inbox states from settlement and current work', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();
-	const ids = [];
+	const ids: Id<'threadRecords'>[] = [];
 
 	for (let i = 0; i < 4; i += 1) ids.push(await seedThreadRecord(t, 'user_alice', 'alpha'));
 	const [unsettled, settled, working, child] = ids;
 	await t.run(async (ctx) => {
+		for (const id of ids) await ctx.db.patch('threadRecords', id, { inbox: undefined });
+
 		await ctx.db.patch('threadRecords', settled, { archivedAt: 5 });
 		await ctx.db.patch('threadRecords', working, { status: 'running' });
 		await ctx.db.patch('threadRecords', child, { parentThreadId: unsettled });

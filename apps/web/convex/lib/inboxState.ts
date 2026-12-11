@@ -8,17 +8,26 @@ export const vInbox = v.union(
 
 export type Inbox = Infer<typeof vInbox>;
 
-export const vInboxState = v.union(v.literal('unsettled'), v.literal('settled'));
+export type InboxState = Inbox['state'];
 
-export type InboxState = Infer<typeof vInboxState>;
+export const INBOX_STATES = ['unsettled', 'working', 'settled'] as const satisfies InboxState[];
 
-export const INBOX_STATES = ['unsettled', 'settled'] as const;
+export const vInboxState = v.union(
+	v.literal('unsettled'),
+	v.literal('working'),
+	v.literal('settled')
+);
+
+/** Whether a root is settled. Agents page threads by it, and released clients list by it. */
+export const vSettlement = v.union(v.literal('unsettled'), v.literal('settled'));
+
+export type Settlement = Infer<typeof vSettlement>;
+
+export function settlementStates(settlement: Settlement): InboxState[] {
+	return settlement === 'settled' ? ['settled'] : ['unsettled', 'working'];
+}
 
 export const MAX_INBOX_REPOSITORIES = 200;
-
-export function inboxState(thread: { archivedAt?: number }): InboxState {
-	return thread.archivedAt === undefined ? 'unsettled' : 'settled';
-}
 
 /** Reads roots that `migrations:backfillInbox` has not reached yet from `archivedAt`. */
 export function storedInbox(root: { inbox?: Inbox; archivedAt?: number }): Inbox {

@@ -7,6 +7,7 @@ import {
 	insertQueuedRun,
 	readTranscriptRange,
 	seedOwnedThread,
+	settledFields,
 	tickPastLastCommit
 } from './test.setup';
 
@@ -298,12 +299,17 @@ describe('automatic run recovery', () => {
 				continuationOfRunId: runId
 			})
 		).toEqual({ state: 'discard' });
-		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, { archivedAt: Date.now() }));
+		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, settledFields(Date.now())));
 		expect(await asUser.query(api.runRecovery.state, queryArgs)).toEqual({ state: 'discard' });
 		await expect(insertQueuedRun(t, asUser, recoveryArgs)).rejects.toThrow(
 			'This run cannot recover automatically.'
 		);
-		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, { archivedAt: undefined }));
+		await t.run((ctx) =>
+			ctx.db.patch('threadRecords', threadId, {
+				archivedAt: undefined,
+				inbox: { state: 'unsettled' }
+			})
+		);
 		await asUser.mutation(api.agentRuntime.requestCancellation, { runId });
 		expect(await asUser.query(api.runRecovery.state, queryArgs)).toEqual({ state: 'discard' });
 		await expect(insertQueuedRun(t, asUser, recoveryArgs)).rejects.toThrow(
@@ -318,7 +324,7 @@ describe('automatic run recovery', () => {
 
 		await t.run(async (ctx) => {
 			await ctx.db.patch('threadRecords', threadId, { parentThreadId: root.threadId });
-			await ctx.db.patch('threadRecords', root.threadId, { archivedAt: Date.now() });
+			await ctx.db.patch('threadRecords', root.threadId, settledFields(Date.now()));
 		});
 		expect(await asUser.query(api.runRecovery.state, queryArgs)).toEqual({ state: 'discard' });
 		await expect(insertQueuedRun(t, asUser, recoveryArgs)).rejects.toThrow(

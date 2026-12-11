@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { api } from '@convex/_generated/api';
 import type { Id, TableNames } from '@convex/_generated/dataModel';
+import { storedInbox } from '@convex/lib/inboxState';
 import { convexId } from '$lib/convex-id';
 import {
 	ConvexProviderWithAuth,
@@ -87,9 +89,23 @@ export class ConvexTestClient extends ConvexReactClient {
 		query: Query,
 		page: FunctionReturnType<Query>['page']
 	): void {
+		this.handlePaginatedQuery(query, () => page);
+	}
+
+	handlePaginatedQuery<Query extends QueryReference>(
+		query: Query,
+		handler: (args: FunctionArgs<Query>) => FunctionReturnType<Query>['page']
+	): void {
 		const name = getFunctionName(query);
-		this.#paginatedFixtures.set(name, fixtureReader(page));
+		this.#paginatedFixtures.set(name, fixtureReader(handler));
 		this.#queryListeners.get(name)?.forEach((listener) => listener());
+	}
+
+	/** Serves `rows` from the inbox section each one belongs to. */
+	registerInbox(rows: FunctionReturnType<typeof api.inbox.list>['page']): void {
+		this.handlePaginatedQuery(api.inbox.list, ({ section }) =>
+			rows.filter((row) => storedInbox(row).state === section)
+		);
 	}
 
 	handleQuery<Query extends QueryReference>(
@@ -170,14 +186,15 @@ export class ConvexTestClient extends ConvexReactClient {
 		args: FunctionArgs<Query>,
 		options: PaginatedOptions
 	): PaginatedWatch<FunctionReturnType<Query>['page'][number]> {
-		void args;
 		void options;
 		const name = getFunctionName(query);
 
 		return {
 			onUpdate: (callback) => this.#listen(name, callback),
 			localQueryResult: () => {
-				const page = this.#paginatedFixtures.get(name)?.read<FunctionReturnType<Query>['page']>();
+				const page = this.#paginatedFixtures
+					.get(name)
+					?.read<(args: FunctionArgs<Query>) => FunctionReturnType<Query>['page']>()(args);
 
 				return page ? { results: page, status: 'Exhausted', loadMore: () => false } : undefined;
 			}
