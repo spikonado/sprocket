@@ -352,10 +352,10 @@ pub(super) async fn refresh(
                 "Could not connect to ChatGPT to refresh credentials. Retry when connectivity returns.",
             );
         }
-        Err(_) => {
-            return Refresh::Disconnect(anyhow::anyhow!(
-                "ChatGPT refresh was interrupted. Reconnect locally in Settings."
-            ));
+        Err(error) => {
+            return Refresh::Disconnect(
+                anyhow::Error::new(error).context("ChatGPT refresh was interrupted"),
+            );
         }
     };
     let status = response.status();
@@ -376,11 +376,11 @@ pub(super) async fn refresh(
         if !terminal && (status.is_server_error() || status.as_u16() == 429) {
             return Refresh::Retry("ChatGPT refresh is temporarily unavailable. Retry later.");
         }
-        return Refresh::Disconnect(anyhow::anyhow!(if terminal {
-            "ChatGPT session expired. Reconnect locally in Settings."
+        return Refresh::Disconnect(if terminal {
+            super::unavailable("ChatGPT session expired. Reconnect locally in Settings.")
         } else {
-            "ChatGPT refresh could not be completed safely. Reconnect locally in Settings."
-        }));
+            anyhow::anyhow!("ChatGPT refresh was rejected with HTTP {status}")
+        });
     }
     let response: TokenResponse = match json(response).await {
         Ok(response) => response,

@@ -32,6 +32,7 @@ mod usage;
 mod vertex;
 mod workspace_context;
 
+pub use analytics::is_sprocket_run_fault;
 pub use catalog::model_catalog;
 pub use claude_code::ClaudeCode;
 pub use muse::Muse;
@@ -40,7 +41,10 @@ pub use run::{AgentRun, finalize_failed_start, run_agent, start_agent_run};
 pub use run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
 pub use types::CompletionProvider;
 pub use types::RunAgentRequest;
-pub use types::{ChatGptAccess, ChatGptCredentials, CliLocator, GrokAccess, GrokCredentials};
+pub use types::{
+    ChatGptAccess, ChatGptConnectionUnavailable, ChatGptCredentials, ChatGptSessionDisconnected,
+    CliLocator, GrokAccess, GrokCredentials,
+};
 
 pub(crate) fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};

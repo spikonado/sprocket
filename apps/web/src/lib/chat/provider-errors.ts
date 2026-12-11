@@ -23,7 +23,6 @@ export type ProviderFailureEntry = {
 export type FormattedRunError = {
 	category: RunErrorCategory;
 	title: string;
-	tone: 'error' | 'warning';
 	message: string;
 	entries?: ProviderFailureEntry[];
 	showProviderSettingsAction: boolean;
@@ -144,7 +143,10 @@ function extractJsonErrorMessage(raw: string): ExtractedJsonError | null {
 			return codeCandidate ? { message: '', code: codeCandidate } : null;
 		}
 
-		return { message: redactKeys(messageCandidate.trim()), code: codeCandidate };
+		return {
+			message: redactKeys(messageCandidate.trim()),
+			code: codeCandidate
+		};
 	} catch {
 		return null;
 	}
@@ -213,7 +215,7 @@ function classifyMessage(
 
 	if (
 		status === 401 ||
-		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(not valid|invalid|rejected|expired|leaked)|invalid credentials|rejected your credentials|update your credentials in settings|rejected the subscription token|isn't signed in|not connected|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
+		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(not valid|invalid|rejected|expired|leaked)|invalid credentials|rejected your credentials|update your credentials in settings|rejected the subscription token|isn't signed in|not connected|reconnect|connection changed|cannot refresh yet|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
 			combined
 		)
 	) {
@@ -330,7 +332,6 @@ export function formatRunError(raw: string): FormattedRunError {
 		return {
 			category: 'all_providers_failed',
 			title: 'Every provider failed',
-			tone: 'error',
 			message: raw.trim(),
 			entries: multi,
 			showProviderSettingsAction: true,
@@ -346,7 +347,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Authentication failed',
-				tone: 'error',
 				message,
 				showProviderSettingsAction: true,
 				showDocsLink: false
@@ -355,7 +355,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Billing or credit limit reached',
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: true,
 				showDocsLink: true
@@ -364,7 +363,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: /usage limit/i.test(message) ? 'Usage limit reached' : 'Rate limit reached',
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: true,
 				showDocsLink: true
@@ -373,7 +371,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Access denied',
-				tone: 'error',
 				message,
 				showProviderSettingsAction: true,
 				showDocsLink: false
@@ -382,7 +379,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Model unavailable',
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: true,
 				showDocsLink: false
@@ -391,7 +387,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Context limit exceeded',
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: false,
 				showDocsLink: false
@@ -400,7 +395,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Blocked by content filter',
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: false,
 				showDocsLink: false
@@ -409,7 +403,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: 'Provider temporarily unavailable',
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: false,
 				showDocsLink: true
@@ -418,7 +411,6 @@ export function formatRunError(raw: string): FormattedRunError {
 			return {
 				category,
 				title: "Run couldn't continue",
-				tone: 'warning',
 				message,
 				showProviderSettingsAction: false,
 				showDocsLink: false

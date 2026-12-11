@@ -21,56 +21,56 @@ fn classifies_openai_errors_across_status_and_codes() {
             json!({"error": {"code": "invalid_api_key", "message": "Incorrect API key provided: sk-proj-1234567890abcdefghijklmnop"}}),
             ProviderErrorKind::Authentication,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::TOO_MANY_REQUESTS),
             json!({"error": {"code": "insufficient_quota", "type": "insufficient_quota", "message": "You exceeded your current quota."}}),
             ProviderErrorKind::Billing,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::TOO_MANY_REQUESTS),
             json!({"error": {"code": "credit_balance_exhausted", "message": "Your organization has no prepaid credits remaining."}}),
             ProviderErrorKind::Billing,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::TOO_MANY_REQUESTS),
             json!({"error": {"code": "organization_spend_limit_exceeded", "message": "Spend limit reached."}}),
             ProviderErrorKind::Billing,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::TOO_MANY_REQUESTS),
             json!({"error": {"code": "rate_limit_exceeded", "message": "Rate limit reached for requests."}}),
             ProviderErrorKind::RateLimit,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::BAD_REQUEST),
             json!({"error": {"code": "context_length_exceeded", "message": "Maximum context length is 128000 tokens."}}),
             ProviderErrorKind::ContextLength,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::NOT_FOUND),
             json!({"error": {"code": "model_not_found", "message": "The model does not exist."}}),
             ProviderErrorKind::ModelUnavailable,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::FORBIDDEN),
             json!({"error": {"code": "unsupported_country_region_territory", "message": "Country not supported."}}),
             ProviderErrorKind::Permission,
             false,
-            true,
+            false,
         ),
         (
             Some(StatusCode::SERVICE_UNAVAILABLE),
@@ -79,13 +79,20 @@ fn classifies_openai_errors_across_status_and_codes() {
             true,
             false,
         ),
+        (
+            Some(StatusCode::BAD_REQUEST),
+            json!({"error": {"code": "invalid_request_error", "message": "thinking.type: Field required"}}),
+            ProviderErrorKind::InvalidRequest,
+            false,
+            true,
+        ),
     ];
-    for (status, body, expected_kind, transient, expected_user) in cases {
+    for (status, body, expected_kind, transient, sprocket_fault) in cases {
         let reply = response(status, body.to_string());
         let classified = classify_response(&reply).expect("classified");
         assert_eq!(classified.kind, expected_kind);
         assert_eq!(is_transient_server_failure(&reply), transient);
-        assert_eq!(is_expected_provider_error(&reply), expected_user);
+        assert_eq!(classified.kind.is_sprocket_fault(), sprocket_fault);
     }
 }
 
@@ -429,5 +436,28 @@ fn user_facing_error_formats_cleanly_redacts_keys_and_is_idempotent() {
     assert_eq!(
         formatted.to_string(),
         "ChatGPT Subscription: Your session has expired. Update your credentials in Settings > Providers."
+    );
+
+    // A saved connection that can't authorize yet reaches the user verbatim, as an auth state.
+    let unavailable = PromptError::Provider(ProviderError::ProviderResponse(response(
+        Some(StatusCode::UNAUTHORIZED),
+        json!({"error": {
+            "code": crate::chatgpt::CONNECTION_UNAVAILABLE_CODE,
+            "message": "ChatGPT credentials cannot refresh yet. Retry later.",
+        }})
+        .to_string(),
+    )));
+    assert_eq!(
+        classify_error(&unavailable).map(|classified| classified.kind),
+        Some(ProviderErrorKind::Authentication)
+    );
+    let formatted = user_facing_error(
+        Some(CompletionProvider::Chatgpt),
+        true,
+        anyhow::Error::new(unavailable),
+    );
+    assert_eq!(
+        formatted.to_string(),
+        "ChatGPT credentials cannot refresh yet. Retry later."
     );
 }

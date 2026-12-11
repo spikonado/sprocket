@@ -487,11 +487,11 @@ impl AgentProvider {
         {
             match client.fall_back().await {
                 Ok(next) => next,
-                Err(error) => {
+                // The run's own failure is the one to report; this only means no other account.
+                Err(fallback_error) => {
                     tracing::warn!(
-                        "ChatGPT subscription fallback unavailable for run {run_id}: {error:#}"
+                        "ChatGPT subscription fallback unavailable for run {run_id}: {fallback_error:#}"
                     );
-                    self.failures.push((failed, error));
                     None
                 }
             }
@@ -1349,6 +1349,8 @@ async fn run_with_completion_model(
                                     && (target.completion_provider == CompletionProvider::Chatgpt
                                         || !target.fallback_providers.is_empty())
                                     && is_provider_failure(&error)
+                                    && !crate::provider_error::classify_error(&error)
+                                        .is_some_and(|classified| classified.kind.follows_the_request())
                                     && let Some((next_history, next_prompt)) = stream_recovery.take_input()
                                 {
                                     drop(stream);

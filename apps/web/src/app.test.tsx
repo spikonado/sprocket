@@ -1130,7 +1130,7 @@ it('restores the prompt and shows the usage limit when the run ends before sendi
 	await waitFor(() => expect(composer).toHaveProperty('value', 'Fix the robot'));
 	expect(screen.getByText(emptyState)).toBeTruthy();
 	const alert = within(screen.getByRole('group', { name: 'Message composer' })).getByRole('alert');
-	expect(alert.textContent).toContain(usageLimit);
+	expect(expandedText(alert)).toContain(usageLimit);
 });
 
 it('leaves the open thread once it is deleted', async () => {
@@ -1453,7 +1453,7 @@ it('shows a failed run beside the composer and scopes it to the selected thread'
 	await projectTrigger('Alpha');
 	fireEvent.click(await screen.findByText('Fix the robot'));
 	let composer = await screen.findByRole('group', { name: 'Message composer' });
-	expect((await within(composer).findByRole('alert')).textContent).toContain(error);
+	expect(expandedText(await within(composer).findByRole('alert'))).toContain(error);
 	expect(screen.getByRole('button', { name: 'Continue working' })).toBeTruthy();
 
 	fireEvent.click(await screen.findByText('Other work'));
@@ -1462,7 +1462,7 @@ it('shows a failed run beside the composer and scopes it to the selected thread'
 
 	fireEvent.click(await screen.findByText('Fix the robot'));
 	composer = screen.getByRole('group', { name: 'Message composer' });
-	expect((await within(composer).findByRole('alert')).textContent).toContain(error);
+	expect(expandedText(await within(composer).findByRole('alert'))).toContain(error);
 	await act(async () => {
 		client.registerQuery(api.chat.selectedThreadLifecycle, {
 			threadId: thread._id,
@@ -1504,7 +1504,7 @@ it('shows reconnecting beside an empty selected conversation and clears it on re
 	fireEvent.click(await screen.findByText('Fix the robot'));
 	let composer = screen.getByRole('group', { name: 'Message composer' });
 	expect((await within(composer).findByRole('status')).textContent).toContain(
-		'Reconnecting to conversation history.'
+		'Reconnecting to conversation history'
 	);
 	expect(within(composer).getByRole('combobox')).toBeTruthy();
 
@@ -1879,3 +1879,12 @@ it('checks Claude Code again when Providers opens', async () => {
 	fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
 	expect(await screen.findByRole('button', { name: 'Sign in with Claude' })).toBeTruthy();
 });
+
+/** Notices keep their details collapsed, so open one before reading its full message. */
+function expandedText(notice: HTMLElement) {
+	const toggle = within(notice).queryByRole('button', { expanded: false });
+
+	if (toggle) fireEvent.click(toggle);
+
+	return notice.textContent ?? '';
+}

@@ -9,7 +9,9 @@ use std::time::Duration;
 use anyhow::{Context, bail, ensure};
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
-use sprocket_agent::{ChatGptAccess, ChatGptCredentials};
+use sprocket_agent::{
+    ChatGptAccess, ChatGptConnectionUnavailable, ChatGptCredentials, ChatGptSessionDisconnected,
+};
 use tokio::sync::{Mutex, watch};
 use uuid::Uuid;
 
@@ -159,27 +161,41 @@ fn session(accounts: &UserAccounts) -> Option<String> {
         .map(|account| account.session_id.clone())
 }
 
+/// An expired session is an ordinary reconnect. Any other disconnect means a refresh could not
+/// finish safely, which is a fault: the cause stays in the log and the user is asked to reconnect.
+fn disconnected(error: anyhow::Error) -> anyhow::Error {
+    if error.is::<ChatGptConnectionUnavailable>() {
+        return error;
+    }
+    tracing::error!("ChatGPT session disconnected after an unsafe refresh: {error:#}");
+    ChatGptSessionDisconnected.into()
+}
+
+/// A connection state the user resolves, which runs show them instead of reporting as a bug.
+pub(super) fn unavailable(message: impl Into<String>) -> anyhow::Error {
+    ChatGptConnectionUnavailable(message.into()).into()
+}
+
 fn credential_account<'a>(
     state: &'a mut Store,
     user: &str,
     pinned_session: Option<&str>,
 ) -> anyhow::Result<&'a mut Account> {
-    let accounts = state
-        .users
-        .get_mut(user)
-        .context("Connect ChatGPT locally in Settings before starting a run.")?;
+    let not_connected =
+        || unavailable("Connect ChatGPT locally in Settings before starting a run.");
+    let accounts = state.users.get_mut(user).ok_or_else(not_connected)?;
     if let Some(pinned) = pinned_session {
         return accounts
             .accounts
             .iter_mut()
             .find(|account| account.session_id == pinned && account.tokens.is_some())
-            .context("ChatGPT account changed. Start a new run.");
+            .ok_or_else(|| unavailable("ChatGPT account changed. Start a new run."));
     }
     accounts
         .accounts
         .iter_mut()
         .find(|account| account.tokens.is_some())
-        .context("Connect ChatGPT locally in Settings before starting a run.")
+        .ok_or_else(not_connected)
 }
 
 impl ChatGptService {
@@ -300,8 +316,17 @@ impl ChatGptService {
         }))
     }
 
+    /// A failed write is always Sprocket's fault, so it is logged here once for every caller;
+    /// runs see it only as a retryable credential failure.
     async fn persist(&self, state: &Store) -> anyhow::Result<()> {
+        // Unavailable storage was already reported when it failed to load.
         self.require_storage()?;
+        self.write(state)
+            .await
+            .inspect_err(|error| tracing::error!("failed to save ChatGPT credentials: {error:#}"))
+    }
+
+    async fn write(&self, state: &Store) -> anyhow::Result<()> {
         self.memory_ahead_of_disk.store(true, Ordering::Release);
         #[cfg(test)]
         {
@@ -574,8 +599,9 @@ impl ChatGptService {
                         .retain(|stored| stored != &token);
                 }
             }
-            if revoked && self.persist(&state).await.is_err() {
-                tracing::warn!("Could not save replaced ChatGPT session revocation state");
+            if revoked {
+                // `persist` logs a failure; the retired token is revoked either way.
+                let _ = self.persist(&state).await;
             }
             Ok(())
         }
@@ -711,7 +737,7 @@ impl ChatGptService {
         let tokens = account
             .tokens
             .clone()
-            .context("Reconnect ChatGPT locally in Settings.")?;
+            .ok_or_else(|| unavailable("Reconnect ChatGPT locally in Settings."))?;
         require_scopes(&tokens.scopes)?;
         if tokens.expires_at > now().saturating_add(60) {
             return Ok(ChatGptAccess {
@@ -720,10 +746,11 @@ impl ChatGptService {
                 expires_at: tokens.expires_at.saturating_mul(1000),
             });
         }
-        ensure!(
-            now() >= tokens.earliest_refresh_at,
-            "ChatGPT credentials cannot refresh yet. Retry later."
-        );
+        if now() < tokens.earliest_refresh_at {
+            return Err(unavailable(
+                "ChatGPT credentials cannot refresh yet. Retry later.",
+            ));
+        }
         let client_id = account.client_id.clone();
         let subject = account.subject.clone();
         self.persist_refresh_in_flight(&state, user, pinned_session)
@@ -745,10 +772,14 @@ impl ChatGptService {
                 account.tokens = None;
                 account.session_id = Uuid::new_v4().to_string();
                 self.notify(user, &state.users[user]);
-                Err(error)
+                Err(disconnected(error))
             }
         };
-        self.persist(&state).await?;
+        if let Err(error) = self.persist(&state).await {
+            // A disconnect is still what the run must report; the memory state already holds it,
+            // and saving is retried before the next credential access.
+            return result.and(Err(error));
+        }
         result
     }
 

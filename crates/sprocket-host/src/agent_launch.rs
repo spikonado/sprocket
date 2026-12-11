@@ -373,7 +373,11 @@ async fn launch_agent_inner(
                 }
                 drop(artifact_watch);
                 if let Err(error) = result {
-                    tracing::error!("agent run failed: {error:#}");
+                    if sprocket_agent::is_sprocket_run_fault(&error) {
+                        tracing::error!("agent run {run_id} failed: {error:#}");
+                    } else {
+                        tracing::warn!("agent run {run_id} failed: {error:#}");
+                    }
                 }
             }
             Err(error) => {

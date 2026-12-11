@@ -11,7 +11,7 @@ use rig::{DynModel, Model};
 use crate::now_ms;
 use crate::openai::{stateless, transport_auth_config};
 use crate::request_compression::zstd_compress;
-use crate::types::ChatGptCredentials;
+use crate::types::{ChatGptConnectionUnavailable, ChatGptCredentials, ChatGptSessionDisconnected};
 
 const CONNECTION_CHANGED: &str =
     "ChatGPT connection changed or became unavailable. Start a new run.";
@@ -27,9 +27,42 @@ const SUBSCRIPTION_USAGE_LIMIT_CODE: &str = "subscription_sharing_usage_limit_ex
 const WORKSPACE_USAGE_LIMIT_CODE: &str =
     "subscription_sharing_workplace_individual_usage_limit_exceeded";
 
-#[derive(Debug, thiserror::Error)]
-#[error("ChatGPT is not connected. Connect in Settings.")]
-pub(crate) struct ChatGptNotConnected;
+const NOT_CONNECTED: &str = "ChatGPT is not connected. Connect in Settings.";
+/// Classified as an authentication failure the user resolves, never as a bug.
+pub(crate) const CONNECTION_UNAVAILABLE_CODE: &str = "chatgpt_connection_unavailable";
+/// Classified as an authentication failure, but reported: the session ended on an unsafe refresh.
+pub(crate) const SESSION_DISCONNECTED_CODE: &str = "chatgpt_session_disconnected";
+
+fn unavailable(message: impl Into<String>) -> anyhow::Error {
+    ChatGptConnectionUnavailable(message.into()).into()
+}
+
+/// Rig keeps only a provider's reply through its error reports, so the connection state travels
+/// as one, with a code the classifier knows.
+fn connection_unavailable(message: &str) -> http_client::Error {
+    coded_unauthorized(CONNECTION_UNAVAILABLE_CODE, message)
+}
+
+fn coded_unauthorized(code: &str, message: &str) -> http_client::Error {
+    http_client::Error::non_success_with_details(
+        http::StatusCode::UNAUTHORIZED,
+        http::HeaderMap::new(),
+        serde_json::json!({"error": {"code": code, "message": message}}).to_string(),
+    )
+}
+
+/// Anything the host did not mark as a connection state is a transport failure worth retrying.
+fn credential_error(error: anyhow::Error) -> http_client::Error {
+    for cause in error.chain() {
+        if let Some(unavailable) = cause.downcast_ref::<ChatGptConnectionUnavailable>() {
+            return connection_unavailable(&unavailable.0);
+        }
+        if let Some(disconnected) = cause.downcast_ref::<ChatGptSessionDisconnected>() {
+            return coded_unauthorized(SESSION_DISCONNECTED_CODE, &disconnected.to_string());
+        }
+    }
+    http_client::Error::transient(error)
+}
 
 pub(crate) fn usage_limit_message(code: &str) -> Option<&'static str> {
     match code {
@@ -75,7 +108,7 @@ impl PinnedConnection {
         let pinned = receiver
             .borrow_and_update()
             .clone()
-            .ok_or(ChatGptNotConnected)?;
+            .ok_or_else(|| unavailable(NOT_CONNECTED))?;
         let mut connection = Self {
             receiver,
             pinned,
@@ -86,7 +119,9 @@ impl PinnedConnection {
     }
 
     fn check(&mut self) -> anyhow::Result<()> {
-        anyhow::ensure!(self.valid, "{CONNECTION_CHANGED}");
+        if !self.valid {
+            return Err(unavailable(CONNECTION_CHANGED));
+        }
         loop {
             match self.receiver.has_changed() {
                 Ok(true) => {
@@ -95,12 +130,12 @@ impl PinnedConnection {
                         continue;
                     }
                     self.valid = false;
-                    anyhow::bail!("{CONNECTION_CHANGED}");
+                    return Err(unavailable(CONNECTION_CHANGED));
                 }
                 Ok(false) => return Ok(()),
                 Err(_) => {
                     self.valid = false;
-                    anyhow::bail!("{CONNECTION_CHANGED}");
+                    return Err(unavailable(CONNECTION_CHANGED));
                 }
             }
         }
@@ -117,7 +152,7 @@ fn lock_connection(connection: &SharedConnection) -> MutexGuard<'_, PinnedConnec
 fn check_connection(connection: &SharedConnection) -> http_client::Result<()> {
     lock_connection(connection)
         .check()
-        .map_err(|error| http_client::Error::permanent(error.to_string()))
+        .map_err(credential_error)
 }
 
 async fn access_token(
@@ -128,14 +163,14 @@ async fn access_token(
     let access = credentials.credential().await?;
     let mut connection = lock_connection(connection);
     connection.check()?;
-    anyhow::ensure!(
-        access.connection_id == connection.pinned,
-        "{CONNECTION_CHANGED}"
-    );
-    anyhow::ensure!(
-        access.expires_at > now_ms(),
-        "ChatGPT returned an already-expired access token. Reconnect in Settings."
-    );
+    if access.connection_id != connection.pinned {
+        return Err(unavailable(CONNECTION_CHANGED));
+    }
+    if access.expires_at <= now_ms() {
+        return Err(unavailable(
+            "ChatGPT returned an already-expired access token. Reconnect in Settings.",
+        ));
+    }
     Ok(access.access_token)
 }
 
@@ -233,7 +268,7 @@ impl HttpClientExt for SiwcHttpClient {
             let (credentials, connection) = this
                 .authorization
                 .as_ref()
-                .ok_or_else(|| http_client::Error::permanent(CONNECTION_CHANGED))?;
+                .ok_or_else(|| connection_unavailable(CONNECTION_CHANGED))?;
             check_connection(connection)?;
             let (parts, body) = req.into_parts();
             let endpoint = parts.uri.to_string();
@@ -255,7 +290,7 @@ impl HttpClientExt for SiwcHttpClient {
                 .map_err(http_client::Error::permanent)?;
             let token = access_token(credentials, connection)
                 .await
-                .map_err(http_client::Error::transient)?;
+                .map_err(credential_error)?;
             let mut request = request;
             request.headers_mut().insert(
                 http::header::AUTHORIZATION,
@@ -462,9 +497,7 @@ where
         }
         if self.connection_changed.as_mut().poll(cx).is_ready() {
             self.ended = true;
-            return std::task::Poll::Ready(Some(Err(http_client::Error::permanent(
-                CONNECTION_CHANGED,
-            ))));
+            return std::task::Poll::Ready(Some(Err(connection_unavailable(CONNECTION_CHANGED))));
         }
         if let Err(error) = check_connection(&self.connection) {
             self.ended = true;

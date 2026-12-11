@@ -79,6 +79,18 @@ struct ClaudeMessages {
     vertex_models_url: Option<String>,
 }
 
+impl ClaudeMessages {
+    /// Whether Rig sends `thinking: {type: "adaptive"}` for an effort level. Models the catalog
+    /// doesn't list get the newest shape. A `display` field sent without that `type` fails with
+    /// `thinking.type: Field required`.
+    fn thinks_adaptively(&self) -> bool {
+        self.wire
+            .describe()
+            .spec()
+            .is_none_or(|spec| spec.reasoning.supported() && spec.compat.adaptive_thinking)
+    }
+}
+
 impl Wire for ClaudeMessages {
     type Op = Completion;
     type Payload = Encoded;
@@ -97,7 +109,9 @@ impl Wire for ClaudeMessages {
             .chat_history
             .insert(0, Arc::new(Message::system(self.instructions.clone())));
         request.options = std::mem::take(&mut request.options).cache(self.cache);
-        if matches!(request.options.reasoning, Some(Reasoning::Effort(_))) {
+        if matches!(request.options.reasoning, Some(Reasoning::Effort(_)))
+            && self.thinks_adaptively()
+        {
             // Claude omits thinking text unless asked for a summary.
             let params = request
                 .additional_params

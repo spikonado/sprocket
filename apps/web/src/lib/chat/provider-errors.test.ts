@@ -10,7 +10,6 @@ describe('formatRunError', () => {
 		).toMatchObject({
 			category: 'authentication',
 			title: 'Authentication failed',
-			tone: 'error',
 			showProviderSettingsAction: true
 		});
 
@@ -21,7 +20,6 @@ describe('formatRunError', () => {
 		).toMatchObject({
 			category: 'authentication',
 			title: 'Authentication failed',
-			tone: 'error',
 			showProviderSettingsAction: true
 		});
 
@@ -32,7 +30,11 @@ describe('formatRunError', () => {
 		).toMatchObject({
 			category: 'authentication',
 			title: 'Authentication failed',
-			tone: 'error',
+			showProviderSettingsAction: true
+		});
+
+		expect(formatRunError('ChatGPT credentials cannot refresh yet. Retry later.')).toMatchObject({
+			category: 'authentication',
 			showProviderSettingsAction: true
 		});
 
@@ -41,7 +43,6 @@ describe('formatRunError', () => {
 		).toMatchObject({
 			category: 'billing',
 			title: 'Billing or credit limit reached',
-			tone: 'warning',
 			showProviderSettingsAction: true,
 			showDocsLink: true
 		});
@@ -62,7 +63,6 @@ describe('formatRunError', () => {
 		).toMatchObject({
 			category: 'permission',
 			title: 'Access denied',
-			tone: 'error',
 			showProviderSettingsAction: true
 		});
 
@@ -115,7 +115,6 @@ describe('formatRunError', () => {
 
 		expect(formatted.category).toBe('all_providers_failed');
 		expect(formatted.title).toBe('Every provider failed');
-		expect(formatted.tone).toBe('error');
 		expect(formatted.showProviderSettingsAction).toBe(true);
 		expect(formatted.entries).toEqual([
 			{
@@ -156,7 +155,12 @@ describe('parseMessageSegments', () => {
 
 	it('leaves untrusted https URLs as plain text', () => {
 		expect(parseMessageSegments('Visit https://untrusted.example/phish for more details.')).toEqual(
-			[{ type: 'text', value: 'Visit https://untrusted.example/phish for more details.' }]
+			[
+				{
+					type: 'text',
+					value: 'Visit https://untrusted.example/phish for more details.'
+				}
+			]
 		);
 	});
 });
