@@ -1422,6 +1422,12 @@ export const vTranscriptCompletionBody = v.object({
 	items: v.array(vTranscriptCompletionItem)
 });
 
+/**
+ * A body in R2 that the reader merges into the part: `{ items }` for a completion, whose
+ * `completion` is then absent, or `{ output }` for a tool result, whose `tool` has no `output`.
+ */
+export const vTranscriptBlob = v.object({ sha256: v.string(), size: v.number() });
+
 export const vTranscriptToolStatus = v.union(
 	v.literal('started'),
 	v.literal('completed'),
@@ -1445,6 +1451,8 @@ export type TranscriptPromptBody = Infer<typeof vTranscriptPromptBody>;
 export type TranscriptCompletionBody = Infer<typeof vTranscriptCompletionBody>;
 
 export type TranscriptToolBody = Infer<typeof vTranscriptToolBody>;
+
+export type TranscriptBlob = Infer<typeof vTranscriptBlob>;
 
 export type ExecutorJobPayload = Infer<typeof vExecutorJobPayload>;
 

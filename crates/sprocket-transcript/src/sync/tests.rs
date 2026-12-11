@@ -1,6 +1,11 @@
 use super::*;
 use crate::TranscriptStore;
 
+fn parse_remote_parts(value: serde_json::Value) -> anyhow::Result<Vec<TranscriptPart>> {
+    let parsed: RemotePartsResult = serde_json::from_value(value)?;
+    Ok(parsed.parts.into_iter().map(|stored| stored.part).collect())
+}
+
 #[test]
 fn parses_canonical_parts_without_legacy_metadata() {
     let parts = parse_remote_page(serde_json::json!({
@@ -11,7 +16,7 @@ fn parses_canonical_parts_without_legacy_metadata() {
             {"number":1.0, "sourceKey":"tool:invocation:completed", "kind":"tool", "runId":"run",
                 "tool":{"toolInvocationId":"invocation", "status":"completed", "output":{"text":"file"}}}
         ]
-    }), "thread").unwrap();
+    }), "thread").unwrap().into_iter().map(|stored| stored.part).collect::<Vec<_>>();
     assert_eq!(
         parts[0].content_items()[0]["toolInvocationId"],
         "invocation"

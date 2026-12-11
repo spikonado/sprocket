@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 use sprocket_workspace::WorkspaceCancellation;
 
 use super::context::{AgentToolContext, cancelled_error, tool_error, tool_failure};
-use crate::convex::{PartsMutationResponse, PersistedTranscriptPart, RuntimeClient};
+use sprocket_transcript::blobs::StoredPart;
+
+use crate::convex::{PartsMutationResponse, RuntimeClient, blob_arg};
 use crate::hooks::ToolInvocationAssignment;
 use crate::secret_redaction::{redact_json, redact_secrets};
 
@@ -77,14 +79,14 @@ pub(super) struct ExecutorJobSnapshot {
     status: String,
     result: Option<serde_json::Value>,
     error: Option<String>,
-    part: Option<PersistedTranscriptPart>,
+    part: Option<StoredPart>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BeginJobResponse {
     job_id: String,
-    parts: Vec<PersistedTranscriptPart>,
+    parts: Vec<StoredPart>,
 }
 
 pub(super) async fn begin_executor_job(
@@ -346,17 +348,28 @@ async fn finish_job(
         let mut stored = output.clone();
         redact_json(&mut stored);
         super::services::encode_stored_result(kind, &mut stored);
-        let result = Value::try_from(stored).map_err(tool_error)?;
-        Ok((output, result))
+        let result = Value::try_from(stored.clone()).map_err(tool_error)?;
+        Ok((output, stored, result))
     });
     let mut args = BTreeMap::new();
     args.insert("jobId".to_string(), job_id.into());
     args.insert("runId".to_string(), context.run_id.clone().into());
     args.insert("claimId".to_string(), context.claim_id.clone().into());
     args.insert("returnParts".to_string(), true.into());
+    let mut uploaded = None;
     let (function, outcome) = match outcome {
-        Ok((output, result)) => {
+        Ok((output, stored, result)) => {
             tracing::info!("completed tool {} for run {}", kind, context.run_id);
+            uploaded = context
+                .runtime
+                .upload_body(
+                    &context.run_id,
+                    serde_json::Map::from_iter([("output".to_string(), stored)]),
+                )
+                .await;
+            if let Some(uploaded) = &uploaded {
+                args.insert("resultBlob".to_string(), blob_arg(&uploaded.blob));
+            }
             args.insert("result".to_string(), result);
             ("executor:complete", Ok(output))
         }
@@ -378,7 +391,10 @@ async fn finish_job(
         .idempotent_mutation(function, args)
         .await
         .map_err(tool_error)?;
-    context.runtime.record_parts(parts).await;
+    context
+        .runtime
+        .record_parts_with(parts, uploaded.as_ref())
+        .await;
     if accepted {
         outcome
     } else {

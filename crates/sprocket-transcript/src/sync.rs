@@ -6,6 +6,7 @@ use super::types::{
     HiddenPromptKind, LegacyWork, TranscriptAttachmentMeta, TranscriptCompletionBody,
     TranscriptPart, TranscriptPartKind, TranscriptPromptBody, TranscriptState, TranscriptToolBody,
 };
+use crate::blobs::{StoredPart, TranscriptBlob};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -54,12 +55,12 @@ where
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RemotePartsResult {
-    parts: Vec<RemoteTranscriptPart>,
+    parts: Vec<StoredPart>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RemoteTranscriptPart {
+pub(crate) struct RemoteTranscriptPart {
     #[serde(deserialize_with = "deserialize_convex_u32")]
     number: u32,
     source_key: String,
@@ -76,6 +77,7 @@ struct RemoteTranscriptPart {
     prompt: Option<RemotePrompt>,
     completion: Option<TranscriptCompletionBody>,
     tool: Option<TranscriptToolBody>,
+    blob: Option<TranscriptBlob>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -142,41 +144,43 @@ where
     Ok(Option::<RemotePrompt>::deserialize(deserializer)?.map(TranscriptPromptBody::from))
 }
 
-fn to_local_part(part: RemoteTranscriptPart) -> anyhow::Result<TranscriptPart> {
-    let kind = match part.kind.as_str() {
-        "prompt" => TranscriptPartKind::Prompt,
-        "completion" => TranscriptPartKind::Completion,
-        "tool" => TranscriptPartKind::Tool,
-        other => anyhow::bail!("unknown transcript part kind {other}"),
-    };
-    let mut local = TranscriptPart {
-        number: part.number,
-        source_key: part.source_key,
-        kind,
-        run_id: part.run_id,
-        created_at: part.created_at,
-        prompt: part.prompt.map(TranscriptPromptBody::from),
-        completion: part.completion,
-        tool: part.tool,
-    };
-    part.work.move_tool_invocations(local.completion.as_mut());
-    Ok(local)
-}
+impl TryFrom<RemoteTranscriptPart> for StoredPart {
+    type Error = anyhow::Error;
 
-fn parse_remote_parts(value: serde_json::Value) -> anyhow::Result<Vec<TranscriptPart>> {
-    let parsed: RemotePartsResult = serde_json::from_value(value)?;
-    parsed.parts.into_iter().map(to_local_part).collect()
+    fn try_from(part: RemoteTranscriptPart) -> anyhow::Result<Self> {
+        let kind = match part.kind.as_str() {
+            "prompt" => TranscriptPartKind::Prompt,
+            "completion" => TranscriptPartKind::Completion,
+            "tool" => TranscriptPartKind::Tool,
+            other => anyhow::bail!("unknown transcript part kind {other}"),
+        };
+        let mut local = TranscriptPart {
+            number: part.number,
+            source_key: part.source_key,
+            kind,
+            run_id: part.run_id,
+            created_at: part.created_at,
+            prompt: part.prompt.map(TranscriptPromptBody::from),
+            completion: part.completion,
+            tool: part.tool,
+        };
+        part.work.move_tool_invocations(local.completion.as_mut());
+        Ok(Self {
+            part: local,
+            blob: part.blob,
+        })
+    }
 }
 
 pub fn parse_remote_page(
     value: serde_json::Value,
     thread_id: &str,
-) -> anyhow::Result<Vec<TranscriptPart>> {
+) -> anyhow::Result<Vec<StoredPart>> {
     anyhow::ensure!(
         value.get("threadId").and_then(serde_json::Value::as_str) == Some(thread_id),
         "transcript page belongs to another thread"
     );
-    parse_remote_parts(value)
+    Ok(serde_json::from_value::<RemotePartsResult>(value)?.parts)
 }
 
 #[cfg(test)]

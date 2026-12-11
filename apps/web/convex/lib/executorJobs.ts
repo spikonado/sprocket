@@ -3,7 +3,7 @@ import type { MutationCtx } from '@convex/_generated/server';
 import { ownsActiveRunClaim } from '@convex/lib/runLease';
 import { isJsonObject, isJsonString, type JsonValue } from '@convex/lib/json';
 import { recordToolTranscript } from '@convex/lib/transcriptWrites';
-import type { ExecutorJobResult } from '@convex/lib/validators';
+import type { ExecutorJobResult, TranscriptBlob } from '@convex/lib/validators';
 import { patchRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
 import { posthog } from '@convex/lib/analytics';
 
@@ -18,6 +18,7 @@ export async function applyExecutorJobSuccess(
 		job: Doc<'executorJobs'>;
 		run: ExecutionRun;
 		result: ExecutorJobResult;
+		resultBlob?: TranscriptBlob;
 		claimId: string;
 	}
 ): Promise<ExecutorJobSettlement> {
@@ -30,7 +31,8 @@ export async function applyExecutorJobSuccess(
 			threadId: args.run.threadId,
 			runId: args.run._id,
 			job: { ...args.job, result: args.job.result ?? args.result },
-			preserveExistingDisplay: true
+			preserveExistingDisplay: true,
+			blob: args.resultBlob
 		});
 
 		return { accepted: true, part };
@@ -78,7 +80,8 @@ export async function applyExecutorJobSuccess(
 	const part = await recordToolTranscript(ctx, {
 		threadId: args.run.threadId,
 		runId: args.run._id,
-		job: settledJob
+		job: settledJob,
+		blob: args.resultBlob
 	});
 
 	return { accepted: true, part };

@@ -13,7 +13,7 @@ fn cloud_job_snapshot_decodes_returned_result_part() {
     .unwrap();
     assert_eq!(snapshot.status, "completed");
     assert_eq!(snapshot.result.unwrap()["results"], serde_json::json!([]));
-    let part: sprocket_transcript::TranscriptPart = snapshot.part.unwrap().into();
+    let part = snapshot.part.unwrap().part;
     assert_eq!(part.number, 3);
     assert_eq!(
         part.tool.unwrap().tool_invocation_id.as_deref(),

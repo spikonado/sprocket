@@ -56,7 +56,7 @@ async fn caches_returned_prompts_completions_and_tool_results_idempotently() {
             "completion": reply, "parts": [reply]
         }));
         for parts in [begin.parts, finalized.parts, reply.parts] {
-            let parts: Vec<_> = parts.into_iter().map(TranscriptPart::from).collect();
+            let parts: Vec<_> = parts.into_iter().map(|stored| stored.part).collect();
             output.record_parts(&parts).await;
         }
     }
@@ -95,14 +95,14 @@ async fn caches_returned_prompts_completions_and_tool_results_idempotently() {
 
 #[test]
 fn persisted_parts_still_decode_legacy_work_and_tool_fields() {
-    let part: PersistedTranscriptPart = serde_json::from_value(serde_json::json!({
+    let part: StoredPart = serde_json::from_value(serde_json::json!({
         "number": 1, "sourceKey": "legacy", "kind": "tool", "runId": "run",
         "work": {"sectionKey": "section-1"},
         "tool": {"toolInvocationId": "inv", "callId": "call", "name": "exec_cmd",
                  "input": {"cmd": "pwd"}, "status": "started"}
     }))
     .unwrap();
-    let part: TranscriptPart = part.into();
+    let part = part.part;
     let tool = part.tool.unwrap();
     assert_eq!(tool.name, "exec_cmd");
     assert_eq!(tool.call_id, "call");

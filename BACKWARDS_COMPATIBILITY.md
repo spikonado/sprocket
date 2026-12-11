@@ -20,6 +20,10 @@ Released clients download parts through `transcript:getPartsPage`. Their replica
 
 Once clients through v0.5.x age out, stop writing these fields, migrate `work` and old `completion.streamId` off stored parts, and drop copied tool fields where a matching call item has them. Keep every part number, including `started` parts.
 
+### Transcript bodies in R2
+
+Current agents upload large completion `{ items }` and tool `{ output }` bodies to R2 and store only `blob: { sha256, size }` on the part. Released clients read parts inline, so `transcript:getPartsPage`, `getPartsPageForRun` and `subagents:transcriptPartsPage` throw "Update Sprocket to open this thread." when a page has a blob part, unless the caller sends `blobs: true`. Agents still send the items to `finalizeCompletionCall` and the result to `executor:complete` inline, because Convex validates tool assignments and settles jobs from them. Once clients that omit `blobs` age out, make blob reads the only path, remove `subagents:transcriptPartsPage`, and migrate inline history bodies to R2.
+
 ### Retired subagent provider restriction
 
 Released agents require `providerPreferences.restrictSubagentsToProvider` in `agentRuntime.getContext`, so it is always `false`. Released UIs still call `uiPreferences.setRestrictSubagentsToProvider`, which keeps saving the ignored `restrictSubagentsToProvider` field. Once those clients age out, remove the context field and the mutation, migrate the field off `uiPreferences` rows, then drop it from the schema.

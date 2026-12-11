@@ -1,10 +1,7 @@
 import { internal } from '@convex/_generated/api';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
-import { UPLOAD_URL_TTL_SECONDS } from '@convex/lib/r2';
-
-// The extra hour covers a PUT that R2 accepted just before its URL expired and clock skew.
-const BLOB_DELETE_DELAY_MS = (UPLOAD_URL_TTL_SECONDS + 60 * 60) * 1_000;
+import { OBJECT_DELETE_DELAY_MS } from '@convex/lib/r2';
 
 /** Prefers a sent file, since drafts have no `threadId` and sort first. */
 export async function firstFileWithBlob(
@@ -54,7 +51,7 @@ export async function deleteFile(ctx: MutationCtx, file: Doc<'files'>): Promise<
 
 	if (await firstFileWithBlob(ctx, file.userId, file.sha256)) return;
 	await addStorageBytes(ctx, file.userId, -file.size);
-	await ctx.scheduler.runAfter(BLOB_DELETE_DELAY_MS, internal.files.deleteBlob, {
+	await ctx.scheduler.runAfter(OBJECT_DELETE_DELAY_MS, internal.files.deleteBlob, {
 		userId: file.userId,
 		blobId: file.blobId
 	});

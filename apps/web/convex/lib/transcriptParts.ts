@@ -1,8 +1,9 @@
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
-import type { Value } from 'convex/values';
+import { ConvexError, type Value } from 'convex/values';
 import type {
 	HiddenPrompt,
+	TranscriptBlob,
 	TranscriptCompletionBody,
 	TranscriptCompletionItem,
 	TranscriptPromptBody,
@@ -10,6 +11,8 @@ import type {
 } from '@convex/lib/validators';
 
 const MAX_TRANSCRIPT_PARTS_PER_QUERY = 100;
+
+const UPDATE_TO_READ_BLOBS = 'Update Sprocket to open this thread.';
 
 export function withToolInvocationIds(
 	items: TranscriptCompletionItem[],
@@ -136,6 +139,7 @@ type AppendTranscriptPartArgs = {
 	prompt?: TranscriptPromptBody;
 	completion?: TranscriptCompletionBody;
 	tool?: TranscriptToolBody;
+	blob?: TranscriptBlob;
 	work: NonNullable<Doc<'threadTranscriptParts'>['work']>;
 };
 
@@ -148,6 +152,7 @@ type TranscriptPartInsert = {
 	prompt?: TranscriptPromptBody;
 	completion?: TranscriptCompletionBody;
 	tool?: TranscriptToolBody;
+	blob?: TranscriptBlob;
 	work: NonNullable<Doc<'threadTranscriptParts'>['work']>;
 };
 
@@ -211,6 +216,7 @@ export async function appendTranscriptPart(
 			prompt: args.prompt,
 			completion,
 			tool: args.tool,
+			blob: args.blob,
 			work: args.work
 		};
 
@@ -220,6 +226,7 @@ export async function appendTranscriptPart(
 			prompt: existing.prompt,
 			completion: existing.completion && normalizeCompletion(existing.completion, existing.work),
 			tool: existing.tool,
+			blob: existing.blob,
 			work: existing.work
 		};
 
@@ -248,6 +255,8 @@ export async function appendTranscriptPart(
 	if (completion) part.completion = completion;
 
 	if (args.tool) part.tool = args.tool;
+
+	if (args.blob) part.blob = args.blob;
 	const partId = await ctx.db.insert('threadTranscriptParts', part);
 	await ctx.db.patch('threadTranscriptStates', state._id, { totalParts: number + 1 });
 	const inserted = await ctx.db.get('threadTranscriptParts', partId);
@@ -284,4 +293,13 @@ export async function loadTranscriptPartsPage(
 		});
 
 	return result.page;
+}
+
+/** For callers from before R2 bodies, which would read a body-less part as empty. */
+export function withInlineBodies(
+	parts: Doc<'threadTranscriptParts'>[]
+): Doc<'threadTranscriptParts'>[] {
+	if (parts.some((part) => part.blob)) throw new ConvexError(UPDATE_TO_READ_BLOBS);
+
+	return parts;
 }

@@ -130,7 +130,7 @@ export async function getProviderHandoff(
 		.order('desc');
 
 	for await (const part of completions) {
-		if (part.runId === run._id || !part.completion?.items.length) continue;
+		if (part.runId === run._id || !(part.blob || part.completion?.items.length)) continue;
 		const source = await ctx.db.get('runs', part.runId);
 
 		if (!source) throw new Error('Conversation completion run not found.');

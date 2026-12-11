@@ -3,7 +3,7 @@ import { v, type Infer, type ObjectType } from 'convex/values';
 import { getExecutionRun, getExecutionRunRecord } from '@convex/lib/auth';
 import { applyExecutorJobFailure, applyExecutorJobSuccess } from '@convex/lib/executorJobs';
 import { vJsonValue, type JsonValue } from '@convex/lib/json';
-import { vExecutorJobResult, vExecutorJobStatus } from '@convex/lib/validators';
+import { vExecutorJobResult, vExecutorJobStatus, vTranscriptBlob } from '@convex/lib/validators';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { isSettledExecutorJobStatus } from '@convex/lib/runs';
 import { toolSourceKey } from '@convex/lib/transcriptParts';
@@ -35,6 +35,8 @@ async function getJobPart(ctx: QueryCtx | MutationCtx, job: Doc<'executorJobs'>)
 const completeArgs = {
 	jobId: v.id('executorJobs'),
 	result: vExecutorJobResult,
+	/** The uploaded `{ output: result }`, stored in place of the inline result. */
+	resultBlob: v.optional(vTranscriptBlob),
 	runId: v.id('runs'),
 	claimId: v.string(),
 	executionSecret: v.string(),
@@ -52,6 +54,7 @@ export async function completeHandler(ctx: MutationCtx, args: ObjectType<typeof 
 			job,
 			run,
 			result: args.result,
+			resultBlob: args.resultBlob,
 			claimId: args.claimId
 		});
 

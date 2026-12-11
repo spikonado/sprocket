@@ -4,21 +4,21 @@ import { internalAction, internalMutation, mutation } from '@convex/_generated/s
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { addStorageBytes, deleteFile, firstFileWithBlob, storageUsage } from '@convex/lib/files';
 import { FILE_TOO_LARGE_MESSAGE, MAX_FILE_BYTES } from '@convex/lib/fileLimits';
-import { deleteObject, fileKey, presignDownload, presignUpload } from '@convex/lib/r2';
+import {
+	deleteObject,
+	deleteRetryDelayMs,
+	fileKey,
+	presignDownload,
+	presignUpload,
+	SHA256_HEX,
+	vUpload
+} from '@convex/lib/r2';
 import { resolvePlan } from '@convex/lib/tiers';
 import { registeredFileUploadError } from '@convex/lib/validators';
 
 const DRAFT_RETENTION_MS = 24 * 60 * 60 * 1_000;
 
 const DRAFT_CLEANUP_BATCH_SIZE = 100;
-
-const SHA256_HEX = /^[0-9a-f]{64}$/;
-
-const BLOB_DELETE_FIRST_RETRY_MS = 60 * 1_000;
-
-const BLOB_DELETE_MAX_RETRY_MS = 60 * 60 * 1_000;
-
-const vUpload = v.object({ url: v.string(), headers: v.record(v.string(), v.string()) });
 
 const vFileMetadata = v.object({
 	name: v.string(),
@@ -166,9 +166,8 @@ export const deleteBlob = internalAction({
 			await deleteObject(fileKey(args.userId, args.blobId));
 		} catch (error) {
 			console.error(`R2 delete attempt ${attempt + 1} failed; retrying.`, error);
-			const delay = Math.min(BLOB_DELETE_FIRST_RETRY_MS * 2 ** attempt, BLOB_DELETE_MAX_RETRY_MS);
 
-			await ctx.scheduler.runAfter(delay, internal.files.deleteBlob, {
+			await ctx.scheduler.runAfter(deleteRetryDelayMs(attempt), internal.files.deleteBlob, {
 				...args,
 				attempt: attempt + 1
 			});

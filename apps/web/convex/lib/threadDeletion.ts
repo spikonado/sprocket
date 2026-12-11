@@ -2,6 +2,7 @@ import { internal } from '@convex/_generated/api';
 import type { Doc, Id, TableNames } from '@convex/_generated/dataModel';
 import type { MutationCtx } from '@convex/_generated/server';
 import { deleteFile } from '@convex/lib/files';
+import { OBJECT_DELETE_DELAY_MS } from '@convex/lib/r2';
 import { hasCleanupHeadroom } from '@convex/lib/runTerminal';
 
 const CHILD_BATCH_SIZE = 16;
@@ -14,6 +15,9 @@ export async function deleteThread(ctx: MutationCtx, thread: Doc<'threadRecords'
 	await ctx.scheduler.runAfter(0, internal.threads.deleteThreadData, {
 		threadId: thread._id,
 		userId: thread.userId
+	});
+	await ctx.scheduler.runAfter(OBJECT_DELETE_DELAY_MS, internal.transcriptBlobs.deleteThreadBlobs, {
+		threadId: thread._id
 	});
 }
 

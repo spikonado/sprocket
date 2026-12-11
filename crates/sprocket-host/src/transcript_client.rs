@@ -34,9 +34,21 @@ impl UserConvexClient {
         args.insert("start".into(), Value::Float64(f64::from(start)));
         args.insert("end".into(), Value::Float64(f64::from(end)));
         args.insert("order".into(), "desc".to_owned().into());
+        args.insert("blobs".into(), true.into());
         let page: Option<serde_json::Value> =
             self.query_json("transcript:getPartsPage", args).await?;
-        sprocket_transcript::parse_remote_page(page.context(THREAD_NOT_FOUND)?, thread_id)
+        let parts =
+            sprocket_transcript::parse_remote_page(page.context(THREAD_NOT_FOUND)?, thread_id)?;
+        sprocket_transcript::blobs::hydrate(parts, |sha256s| async move {
+            let mut args = thread_id_args(thread_id);
+            args.insert(
+                "sha256s".into(),
+                Value::Array(sha256s.into_iter().map(Value::from).collect()),
+            );
+            self.mutation_json("transcriptBlobs:downloadUrlsForThread", args)
+                .await
+        })
+        .await
     }
 
     pub async fn transcript_total_parts(&self, thread_id: &str) -> anyhow::Result<u32> {

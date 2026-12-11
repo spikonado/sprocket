@@ -174,6 +174,75 @@ describe('numbered transcript parts', () => {
 		});
 	});
 
+	it('stores R2 bodies as blobs and asks old readers to update', async () => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+		const executionSecret = 'blob-secret';
+		const { runId } = await createQueuedRun(t, asUser, threadId, 'blob', executionSecret);
+		const base = { runId, claimId: 'blob-claim', executionSecret };
+		const completionBlob = { sha256: 'a'.repeat(64), size: 4096 };
+		const resultBlob = { sha256: 'b'.repeat(64), size: 8192 };
+
+		await asUser.mutation(api.agentRuntime.start, base);
+		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, { ...base, attemptSeq: 1 });
+
+		const call = {
+			type: 'tool-call' as const,
+			callId: 'call',
+			toolInvocationId: 'blob-invocation',
+			name: 'exec_cmd',
+			input: { cmd: 'pwd' }
+		};
+
+		await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+			...base,
+			attemptSeq: 1,
+			streamId: 'blob-stream',
+			items: [call],
+			blob: completionBlob
+		});
+
+		const job = await asUser.mutation(api.agentRuntime.beginToolJob, {
+			...base,
+			attemptSeq: 1,
+			streamId: 'blob-stream',
+			callId: call.callId,
+			toolInvocationId: call.toolInvocationId,
+			kind: 'exec_cmd',
+			payload: call.input
+		});
+
+		await asUser.mutation(api.executor.complete, {
+			...base,
+			jobId: job.jobId,
+			result: { output: 'large' },
+			resultBlob
+		});
+
+		const range = { threadId, start: 0, end: 4, order: 'asc' as const };
+
+		const page = expectThreadFound(
+			await asUser.query(api.transcript.getPartsPage, { ...range, blobs: true })
+		);
+
+		expect(
+			page.parts.map(({ kind, blob, completion, tool }) => ({
+				kind,
+				blob,
+				completion,
+				tool: tool?.output
+			}))
+		).toEqual([
+			{ kind: 'prompt', blob: undefined, completion: undefined, tool: undefined },
+			{ kind: 'completion', blob: completionBlob, completion: undefined, tool: undefined },
+			{ kind: 'tool', blob: undefined, completion: undefined, tool: undefined },
+			{ kind: 'tool', blob: resultBlob, completion: undefined, tool: undefined }
+		]);
+		await expect(asUser.query(api.transcript.getPartsPage, range)).rejects.toThrow(
+			'Update Sprocket to open this thread.'
+		);
+	});
+
 	it('assigns contiguous zero-based numbers to prompts and is idempotent on retry', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);

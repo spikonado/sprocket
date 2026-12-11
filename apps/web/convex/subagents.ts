@@ -40,7 +40,11 @@ import { getRunWithExecution, latestRunForThread } from '@convex/lib/runExecutio
 import { transcriptStateResult } from '@convex/transcript';
 import { assertDescendantThreadAccess, listDirectChildrenPage } from '@convex/lib/threadHierarchy';
 import { threadSettings } from '@convex/lib/threadListing';
-import { getPromptPart, loadTranscriptPartsPage } from '@convex/lib/transcriptParts';
+import {
+	getPromptPart,
+	loadTranscriptPartsPage,
+	withInlineBodies
+} from '@convex/lib/transcriptParts';
 import {
 	isRunFinalStatus,
 	vCompletionProvider,
@@ -465,7 +469,7 @@ export const transcriptPartsPage = mutation({
 				args.order
 			);
 
-			return { threadId: thread._id, parts };
+			return { threadId: thread._id, parts: withInlineBodies(parts) };
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}

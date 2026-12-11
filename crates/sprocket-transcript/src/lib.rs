@@ -1,5 +1,6 @@
 mod attachment_store;
 mod attachments;
+pub mod blobs;
 mod download;
 mod live;
 pub mod monitor;

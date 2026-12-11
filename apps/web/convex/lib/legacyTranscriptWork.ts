@@ -157,19 +157,28 @@ export async function legacyCallSectionKey(
 		)
 		.unique();
 
-	const items = completion?.completion?.items ?? [];
+	if (!completion) throw new Error('Tool invocation does not match a saved completion call.');
 
-	const index = items.findIndex(
-		(item) => item.type === 'tool-call' && item.toolInvocationId === args.toolInvocationId
-	);
+	const items = completion.completion?.items;
 
-	const item = items[index];
-	const range = completion?.work.ranges.find(({ start, end }) => start <= index && index < end);
+	// R2-stored completions keep no inline items, so their calls are found by assignment alone.
+	const index =
+		completion.work.toolInvocations?.find(
+			({ toolInvocationId }) => toolInvocationId === args.toolInvocationId
+		)?.item ??
+		(items ?? []).findIndex(
+			(item) => item.type === 'tool-call' && item.toolInvocationId === args.toolInvocationId
+		);
+
+	const item = items?.[index];
+	const range = completion.work.ranges.find(({ start, end }) => start <= index && index < end);
 
 	if (
-		item?.type !== 'tool-call' ||
 		!range ||
-		(args.callId !== undefined && item.callId !== args.callId)
+		(items &&
+			(item?.type !== 'tool-call' ||
+				item.toolInvocationId !== args.toolInvocationId ||
+				(args.callId !== undefined && item.callId !== args.callId)))
 	) {
 		throw new Error('Tool invocation does not match a saved completion call.');
 	}

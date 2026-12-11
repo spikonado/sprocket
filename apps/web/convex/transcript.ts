@@ -6,7 +6,14 @@ import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { vTranscriptPartsResult, vTranscriptStateResult } from '@convex/lib/docs';
 import { transcriptContext, transcriptHistoryFromNumber } from '@convex/lib/contextHandoff';
-import { getTranscriptState, loadTranscriptPartsPage } from '@convex/lib/transcriptParts';
+import {
+	getTranscriptState,
+	loadTranscriptPartsPage,
+	withInlineBodies
+} from '@convex/lib/transcriptParts';
+
+/** Callers that read R2 bodies send `true`. Released clients omit it and can't open R2 parts. */
+const vBlobs = v.optional(v.literal(true));
 
 export async function transcriptStateResult(
 	ctx: QueryCtx | MutationCtx,
@@ -42,7 +49,8 @@ export const getPartsPage = query({
 		threadId: v.id('threadRecords'),
 		start: v.number(),
 		end: v.number(),
-		order: v.optional(v.union(v.literal('asc'), v.literal('desc')))
+		order: v.optional(v.union(v.literal('asc'), v.literal('desc'))),
+		blobs: vBlobs
 	},
 	returns: v.union(vTranscriptPartsResult, v.null()),
 	handler: async (ctx, args) => {
@@ -56,7 +64,7 @@ export const getPartsPage = query({
 			args.order
 		);
 
-		return { threadId: args.threadId, parts };
+		return { threadId: args.threadId, parts: args.blobs ? parts : withInlineBodies(parts) };
 	}
 });
 
@@ -93,7 +101,8 @@ export const getPartsPageForRun = query({
 		threadId: v.optional(v.string()),
 		start: v.number(),
 		end: v.number(),
-		order: v.optional(v.union(v.literal('asc'), v.literal('desc')))
+		order: v.optional(v.union(v.literal('asc'), v.literal('desc'))),
+		blobs: vBlobs
 	},
 	returns: vTranscriptPartsResult,
 	handler: async (ctx, args) => {
@@ -108,7 +117,7 @@ export const getPartsPageForRun = query({
 
 			const parts = await loadTranscriptPartsPage(ctx, threadId, args.start, args.end, args.order);
 
-			return { threadId, parts };
+			return { threadId, parts: args.blobs ? parts : withInlineBodies(parts) };
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}
