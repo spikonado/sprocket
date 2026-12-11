@@ -710,6 +710,14 @@ fn command_resolution_uses_the_tool_environment_path() {
             resolve_command("cmd", &environment).unwrap(),
             path.with_extension("EXE")
         );
+        // A POSIX launcher beside the `.cmd` one can't be started on Windows.
+        std::fs::write(directory.path().join("cf"), "#!/bin/sh\n").unwrap();
+        std::fs::write(directory.path().join("cf.cmd"), "@echo off\r\n").unwrap();
+        let environment = vec![("PATH".into(), directory.path().into())];
+        assert_eq!(
+            resolve_command("cf", &environment).unwrap(),
+            directory.path().join("cf.cmd")
+        );
     }
 }
 

@@ -858,19 +858,18 @@ pub(crate) fn resolve_command(
             .unwrap_or_default()
     };
     let extensions = vec![OsString::new()];
+    // Windows can't start an extensionless file, such as the POSIX launcher npm and Sprocket
+    // write beside each `.cmd`, so a bare name only matches with a PATHEXT extension.
     #[cfg(windows)]
-    let extensions = {
-        let mut extensions = extensions;
-        if command.extension().is_none() {
-            extensions.extend(
-                environment_value(environment, "PATHEXT")
-                    .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into())
-                    .to_string_lossy()
-                    .split(';')
-                    .filter(|ext| !ext.is_empty())
-                    .map(OsString::from),
-            );
-        }
+    let extensions = if command.extension().is_none() {
+        environment_value(environment, "PATHEXT")
+            .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into())
+            .to_string_lossy()
+            .split(';')
+            .filter(|ext| !ext.is_empty())
+            .map(OsString::from)
+            .collect()
+    } else {
         extensions
     };
     for directory in directories {

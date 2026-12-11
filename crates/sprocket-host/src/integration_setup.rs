@@ -372,8 +372,7 @@ impl Host {
                 }
             }
             (Some(Setup::Installing), _) | (_, SoftwareState::Installing) => SetupState::Installing,
-            (_, SoftwareState::Retry { error }) => SetupState::Failed { error },
-            (Some(Setup::Failed { error, .. }), SoftwareState::NotInstalled) => {
+            (Some(Setup::Failed { error, .. }), _) | (_, SoftwareState::Retry { error }) => {
                 SetupState::Failed { error }
             }
             (_, SoftwareState::NotInstalled) => SetupState::NotInstalled,

@@ -57,7 +57,10 @@ export default function AppUpdate({
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
-	const bundlesInstalling = bundles?.some((bundle) => bundle.state === 'installing') ?? false;
+	// A restart during a sign-in would make startup uninstall that integration.
+	const bundlesInstalling =
+		bundles?.some((bundle) => bundle.state === 'installing' || bundle.state === 'signingIn') ??
+		false;
 
 	const outdated =
 		bundles?.filter(
