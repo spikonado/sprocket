@@ -525,6 +525,8 @@ export type LocalApi = {
 	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
 	fetchIntegrationBundle: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
+	/** Updates the software without signing in, as the update bar does. */
+	updateIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	submitIntegrationCode: (
 		userId: string,
 		id: string,

@@ -37,7 +37,8 @@ enum Setup {
     Installing,
     /// Running the CLI login, whose prompt `sign_ins` holds.
     SigningIn,
-    Failed(String),
+    /// `updating` marks a failed update, which the update bar retries.
+    Failed { error: String, updating: bool },
 }
 
 impl IntegrationSetups {
@@ -112,14 +113,25 @@ impl Host {
 
     /// Installs the software, then signs in to its CLI if it isn't already, in the background.
     pub async fn start_integration_setup(&self, id: &str) -> anyhow::Result<BundleStatus> {
+        self.start_setup(id, false).await
+    }
+
+    /// Updates the software in the background. It never signs in, so a lapsed login can't
+    /// make an update uninstall the integration.
+    pub async fn start_integration_update(&self, id: &str) -> anyhow::Result<BundleStatus> {
+        self.start_setup(id, true).await
+    }
+
+    async fn start_setup(&self, id: &str, updating: bool) -> anyhow::Result<BundleStatus> {
         let (bundle, software) = software_bundle(self, id)?;
         if self.integration_setups.claim(id) {
             let host = self.clone();
             tokio::spawn(async move {
-                if let Err(error) = host.set_up(bundle).await {
+                if let Err(error) = host.set_up(bundle, updating).await {
                     tracing::warn!("Integration {} setup failed: {error:#}", bundle.id);
+                    let error = format!("{error:#}");
                     host.integration_setups
-                        .set(&bundle.id, Some(Setup::Failed(format!("{error:#}"))));
+                        .set(&bundle.id, Some(Setup::Failed { error, updating }));
                 }
             });
         }
@@ -129,7 +141,7 @@ impl Host {
     pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
         self.remove_software(id).await?;
         let mut setups = self.integration_setups.setups();
-        if matches!(setups.get(id), Some(Setup::Failed(_))) {
+        if matches!(setups.get(id), Some(Setup::Failed { .. })) {
             setups.remove(id);
         }
         Ok(())
@@ -184,15 +196,18 @@ impl Host {
         });
     }
 
-    async fn set_up(&self, bundle: &'static Bundle) -> anyhow::Result<()> {
+    async fn set_up(&self, bundle: &'static Bundle, updating: bool) -> anyhow::Result<()> {
         let id = &bundle.id;
         let setups = &self.integration_setups;
         let (_, software) = software_bundle(self, id)?;
-        let Some(login) = &bundle.login else {
-            let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
-            software.install_or_update().await?;
-            setups.set(id, None);
-            return Ok(());
+        let login = match &bundle.login {
+            Some(login) if !updating => login,
+            _ => {
+                let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
+                software.install_or_update().await?;
+                setups.set(id, None);
+                return Ok(());
+            }
         };
         // Written before installing, so a restart before sign-in finishes uninstalls it.
         let marker = setups.marker(id);
@@ -236,12 +251,22 @@ impl Host {
                         if id == "github" {
                             sprocket_workspace::github::forget_cached_credentials();
                         }
-                        let failed = host.finish_sign_in(id).await.err();
-                        setups.set(id, failed.map(|error| Setup::Failed(format!("{error:#}"))));
+                        let failed =
+                            host.finish_sign_in(id)
+                                .await
+                                .err()
+                                .map(|error| Setup::Failed {
+                                    error: format!("{error:#}"),
+                                    updating: false,
+                                });
+                        setups.set(id, failed);
                     }
                     Err(error) => {
                         host.roll_back(id).await;
-                        let failed = (error != CANCELED).then_some(Setup::Failed(error));
+                        let failed = (error != CANCELED).then_some(Setup::Failed {
+                            error,
+                            updating: false,
+                        });
                         setups.set(id, failed);
                     }
                 }
@@ -324,8 +349,9 @@ impl Host {
         software: &dyn Software,
     ) -> BundleStatus {
         let installed = software.software_state().await;
-        let update_available = matches!(installed, SoftwareState::UpdateAvailable);
         let setup = self.integration_setups.setups().get(&bundle.id).cloned();
+        let update_available = matches!(installed, SoftwareState::UpdateAvailable)
+            || matches!(setup, Some(Setup::Failed { updating: true, .. }));
         let state = match (setup, installed) {
             (Some(Setup::SigningIn), _) => {
                 match self.integration_setups.sign_ins.status(&bundle.id) {
@@ -347,7 +373,7 @@ impl Host {
             }
             (Some(Setup::Installing), _) | (_, SoftwareState::Installing) => SetupState::Installing,
             (_, SoftwareState::Retry { error }) => SetupState::Failed { error },
-            (Some(Setup::Failed(error)), SoftwareState::NotInstalled) => {
+            (Some(Setup::Failed { error, .. }), SoftwareState::NotInstalled) => {
                 SetupState::Failed { error }
             }
             (_, SoftwareState::NotInstalled) => SetupState::NotInstalled,

@@ -906,6 +906,11 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
+		updateIntegration: (userId, id) =>
+			request(`/api/integrations/${encodeURIComponent(id)}/update`, integrationBundleSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
+			}),
 		submitIntegrationCode: (userId, id, code) =>
 			request(`/api/integrations/${encodeURIComponent(id)}/sign-in/code`, integrationBundleSchema, {
 				method: 'POST',

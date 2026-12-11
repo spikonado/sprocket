@@ -92,6 +92,21 @@ async fn signed_in_cli_skips_sign_in_and_becomes_ready() {
 }
 
 #[tokio::test]
+async fn updating_a_signed_out_cli_keeps_it_installed() {
+    let directory = tempfile::tempdir().unwrap();
+    seed_railway(
+        directory.path(),
+        "case \"$1\" in\nlogin) echo https://railway.com/activate?user_code=AB12-CD34; sleep 30;;\n*) exit 1;;\nesac",
+    );
+    let host = host(directory.path());
+
+    host.start_integration_update("railway").await.unwrap();
+
+    assert_eq!(settled(&host, "railway").await, SetupState::Installed);
+    assert!(!host.integration_setups.marker("railway").exists());
+}
+
+#[tokio::test]
 async fn restart_uninstalls_an_interrupted_sign_in() {
     let directory = tempfile::tempdir().unwrap();
     let tool_dir = seed_railway(directory.path(), "exit 1");

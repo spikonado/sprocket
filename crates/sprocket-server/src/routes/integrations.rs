@@ -38,6 +38,7 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/integrations/bundles", get(list))
         .route("/integrations/{id}", get(status))
         .route("/integrations/{id}/install", post(install))
+        .route("/integrations/{id}/update", post(update))
         .route("/integrations/{id}/sign-in/code", post(submit_code))
         .route("/integrations/{id}/sign-in/cancel", post(cancel_sign_in))
         .route("/integrations/{id}/uninstall", post(uninstall))
@@ -66,6 +67,19 @@ async fn install(
     state
         .host
         .start_integration_setup(&id)
+        .await
+        .map(Json)
+        .map_err(ApiError::bad_request)
+}
+
+async fn update(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    AuthorizedJson(_): AuthorizedJson<UserRequest>,
+) -> Result<Json<BundleStatus>, ApiError> {
+    state
+        .host
+        .start_integration_update(&id)
         .await
         .map(Json)
         .map_err(ApiError::bad_request)

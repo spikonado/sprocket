@@ -89,6 +89,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		fetchIntegrationBundles: unusedDesktopCall,
 		fetchIntegrationBundle: unusedDesktopCall,
 		installIntegration: unusedDesktopCall,
+		updateIntegration: unusedDesktopCall,
 		submitIntegrationCode: unusedDesktopCall,
 		cancelIntegrationSignIn: unusedDesktopCall,
 		uninstallIntegration: unusedDesktopCall,

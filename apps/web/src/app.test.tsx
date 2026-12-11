@@ -166,6 +166,7 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		fetchIntegrationBundles: unused,
 		fetchIntegrationBundle: unused,
 		installIntegration: unused,
+		updateIntegration: unused,
 		submitIntegrationCode: unused,
 		cancelIntegrationSignIn: unused,
 		uninstallIntegration: unused,

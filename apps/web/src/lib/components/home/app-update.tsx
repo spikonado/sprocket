@@ -15,10 +15,7 @@ import { captureDesktopUpdate } from '$lib/analytics';
 import ConfirmDialog from './confirm-dialog';
 import { caughtMessage, useIntegrationBundles } from './use-connectors';
 
-export type IntegrationUpdatesApi = Pick<
-	LocalApi,
-	'fetchIntegrationBundles' | 'installIntegration'
->;
+export type IntegrationUpdatesApi = Pick<LocalApi, 'fetchIntegrationBundles' | 'updateIntegration'>;
 
 type FailedRequest = { error: string; status: UpdateState['status'] | null };
 
@@ -66,7 +63,8 @@ export default function AppUpdate({
 		bundles?.filter(
 			(bundle) =>
 				integrationCatalog.some((entry) => entry.id === bundle.id && installsSoftware(entry)) &&
-				(bundle.updateAvailable || bundle.state === 'failed' || bundle.state === 'installing')
+				// A failed update stays available; a failed Install belongs to its integration.
+				(bundle.updateAvailable || bundle.state === 'installing')
 		) ?? [];
 
 	const pending = outdated.filter((bundle) => bundle.state !== 'installing');
@@ -216,7 +214,7 @@ export default function AppUpdate({
 				restartAwaitsBundles ? undefined : updateSprocket(startedRevision),
 				...(!restartNow && userId && localApi
 					? pending.map(async (bundle) =>
-							replace(await localApi.installIntegration(userId, bundle.id))
+							replace(await localApi.updateIntegration(userId, bundle.id))
 						)
 					: [])
 			]);
