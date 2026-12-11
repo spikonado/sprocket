@@ -157,7 +157,7 @@ fn checkpoint_keeps_the_latest_prompt_and_its_images_as_content() {
     ]))
     .messages;
 
-    let content = checkpoint(&messages);
+    let content = checkpoint(&messages, ScriptedCli::TOOL_PREFIX);
 
     assert_eq!(content.len(), 3);
     assert_eq!(
@@ -165,7 +165,7 @@ fn checkpoint_keeps_the_latest_prompt_and_its_images_as_content() {
         "Sprocket recorded this conversation before you joined it. Continue it as its assistant.\n\
          <conversation-checkpoint>\n\
          <user>\nList files\n</user>\n\
-         <assistant>\n<tool_call id=\"toolu_1\" name=\"exec_cmd\">{\"cmd\":\"ls\"}</tool_call>\n</assistant>\n\
+         <assistant>\n<tool_call id=\"toolu_1\" name=\"mcp__sprocket__exec_cmd\">{\"cmd\":\"ls\"}</tool_call>\n</assistant>\n\
          <user>\n<tool_result id=\"toolu_1\">\nCargo.toml\n</tool_result>\n</user>\n\
          <assistant>\nDone\n</assistant>\n\
          </conversation-checkpoint>"
@@ -183,10 +183,170 @@ fn checkpoint_after_tool_results_asks_to_continue() {
     ]))
     .messages;
 
-    let content = checkpoint(&messages);
+    let content = checkpoint(&messages, "");
 
     assert_eq!(
         content.last(),
         Some(&json!({ "type": "text", "text": "Continue from the checkpoint." }))
     );
+}
+
+#[derive(Clone, Default)]
+struct ScriptedCli(Arc<std::sync::Mutex<Script>>);
+
+#[derive(Default)]
+struct Script {
+    events: std::collections::VecDeque<Event>,
+    sessions: Vec<String>,
+    prompts: Vec<Vec<Value>>,
+    answers: Vec<String>,
+}
+
+impl Cli for ScriptedCli {
+    type Process = Self;
+
+    const NAME: &'static str = "Scripted CLI";
+    const ERROR_CODE: &'static str = "scripted_cli_error";
+    const TOOL_PREFIX: &'static str = "mcp__sprocket__";
+
+    fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Self> {
+        self.0
+            .lock()
+            .unwrap()
+            .sessions
+            .push(spawn.session.id().to_string());
+        Ok(self.clone())
+    }
+}
+
+impl CliProcess for ScriptedCli {
+    fn send_user(&self, content: Vec<Value>) {
+        self.0.lock().unwrap().prompts.push(content);
+    }
+
+    fn answer(&self, tool_use_id: &str, _result: CallToolResult) {
+        self.0.lock().unwrap().answers.push(tool_use_id.to_string());
+    }
+
+    async fn next_event(&mut self) -> Event {
+        self.0
+            .lock()
+            .unwrap()
+            .events
+            .pop_front()
+            .expect("script exhausted")
+    }
+}
+
+fn scripted_run(cli: &ScriptedCli) -> Arc<Run<ScriptedCli>> {
+    Arc::new(Run {
+        cli: cli.clone(),
+        instructions: "Base instructions".to_string(),
+        cwd: PathBuf::from("."),
+        state: Arc::new(tokio::sync::Mutex::new(RunState {
+            resume: None,
+            session: None,
+        })),
+    })
+}
+
+/// Reads one completion the way Rig does and returns the session ids it names.
+async fn complete(run: &Arc<Run<ScriptedCli>>, input: Turn) -> Vec<String> {
+    let state = Arc::clone(&run.state).lock_owned().await;
+    let mut stream = TurnStream::start(Arc::clone(run), state, input)
+        .await
+        .unwrap();
+    let mut session_ids = Vec::new();
+    loop {
+        let frame = stream.next_frame().await.expect("response frame");
+        let data = std::str::from_utf8(&frame)
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("data: "))
+            .unwrap();
+        let event: Value = serde_json::from_str(data).unwrap();
+        assert_ne!(event["type"], "error", "{event}");
+        if event["type"] == "message_start" {
+            session_ids.push(event["message"]["id"].as_str().unwrap().to_string());
+        }
+        // Rig drops its response stream at this event, without reading message_stop.
+        if event["type"] == "message_delta" {
+            return session_ids;
+        }
+    }
+}
+
+#[tokio::test]
+async fn terminal_delta_preserves_the_session_for_tool_results_and_followup_prompts() {
+    let cli = ScriptedCli::default();
+    cli.0.lock().unwrap().events.extend([
+        Event::Stream(json!({ "type": "message_start", "message": { "id": "first" } })),
+        Event::Stream(json!({ "type": "content_block_start", "content_block": {
+            "type": "tool_use", "id": "toolu_1", "name": "exec_cmd"
+        } })),
+        Event::Stream(json!({ "type": "message_delta", "delta": { "stop_reason": "tool_use" } })),
+        Event::Stream(json!({ "type": "message_stop" })),
+        Event::Stream(json!({ "type": "message_start", "message": { "id": "second" } })),
+        Event::Stream(json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" } })),
+        Event::Stream(json!({ "type": "message_stop" })),
+        Event::TurnEnd { error: Value::Null },
+        Event::Stream(json!({ "type": "message_start", "message": { "id": "third" } })),
+        Event::Stream(json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" } })),
+    ]);
+    let run = scripted_run(&cli);
+    let inputs = [
+        turn(json!([user("List files")])),
+        turn(json!([
+            user("List files"),
+            tool_call("toolu_1"),
+            tool_result("toolu_1")
+        ])),
+        turn(json!([
+            user("List files"), tool_call("toolu_1"), tool_result("toolu_1"),
+            { "role": "assistant", "content": [{ "type": "text", "text": "Done" }] },
+            user("Thanks")
+        ])),
+    ];
+    let mut session_ids = Vec::new();
+    for input in inputs {
+        session_ids.extend(complete(&run, input).await);
+    }
+    let script = cli.0.lock().unwrap();
+    assert_eq!(script.sessions.len(), 1);
+    assert_eq!(session_ids, vec![script.sessions[0].clone(); 3]);
+    assert_eq!(script.answers, ["toolu_1"]);
+    assert_eq!(script.prompts.len(), 2);
+    assert_eq!(
+        script.prompts[1],
+        vec![json!({ "type": "text", "text": "Thanks" })]
+    );
+}
+
+#[tokio::test]
+async fn a_cli_that_exits_before_taking_tool_results_is_replayed_from_a_checkpoint() {
+    let cli = ScriptedCli::default();
+    cli.0.lock().unwrap().events.extend([
+        Event::Stream(json!({ "type": "message_start", "message": { "id": "first" } })),
+        Event::Stream(json!({ "type": "content_block_start", "content_block": {
+            "type": "tool_use", "id": "toolu_1", "name": "exec_cmd"
+        } })),
+        Event::Stream(json!({ "type": "message_delta", "delta": { "stop_reason": "tool_use" } })),
+        Event::Exited("killed".to_string()),
+        Event::Stream(json!({ "type": "message_start", "message": { "id": "second" } })),
+        Event::Stream(json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" } })),
+    ]);
+    let run = scripted_run(&cli);
+    complete(&run, turn(json!([user("List files")]))).await;
+    let replayed = complete(
+        &run,
+        turn(json!([
+            user("List files"),
+            tool_call("toolu_1"),
+            tool_result("toolu_1")
+        ])),
+    )
+    .await;
+    let script = cli.0.lock().unwrap();
+    assert_eq!(script.sessions.len(), 2);
+    assert_eq!(replayed, [script.sessions[1].clone()]);
 }

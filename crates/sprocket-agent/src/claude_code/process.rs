@@ -17,11 +17,15 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use super::{ClaudeCodeCli, result_error};
+use super::{ClaudeCodeCli, ERROR_CODE, result_error};
 use crate::cli_session::mcp::{Server, ToolCall, tool_error};
-use crate::cli_session::{CliProcess, Event, MCP_SERVER, SessionStart, Spawn, read_stderr};
+use crate::cli_session::{
+    CliProcess, Event, MCP_SERVER, SessionStart, Spawn, error_event, read_stderr,
+};
+use crate::usage::{CLAUDE_FINAL_USAGE, CLAUDE_INTERNAL_USAGE};
 
-const TOOL_PREFIX: &str = "mcp__sprocket__";
+mod stream;
+
 const TOOL_USE_ID: &str = "claudecode/toolUseId";
 const STDERR_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 const EXIT_GRACE: Duration = Duration::from_secs(5);
@@ -265,6 +269,7 @@ struct Output {
     /// The control request each in-flight MCP request came in, keyed by JSON-RPC ID.
     pending: HashMap<RequestId, Value>,
     rate_limit: Option<Value>,
+    stream: stream::Stream,
 }
 
 struct FromServer {
@@ -284,6 +289,7 @@ impl Output {
         let (call_sender, call_receiver) = mpsc::unbounded_channel();
         let (to_server, server_input) = mcp_channel::unbounded();
         let (server_output, messages) = mcp_channel::unbounded();
+        let stream = stream::Stream::new(&tools);
         let server = Server::new(tools, call_sender);
         tokio::spawn(async move {
             match rmcp::serve_server(server, (server_output, server_input)).await {
@@ -300,6 +306,7 @@ impl Output {
             to_server,
             pending: HashMap::new(),
             rate_limit: None,
+            stream,
         };
         let from_server = FromServer {
             messages,
@@ -308,24 +315,39 @@ impl Output {
         (output, from_server)
     }
 
-    async fn read(self, stdout: ChildStdout, stderr: ChildStderr, from_server: FromServer) {
+    async fn read(mut self, stdout: ChildStdout, stderr: ChildStderr, from_server: FromServer) {
         let stderr_tail = Arc::new(Mutex::new(String::new()));
         let stderr_reader = tokio::spawn(read_stderr(stderr, Arc::clone(&stderr_tail)));
-        let events = self.events.clone();
         self.run(stdout, from_server).await;
         let _ = tokio::time::timeout(STDERR_DRAIN_TIMEOUT, stderr_reader).await;
         let reason = stderr_tail
             .lock()
             .map(|tail| tail.trim().to_string())
             .unwrap_or_default();
-        let _ = events.send(Event::Exited(if reason.is_empty() {
+        self.exited(if reason.is_empty() {
             "it exited without an error message".to_string()
         } else {
             reason
-        }));
+        });
     }
 
-    async fn run(mut self, stdout: impl AsyncRead + Unpin, mut from_server: FromServer) {
+    fn exited(&mut self, reason: String) {
+        let mut error = error_event(
+            ERROR_CODE,
+            &format!("Claude Code stopped unexpectedly: {reason}"),
+        );
+        let _ = self.stream.finish_turn(false, &mut error);
+        let event = if error.get(CLAUDE_INTERNAL_USAGE).is_some()
+            || error.get(CLAUDE_FINAL_USAGE).is_some()
+        {
+            Event::TurnEnd { error }
+        } else {
+            Event::Exited(reason)
+        };
+        let _ = self.events.send(event);
+    }
+
+    async fn run(&mut self, stdout: impl AsyncRead + Unpin, mut from_server: FromServer) {
         let mut lines = BufReader::new(stdout).lines();
         loop {
             tokio::select! {
@@ -358,14 +380,21 @@ impl Output {
                     .retain(|_, request_id| *request_id != message["request_id"]);
             }
             "stream_event" if message["parent_tool_use_id"].is_null() => {
-                let mut event = message["event"].take();
-                unprefix_tool_names(&mut event);
-                let _ = self.events.send(Event::Stream(event));
+                let events = &self.events;
+                self.stream.push(message["event"].take(), |event| {
+                    let _ = events.send(Event::Stream(event));
+                });
             }
             "rate_limit_event" => self.rate_limit = Some(message["rate_limit_info"].take()),
             "result" => {
-                let error =
+                let mut error =
                     result_error(&message, self.rate_limit.as_ref(), crate::now_ms() / 1_000);
+                if let Some(event) = self
+                    .stream
+                    .finish_turn(message["is_error"] == false, &mut error)
+                {
+                    let _ = self.events.send(Event::Stream(event));
+                }
                 let _ = self.events.send(Event::TurnEnd { error });
             }
             _ => {}
@@ -432,17 +461,6 @@ impl Output {
         if let Ok(mut calls) = self.calls.lock() {
             calls.hold(tool_use_id.to_string(), call.reply);
         }
-    }
-}
-
-/// Claude Code names Sprocket's tools after their MCP server.
-fn unprefix_tool_names(event: &mut Value) {
-    if event["type"] == "content_block_start"
-        && event["content_block"]["type"] == "tool_use"
-        && let Some(name) = event["content_block"]["name"].as_str()
-        && let Some(name) = name.strip_prefix(TOOL_PREFIX)
-    {
-        event["content_block"]["name"] = Value::String(name.to_string());
     }
 }
 

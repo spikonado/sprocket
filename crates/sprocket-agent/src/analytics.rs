@@ -274,20 +274,25 @@ impl GenerationTracker {
         }
     }
 
-    /// Rig reports no usage for a call that fails, so only the in-flight call is known.
     pub(crate) fn capture_failure(
         &self,
         source: &UsageSource,
         reasoning_effort: &str,
         context_handoff: bool,
+        usage: Option<&ModelCallUsage>,
         error: &PromptError,
     ) {
         let mut call = ModelCall {
             error: Some(error.to_string()),
+            usage,
+            cost_usd: usage.and_then(|usage| source.cost_usd(usage)),
             ..self.model_call(source, reasoning_effort, context_handoff)
         };
         let Some((turn, pending)) = self.state.lock().ok().and_then(|mut state| {
             let turn = state.in_flight_turn.take()?;
+            if call.usage.is_some() {
+                state.totals.record_call(call.usage, call.cost_usd);
+            }
             if context_handoff && let Some(handoff) = &mut state.handoff {
                 handoff.record_call(&call);
             }
