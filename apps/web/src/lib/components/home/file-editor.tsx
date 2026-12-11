@@ -6,6 +6,7 @@ import { classHighlighter } from '@lezer/highlight';
 import { basicSetup, EditorView } from 'codemirror';
 import { useEffect, useId, useRef, useState } from 'react';
 import ChatMarkdown from '$lib/components/chat-markdown';
+import CsvTable from '$lib/components/home/csv-table';
 import KicadViewer from '$lib/components/home/kicad-viewer';
 import ModelViewer from '$lib/components/home/model-viewer';
 import LazyWiringView from '$lib/components/lazy-wiring-view';
@@ -37,7 +38,7 @@ type Status =
 	| { kind: 'unsupported'; message: string }
 	| { kind: 'error'; message: string };
 
-type PreviewKind = 'markdown' | 'wiring';
+type PreviewKind = 'markdown' | 'wiring' | 'csv' | 'tsv';
 
 type FileViewMode = 'preview' | 'edit';
 
@@ -49,6 +50,10 @@ const MARKDOWN_EXTENSIONS = /\.(?:md|markdown)$/i;
 
 const WIRING_EXTENSIONS = /\.wiring\.json$/i;
 
+const CSV_EXTENSIONS = /\.csv$/i;
+
+const TSV_EXTENSIONS = /\.(?:tsv|tab)$/i;
+
 const FILE_VIEW_TABS = [
 	{ id: 'preview', label: 'Preview' },
 	{ id: 'edit', label: 'Edit' }
@@ -58,6 +63,10 @@ function filePreviewKind(path: string): PreviewKind | null {
 	if (WIRING_EXTENSIONS.test(path)) return 'wiring';
 
 	if (MARKDOWN_EXTENSIONS.test(path)) return 'markdown';
+
+	if (CSV_EXTENSIONS.test(path)) return 'csv';
+
+	if (TSV_EXTENSIONS.test(path)) return 'tsv';
 
 	return null;
 }
@@ -522,6 +531,8 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 								</pre>
 							}
 						/>
+					) : previewKind === 'csv' || previewKind === 'tsv' ? (
+						<CsvTable source={previewContent} delimiter={previewKind === 'csv' ? ',' : '\t'} />
 					) : (
 						<ChatMarkdown
 							content={previewContent}
