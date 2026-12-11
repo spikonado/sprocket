@@ -111,7 +111,7 @@ impl McpClient {
                         })
                         .await?;
                     if let Some(installer) = crate::integration::built_in(&server.connector.id)
-                        .and_then(|bundle| host.integration_installer(bundle))
+                        .and_then(|bundle| host.software(bundle))
                     {
                         anyhow::ensure!(
                             installer.ready().await,

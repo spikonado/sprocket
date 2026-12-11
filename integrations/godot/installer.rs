@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use futures::future::BoxFuture;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::tool_install::{IntegrationTool, SoftwareState};
 
 pub struct GodotIntegration {
@@ -29,7 +29,7 @@ impl GodotIntegration {
     }
 }
 
-impl Installer for GodotIntegration {
+impl Software for GodotIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move { self.tool.software_state() })
     }
@@ -41,9 +41,7 @@ impl Installer for GodotIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.tool.installed_version() })
     }
-}
 
-impl Software for GodotIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.tool.install_or_update())
     }

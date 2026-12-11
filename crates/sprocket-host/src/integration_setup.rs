@@ -73,7 +73,7 @@ impl IntegrationSetups {
 impl Host {
     pub async fn integration_bundle_statuses(&self) -> Vec<BundleStatus> {
         join_all(bundles().iter().filter_map(|bundle| {
-            let software = self.software(bundle.installer.as_deref()?)?;
+            let software = self.software(bundle)?;
             Some(self.bundle_status(bundle, software))
         }))
         .await
@@ -132,10 +132,10 @@ impl Host {
 
     /// Whether agents can use the integration: its software is ready and its CLI is signed in.
     pub(crate) async fn integration_ready(&self, bundle: &Bundle) -> bool {
-        let Some(installer) = self.integration_installer(bundle) else {
+        let Some(software) = self.software(bundle) else {
             return false;
         };
-        installer.ready().await
+        software.ready().await
             && match &bundle.login {
                 // GitHub's readiness already requires a signed-in host, Enterprise ones included,
                 // while its login check covers only github.com.
@@ -336,7 +336,7 @@ fn software_bundle<'host>(
     id: &str,
 ) -> anyhow::Result<(&'static Bundle, &'host dyn Software)> {
     bundle(id)
-        .and_then(|bundle| Some((bundle, host.software(bundle.installer.as_deref()?)?)))
+        .and_then(|bundle| Some((bundle, host.software(bundle)?)))
         .with_context(|| format!("Integration '{id}' has nothing to install."))
 }
 

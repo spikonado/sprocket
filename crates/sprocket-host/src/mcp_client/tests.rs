@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
-use crate::integration::Installer;
+use crate::integration::Software;
 
 struct Wire {
     stream: BufReader<DuplexStream>,

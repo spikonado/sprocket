@@ -220,15 +220,7 @@ export function hasLocalMcp({ components }: Pick<IntegrationPackage, 'components
 	return components.some((component) => component.type === 'mcp' && 'command' in component);
 }
 
-export function hasLocalAccess(entry: Pick<IntegrationPackage, 'installer' | 'components'>) {
-	return (
-		Boolean(entry.installer) ||
-		hasLocalMcp(entry) ||
-		entry.components.some((component) => component.type === 'cli')
-	);
-}
-
-export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
+const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
 	integration.components.flatMap((component) =>
 		component.type === 'mcp' && 'url' in component
 			? [

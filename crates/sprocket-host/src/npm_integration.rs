@@ -11,7 +11,7 @@ use serde::Deserialize;
 use sprocket_workspace::github::hide_console_window;
 use tokio::process::Command;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::node_install;
 use crate::tool_install::{
     Activity, INSTALL_LOCK, Lifecycle, PinnedTool, SoftwareState, acquire_lock, newest_version,
@@ -240,7 +240,7 @@ fn write_launcher(dir: &Path, name: &str, contents: &str) -> anyhow::Result<()> 
     Ok(())
 }
 
-impl Installer for NpmIntegration {
+impl Software for NpmIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async { self.state() })
     }
@@ -255,9 +255,7 @@ impl Installer for NpmIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { self.installed_version() })
     }
-}
 
-impl Software for NpmIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.lifecycle.run(self.install()))
     }

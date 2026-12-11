@@ -13,8 +13,8 @@ fn every_installer_and_login_manifest_resolves() {
     .unwrap();
 
     for bundle in bundles() {
-        if let Some(installer) = &bundle.installer {
-            assert!(host.software(installer).is_some(), "{}", bundle.id);
+        if bundle.installer.is_some() {
+            assert!(host.software(bundle).is_some(), "{}", bundle.id);
         }
         if let Some(login) = &bundle.login {
             assert!(

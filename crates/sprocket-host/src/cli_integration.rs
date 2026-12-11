@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anyhow::ensure;
 use futures::future::BoxFuture;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::tool_install::{IntegrationTool, SoftwareState, Unpack, set_executable};
 
 pub struct CliIntegration {
@@ -35,7 +35,7 @@ impl CliIntegration {
     }
 }
 
-impl Installer for CliIntegration {
+impl Software for CliIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move { self.tool.software_state() })
     }
@@ -47,9 +47,7 @@ impl Installer for CliIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.tool.installed_version() })
     }
-}
 
-impl Software for CliIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.tool.install_or_update())
     }

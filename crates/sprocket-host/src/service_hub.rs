@@ -317,7 +317,7 @@ impl RunServiceHub {
         if !enabled(preferences, &bundle.integration_id) {
             return false;
         }
-        if self.host.integration_installer(bundle).is_none() {
+        if self.host.software(bundle).is_none() {
             return local_commands_available(bundle, &self.host.tool_environment());
         }
         tokio::time::timeout(CLI_STATUS_TIMEOUT, self.host.integration_ready(bundle))
@@ -390,7 +390,7 @@ impl RunServiceHub {
     async fn connection(&self, server: &McpServer) -> anyhow::Result<Arc<McpClient>> {
         if let Some(bundle) = integration::built_in(&server.connector.id)
             && bundle.has_local_mcp()
-            && let Some(installer) = self.host.integration_installer(bundle)
+            && let Some(installer) = self.host.software(bundle)
         {
             ensure!(
                 tokio::time::timeout(CLI_STATUS_TIMEOUT, installer.ready())

@@ -67,12 +67,7 @@ export function BuiltinIntegrationRow(props: Props & { onOpen: () => void }) {
 			logo={integrationLogo(props.entry)}
 			name={props.entry.name}
 			detail={props.entry.description}
-			actions={
-				<>
-					{setup.installed && props.enablement}
-					<IntegrationSetupAction setup={setup} />
-				</>
-			}
+			actions={<IntegrationSetupAction setup={setup} enablement={props.enablement} />}
 			onOpen={props.onOpen}
 		/>
 	);
@@ -97,12 +92,7 @@ export function BuiltinIntegration(
 			name={entry.name}
 			description={entry.description}
 			error={props.loadError}
-			actions={
-				<>
-					{setup.installed && props.enablement}
-					<IntegrationSetupAction setup={setup} />
-				</>
-			}
+			actions={<IntegrationSetupAction setup={setup} enablement={props.enablement} />}
 		>
 			{setup.installed && localApi && entry.id === 'github' && (
 				<GitHubHosts userId={userId} localApi={localApi} />

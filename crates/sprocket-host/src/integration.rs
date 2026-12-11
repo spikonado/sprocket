@@ -10,14 +10,11 @@ use crate::tool_install::SoftwareState;
 pub const BUILT_IN_PREFIX: &str = "built-in:";
 pub const BUILT_IN_LOCAL_PREFIX: &str = "built-in:local:";
 
-pub trait Installer: Send + Sync {
+/// Software the user installs and removes from Settings.
+pub trait Software: Send + Sync {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState>;
     fn ready(&self) -> BoxFuture<'_, bool>;
     fn version(&self) -> BoxFuture<'_, Option<String>>;
-}
-
-/// An installer whose software the user installs and removes from Settings.
-pub trait Software: Installer {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>>;
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>>;
 }
@@ -220,12 +217,8 @@ pub struct BundleStatus {
 }
 
 impl Host {
-    pub(crate) fn integration_installer(&self, bundle: &Bundle) -> Option<&dyn Installer> {
-        self.software(bundle.installer.as_deref()?)
-            .map(|software| software as &dyn Installer)
-    }
-
-    pub(crate) fn software(&self, installer: &str) -> Option<&dyn Software> {
+    pub(crate) fn software(&self, bundle: &Bundle) -> Option<&dyn Software> {
+        let installer = bundle.installer.as_deref()?;
         match installer {
             "blender" => Some(self.blender.as_ref()),
             "cloudflare" => Some(self.cloudflare.as_ref()),

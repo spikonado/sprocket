@@ -5,7 +5,8 @@ import {
 	useRef,
 	useState,
 	useSyncExternalStore,
-	type FormEvent
+	type FormEvent,
+	type ReactNode
 } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useAction, useConvex, useMutation, useQuery } from 'convex/react';
@@ -330,19 +331,19 @@ export function useIntegrationSetup({
 		const running = setups.running.get(key);
 		running?.abort();
 
+		// Canceling a sign-in uninstalls what Install set up, as a failed one does. A pending retry
+		// uninstalls once it stops and stays busy until then.
 		if (step.step === 'clientRequired') {
-			// Canceling a sign-in uninstalls what Install set up, as a failed one does.
 			update({ step: { step: 'uninstalling' } });
-		}
 
-		// A pending retry uninstalls once it stops and stays busy until then.
-		if (step.step === 'clientRequired' && !running) {
-			try {
-				await uninstallAll();
-			} catch (caught) {
-				update({ error: caughtMessage.parse(caught) || `Couldn’t uninstall ${target.name}.` });
-			} finally {
-				update({ step: { step: 'idle' } });
+			if (!running) {
+				try {
+					await uninstallAll();
+				} catch (caught) {
+					update({ error: caughtMessage.parse(caught) || `Couldn’t uninstall ${target.name}.` });
+				} finally {
+					update({ step: { step: 'idle' } });
+				}
 			}
 		}
 
@@ -391,7 +392,14 @@ export function useInstallOnMount(setup: IntegrationSetup, window: Window | null
 	}, [window]);
 }
 
-export function IntegrationSetupAction({ setup }: { setup: IntegrationSetup }) {
+/** Install or Uninstall, after the account switch once the integration is installed. */
+export function IntegrationSetupAction({
+	setup,
+	enablement
+}: {
+	setup: IntegrationSetup;
+	enablement?: ReactNode;
+}) {
 	const { bundle, installed, loading, busy, step } = setup;
 
 	const label =
@@ -406,23 +414,26 @@ export function IntegrationSetupAction({ setup }: { setup: IntegrationSetup }) {
 						: 'Install';
 
 	return (
-		<div className="flex min-w-0 flex-col items-end gap-1.5">
-			<button
-				type="button"
-				className={installed ? secondaryButtonClass : primaryButtonClass}
-				disabled={loading || busy || !setup.canInstall || step.step === 'clientRequired'}
-				onClick={() => void (installed ? setup.uninstall() : setup.install())}
-			>
-				{busy && (
-					<LoaderCircle
-						className="size-3.5 animate-spin motion-reduce:animate-none"
-						aria-hidden="true"
-					/>
-				)}
-				{label}
-			</button>
-			<IntegrationSetupStatus setup={setup} />
-		</div>
+		<>
+			{installed && enablement}
+			<div className="flex min-w-0 flex-col items-end gap-1.5">
+				<button
+					type="button"
+					className={installed ? secondaryButtonClass : primaryButtonClass}
+					disabled={loading || busy || !setup.canInstall || step.step === 'clientRequired'}
+					onClick={() => void (installed ? setup.uninstall() : setup.install())}
+				>
+					{busy && (
+						<LoaderCircle
+							className="size-3.5 animate-spin motion-reduce:animate-none"
+							aria-hidden="true"
+						/>
+					)}
+					{label}
+				</button>
+				<IntegrationSetupStatus setup={setup} />
+			</div>
+		</>
 	);
 }
 

@@ -149,12 +149,7 @@ export function RemoteServerRow({
 			logo={<McpLogo />}
 			name={setup.target.name}
 			detail="Remote MCP server"
-			actions={
-				<>
-					{setup.installed && enablement}
-					<IntegrationSetupAction setup={setup} />
-				</>
-			}
+			actions={<IntegrationSetupAction setup={setup} enablement={enablement} />}
 			onOpen={onOpen}
 		/>
 	);
@@ -184,12 +179,7 @@ function RemoteServerPanel({
 			logo={<McpLogo />}
 			name={setup.target.name}
 			description="Remote MCP server"
-			actions={
-				<>
-					{setup.installed && enablement}
-					<IntegrationSetupAction setup={setup} />
-				</>
-			}
+			actions={<IntegrationSetupAction setup={setup} enablement={enablement} />}
 			error={null}
 		>
 			{setup.installed && localApi && (

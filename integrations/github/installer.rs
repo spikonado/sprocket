@@ -10,7 +10,7 @@ use sprocket_workspace::github::status::GitHubStatus;
 use sprocket_workspace::github::{self, GitHubSettings, PUBLIC_HOST, gh_command};
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall};
 
 const FILE_NAME: &str = "github-settings.json";
@@ -138,6 +138,14 @@ impl GitHubIntegration {
         })
         .await
     }
+
+    async fn signed_in(&self) -> bool {
+        github::status::status()
+            .await
+            .hosts
+            .iter()
+            .any(|host| host.enabled && host.login.is_some())
+    }
 }
 
 fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
@@ -148,19 +156,9 @@ fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
     }
 }
 
-impl GitHubIntegration {
-    async fn signed_in(&self) -> bool {
-        github::status::status()
-            .await
-            .hosts
-            .iter()
-            .any(|host| host.enabled && host.login.is_some())
-    }
-}
-
 /// The host keeps `gh` installed for git, so this integration counts as installed once
 /// `gh` is signed in to a GitHub host, and uninstalling signs it out.
-impl Installer for GitHubIntegration {
+impl Software for GitHubIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move {
             match self.gh.install_state().await {
@@ -194,9 +192,7 @@ impl Installer for GitHubIntegration {
                 .then(|| self.gh.version().to_string())
         })
     }
-}
 
-impl Software for GitHubIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.gh.ensure_installed())
     }
