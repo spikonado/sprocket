@@ -371,7 +371,8 @@ export function useIntegrationSetup({
 		busy,
 		step,
 		error,
-		canInstall: !target.softwareId || localApi !== null,
+		// Local software can only be installed or removed from this computer's Sprocket.
+		manageable: !target.softwareId || localApi !== null,
 		install,
 		uninstall,
 		cancel,
@@ -421,9 +422,7 @@ export function IntegrationSetupAction({
 				<button
 					type="button"
 					className={installed ? secondaryButtonClass : primaryButtonClass}
-					disabled={
-						loading || busy || (!installed && !setup.canInstall) || step.step === 'clientRequired'
-					}
+					disabled={loading || busy || !setup.manageable || step.step === 'clientRequired'}
 					onClick={() => void (installed ? setup.uninstall() : setup.install())}
 				>
 					{busy && (

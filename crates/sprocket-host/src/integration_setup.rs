@@ -255,10 +255,7 @@ impl Host {
             .collect::<anyhow::Result<Vec<_>>>()
         {
             Ok(steps) => steps,
-            Err(error) => {
-                self.roll_back(id).await?;
-                return Err(error);
-            }
+            Err(error) => return Err(self.roll_back_after(id, error).await),
         };
         // Set before the login starts, so its callback always comes after.
         setups.set(id, Some(Setup::SigningIn));
@@ -289,7 +286,7 @@ impl Host {
                         // A failed cleanup is reported even for a canceled sign-in.
                         let error = match host.roll_back(id).await {
                             Ok(()) => (error != CANCELED).then_some(error),
-                            Err(cleanup) => Some(format!("{cleanup:#}")),
+                            Err(cleanup) => Some(both_errors(&error, &cleanup)),
                         };
                         setups.set(
                             id,
@@ -307,16 +304,12 @@ impl Host {
     /// Completes a setup whose CLI is signed in. A marker left behind would make the next start
     /// uninstall it, so failing to remove one undoes the setup now instead.
     async fn finish_sign_in(&self, id: &str) -> anyhow::Result<()> {
-        match tokio::fs::remove_file(self.integration_setups.marker(id)).await {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                self.roll_back(id).await?;
-                Err(anyhow::Error::new(error).context("Couldn't record the finished sign-in"))
-            }
-            _ => {
-                self.integration_setups.set(id, None);
-                Ok(())
-            }
+        if let Err(error) = self.remove_marker(id).await {
+            let error = anyhow::Error::new(error).context("Couldn't record the finished sign-in");
+            return Err(self.roll_back_after(id, error).await);
         }
+        self.integration_setups.set(id, None);
+        Ok(())
     }
 
     /// Uninstalls an integration whose sign-in didn't finish. Its marker stays when that fails,
@@ -325,8 +318,24 @@ impl Host {
         self.remove_software(id)
             .await
             .context("Couldn't remove it after its sign-in didn't finish")?;
-        let _ = tokio::fs::remove_file(self.integration_setups.marker(id)).await;
-        Ok(())
+        self.remove_marker(id)
+            .await
+            .context("Couldn't record its removal after its sign-in didn't finish")
+    }
+
+    /// Rolls back after `error`, which stays in the result when the rollback fails too.
+    async fn roll_back_after(&self, id: &str, error: anyhow::Error) -> anyhow::Error {
+        match self.roll_back(id).await {
+            Ok(()) => error,
+            Err(cleanup) => anyhow::anyhow!(both_errors(&format!("{error:#}"), &cleanup)),
+        }
+    }
+
+    async fn remove_marker(&self, id: &str) -> std::io::Result<()> {
+        match tokio::fs::remove_file(self.integration_setups.marker(id)).await {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
     }
 
     async fn remove_software(&self, id: &str) -> anyhow::Result<()> {
@@ -419,6 +428,10 @@ fn software_bundle<'host>(
     bundle(id)
         .and_then(|bundle| Some((bundle, host.software(bundle)?)))
         .with_context(|| format!("Integration '{id}' has nothing to install."))
+}
+
+fn both_errors(error: &str, cleanup: &anyhow::Error) -> String {
+    format!("{}. {cleanup:#}", error.trim_end_matches('.'))
 }
 
 fn cli_command(host: &Host, bundle: &Bundle, args: &[String]) -> anyhow::Result<Command> {
