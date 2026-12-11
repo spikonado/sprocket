@@ -203,6 +203,11 @@ impl Software for GitHubIntegration {
             for (host, login) in github::status::cli_accounts().await? {
                 self.sign_out(&host, Some(&login)).await?;
             }
+            ensure!(
+                !self.signed_in().await,
+                "GitHub is still signed in through GH_TOKEN, GITHUB_TOKEN or an Enterprise token \
+                 set where Sprocket runs. Remove it there to uninstall GitHub."
+            );
             Ok(())
         })
     }

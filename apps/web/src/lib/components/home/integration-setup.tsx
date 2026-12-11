@@ -303,9 +303,11 @@ export function useIntegrationSetup({
 
 			if (target.remote) await connectServer(browser, controller.signal, options.client);
 		} catch (caught) {
-			if (!(caught instanceof Canceled)) {
-				update({ error: caughtMessage.parse(caught) || `Couldn’t install ${target.name}.` });
-			}
+			if (caught instanceof Canceled) return;
+
+			// A cancel that a failure overtook still uninstalls, as the canceled steps would have.
+			if (controller.signal.aborted) await uninstallAll().catch(() => undefined);
+			else update({ error: caughtMessage.parse(caught) || `Couldn’t install ${target.name}.` });
 		} finally {
 			browser.closeUnused();
 			setups.running.delete(key);

@@ -208,9 +208,7 @@ impl Host {
             return Err(error);
         }
         if self.signed_in(bundle, login).await {
-            let _ = tokio::fs::remove_file(&marker).await;
-            setups.set(id, None);
-            return Ok(());
+            return self.finish_sign_in(id).await;
         }
         let steps = match login
             .steps
@@ -238,8 +236,8 @@ impl Host {
                         if id == "github" {
                             sprocket_workspace::github::forget_cached_credentials();
                         }
-                        let _ = tokio::fs::remove_file(setups.marker(id)).await;
-                        setups.set(id, None);
+                        let failed = host.finish_sign_in(id).await.err();
+                        setups.set(id, failed.map(|error| Setup::Failed(format!("{error:#}"))));
                     }
                     Err(error) => {
                         host.roll_back(id).await;
@@ -249,6 +247,25 @@ impl Host {
                 }
             });
         Ok(())
+    }
+
+    /// Completes a setup whose CLI is signed in. A marker left behind would make the next start
+    /// uninstall it, so failing to remove one undoes the setup now instead.
+    async fn finish_sign_in(&self, id: &str) -> anyhow::Result<()> {
+        match tokio::fs::remove_file(self.integration_setups.marker(id)).await {
+            Ok(()) => {
+                self.integration_setups.set(id, None);
+                Ok(())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.integration_setups.set(id, None);
+                Ok(())
+            }
+            Err(error) => {
+                self.roll_back(id).await;
+                Err(anyhow::Error::new(error).context("Couldn't record the finished sign-in"))
+            }
+        }
     }
 
     /// Uninstalls an integration whose sign-in didn't finish. Its marker stays when that fails,

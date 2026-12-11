@@ -7,11 +7,11 @@ Sprocket installs and uses the [GitHub CLI](https://cli.github.com) for pull req
 
 ## Sign in
 
-In **Settings → Integrations**, open GitHub on the computer that will run the agent and click **Sign in** next to `github.com`. Sprocket shows a code and a link to GitHub. Open the link on any device, enter the code, and approve the sign-in. The GitHub card then shows **Signed in as** and your GitHub username. **Sign out** removes the login from the computer running Sprocket.
+In **Settings → Integrations**, click **Install** next to GitHub on the computer that will run the agent. Sprocket installs the GitHub CLI and signs it in to `github.com`: it shows a code and a link to GitHub. Open the link on any device, enter the code, and approve the sign-in. The GitHub card then shows **Signed in as** and your GitHub username. **Uninstall** signs every GitHub account out of the computer running Sprocket.
 
-For GitHub Enterprise, click **Add a GitHub Enterprise host**, enter its hostname, and sign in the same way.
+For GitHub Enterprise, click **Add a GitHub Enterprise host**, enter its hostname, and sign in the same way. **Remove** signs that host out.
 
-If `GH_TOKEN` or `GITHUB_TOKEN` is set where Sprocket runs, Sprocket uses that token instead. For an Enterprise host, set `GH_HOST` to its hostname and `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` to its token.
+If `GH_TOKEN` or `GITHUB_TOKEN` is set where Sprocket runs, Sprocket uses that token instead. For an Enterprise host, set `GH_HOST` to its hostname and `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` to its token. Sprocket can't remove these tokens, so to uninstall GitHub, remove them from the environment first.
 
 ## Pull requests in threads
 
