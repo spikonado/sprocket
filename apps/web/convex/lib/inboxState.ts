@@ -3,6 +3,7 @@ import { v, type Infer } from 'convex/values';
 export const vInbox = v.union(
 	v.object({ state: v.literal('unsettled') }),
 	v.object({ state: v.literal('working') }),
+	v.object({ state: v.literal('snoozed'), wakeAt: v.number() }),
 	v.object({ state: v.literal('settled'), settledAt: v.number() })
 );
 
@@ -10,11 +11,17 @@ export type Inbox = Infer<typeof vInbox>;
 
 export type InboxState = Inbox['state'];
 
-export const INBOX_STATES = ['unsettled', 'working', 'settled'] as const satisfies InboxState[];
+export const INBOX_STATES = [
+	'unsettled',
+	'working',
+	'snoozed',
+	'settled'
+] as const satisfies InboxState[];
 
 export const vInboxState = v.union(
 	v.literal('unsettled'),
 	v.literal('working'),
+	v.literal('snoozed'),
 	v.literal('settled')
 );
 
@@ -24,7 +31,7 @@ export const vSettlement = v.union(v.literal('unsettled'), v.literal('settled'))
 export type Settlement = Infer<typeof vSettlement>;
 
 export function settlementStates(settlement: Settlement): InboxState[] {
-	return settlement === 'settled' ? ['settled'] : ['unsettled', 'working'];
+	return settlement === 'settled' ? ['settled'] : ['unsettled', 'working', 'snoozed'];
 }
 
 export const MAX_INBOX_REPOSITORIES = 200;

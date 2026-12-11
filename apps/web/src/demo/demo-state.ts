@@ -7,12 +7,7 @@ import {
 	formatQuestionContinuationPrompt,
 	normalizeQuestionAnswer
 } from '@convex/lib/agentQuestions';
-import {
-	INBOX_STATES,
-	storedInbox,
-	type InboxState,
-	type Settlement
-} from '@convex/lib/inboxState';
+import { INBOX_STATES, storedInbox, type Inbox, type InboxState } from '@convex/lib/inboxState';
 import { reasoningEffortIds, type SupportedReasoningEffort } from '@convex/lib/models';
 import type { TokenUsageTotals } from '@convex/lib/validators';
 import { fetchGatewayModelCatalog, type ModelCatalog } from '$lib/chat/model-catalog';
@@ -265,8 +260,11 @@ export class DemoState implements Store<number> {
 		}));
 	}
 
-	setInboxState(threadId: string, state: Settlement) {
-		this.#patch(threadId, { archivedAt: state === 'settled' ? Date.now() : undefined });
+	setInbox(threadId: string, inbox: Inbox) {
+		this.#patch(threadId, {
+			inbox,
+			archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
+		});
 	}
 
 	rename(threadId: string, title: string) {

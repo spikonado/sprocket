@@ -123,6 +123,7 @@ export function useThreadInbox(
 
 	const unsettled = useInboxSection({ state: 'unsettled', scope, ...sectionInput }, queryHook);
 	const working = useInboxSection({ state: 'working', scope, ...sectionInput }, queryHook);
+	const snoozed = useInboxSection({ state: 'snoozed', scope, ...sectionInput }, queryHook);
 
 	const settled = useInboxSection(
 		{ state: 'settled', scope: input.settledOpen ? scope : null, ...sectionInput },
@@ -130,10 +131,11 @@ export function useThreadInbox(
 	);
 
 	return {
-		sections: [unsettled.section, working.section, settled.section],
+		sections: [unsettled.section, working.section, snoozed.section, settled.section],
 		readPausedRows: () => [
 			...unsettled.readPausedRows(),
 			...working.readPausedRows(),
+			...snoozed.readPausedRows(),
 			...settled.readPausedRows()
 		]
 	};

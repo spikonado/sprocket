@@ -332,6 +332,27 @@ export async function unsettleRoot(ctx: MutationCtx, thread: Doc<'threadRecords'
 	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root._id, { state: 'unsettled' });
 }
 
+/** Working roots can't be snoozed, since any run wakes them anyway. */
+export async function snoozeRoot(
+	ctx: MutationCtx,
+	root: Doc<'threadRecords'>,
+	wakeAt: number
+): Promise<boolean> {
+	if (root.parentThreadId !== undefined) throw new Error('Only root threads can be snoozed.');
+
+	const { state } = await currentRootInbox(ctx.db, root);
+
+	if (state !== 'unsettled' && state !== 'snoozed') return false;
+
+	await moveInbox(ctx, root._id, { state: 'snoozed', wakeAt });
+
+	return true;
+}
+
+export async function wakeRoot(ctx: MutationCtx, root: Doc<'threadRecords'>) {
+	if (storedInbox(root).state === 'snoozed') await moveInbox(ctx, root._id, { state: 'unsettled' });
+}
+
 export async function listDirectChildrenPage(
 	ctx: QueryCtx | MutationCtx,
 	userId: string,
