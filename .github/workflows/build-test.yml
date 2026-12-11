@@ -78,12 +78,25 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7.0.1
+      # NTFS and Defender slow Cargo's many small files, so Windows builds on a Dev Drive.
+      - if: runner.os == 'Windows'
+        uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        with:
+          workspace-copy: true
+          env-mapping: |
+            CARGO_HOME,{{ DEV_DRIVE }}/.cargo
+            RUSTUP_HOME,{{ DEV_DRIVE }}/.rustup
       - run: rustup toolchain install
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
       - name: Clippy native server
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
         run: cargo clippy --locked -p sprocket-server -- -D warnings
       # One invocation resolves features once, so no crate compiles twice.
       - name: Test native platform behavior
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE || github.workspace }}
         run: >-
           cargo test --locked --lib -p sprocket-host -p sprocket-workspace --
           native_auth::credentials::tests
@@ -144,9 +157,12 @@ jobs:
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      # nextest runs test binaries in parallel but skips doctests.
       - name: Cargo test
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
-        run: cargo test --locked
+        run: |
+          cargo nextest run --locked --workspace
+          cargo test --locked --workspace --doc
 
   # The one check the ruleset requires. A skipped matrix job reports under its unexpanded name,
   # and jobs skipped because `changes` failed would pass on their own.
