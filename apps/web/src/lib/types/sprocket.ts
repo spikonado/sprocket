@@ -214,8 +214,6 @@ export type SignInStatus =
 	| { state: 'waiting'; url: string; code: string | null }
 	| { state: 'failed'; error: string };
 
-export type SignInTarget = { connector: 'github'; host: string };
-
 export type GitHubHostStatus = {
 	host: string;
 	enabled: boolean;
@@ -519,9 +517,9 @@ export type LocalApi = {
 		parentPath: string;
 	}) => Promise<WorkspacePathResolution>;
 	signOutGitHub: (userId: string, host: string) => Promise<GitHubStatus>;
-	fetchConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
-	startConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
-	cancelConnectorSignIn: (userId: string, target: SignInTarget) => Promise<SignInStatus>;
+	fetchConnectorSignIn: (userId: string, host: string) => Promise<SignInStatus>;
+	startConnectorSignIn: (userId: string, host: string) => Promise<SignInStatus>;
+	cancelConnectorSignIn: (userId: string, host: string) => Promise<SignInStatus>;
 	fetchIntegrationBundles: (userId: string) => Promise<IntegrationBundleStatus[]>;
 	fetchIntegrationBundle: (userId: string, id: string) => Promise<IntegrationBundleStatus>;
 	installIntegration: (userId: string, id: string) => Promise<IntegrationBundleStatus>;

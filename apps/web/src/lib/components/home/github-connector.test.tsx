@@ -81,10 +81,7 @@ it('signs in to a new Enterprise host', async () => {
 	fireEvent.submit(screen.getByLabelText('Enterprise host'));
 
 	await waitFor(() =>
-		expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', {
-			connector: 'github',
-			host: 'github.acme.com'
-		})
+		expect(api.startConnectorSignIn).toHaveBeenCalledWith('user-a', 'github.acme.com')
 	);
 	expect(await screen.findByText('ABCD-1234')).toBeTruthy();
 });

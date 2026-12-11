@@ -151,16 +151,11 @@ function AddHost({
 	const [host, setHost] = useState('');
 	const normalizedHost = host.trim().toLowerCase();
 
-	const signIn = useDeviceSignIn(
-		signInApi,
-		userId,
-		{ connector: 'github', host: normalizedHost },
-		() => {
-			setOpen(false);
-			setHost('');
-			onSignedIn();
-		}
-	);
+	const signIn = useDeviceSignIn(signInApi, userId, normalizedHost, () => {
+		setOpen(false);
+		setHost('');
+		onSignedIn();
+	});
 
 	function submit(event: FormEvent) {
 		event.preventDefault();

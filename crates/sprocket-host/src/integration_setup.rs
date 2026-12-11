@@ -274,15 +274,16 @@ impl Host {
                         if id == "github" {
                             sprocket_workspace::github::forget_cached_credentials();
                         }
-                        let failed =
-                            host.finish_sign_in(id)
-                                .await
-                                .err()
-                                .map(|error| Setup::Failed {
-                                    error: format!("{error:#}"),
+                        if let Err(error) = host.finish_sign_in(id).await {
+                            let error = format!("{error:#}");
+                            setups.set(
+                                id,
+                                Some(Setup::Failed {
+                                    error,
                                     updating: false,
-                                });
-                        setups.set(id, failed);
+                                }),
+                            );
+                        }
                     }
                     Err(error) => {
                         // A failed cleanup is reported even for a canceled sign-in.
@@ -307,17 +308,13 @@ impl Host {
     /// uninstall it, so failing to remove one undoes the setup now instead.
     async fn finish_sign_in(&self, id: &str) -> anyhow::Result<()> {
         match tokio::fs::remove_file(self.integration_setups.marker(id)).await {
-            Ok(()) => {
-                self.integration_setups.set(id, None);
-                Ok(())
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                self.integration_setups.set(id, None);
-                Ok(())
-            }
-            Err(error) => {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                 self.roll_back(id).await?;
                 Err(anyhow::Error::new(error).context("Couldn't record the finished sign-in"))
+            }
+            _ => {
+                self.integration_setups.set(id, None);
+                Ok(())
             }
         }
     }

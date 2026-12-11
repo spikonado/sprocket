@@ -1,7 +1,6 @@
 import {
 	useEffect,
 	useEffectEvent,
-	useId,
 	useRef,
 	useState,
 	useSyncExternalStore,
@@ -345,17 +344,8 @@ export function useIntegrationSetup({
 		// Canceling a sign-in uninstalls what Install set up, as a failed one does. A pending retry
 		// uninstalls once it stops and stays busy until then.
 		if (step.step === 'clientRequired') {
-			update({ step: { step: 'uninstalling' } });
-
-			if (!running) {
-				try {
-					await uninstallAll();
-				} catch (caught) {
-					update({ error: caughtMessage.parse(caught) || `Couldn’t uninstall ${target.name}.` });
-				} finally {
-					update({ step: { step: 'idle' } });
-				}
-			}
+			if (running) update({ step: { step: 'uninstalling' } });
+			else await uninstall();
 		}
 
 		if (softwareId && bundle?.state === 'signingIn') {
@@ -569,14 +559,12 @@ function ClientForm({
 	setup: IntegrationSetup;
 	callbackUrl: string | null;
 }) {
-	const formId = useId();
 	const [clientId, setClientId] = useState('');
 	const [clientSecret, setClientSecret] = useState('');
 	const isX = setup.target.integrationId === X_INTEGRATION_ID;
 
 	return (
 		<form
-			id={formId}
 			className="w-full max-w-96 space-y-3 text-left"
 			onSubmit={(event) => {
 				event.preventDefault();
