@@ -385,10 +385,11 @@ impl rig::tool::Tool for ListArtifactsTool {
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let payload = serde_json::to_value(&args).map_err(|error| tool_error(error.into()))?;
+        let mut fields = payload.clone();
         execute_tool_job(
             &self.0,
             Self::NAME,
-            payload.clone(),
+            payload,
             |cancellation| async move {
                 let bindings = tokio::select! {
                     biased;
@@ -400,7 +401,6 @@ impl rig::tool::Tool for ListArtifactsTool {
                     let mut revision = None;
                     let mut artifacts = Vec::new();
                     loop {
-                        let mut fields = payload.clone();
                         fields["cursor"] = json!(cursor);
                         let args = mutation_args_from_payload(&self.0.run_id, &self.0.claim_id, &fields)?;
                         let page = tokio::select! {
@@ -433,7 +433,8 @@ impl rig::tool::Tool for TransferArtifactTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Move an artifact to another project. Its ID, content, and bound files stay the same.".into()
+        "Move an artifact to another project. Its ID, content, and bound files stay the same."
+            .into()
     }
 
     fn parameters(&self) -> serde_json::Value {

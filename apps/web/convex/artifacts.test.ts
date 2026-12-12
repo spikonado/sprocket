@@ -423,7 +423,7 @@ describe('cloud artifacts', () => {
 		).rejects.toThrow();
 	});
 
-	it('allows run ID operations across projects and lists the requested project or defaults to the run project', async () => {
+	it("lets runs reach artifacts in the user's other projects", async () => {
 		const { t, asUser, repositoryKey, auth } = await seedActiveRun();
 		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
 		const otherRun = await seedActiveRun('user_alice', t);
@@ -465,12 +465,14 @@ describe('cloud artifacts', () => {
 		const { asUser, repositoryKey, auth } = await seedActiveRun();
 		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
 		const load = () => asUser.query(api.artifacts.getArtifactForRun, { ...auth, artifactId });
+
 		const transfer = (destination: string) =>
 			asUser.mutation(api.artifacts.transferArtifactForRun, {
 				...auth,
 				artifactId,
 				repositoryKey: destination
 			});
+
 		const original = await load();
 
 		await expect(transfer(' ')).rejects.toThrow(/repository key is required/i);
@@ -492,7 +494,7 @@ describe('cloud artifacts', () => {
 		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(2);
 	});
 
-	it('persists artifact tool jobs, including transfers with empty results', async () => {
+	it('persists artifact tool jobs', async () => {
 		const { t, asUser, auth } = await seedActiveRun();
 		const artifact = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
 
@@ -635,7 +637,7 @@ describe('cloud artifacts', () => {
 		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(3);
 	});
 
-	it('enforces account boundaries and legacy project boundaries before changing registry state', async () => {
+	it('enforces account and project boundaries before changing registry state', async () => {
 		const { t, asUser, repositoryKey, auth } = await seedActiveRun();
 		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
 		await expect(

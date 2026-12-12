@@ -506,7 +506,10 @@ export const getArtifactForRun = query({
 		try {
 			const run = await requireActiveRun(ctx, args.runId, args.claimId, args.executionSecret);
 
-			return await withContent(ctx, await requireAccessibleArtifact(ctx, args.artifactId, run.userId));
+			return await withContent(
+				ctx,
+				await requireAccessibleArtifact(ctx, args.artifactId, run.userId)
+			);
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}
