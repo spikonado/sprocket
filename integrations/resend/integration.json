@@ -12,7 +12,6 @@
 		"domains",
 		"webhooks"
 	],
-	"iconUrl": "https://mcp.resend.com/icon.svg",
 	"components": [
 		{ "type": "mcp", "url": "https://mcp.resend.com/mcp" },
 		{ "type": "skill", "name": "resend" },

@@ -10,6 +10,5 @@
 		"pay per call",
 		"shared balance"
 	],
-	"iconUrl": "https://monid.ai/favicon.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.monid.ai/v1" }]
 }

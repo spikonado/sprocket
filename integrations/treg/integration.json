@@ -3,6 +3,5 @@
 	"name": "treg",
 	"description": "Find priced tools and query live data.",
 	"keywords": ["treg", "live data", "tool catalog", "search", "pricing", "server-side keys"],
-	"iconUrl": "https://treg.to/favicon.svg",
 	"components": [{ "type": "mcp", "url": "https://treg.to/mcp/" }]
 }

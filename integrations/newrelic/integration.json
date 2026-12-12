@@ -3,6 +3,5 @@
 	"name": "New Relic",
 	"description": "Query New Relic metrics, logs, and traces.",
 	"keywords": ["new relic", "observability", "metrics", "logs", "traces", "entities"],
-	"iconUrl": "https://newrelic.com/themes/custom/erno/assets/images/metadata/apple-touch-icon.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.newrelic.com/mcp" }]
 }

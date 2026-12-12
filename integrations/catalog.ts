@@ -60,7 +60,6 @@ export type IntegrationPackage = {
 	name: string;
 	description: string;
 	keywords: string[];
-	iconUrl?: string;
 	components: IntegrationComponent[];
 	installer?: string;
 };
@@ -117,27 +116,6 @@ export const integrationCatalog = [
 	x,
 	zapier
 ] as readonly IntegrationPackage[];
-
-/** Integrations whose logo ships with the web app instead of a manifest `iconUrl`. */
-export const bundledLogoIds = [
-	'aws',
-	'azure',
-	'blender',
-	'github',
-	'godot',
-	'google-cloud',
-	'kicad',
-	'solidcraft',
-	'vercel'
-] as const;
-
-export type BundledLogoId = (typeof bundledLogoIds)[number];
-
-const bundledLogoIdSet = new Set<string>(bundledLogoIds);
-
-export function hasBundledLogo(id: string): id is BundledLogoId {
-	return bundledLogoIdSet.has(id);
-}
 
 export const BUILT_IN_PREFIX = 'built-in:';
 export const CUSTOM_PREFIX = 'custom:';

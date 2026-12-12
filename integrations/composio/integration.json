@@ -10,6 +10,5 @@
 		"tool-calling",
 		"ai agents"
 	],
-	"iconUrl": "https://brand.composio.dev/logos/Logomark-Black.svg",
 	"components": [{ "type": "mcp", "url": "https://connect.composio.dev/mcp" }]
 }

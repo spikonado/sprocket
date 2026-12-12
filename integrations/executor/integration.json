@@ -9,6 +9,5 @@
 		"credential protection",
 		"single endpoint"
 	],
-	"iconUrl": "https://executor.sh/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.executor.sh/mcp" }]
 }

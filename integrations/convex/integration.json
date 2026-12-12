@@ -2,7 +2,6 @@
 	"id": "convex",
 	"name": "Convex",
 	"description": "Build and deploy reactive backends, inspect data, and diagnose deployment health.",
-	"iconUrl": "https://www.convex.dev/favicon.ico",
 	"keywords": [
 		"convex",
 		"backend",

@@ -3,7 +3,6 @@
 	"name": "Supabase",
 	"description": "Manage Supabase projects and databases.",
 	"keywords": ["supabase", "projects", "databases", "postgres", "backend"],
-	"iconUrl": "https://raw.githubusercontent.com/supabase/supabase/master/apps/www/public/favicon/favicon.ico",
 	"components": [
 		{ "type": "mcp", "url": "https://mcp.supabase.com/mcp" },
 		{ "type": "cli", "command": "supabase" },

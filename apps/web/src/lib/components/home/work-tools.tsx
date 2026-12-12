@@ -8,6 +8,7 @@ import { useTranscriptExpanded, type TranscriptStore } from '$lib/home/transcrip
 import { useTranscriptRunRow } from '$lib/home/transcript-run';
 import type { McpToolDisplay } from '$lib/types/sprocket';
 import HighlightedCommand from './highlighted-command';
+import { IntegrationLogo } from './integration-logo';
 import SaveCardButton from './save-card-button';
 
 type Props = { store: TranscriptStore; rowId: string };
@@ -31,19 +32,12 @@ function expands(name: string) {
 	return isCommandToolKind(name) || EXPANDING_TOOLS.has(name);
 }
 
-function ToolRowIcon({ name, iconUrl }: { name: string; iconUrl?: string }) {
-	const [failedUrl, setFailedUrl] = useState<string | null>(null);
-
-	if (iconUrl && failedUrl !== iconUrl) {
+function ToolRowIcon({ name, integrationId }: { name: string; integrationId?: string }) {
+	if (integrationId) {
 		return (
-			<img
-				src={iconUrl}
-				alt=""
-				className="mt-1 size-3.5 shrink-0 rounded-[3px] object-contain"
-				loading="lazy"
-				referrerPolicy="no-referrer"
-				onError={() => setFailedUrl(iconUrl)}
-			/>
+			<span className="mt-1 flex size-3.5 shrink-0 [&>*]:size-full">
+				<IntegrationLogo id={integrationId} />
+			</span>
 		);
 	}
 
@@ -181,7 +175,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 
 	const content = (
 		<>
-			<ToolRowIcon name={row.name} iconUrl={mcpServer?.iconUrl} />
+			<ToolRowIcon name={row.name} integrationId={mcpServer?.integrationId} />
 			{isServiceCall ? (
 				<>
 					{mcpServer ? <span className="shrink-0">{mcpServer.name}</span> : null}

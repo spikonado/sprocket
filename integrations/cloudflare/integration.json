@@ -2,7 +2,6 @@
 	"id": "cloudflare",
 	"name": "Cloudflare",
 	"description": "Build and deploy Workers, and manage Cloudflare accounts, zones, and DNS.",
-	"iconUrl": "https://www.cloudflare.com/favicon.ico",
 	"keywords": [
 		"cloudflare",
 		"cf",

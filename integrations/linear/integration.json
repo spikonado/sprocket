@@ -3,6 +3,5 @@
 	"name": "Linear",
 	"description": "Manage Linear issues, projects, and documents.",
 	"keywords": ["linear", "issues", "projects", "documents", "workspace", "search"],
-	"iconUrl": "https://static.linear.app/integrations/mcp/icon.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.linear.app/mcp" }]
 }

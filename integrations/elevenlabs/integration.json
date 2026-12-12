@@ -12,6 +12,5 @@
 		"images",
 		"video"
 	],
-	"iconUrl": "https://elevenlabs.io/icon.svg?c23f5371fdd26632",
 	"components": [{ "type": "mcp", "url": "https://api.us.elevenlabs.io/v1/mcp" }]
 }

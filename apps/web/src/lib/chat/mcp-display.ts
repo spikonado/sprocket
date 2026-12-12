@@ -16,14 +16,14 @@ function humanizeSlug(slug: string): string {
 
 type ResolvedMcpServer = {
 	name: string;
-	iconUrl?: string;
+	integrationId?: string;
 };
 
 export function resolveMcpServer(serverId: string): ResolvedMcpServer {
 	const builtIn =
 		builtInIntegration(serverId) ?? integrationCatalog.find((entry) => entry.id === serverId);
 
-	if (builtIn) return { name: builtIn.name, iconUrl: builtIn.iconUrl };
+	if (builtIn) return { name: builtIn.name, integrationId: builtIn.id };
 
 	const parsed = parseIntegrationId(serverId);
 
