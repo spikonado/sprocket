@@ -25,6 +25,17 @@ pub(crate) struct SaveArtifactTool(pub(super) AgentToolContext);
 #[derive(Clone)]
 pub(crate) struct DeleteArtifactTool(pub(super) AgentToolContext);
 
+#[derive(Clone)]
+pub(crate) struct TransferArtifactTool(pub(super) AgentToolContext);
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct TransferArtifactArgs {
+    pub(crate) artifact_id: String,
+    /// Destination project.
+    pub(crate) repository_key: String,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DeleteArtifactArgs {
@@ -48,8 +59,12 @@ pub(crate) struct SaveArtifactArgs {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ListArtifactsArgs {}
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ListArtifactsArgs {
+    /// Defaults to the current project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) repository_key: Option<String>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -357,7 +372,7 @@ impl rig::tool::Tool for ListArtifactsTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "List the project's artifacts. Ones bound on this machine include their `path`.".to_string()
+        "List a project's artifacts. Ones bound on this machine include their `path`.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -367,9 +382,10 @@ impl rig::tool::Tool for ListArtifactsTool {
     async fn call(
         &self,
         _context: &mut rig::tool::ToolContext,
-        _args: Self::Args,
+        args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
-        let payload = serde_json::to_value(&_args).map_err(|error| tool_error(error.into()))?;
+        let payload = serde_json::to_value(&args).map_err(|error| tool_error(error.into()))?;
+        let mut fields = payload.clone();
         execute_tool_job(
             &self.0,
             Self::NAME,
@@ -385,7 +401,8 @@ impl rig::tool::Tool for ListArtifactsTool {
                     let mut revision = None;
                     let mut artifacts = Vec::new();
                     loop {
-                        let args = mutation_args_from_payload(&self.0.run_id, &self.0.claim_id, &json!({"cursor": cursor}))?;
+                        fields["cursor"] = json!(cursor);
+                        let args = mutation_args_from_payload(&self.0.run_id, &self.0.claim_id, &fields)?;
                         let page = tokio::select! {
                             biased;
                             _ = cancellation.cancelled() => return Err(cancelled_error()),
@@ -406,6 +423,41 @@ impl rig::tool::Tool for ListArtifactsTool {
                 Err(tool_error(anyhow::anyhow!("Artifact registry kept changing during listing; retry the tool")))
             },
         ).await
+    }
+}
+
+impl rig::tool::Tool for TransferArtifactTool {
+    const NAME: &'static str = "transfer_artifact";
+    type Error = ToolExecutionError;
+    type Args = TransferArtifactArgs;
+    type Output = serde_json::Value;
+
+    fn description(&self) -> String {
+        "Move an artifact to another project. Its ID, content, and bound files stay the same."
+            .into()
+    }
+
+    fn parameters(&self) -> serde_json::Value {
+        json!(schemars::schema_for!(TransferArtifactArgs))
+    }
+
+    async fn call(
+        &self,
+        _context: &mut rig::tool::ToolContext,
+        args: Self::Args,
+    ) -> Result<Self::Output, Self::Error> {
+        let payload = serde_json::to_value(&args).map_err(|error| tool_error(error.into()))?;
+        let mutation_args = mutation_args_from_payload(&self.0.run_id, &self.0.claim_id, &payload)?;
+        execute_tool_job(&self.0, Self::NAME, payload, |cancellation| async move {
+            run_convex_tool_mutation(
+                &self.0.runtime,
+                cancellation,
+                "artifacts:transferArtifactForRun",
+                mutation_args,
+            )
+            .await
+        })
+        .await
     }
 }
 
@@ -436,7 +488,7 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 _ = cancellation.cancelled() => return Err(cancelled_error()),
                 result = self.0.artifact_bindings.lock() => result.map_err(tool_error)?,
             };
-            let result = tokio::time::timeout(
+            tokio::time::timeout(
                 std::time::Duration::from_secs(10),
                 run_convex_tool_mutation(
                     &self.0.runtime,
@@ -455,7 +507,7 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 .delete_artifact(&self.0.workspace_root, &args.artifact_id)
                 .await
                 .map_err(tool_error)?;
-            Ok(result)
+            Ok(json!({}))
         })
         .await
     }
