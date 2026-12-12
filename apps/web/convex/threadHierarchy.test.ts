@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { api } from '@convex/_generated/api';
+import { api, internal } from '@convex/_generated/api';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { FunctionReturnType } from 'convex/server';
 import {
@@ -379,6 +379,24 @@ describe('thread hierarchy', () => {
 			await answer(asker, questionId);
 			expect(await inbox(t, threadId)).toEqual({ state: 'working' });
 		}
+
+		await t.mutation(internal.payments.insertPurchase, {
+			userId: 'user_alice',
+			threadId: subagent,
+			attemptId: 'attempt',
+			authorizationId: 'authorization',
+			merchant: 'sparkfun.com',
+			amount: 7048,
+			currency: 'usd',
+			status: 'awaiting_approval',
+			approvalUrl: 'https://agentcard.example/approve'
+		});
+		expect(await inbox(t, threadId)).toEqual({ state: 'unsettled' });
+		await t.mutation(internal.payments.updatePurchase, {
+			authorizationId: 'authorization',
+			status: 'approved'
+		});
+		expect(await inbox(t, threadId)).toEqual({ state: 'working' });
 	});
 
 	it('distinguishes parent work from descendant work in expansion badges', async () => {

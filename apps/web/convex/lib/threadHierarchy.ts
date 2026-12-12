@@ -16,8 +16,37 @@ async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>
 	return latest !== null && !isRunFinalStatus(latest.status);
 }
 
+/** Purchases have no run, so only a run that is still going can act on an approval. */
+async function purchaseAwaitingApproval(db: DatabaseReader, threadId: Id<'threadRecords'>) {
+	const latest = await db
+		.query('runs')
+		.withIndex('by_threadId', (q) => q.eq('threadId', threadId))
+		.order('desc')
+		.first();
+
+	if (!latest || isRunFinalStatus(latest.status) || latest.cancellationRequestedAt !== undefined) {
+		return false;
+	}
+
+	const purchases = db
+		.query('purchases')
+		.withIndex('by_threadId_status', (q) =>
+			q.eq('threadId', threadId).eq('status', 'awaiting_approval')
+		);
+
+	for await (const purchase of purchases) {
+		if (purchase.approvalUrl !== undefined) return true;
+	}
+
+	return false;
+}
+
+/** Questions, integration requests, tool approvals, and purchase approvals. */
 export async function waitingForInput(db: DatabaseReader, threadId: Id<'threadRecords'>) {
-	return (await headActionablePendingQuestion(db, threadId)) !== null;
+	return (
+		(await headActionablePendingQuestion(db, threadId)) !== null ||
+		(await purchaseAwaitingApproval(db, threadId))
+	);
 }
 
 async function ownActivity(db: DatabaseReader, threadId: Id<'threadRecords'>) {
@@ -270,8 +299,8 @@ const threadsChangingActivity = new WeakMap<MutationCtx['db'], Set<Id<'threadRec
 
 /**
  * Wrap every write to `threadRecords.status`, `runs.status`,
- * `runs.cancellationRequestedAt`, or `agentQuestions.status` so ancestor counters
- * follow it.
+ * `runs.cancellationRequestedAt`, `agentQuestions.status`, or a purchase's `status`
+ * and `approvalUrl` so ancestor counters follow it.
  */
 export async function changeThreadActivity<T>(
 	ctx: MutationCtx,

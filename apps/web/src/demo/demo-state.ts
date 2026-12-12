@@ -28,7 +28,7 @@ type Thread = Doc<'threadRecords'>;
 
 export type RunState =
 	| { status: 'idle' }
-	| { status: 'unopened'; steps: Step[]; shows: 'working' | 'waiting' | 'idle' }
+	| { status: 'unopened'; steps: Step[]; shows: 'working' | 'paying' | 'waiting' | 'idle' }
 	| { status: 'running'; runId: string; abort: AbortController }
 	| { status: 'paying'; runId: string; abort: AbortController; purchase: Purchase }
 	| {
@@ -61,12 +61,16 @@ export function isWorking(run: RunState) {
 	return (
 		run.status === 'running' ||
 		run.status === 'paying' ||
-		(run.status === 'unopened' && run.shows === 'working')
+		(run.status === 'unopened' && (run.shows === 'working' || run.shows === 'paying'))
 	);
 }
 
 function isWaiting(run: RunState) {
-	return run.status === 'waiting' || (run.status === 'unopened' && run.shows === 'waiting');
+	return (
+		run.status === 'waiting' ||
+		run.status === 'paying' ||
+		(run.status === 'unopened' && (run.shows === 'waiting' || run.shows === 'paying'))
+	);
 }
 
 function reasoningEffort(effort: string): SupportedReasoningEffort {
@@ -100,7 +104,13 @@ function waitingRun({ questionId, question, options, continueWith }: DemoQuestio
 }
 
 function initialRun(thread: DemoThread): RunState {
-	const shows = thread.working ? 'working' : thread.question ? 'waiting' : 'idle';
+	const shows = thread.working
+		? thread.purchase
+			? 'paying'
+			: 'working'
+		: thread.question
+			? 'waiting'
+			: 'idle';
 
 	return { status: 'unopened', steps: thread.steps, shows };
 }
