@@ -1713,7 +1713,7 @@ async fn container_kill_stops_processes_that_left_the_process_group() {
     #[cfg(windows)]
     let (shell, command) = (
         "powershell.exe".to_string(),
-        "Set-Content -Path pid.txt -Value (Start-Process -FilePath ping.exe -ArgumentList '-n','30','127.0.0.1' -WindowStyle Hidden -PassThru).Id",
+        "Set-Content -Path pid.txt -Value (Start-Process -FilePath ping.exe -ArgumentList '-n','60','127.0.0.1' -WindowStyle Hidden -PassThru).Id",
     );
     let finished = sessions
         .exec_command(
@@ -1722,7 +1722,8 @@ async fn container_kill_stops_processes_that_left_the_process_group() {
             ".",
             &shell,
             None,
-            10_000,
+            // A cold PowerShell on Windows CI can take over 10 seconds to start.
+            30_000,
         )
         .await
         .unwrap()
