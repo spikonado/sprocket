@@ -37,7 +37,6 @@ const OVER_LIMIT: u64 = 100;
 enum DriveEnd {
     HandoffNeeded,
     Submitted(String),
-    ToolExecuted,
     Stopped(String),
     Finished(String),
 }
@@ -474,9 +473,6 @@ async fn drive(
                 Ok(MultiTurnStreamItem::CompletionCall(call)) => {
                     hook.record_usage(call.usage);
                 }
-                Ok(MultiTurnStreamItem::ToolExecutionCommitted { .. }) if hook.is_writing() => {
-                    return DriveEnd::ToolExecuted;
-                }
                 Ok(MultiTurnStreamItem::FinalResponse(response)) => {
                     final_text = response.output().to_string();
                 }
@@ -693,7 +689,7 @@ async fn failed_provider_switch_continues_on_the_new_provider_without_reasoning(
     const OLD_CALL_ID: &str = "call_old_provider_exec";
     const TARGET_MODEL: &str = "new-provider-model";
 
-    let (old_url, old_server) = spawn_responses_sse(vec![exec_command_sse(4, 4)]);
+    let (old_url, old_server) = spawn_responses_sse(vec![truncated_handoff_sse()]);
     let (new_url, new_server) =
         spawn_responses_sse(vec![text_sse("continued without a handoff", 4, 4)]);
     let hook = ContextHandoffHook::new(OVER_LIMIT, 0);
@@ -1057,20 +1053,40 @@ async fn truncated_handoff_turn_is_rejected() {
 }
 
 #[tokio::test]
-async fn handoff_turn_rejects_tool_calls() {
-    let (base_url, server) = spawn_responses_sse(vec![text_and_tool_call_sse("exec_cmd")]);
+async fn handoff_skips_tool_calls_and_takes_the_next_reply_as_the_document() {
+    let (base_url, server) = spawn_responses_sse(vec![
+        text_and_tool_call_sse("exec_cmd"),
+        handoff_document_sse(SECOND_SUMMARY),
+    ]);
+    let hook = ContextHandoffHook::new(OVER_LIMIT, 0);
+    let agent = test_agent(&base_url);
+    hook.start_handoff();
+
+    match drive(&agent, &hook, handoff_prompt(), Vec::new()).await {
+        DriveEnd::Submitted(document) => assert_eq!(document, SECOND_SUMMARY),
+        other => panic!("handoff should continue past a skipped tool call, got {other:?}"),
+    }
+    let captured = server.join().expect("responses mock thread");
+    assert_eq!(captured.len(), 2);
+    let (tool_turn, retry) = (parse_request(&captured[0]), parse_request(&captured[1]));
+    assert_eq!(tool_turn["tools"], retry["tools"]);
+    assert!(input_blob(&retry).contains(super::HANDOFF_TOOL_REFUSAL));
+}
+
+#[tokio::test]
+async fn handoff_fails_when_the_agent_keeps_calling_tools() {
+    let turns = usize::from(super::MAX_REFUSED_TOOL_TURNS) + 1;
+    let (base_url, server) = spawn_responses_sse(vec![text_and_tool_call_sse("exec_cmd"); turns]);
     let hook = ContextHandoffHook::new(OVER_LIMIT, 0);
     let agent = test_agent(&base_url);
     hook.start_handoff();
 
     match drive(&agent, &hook, handoff_prompt(), Vec::new()).await {
         DriveEnd::Stopped(reason) => assert!(reason.starts_with(HANDOFF_FAILED), "{reason}"),
-        other => panic!("handoff turn must reject an ordinary tool call, got {other:?}"),
+        other => panic!("handoff must give up on an agent that keeps calling tools, got {other:?}"),
     }
     assert!(hook.take_summary().is_none());
-    let captured = server.join().expect("responses mock thread");
-    assert_eq!(captured.len(), 1);
-    assert_handoff_request(&parse_request(&captured[0]));
+    assert_eq!(server.join().expect("responses mock thread").len(), turns);
 }
 
 #[tokio::test]
