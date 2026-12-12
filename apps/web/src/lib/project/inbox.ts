@@ -6,7 +6,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
-import { storedInbox, type InboxState } from '@convex/lib/inboxState';
+import { INBOX_STATES, storedInbox, type InboxState } from '@convex/lib/inboxState';
 import { useRevealPaginatedThread } from '$lib/project/useThreadTree';
 
 const INBOX_PAGE_SIZE = 10;
@@ -19,6 +19,10 @@ export type InboxQueryResult = UsePaginatedQueryObjectReturnType<typeof api.inbo
 export type InboxQueryHook = (options: InboxQueryOptions) => InboxQueryResult;
 
 export type CollapsibleInboxState = Exclude<InboxState, 'unsettled'>;
+
+export const COLLAPSIBLE_INBOX_STATES = INBOX_STATES.filter(
+	(state): state is CollapsibleInboxState => state !== 'unsettled'
+);
 
 export type OpenInboxSections = Record<CollapsibleInboxState, boolean>;
 

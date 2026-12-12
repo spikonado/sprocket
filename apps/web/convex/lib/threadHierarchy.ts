@@ -20,13 +20,6 @@ export async function waitingForInput(db: DatabaseReader, threadId: Id<'threadRe
 	return (await headActionablePendingQuestion(db, threadId)) !== null;
 }
 
-export async function threadOwnActivity(
-	db: DatabaseReader,
-	threadId: Id<'threadRecords'>
-): Promise<boolean> {
-	return (await ownActivity(db, threadId)).active;
-}
-
 async function ownActivity(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	const waiting = await waitingForInput(db, threadId);
 
@@ -170,7 +163,12 @@ async function applyAncestorCountChanges(
 ): Promise<void> {
 	const ancestors = await findAncestorThreads(ctx.db, thread);
 
-	if (changes.total !== 0 || changes.active !== 0 || changes.working !== 0 || changes.waiting !== 0) {
+	if (
+		changes.total !== 0 ||
+		changes.active !== 0 ||
+		changes.working !== 0 ||
+		changes.waiting !== 0
+	) {
 		if (!ancestors) throw new Error('Thread not found.');
 
 		await applyCountChanges(ctx, ancestors, changes);
@@ -218,15 +216,15 @@ export async function currentRootInbox(
 ): Promise<Inbox> {
 	const hierarchy = await hierarchyState(db, root._id);
 
-	const waiting =
-		(hierarchy?.waitingDescendantCount ?? 0) > 0 || (await waitingForInput(db, root._id));
-
 	const working =
 		root.status === 'running' ||
 		root.status === 'queued' ||
 		(hierarchy?.workingDescendantCount ?? 0) > 0;
 
-	if (working && !waiting) return { state: 'working' };
+	const waiting = async () =>
+		(hierarchy?.waitingDescendantCount ?? 0) > 0 || (await waitingForInput(db, root._id));
+
+	if (working && !(await waiting())) return { state: 'working' };
 
 	const stored = storedInbox(root);
 

@@ -357,7 +357,8 @@ export const backfillWaitingDescendants = migrations.define({
 
 		const inbox = await currentRootInbox(ctx.db, thread);
 
-		if (inbox.state !== thread.inbox?.state) await ctx.db.patch('threadRecords', thread._id, { inbox });
+		if (inbox.state !== thread.inbox?.state)
+			await ctx.db.patch('threadRecords', thread._id, { inbox });
 	}
 });
 

@@ -1027,5 +1027,7 @@ it('clears the thread search with Escape or the clear button', async () => {
 it('explains when a search matches nothing', async () => {
 	const input = { ...props([]), search: ' rover ' };
 	const view = renderView(<Harness {...input} />);
-	expect(view.getByRole('status').textContent).toBe('No threads in open sections match your search.');
+	expect(view.getByRole('status').textContent).toBe(
+		'No threads in open sections match your search.'
+	);
 });

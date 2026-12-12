@@ -694,7 +694,11 @@ test('run counts waiting descendants and moves their working roots to unsettled'
 		});
 
 		const counts = { descendantCount: 1, activeDescendantCount: 1, workingDescendantCount: 0 };
-		await ctx.db.insert('threadHierarchyStates', { threadId: subagent, ...counts, descendantCount: 0 });
+		await ctx.db.insert('threadHierarchyStates', {
+			threadId: subagent,
+			...counts,
+			descendantCount: 0
+		});
 
 		return await ctx.db.insert('threadHierarchyStates', { threadId: root, ...counts });
 	});

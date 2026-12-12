@@ -29,7 +29,7 @@ import { storedInbox, type InboxState, type Settlement } from '@convex/lib/inbox
 import type { Project } from '$lib/types/sprocket';
 import type { SprocketTheme } from '$lib/theme';
 import {
-	CLOSED_INBOX_SECTIONS,
+	COLLAPSIBLE_INBOX_STATES,
 	inboxSectionOpen,
 	type CollapsibleInboxState,
 	type InboxSectionData,
@@ -54,8 +54,6 @@ import SidebarTopActions from './sidebar-top-actions';
 import ProjectSelectorMenu from './project-selector-menu';
 
 const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state}-open`;
-
-const COLLAPSIBLE_STATES = Object.keys(CLOSED_INBOX_SECTIONS) as CollapsibleInboxState[];
 
 type Thread = Doc<'threadRecords'>;
 
@@ -235,11 +233,13 @@ export default function InboxSidebar({
 	});
 
 	useEffect(() => {
-		const saved = Object.fromEntries(
-			COLLAPSIBLE_STATES.map((state) => [state, readStorage(sectionOpenKey(state)) === 'true'])
-		) as OpenInboxSections;
+		const saved = (state: CollapsibleInboxState) => readStorage(sectionOpenKey(state)) === 'true';
 
-		onOpenSectionsChangeRef.current(saved);
+		onOpenSectionsChangeRef.current({
+			working: saved('working'),
+			snoozed: saved('snoozed'),
+			settled: saved('settled')
+		});
 	}, [onOpenSectionsChangeRef]);
 
 	useEffect(() => {
@@ -284,7 +284,9 @@ export default function InboxSidebar({
 		onAddProject();
 	}
 
-	function toggleSection(state: CollapsibleInboxState) {
+	function toggleSection(state: InboxState) {
+		if (state === 'unsettled') return;
+
 		const open = !openSections[state];
 		onOpenSectionsChange({ ...openSections, [state]: open });
 		writeStorage(sectionOpenKey(state), String(open));
@@ -605,7 +607,7 @@ export default function InboxSidebar({
 								type="button"
 								aria-expanded={sectionOpen(section.state)}
 								aria-controls={`inbox-${section.state}-threads`}
-								onClick={() => toggleSection(section.state as CollapsibleInboxState)}
+								onClick={() => toggleSection(section.state)}
 							>
 								<span>{labels[section.state]}</span>
 								<ChevronDown
@@ -626,7 +628,7 @@ export default function InboxSidebar({
 				))}
 				{noSearchMatches && (
 					<p className="inbox-search-empty" role="status">
-						{COLLAPSIBLE_STATES.every((state) => openSections[state])
+						{COLLAPSIBLE_INBOX_STATES.every((state) => openSections[state])
 							? 'No threads match your search.'
 							: 'No threads in open sections match your search.'}
 					</p>
