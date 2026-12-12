@@ -599,6 +599,7 @@ export default function InboxSidebar({
 					<section
 						key={section.state}
 						id={`inbox-${section.state}`}
+						className="inbox-section"
 						aria-label={labels[section.state]}
 					>
 						{section.state !== 'unsettled' && (
@@ -616,7 +617,7 @@ export default function InboxSidebar({
 								/>
 							</button>
 						)}
-						<div id={`inbox-${section.state}-threads`}>
+						<div id={`inbox-${section.state}-threads`} className="inbox-section-threads">
 							{sectionOpen(section.state) && (
 								<>
 									{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}

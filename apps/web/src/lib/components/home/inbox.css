@@ -116,7 +116,7 @@
 }
 
 .inbox-search-empty {
-	padding: 16px 10px;
+	padding: 16px 20px;
 	color: var(--muted-foreground);
 	font-size: 13px;
 	text-align: center;
@@ -198,17 +198,34 @@
 }
 
 .inbox-scroll {
+	display: grid;
+	grid-auto-rows: minmax(0, max-content);
+	align-content: start;
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	padding: 0 10px 12px;
+	padding-bottom: 12px;
+}
+
+.inbox-section {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.inbox-section-threads {
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 2px 10px;
 	scrollbar-width: thin;
 	scrollbar-color: var(--hairline) transparent;
 }
 
 .inbox-section-heading {
 	display: flex;
-	width: 100%;
+	flex-shrink: 0;
+	margin-inline: 10px;
 	align-items: center;
 	justify-content: space-between;
 	padding: 12px 8px 8px;
