@@ -677,7 +677,11 @@ export default function InboxSidebar({
 					></button>
 					<div
 						className="inbox-context-menu"
-						style={{ left: `${Math.max(8, menu.x)}px`, top: `${Math.max(8, menu.y)}px` }}
+						style={{
+							left: `${Math.max(8, menu.x)}px`,
+							top: `${Math.max(8, menu.y)}px`,
+							maxHeight: `calc(100dvh - ${Math.max(8, menu.y) + 8}px)`
+						}}
 						role="menu"
 						tabIndex={-1}
 						onKeyDown={navigateMenu}

@@ -651,7 +651,6 @@
 	position: fixed;
 	z-index: 201;
 	width: 225px;
-	max-height: calc(100dvh - 16px);
 	overflow: auto;
 	padding: 5px;
 	border: 1px solid var(--hairline);

@@ -77,6 +77,16 @@ function byRecency(left: Thread, right: Thread) {
 	return right.lastMessageAt - left.lastMessageAt;
 }
 
+function wakeAt(thread: Thread) {
+	const inbox = storedInbox(thread);
+
+	return inbox.state === 'snoozed' ? inbox.wakeAt : 0;
+}
+
+function bySoonestWake(left: Thread, right: Thread) {
+	return wakeAt(left) - wakeAt(right);
+}
+
 function section(state: InboxState, rows: Thread[]): InboxSectionData {
 	return { state, rows, loading: false, canLoadMore: false, loadMore() {} };
 }
@@ -177,12 +187,11 @@ export class DemoState implements Store<number> {
 				(thread) => thread.parentThreadId === undefined && inProjects(thread) && matches(thread)
 			);
 
-			return INBOX_STATES.map((state) =>
-				section(
-					state,
-					roots.filter((thread) => this.#inboxState(thread) === state)
-				)
-			);
+			return INBOX_STATES.map((state) => {
+				const rows = roots.filter((thread) => this.#inboxState(thread) === state);
+
+				return section(state, state === 'snoozed' ? rows.sort(bySoonestWake) : rows);
+			});
 		});
 	}
 
@@ -267,6 +276,18 @@ export class DemoState implements Store<number> {
 		});
 	}
 
+	snooze(threadId: string, wakeAt: number) {
+		this.setInbox(threadId, { state: 'snoozed', wakeAt });
+
+		setTimeout(() => {
+			const record = this.record(threadId);
+			const inbox = record && storedInbox(record);
+
+			if (inbox?.state !== 'snoozed' || inbox.wakeAt !== wakeAt) return;
+			this.#patch(threadId, { inbox: { state: 'unsettled' }, lastMessageAt: Date.now() });
+		}, wakeAt - Date.now());
+	}
+
 	rename(threadId: string, title: string) {
 		this.#patch(threadId, { title });
 	}
@@ -331,6 +352,9 @@ export class DemoState implements Store<number> {
 		const thread = this.#threads.get(threadId);
 
 		if (!thread) return;
+		const root = this.#root(thread.record);
+
+		if (storedInbox(root).state === 'snoozed') this.setInbox(root._id, { state: 'unsettled' });
 		const runId = `run-${threadId}-${this.#runs.size}`;
 		const fixture = recordRun(runId, steps);
 		const abort = new AbortController();
@@ -339,7 +363,7 @@ export class DemoState implements Store<number> {
 		this.#set(threadId, {
 			run: { status: 'running', runId, abort },
 			runIds: [...thread.runIds, runId],
-			record: { ...thread.record, status: 'running' }
+			record: { ...(this.record(threadId) ?? thread.record), status: 'running' }
 		});
 
 		const played = await playRun(this.transcripts, threadId, fixture, abort.signal, () =>
@@ -414,6 +438,12 @@ export class DemoState implements Store<number> {
 
 	#descendants(threadId: string): string[] {
 		return this.children(threadId).flatMap((child) => [child._id, ...this.#descendants(child._id)]);
+	}
+
+	#root(thread: Thread): Thread {
+		const parent = thread.parentThreadId && this.record(thread.parentThreadId);
+
+		return parent ? this.#root(parent) : thread;
 	}
 
 	#threadTotals(threadId: string) {

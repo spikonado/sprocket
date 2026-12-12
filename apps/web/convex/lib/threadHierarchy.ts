@@ -140,14 +140,17 @@ async function addOwnActivityToAncestors(ctx: MutationCtx, thread: Doc<'threadRe
 	await applyAncestorCountChanges(ctx, thread, {
 		total: 0,
 		active: Number(await threadOwnActivity(ctx.db, thread._id)),
-		working: Number(thread.status === 'running')
+		working: Number(thread.status === 'running'),
+		runQueued: thread.status === 'queued'
 	});
 }
+
+type CountChanges = { total: number; active: number; working: number; runQueued?: boolean };
 
 async function applyAncestorCountChanges(
 	ctx: MutationCtx,
 	thread: Doc<'threadRecords'>,
-	changes: { total: number; active: number; working: number }
+	changes: CountChanges
 ): Promise<void> {
 	const ancestors = await findAncestorThreads(ctx.db, thread);
 
@@ -157,13 +160,18 @@ async function applyAncestorCountChanges(
 		await applyCountChanges(ctx, ancestors, changes);
 	}
 
-	if (ancestors) await syncRootInbox(ctx, (ancestors.at(-1) ?? thread)._id, changes.active > 0);
+	if (ancestors) {
+		await syncRootInbox(ctx, (ancestors.at(-1) ?? thread)._id, {
+			becameActive: changes.active > 0,
+			runQueued: changes.runQueued ?? false
+		});
+	}
 }
 
 async function applyCountChanges(
 	ctx: MutationCtx,
 	ancestors: Doc<'threadRecords'>[],
-	changes: { total: number; active: number; working: number }
+	changes: CountChanges
 ) {
 	for (const ancestor of ancestors) {
 		const state = await ensureHierarchyState(ctx, ancestor._id);
@@ -197,16 +205,23 @@ function rootWorking(
 	);
 }
 
+/** A queued run wakes a snoozed root right away, even before it starts running. */
+type RootActivityChange = { becameActive: boolean; runQueued: boolean };
+
 export async function currentRootInbox(
 	db: DatabaseReader,
 	root: Doc<'threadRecords'>,
-	becameActive = false
+	change: RootActivityChange = { becameActive: false, runQueued: false }
 ): Promise<Inbox> {
 	const stored = storedInbox(root);
 
 	if (rootWorking(root, await hierarchyState(db, root._id))) return { state: 'working' };
 
-	if (stored.state === 'working' || (becameActive && stored.state === 'settled')) {
+	if (
+		stored.state === 'working' ||
+		(change.becameActive && stored.state === 'settled') ||
+		(change.runQueued && stored.state === 'snoozed')
+	) {
 		return { state: 'unsettled' };
 	}
 
@@ -220,12 +235,16 @@ async function moveInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, inbox: I
 	});
 }
 
-async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, becameActive: boolean) {
+async function syncRootInbox(
+	ctx: MutationCtx,
+	rootId: Id<'threadRecords'>,
+	change: RootActivityChange
+) {
 	const root = await ctx.db.get('threadRecords', rootId);
 
 	if (!root) return;
 
-	const inbox = await currentRootInbox(ctx.db, root, becameActive);
+	const inbox = await currentRootInbox(ctx.db, root, change);
 
 	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root._id, inbox);
 }
@@ -293,7 +312,8 @@ async function countActivityChange<T>(
 		await applyAncestorCountChanges(ctx, after, {
 			total: 0,
 			active,
-			working: Number(after.status === 'running') - Number(before.status === 'running')
+			working: Number(after.status === 'running') - Number(before.status === 'running'),
+			runQueued: after.status === 'queued' && before.status !== 'queued'
 		});
 	}
 

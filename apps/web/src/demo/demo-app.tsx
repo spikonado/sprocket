@@ -321,9 +321,7 @@ export default function DemoApp({
 
 							if (inboxState === 'settled' && currentThreadId === thread._id) selectThread(null);
 						}}
-						onSnooze={async (thread, wakeAt) =>
-							state.setInbox(thread._id, { state: 'snoozed', wakeAt })
-						}
+						onSnooze={async (thread, wakeAt) => state.snooze(thread._id, wakeAt)}
 						onWake={async (thread) => state.setInbox(thread._id, { state: 'unsettled' })}
 						onRename={async (thread, title) => state.rename(thread._id, title)}
 						onRegenerateTitle={async () => {}}
