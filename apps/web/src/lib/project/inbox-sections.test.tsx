@@ -70,11 +70,13 @@ afterEach(() => {
 
 it('reveals the selected root only in its included project and lifecycle section', () => {
 	const loadUnsettled = vi.fn();
+	const loadWorking = vi.fn();
 	const loadSettled = vi.fn();
 	const root = threadRecord();
 
 	const sections: InboxSectionData[] = [
 		{ state: 'unsettled', rows: [], loading: false, canLoadMore: true, loadMore: loadUnsettled },
+		{ state: 'working', rows: [], loading: false, canLoadMore: true, loadMore: loadWorking },
 		{ state: 'settled', rows: [], loading: false, canLoadMore: true, loadMore: loadSettled }
 	];
 
@@ -88,14 +90,20 @@ it('reveals the selected root only in its included project and lifecycle section
 	rerender({ root, repositoryKeys: ['alpha'] });
 	expect(loadUnsettled).toHaveBeenCalledTimes(1);
 	expect(loadSettled).toHaveBeenCalledTimes(0);
-	rerender({ root: { ...root, archivedAt: 1 }, repositoryKeys: ['alpha'] });
+	rerender({ root: { ...root, inbox: { state: 'working' } }, repositoryKeys: ['alpha'] });
+	expect(loadWorking).toHaveBeenCalledTimes(1);
+	rerender({
+		root: { ...root, inbox: { state: 'settled', settledAt: 1 } },
+		repositoryKeys: ['alpha']
+	});
 	expect(loadSettled).toHaveBeenCalledTimes(1);
-	rerender({ root: { ...root, archivedAt: 1 }, repositoryKeys: [] });
+	rerender({ root: { ...root, inbox: { state: 'settled', settledAt: 1 } }, repositoryKeys: [] });
 	expect(loadUnsettled).toHaveBeenCalledTimes(1);
+	expect(loadWorking).toHaveBeenCalledTimes(1);
 	expect(loadSettled).toHaveBeenCalledTimes(1);
 });
 
-it('requests both sections with normalized repositories when enabled', () => {
+it('requests every section with normalized repositories when enabled', () => {
 	const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 	renderHook(() =>
 		useThreadInbox(
@@ -108,8 +116,10 @@ it('requests both sections with normalized repositories when enabled', () => {
 	);
 
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
-		{ state: 'unsettled', repositoryKeys: ['alpha', 'zeta'] },
-		{ state: 'settled', repositoryKeys: ['alpha', 'zeta'] }
+		{ section: 'unsettled', repositoryKeys: ['alpha', 'zeta'] },
+		{ section: 'working', repositoryKeys: ['alpha', 'zeta'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha', 'zeta'] },
+		{ section: 'settled', repositoryKeys: ['alpha', 'zeta'] }
 	]);
 });
 
@@ -122,14 +132,18 @@ it('requests the settled section when it is opened', () => {
 	);
 
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
-		{ state: 'unsettled', repositoryKeys: ['alpha'] },
+		{ section: 'unsettled', repositoryKeys: ['alpha'] },
+		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
 		'skip'
 	]);
 	query.mockClear();
 	rerender(true);
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
-		{ state: 'unsettled', repositoryKeys: ['alpha'] },
-		{ state: 'settled', repositoryKeys: ['alpha'] }
+		{ section: 'unsettled', repositoryKeys: ['alpha'] },
+		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
+		{ section: 'settled', repositoryKeys: ['alpha'] }
 	]);
 });
 
@@ -138,7 +152,7 @@ it.each([{ visible: false }, { userId: null }, { repositoryKeys: [] }])(
 	(input) => {
 		const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 		renderHook(() => useThreadInbox({ ...openInbox, ...input }, query));
-		expect(query.mock.calls.map(([call]) => call.args)).toEqual(['skip', 'skip']);
+		expect(query.mock.calls.map(([call]) => call.args)).toEqual(['skip', 'skip', 'skip', 'skip']);
 	}
 );
 
@@ -147,7 +161,7 @@ it('maps query state into sections, preserving errors and pagination', () => {
 	const rows = [threadRecord()];
 
 	const query = vi.fn<InboxQueryHook>((options) =>
-		options.args !== 'skip' && options.args.state === 'unsettled'
+		options.args !== 'skip' && options.args.section === 'unsettled'
 			? inboxQuery({
 					data: rows,
 					canLoadMore: true,
@@ -158,7 +172,7 @@ it('maps query state into sections, preserving errors and pagination', () => {
 
 	const { result } = renderHook(() => useThreadInbox(openInbox, query));
 
-	const [unsettled, settled] = result.current.sections;
+	const [unsettled, , , settled] = result.current.sections;
 	expect(unsettled).toMatchObject({
 		state: 'unsettled',
 		rows,
@@ -171,7 +185,7 @@ it('maps query state into sections, preserving errors and pagination', () => {
 	expect(settled.error).toBe('Inbox query failed.');
 });
 
-it('passes the trimmed search to both sections after a debounce and drops it when cleared', () => {
+it('passes the trimmed search to every section after a debounce and drops it when cleared', () => {
 	vi.useFakeTimers();
 	const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 
@@ -182,22 +196,28 @@ it('passes the trimmed search to both sections after a debounce and drops it whe
 	query.mockClear();
 	rerender('  rover ');
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
-		{ state: 'unsettled', repositoryKeys: ['alpha'] },
-		{ state: 'settled', repositoryKeys: ['alpha'] }
+		{ section: 'unsettled', repositoryKeys: ['alpha'] },
+		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
+		{ section: 'settled', repositoryKeys: ['alpha'] }
 	]);
 	query.mockClear();
 	act(() => {
 		vi.advanceTimersByTime(250);
 	});
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
-		{ state: 'unsettled', repositoryKeys: ['alpha'], query: 'rover' },
-		{ state: 'settled', repositoryKeys: ['alpha'], query: 'rover' }
+		{ section: 'unsettled', repositoryKeys: ['alpha'], query: 'rover' },
+		{ section: 'working', repositoryKeys: ['alpha'], query: 'rover' },
+		{ section: 'snoozed', repositoryKeys: ['alpha'], query: 'rover' },
+		{ section: 'settled', repositoryKeys: ['alpha'], query: 'rover' }
 	]);
 	query.mockClear();
 	rerender('');
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
-		{ state: 'unsettled', repositoryKeys: ['alpha'] },
-		{ state: 'settled', repositoryKeys: ['alpha'] }
+		{ section: 'unsettled', repositoryKeys: ['alpha'] },
+		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
+		{ section: 'settled', repositoryKeys: ['alpha'] }
 	]);
 });
 
@@ -210,7 +230,7 @@ it.each([
 	const thread = threadRecord();
 
 	const query: InboxQueryHook = ({ args }) =>
-		inboxQuery({ data: args !== 'skip' && args.state === 'unsettled' ? [thread] : [] });
+		inboxQuery({ data: args !== 'skip' && args.section === 'unsettled' ? [thread] : [] });
 
 	const { result, rerender } = renderHook((input) => useThreadInbox(input, query), {
 		initialProps: openInbox
@@ -230,7 +250,7 @@ it('does not retain the previous search results when collapsed before debounce',
 	const thread = threadRecord();
 
 	const query: InboxQueryHook = ({ args }) =>
-		inboxQuery({ data: args !== 'skip' && args.state === 'unsettled' ? [thread] : [] });
+		inboxQuery({ data: args !== 'skip' && args.section === 'unsettled' ? [thread] : [] });
 
 	const { result, rerender } = renderHook((input) => useThreadInbox(input, query), {
 		initialProps: openInbox

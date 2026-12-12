@@ -1,0 +1,21 @@
+name: PR Cache Cleanup
+
+# Caches a PR saves serve only that PR, yet count toward the repository's 10 GB cache limit,
+# where they evict main's caches. Delete them once the PR closes.
+# pull_request_target fails to start in this repository, so fork PRs, whose token is read-only, keep their caches.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the PR's caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: gh cache delete --all --ref "$REF" --succeed-on-no-caches --repo "$GITHUB_REPOSITORY"

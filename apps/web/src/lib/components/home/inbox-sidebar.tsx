@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findCatalogModel } from '$lib/chat/model-catalog';
 import {
+	AlarmClock,
+	AlarmClockOff,
 	Check,
 	ChevronDown,
 	ChevronRight,
@@ -23,7 +25,7 @@ import type {
 } from 'react';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { CatalogModel } from '@convex/lib/uiModelCatalog';
-import { inboxState, type InboxState } from '@convex/lib/inboxState';
+import { storedInbox, type InboxState, type Settlement } from '@convex/lib/inboxState';
 import type { Project } from '$lib/types/sprocket';
 import type { SprocketTheme } from '$lib/theme';
 import type { InboxSectionData } from '$lib/project/inbox';
@@ -34,6 +36,8 @@ import { cn } from '$lib/utils';
 import { convexClientErrorMessage } from '$lib/convex-error';
 import { readStorage, writeStorage } from '$lib/storage';
 import { useLatest } from '$lib/use-latest';
+import { useMinuteClock } from '$lib/use-minute-clock';
+import { formatTimeLeft, formatWakeTime, snoozePresets } from '$lib/project/snooze';
 import BrandMark from '$lib/components/brand-mark';
 import ProviderLogo from '$lib/components/provider-logo';
 import AppUpdate, { type IntegrationUpdatesApi } from './app-update';
@@ -47,10 +51,18 @@ const SETTLED_INBOX_OPEN_KEY = 'sprocket.inbox.settled-open';
 
 type Thread = Doc<'threadRecords'>;
 
-type ThreadMenu = { thread: Thread; x: number; y: number; choosingProject?: boolean };
+type ThreadMenu = {
+	thread: Thread;
+	sectionState: InboxState;
+	x: number;
+	y: number;
+	view?: 'project' | 'snooze';
+};
 
 const labels = {
 	unsettled: 'Unsettled',
+	working: 'Working',
+	snoozed: 'Snoozed',
 	settled: 'Settled Threads'
 } satisfies Record<InboxState, string>;
 
@@ -78,12 +90,18 @@ type ThreadTreeRowProps = {
 	model: Pick<CatalogModel, 'id' | 'label' | 'provider'> | undefined;
 	renderChildren: (rows: Thread[]) => ReactElement;
 	onChoose: (thread: Thread) => void;
-	onOpenMenu: (event: ReactMouseEvent, thread: Thread) => void;
+	onOpenMenu: (
+		event: ReactMouseEvent,
+		thread: Thread,
+		sectionState: InboxState,
+		view?: ThreadMenu['view']
+	) => void;
 	onBeginRename: (thread: Thread) => void;
 	onCancelRename: () => void;
 	onCommitRename: () => Promise<void>;
 	onRenameTitleChange: (title: string) => void;
-	onChange: (thread: Thread, state: InboxState, subtreeActive: boolean) => Promise<void>;
+	onChange: (thread: Thread, state: Settlement, subtreeActive: boolean) => Promise<void>;
+	onWake: (thread: Thread) => Promise<void>;
 };
 
 type InboxSidebarProps = {
@@ -109,7 +127,9 @@ type InboxSidebarProps = {
 	onRemoveProject?: (project: Project) => void;
 	onSettings: () => void;
 	onClose: () => void;
-	onChange: (thread: Thread, state: InboxState) => Promise<void>;
+	onChange: (thread: Thread, state: Settlement) => Promise<void>;
+	onSnooze: (thread: Thread, wakeAt: number) => Promise<void>;
+	onWake: (thread: Thread) => Promise<void>;
 	onRename: (thread: Thread, title: string) => Promise<void>;
 	onRegenerateTitle: (thread: Thread) => Promise<void>;
 	onMove: (thread: Thread, project: Project) => Promise<void>;
@@ -143,6 +163,8 @@ export default function InboxSidebar({
 	onSettings,
 	onClose,
 	onChange,
+	onSnooze,
+	onWake,
 	onRename,
 	onRegenerateTitle,
 	onMove,
@@ -152,6 +174,7 @@ export default function InboxSidebar({
 	readTreeSummary = useThreadTreeSummary
 }: InboxSidebarProps) {
 	const [menu, setMenu] = useState<ThreadMenu | null>(null);
+	const [snoozedOpen, setSnoozedOpen] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const mutating = useRef(false);
@@ -172,11 +195,18 @@ export default function InboxSidebar({
 	}, []);
 
 	const rows = sections.flatMap((section) => section.rows);
+	const snoozedShown = snoozedOpen || search.trim() !== '';
+
+	function sectionOpen(state: InboxState) {
+		if (state === 'settled') return settledOpen;
+
+		return state !== 'snoozed' || snoozedShown;
+	}
 
 	const visibleSections = sections.filter(
 		(section) =>
 			section.rows.length ||
-			section.loading ||
+			(section.loading && section.state !== 'working' && section.state !== 'snoozed') ||
 			section.error ||
 			section.canLoadMore ||
 			(section.state === 'settled' && !settledOpen)
@@ -193,7 +223,7 @@ export default function InboxSidebar({
 	const noSearchMatches =
 		search.trim() !== '' &&
 		sections
-			.filter((section) => section.state === 'unsettled' || settledOpen)
+			.filter((section) => sectionOpen(section.state))
 			.every((section) => !section.loading && !section.error && section.rows.length === 0);
 
 	const menuThread = menu?.thread ?? null;
@@ -319,13 +349,15 @@ export default function InboxSidebar({
 		return mutate('Could not delete thread.', () => onDelete(thread));
 	}
 
-	function canChange(thread: Thread, state: InboxState, subtreeActive: boolean) {
-		if (inboxState(thread) === state || !isRootThread(thread)) return false;
+	function canChange(thread: Thread, state: Settlement, subtreeActive: boolean) {
+		if (!isRootThread(thread)) return false;
 
-		return state !== 'settled' || canSettleThread(thread, subtreeActive);
+		const settled = storedInbox(thread).state === 'settled';
+
+		return state === 'settled' ? !settled && canSettleThread(thread, subtreeActive) : settled;
 	}
 
-	function change(thread: Thread, state: InboxState, subtreeActive: boolean) {
+	function change(thread: Thread, state: Settlement, subtreeActive: boolean) {
 		return mutate('Could not update thread.', () => {
 			closeMenu();
 
@@ -333,7 +365,28 @@ export default function InboxSidebar({
 		});
 	}
 
-	function openMenu(event: ReactMouseEvent, thread: Thread) {
+	function snooze(thread: Thread, wakeAt: number) {
+		return mutate('Could not snooze thread.', () => {
+			closeMenu();
+
+			return onSnooze(thread, wakeAt);
+		});
+	}
+
+	function wake(thread: Thread) {
+		return mutate('Could not wake thread.', () => {
+			closeMenu();
+
+			return onWake(thread);
+		});
+	}
+
+	function openMenu(
+		event: ReactMouseEvent,
+		thread: Thread,
+		sectionState: InboxState,
+		view?: ThreadMenu['view']
+	) {
 		event.preventDefault();
 		const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 		menuTriggerRef.current = trigger;
@@ -342,8 +395,10 @@ export default function InboxSidebar({
 		const pointerY = event.clientY;
 		setMenu({
 			thread,
+			sectionState,
 			x: Math.min(pointerX || rect?.left || 8, window.innerWidth - 230),
-			y: Math.min(pointerY || rect?.bottom || 8, window.innerHeight - 260)
+			y: Math.min(pointerY || rect?.bottom || 8, window.innerHeight - 260),
+			view
 		});
 	}
 
@@ -374,6 +429,7 @@ export default function InboxSidebar({
 			onCommitRename={commitRename}
 			onRenameTitleChange={setRenameTitle}
 			onChange={change}
+			onWake={wake}
 		/>
 	);
 
@@ -431,7 +487,10 @@ export default function InboxSidebar({
 				return;
 
 			if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-				const navigationRows = readPausedRows?.() ?? rows;
+				const navigationRows = (readPausedRows?.() ?? rows).filter(
+					(thread) => snoozedShown || storedInbox(thread).state !== 'snoozed'
+				);
+
 				const index = navigationRows.findIndex((thread) => thread._id === currentThreadId);
 				const row = navigationRows[index + (event.key === 'ArrowDown' ? 1 : -1)];
 
@@ -441,7 +500,7 @@ export default function InboxSidebar({
 				}
 			}
 		},
-		[menu, closeMenu, onNew, rows, readPausedRows, currentThreadId, onSelect]
+		[menu, closeMenu, onNew, rows, readPausedRows, snoozedShown, currentThreadId, onSelect]
 	);
 
 	useEffect(() => {
@@ -542,23 +601,32 @@ export default function InboxSidebar({
 						id={`inbox-${section.state}`}
 						aria-label={labels[section.state]}
 					>
-						{section.state === 'settled' && (
+						{section.state === 'working' && (
+							<h2 className="inbox-section-heading inbox-primary-navigation">{labels.working}</h2>
+						)}
+						{(section.state === 'snoozed' || section.state === 'settled') && (
 							<button
 								className="inbox-section-heading inbox-primary-navigation"
 								type="button"
-								aria-expanded={settledOpen}
-								aria-controls="inbox-settled-threads"
-								onClick={toggleSettled}
+								aria-expanded={sectionOpen(section.state)}
+								aria-controls={`inbox-${section.state}-threads`}
+								onClick={
+									section.state === 'settled' ? toggleSettled : () => setSnoozedOpen(!snoozedOpen)
+								}
 							>
-								<span>Settled Threads</span>
+								<span>
+									{section.state === 'settled'
+										? 'Settled Threads'
+										: `${labels.snoozed} (${section.rows.length}${section.canLoadMore ? '+' : ''})`}
+								</span>
 								<ChevronDown
-									className={settledOpen ? 'inbox-section-chevron-open' : undefined}
+									className={sectionOpen(section.state) ? 'inbox-section-chevron-open' : undefined}
 									size={14}
 								/>
 							</button>
 						)}
-						<div id={section.state === 'settled' ? 'inbox-settled-threads' : undefined}>
-							{(section.state !== 'settled' || settledOpen) && (
+						<div id={`inbox-${section.state}-threads`}>
+							{sectionOpen(section.state) && (
 								<>
 									{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}
 									<InboxLoadMore section={section} />
@@ -608,21 +676,30 @@ export default function InboxSidebar({
 					></button>
 					<div
 						className="inbox-context-menu"
-						style={{ left: `${Math.max(8, menu.x)}px`, top: `${Math.max(8, menu.y)}px` }}
+						style={{
+							left: `${Math.max(8, menu.x)}px`,
+							top: `${Math.max(8, menu.y)}px`,
+							maxHeight: `calc(100dvh - ${Math.max(8, menu.y) + 8}px)`
+						}}
 						role="menu"
 						tabIndex={-1}
 						onKeyDown={navigateMenu}
 					>
-						{menu.choosingProject ? (
+						{menu.view === 'project' ? (
 							<ProjectSelectorMenu
 								projects={projects}
 								isSelected={(project) => project.repositoryKey === menuThread.repositoryKey}
 								onSelect={(project) => void move(menuThread, project)}
 							/>
+						) : menu.view === 'snooze' ? (
+							<SnoozePresetMenu
+								disabled={!mutationsEnabled || busy}
+								onSelect={(wakeAt) => void snooze(menuThread, wakeAt)}
+							/>
 						) : (
 							<>
 								{isRootThread(menuThread) &&
-									(inboxState(menuThread) === 'unsettled' ? (
+									(storedInbox(menuThread).state !== 'settled' ? (
 										<button
 											type="button"
 											role="menuitem"
@@ -651,6 +728,31 @@ export default function InboxSidebar({
 											Unsettle
 										</button>
 									))}
+								{canSnooze(menuThread, menu.sectionState) && (
+									<button
+										type="button"
+										role="menuitem"
+										aria-haspopup="menu"
+										disabled={!mutationsEnabled || busy}
+										onClick={() => setMenu({ ...menu, view: 'snooze' })}
+									>
+										<AlarmClock size={14} />
+										Snooze
+										<ChevronRight className="ml-auto" size={14} />
+									</button>
+								)}
+								{isRootThread(menuThread) && storedInbox(menuThread).state === 'snoozed' && (
+									<button
+										type="button"
+										role="menuitem"
+										data-ph-capture-attribute-action="wake_thread"
+										disabled={!mutationsEnabled || busy}
+										onClick={() => void wake(menuThread)}
+									>
+										<AlarmClockOff size={14} />
+										Wake now
+									</button>
+								)}
 								<button
 									type="button"
 									role="menuitem"
@@ -685,7 +787,7 @@ export default function InboxSidebar({
 											setMenu({
 												...menu,
 												y: Math.min(menu.y, window.innerHeight - 360),
-												choosingProject: true
+												view: 'project'
 											})
 										}
 									>
@@ -767,12 +869,14 @@ function ThreadTreeRow({
 	onCancelRename,
 	onCommitRename,
 	onRenameTitleChange,
-	onChange
+	onChange,
+	onWake
 }: ThreadTreeRowProps) {
 	const summary = readTreeSummary({ threadId: thread._id, enabled: mutationsEnabled });
 
 	const needsInput = summary?.waitingForInput === true;
 	const status = inboxRunStatus(thread, needsInput);
+	const inbox = storedInbox(thread);
 	const descendantCount = summary?.descendantCount ?? 0;
 	const workingCount = summary?.workingDescendantCount ?? 0;
 
@@ -791,7 +895,7 @@ function ThreadTreeRow({
 			<div
 				className={cn('inbox-row', { 'inbox-row-selected': selected })}
 				style={indentStyle}
-				onContextMenu={(event) => onOpenMenu(event, thread)}
+				onContextMenu={(event) => onOpenMenu(event, thread, sectionState)}
 				role="group"
 				aria-label={thread.title ?? 'New thread'}
 			>
@@ -803,6 +907,9 @@ function ThreadTreeRow({
 								{needsInput && <CircleQuestionMark size={12} aria-hidden="true" />}
 								{status.label}
 							</span>
+						)}
+						{!status && isRoot && inbox.state === 'snoozed' && (
+							<SnoozeTimeLeft wakeAt={inbox.wakeAt} />
 						)}
 					</span>
 					{renaming ? (
@@ -858,7 +965,33 @@ function ThreadTreeRow({
 				</div>
 				{!renaming && isRoot && (
 					<div className="inbox-row-actions">
-						{sectionState === 'unsettled' ? (
+						{sectionState === 'unsettled' && (
+							<button
+								className="inbox-icon inbox-row-state-action"
+								type="button"
+								disabled={!mutationsEnabled || busy}
+								aria-label={`Snooze ${thread.title ?? 'thread'}`}
+								aria-haspopup="menu"
+								data-tooltip="Snooze"
+								onClick={(event) => onOpenMenu(event, thread, sectionState, 'snooze')}
+							>
+								<AlarmClock size={14} />
+							</button>
+						)}
+						{sectionState === 'snoozed' && (
+							<button
+								className="inbox-icon inbox-row-state-action"
+								type="button"
+								disabled={!mutationsEnabled || busy}
+								aria-label={`Wake ${thread.title ?? 'thread'} now`}
+								data-tooltip="Wake now"
+								data-ph-capture-attribute-action="wake_thread"
+								onClick={() => void onWake(thread)}
+							>
+								<AlarmClockOff size={14} />
+							</button>
+						)}
+						{sectionState !== 'settled' ? (
 							<button
 								className="inbox-icon inbox-row-state-action"
 								type="button"
@@ -938,4 +1071,60 @@ function inboxRunStatus(
 
 function canSettleThread(thread: Thread, subtreeActive: boolean): boolean {
 	return !subtreeActive && thread.status !== 'running' && thread.status !== 'queued';
+}
+
+/** Uses the shown section because the demo store doesn't persist the working state. */
+function canSnooze(thread: Thread, sectionState: InboxState): boolean {
+	return isRootThread(thread) && (sectionState === 'unsettled' || sectionState === 'snoozed');
+}
+
+function SnoozeTimeLeft({ wakeAt }: { wakeAt: number }) {
+	const now = useMinuteClock();
+
+	return (
+		<span className="inbox-status inbox-snoozed shrink-0" title={`Wakes ${formatWakeTime(wakeAt)}`}>
+			<AlarmClock size={12} aria-hidden="true" />
+			{formatTimeLeft(wakeAt, now)}
+		</span>
+	);
+}
+
+function SnoozePresetMenu({
+	disabled,
+	onSelect
+}: {
+	disabled: boolean;
+	onSelect: (wakeAt: number) => void;
+}) {
+	const [now, setNow] = useState(() => Date.now());
+
+	useEffect(() => {
+		const timeout = setTimeout(() => setNow(Date.now()), 60_000 - (Date.now() % 60_000));
+
+		return () => clearTimeout(timeout);
+	}, [now]);
+
+	return snoozePresets(new Date(now)).map((preset) => (
+		<button
+			key={preset.label}
+			type="button"
+			role="menuitem"
+			data-ph-capture-attribute-action="snooze_thread"
+			disabled={disabled}
+			onClick={() => {
+				const selected = snoozePresets().find((item) => item.label === preset.label);
+
+				if (selected) {
+					onSelect(selected.wakeAt);
+
+					return;
+				}
+
+				setNow(Date.now());
+			}}
+		>
+			<span>{preset.label}</span>
+			<span className="inbox-menu-hint">{formatWakeTime(preset.wakeAt)}</span>
+		</button>
+	));
 }

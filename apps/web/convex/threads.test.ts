@@ -7,10 +7,15 @@ import {
 	insertDraftFile,
 	readThread,
 	seedOwnedThread,
-	seedThreadRecord
+	seedThreadRecord,
+	settledFields
 } from './test.setup';
 
 describe('thread mutations', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it('lists unsettled, then settled root threads of the run project for agents', async () => {
 		const t = initConvexTest();
 		const { asUser, subject, threadId } = await seedOwnedThread(t);
@@ -18,8 +23,8 @@ describe('thread mutations', () => {
 		const child = await seedThreadRecord(t, subject, 'alpha');
 		await seedThreadRecord(t, subject, 'beta');
 		await t.run(async (ctx) => {
-			await ctx.db.patch('threadRecords', settled, { archivedAt: 1 });
-			await ctx.db.patch('threadRecords', child, { parentThreadId: threadId });
+			await ctx.db.patch('threadRecords', settled, settledFields(1));
+			await ctx.db.patch('threadRecords', child, { parentThreadId: threadId, inbox: undefined });
 		});
 		const executionSecret = 'list-threads-secret';
 		const { runId } = await createQueuedRun(t, asUser, threadId, 'list', executionSecret);
@@ -84,9 +89,48 @@ describe('thread mutations', () => {
 		).resolves.toBeNull();
 		expect((await readThread(asUser, threadId)).title).toBe('Renamed directly');
 		await expect(asUser.mutation(api.threads.settle, { threadId })).resolves.toBeNull();
-		expect((await readThread(asUser, threadId)).archivedAt).toBeDefined();
+		const settled = await readThread(asUser, threadId);
+		expect(settled.archivedAt).toEqual(expect.any(Number));
+		expect(settled.inbox).toEqual({ state: 'settled', settledAt: settled.archivedAt });
 		await expect(asUser.mutation(api.threads.unsettle, { threadId })).resolves.toBeNull();
-		expect((await readThread(asUser, threadId)).archivedAt).toBeUndefined();
+		const unsettled = await readThread(asUser, threadId);
+		expect(unsettled.inbox).toEqual({ state: 'unsettled' });
+		expect(unsettled.archivedAt).toBeUndefined();
+	});
+
+	it('wakes a snoozed thread at its latest wake time or when a run in its tree is queued', async () => {
+		vi.useFakeTimers();
+		const t = initConvexTest();
+		const { asUser, subject, threadId } = await seedOwnedThread(t);
+		const child = await seedThreadRecord(t, subject, 'alpha');
+		await t.run((ctx) => ctx.db.patch('threadRecords', child, { parentThreadId: threadId }));
+
+		const advance = async (ms: number) => {
+			await vi.advanceTimersByTimeAsync(ms);
+			await finishDueScheduledFunctions(t);
+		};
+
+		await asUser.mutation(api.threads.snooze, { threadId, wakeAt: Date.now() + 60_000 });
+		const wakeAt = Date.now() + 120_000;
+		await asUser.mutation(api.threads.snooze, { threadId, wakeAt });
+		await advance(60_000);
+		expect((await readThread(asUser, threadId)).inbox).toEqual({ state: 'snoozed', wakeAt });
+
+		await advance(60_000);
+		const woken = await readThread(asUser, threadId);
+		expect(woken.inbox).toEqual({ state: 'unsettled' });
+		expect(woken.lastMessageAt).toBeGreaterThanOrEqual(wakeAt);
+
+		await asUser.mutation(api.threads.snooze, { threadId, wakeAt: Date.now() + 60_000 });
+		await createQueuedRun(t, asUser, child, 'child', 'child-secret');
+		expect((await readThread(asUser, threadId)).inbox).toEqual({ state: 'unsettled' });
+
+		await asUser.mutation(api.threads.snooze, { threadId, wakeAt: Date.now() + 60_000 });
+		await createQueuedRun(t, asUser, threadId, 'wake', 'wake-secret');
+		expect((await readThread(asUser, threadId)).inbox).toEqual({ state: 'working' });
+		await expect(
+			asUser.mutation(api.threads.snooze, { threadId, wakeAt: Date.now() + 60_000 })
+		).rejects.toThrow('can be snoozed');
 	});
 
 	it('moves a thread tree to another project and resets its cwd', async () => {

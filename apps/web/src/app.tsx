@@ -138,7 +138,7 @@ import {
 	useThreadChildren,
 	type UseExpandedThreads
 } from '$lib/project/useThreadTree';
-import type { InboxState } from '@convex/lib/inboxState';
+import type { Settlement } from '@convex/lib/inboxState';
 import { useTranscriptStore } from '$lib/home/transcript-store';
 import { clearLaunchHash, readWorkspaceLaunchFromHash, resolveLocalApi } from '$lib/local/client';
 import { isServerRejection } from '$lib/local/transport';
@@ -332,6 +332,8 @@ export default function App({
 	const regenerateThreadTitleRecord = useAction(api.threadTitles.regenerate);
 	const settleThreadRecord = useMutation(api.threads.settle);
 	const unsettleThreadRecord = useMutation(api.threads.unsettle);
+	const snoozeThreadRecord = useMutation(api.threads.snooze);
+	const wakeThreadRecord = useMutation(api.threads.wake);
 	const moveThreadRecord = useMutation(api.threads.moveToProject);
 	const deleteThreadRecord = useMutation(api.threads.remove);
 	const answerAgentQuestion = useMutation(api.agentQuestions.answer);
@@ -1492,7 +1494,7 @@ export default function App({
 		return blob ? URL.createObjectURL(blob) : null;
 	}
 
-	async function changeInboxState(thread: Doc<'threadRecords'>, state: InboxState) {
+	async function changeInboxState(thread: Doc<'threadRecords'>, state: Settlement) {
 		const expectedUserId = signedInUserIdRef.current;
 		const request = { threadId: thread._id };
 
@@ -2550,6 +2552,12 @@ export default function App({
 							onRemoveProject={localApi ? removeProject : undefined}
 							onSettings={() => openSettings()}
 							onChange={changeInboxState}
+							onSnooze={async (thread, wakeAt) => {
+								await snoozeThreadRecord({ threadId: thread._id, wakeAt });
+							}}
+							onWake={async (thread) => {
+								await wakeThreadRecord({ threadId: thread._id });
+							}}
 							onRename={async (thread, title) => {
 								await renameThreadRecord({ threadId: thread._id, title });
 							}}
@@ -2663,6 +2671,7 @@ export default function App({
 								artifactContents={artifactContents}
 								onDeleteArtifact={deleteArtifact}
 								browserApi={localApi}
+								browserSession={currentThreadId}
 								filesApi={localApi}
 								loading={artifactList.loading}
 								error={artifactList.error}

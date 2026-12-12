@@ -4,6 +4,7 @@ import { paginationOptsValidator } from 'convex/server';
 import type { Infer } from 'convex/values';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
+import { storedInbox, type Inbox } from '@convex/lib/inboxState';
 
 async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	const latest = await db
@@ -75,6 +76,10 @@ export async function threadRoot(
 	return (await ancestorThreads(db, thread)).at(-1) ?? thread;
 }
 
+export async function treeSettled(db: DatabaseReader, thread: Doc<'threadRecords'>) {
+	return storedInbox(await threadRoot(db, thread)).state === 'settled';
+}
+
 export async function threadAncestryIds(
 	db: DatabaseReader,
 	thread: Doc<'threadRecords'>
@@ -135,18 +140,35 @@ async function addOwnActivityToAncestors(ctx: MutationCtx, thread: Doc<'threadRe
 	await applyAncestorCountChanges(ctx, thread, {
 		total: 0,
 		active: Number(await threadOwnActivity(ctx.db, thread._id)),
-		working: Number(thread.status === 'running')
+		working: Number(thread.status === 'running'),
+		runQueued: thread.status === 'queued'
 	});
 }
+
+type CountChanges = { total: number; active: number; working: number; runQueued?: boolean };
 
 async function applyAncestorCountChanges(
 	ctx: MutationCtx,
 	thread: Doc<'threadRecords'>,
-	changes: { total: number; active: number; working: number }
+	changes: CountChanges
 ): Promise<void> {
-	if (changes.total === 0 && changes.active === 0 && changes.working === 0) return;
+	const ancestors = await findAncestorThreads(ctx.db, thread);
 
-	for (const ancestor of await ancestorThreads(ctx.db, thread)) {
+	if (changes.total !== 0 || changes.active !== 0 || changes.working !== 0) {
+		if (!ancestors) throw new Error('Thread not found.');
+
+		await applyCountChanges(ctx, ancestors, changes);
+	}
+
+	if (ancestors) await syncRootInbox(ctx, (ancestors.at(-1) ?? thread)._id, changes);
+}
+
+async function applyCountChanges(
+	ctx: MutationCtx,
+	ancestors: Doc<'threadRecords'>[],
+	changes: CountChanges
+) {
+	for (const ancestor of ancestors) {
 		const state = await ensureHierarchyState(ctx, ancestor._id);
 		const descendantCount = state.descendantCount + changes.total;
 		const activeDescendantCount = state.activeDescendantCount + changes.active;
@@ -165,8 +187,47 @@ async function applyAncestorCountChanges(
 		if (changes.active !== 0) counts.lastActivityAt = Date.now();
 		await ctx.db.patch('threadHierarchyStates', state._id, counts);
 	}
+}
 
-	if (changes.active > 0) await unsettleRoot(ctx, thread);
+export async function currentRootInbox(
+	db: DatabaseReader,
+	root: Doc<'threadRecords'>,
+	changes?: CountChanges
+): Promise<Inbox> {
+	if (root.status === 'running' || root.status === 'queued') return { state: 'working' };
+
+	const hierarchy = await hierarchyState(db, root._id);
+
+	if (hierarchy && hierarchy.workingDescendantCount > 0) return { state: 'working' };
+
+	const stored = storedInbox(root);
+
+	if (
+		stored.state === 'working' ||
+		(stored.state === 'settled' && changes && changes.active > 0) ||
+		(stored.state === 'snoozed' && changes?.runQueued)
+	) {
+		return { state: 'unsettled' };
+	}
+
+	return stored;
+}
+
+async function moveInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, inbox: Inbox) {
+	await ctx.db.patch('threadRecords', rootId, {
+		inbox,
+		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
+	});
+}
+
+async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, changes: CountChanges) {
+	const root = await ctx.db.get('threadRecords', rootId);
+
+	if (!root) return;
+
+	const inbox = await currentRootInbox(ctx.db, root, changes);
+
+	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root._id, inbox);
 }
 
 export async function registerChildThread(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
@@ -232,7 +293,8 @@ async function countActivityChange<T>(
 		await applyAncestorCountChanges(ctx, after, {
 			total: 0,
 			active,
-			working: Number(after.status === 'running') - Number(before.status === 'running')
+			working: Number(after.status === 'running') - Number(before.status === 'running'),
+			runQueued: after.status === 'queued' && before.status !== 'queued'
 		});
 	}
 
@@ -256,11 +318,11 @@ export async function subtreeSummary(db: DatabaseReader, thread: Doc<'threadReco
 export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): Promise<boolean> {
 	if (root.parentThreadId !== undefined) throw new Error('Only root threads can be settled.');
 
-	if (root.archivedAt !== undefined) return true;
+	if (storedInbox(root).state === 'settled') return true;
 
 	if ((await subtreeSummary(ctx.db, root)).anyActive) return false;
 
-	await ctx.db.patch('threadRecords', root._id, { archivedAt: Date.now() });
+	await moveInbox(ctx, root._id, { state: 'settled', settledAt: Date.now() });
 
 	return true;
 }
@@ -268,9 +330,28 @@ export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): 
 export async function unsettleRoot(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
 	const root = await threadRoot(ctx.db, thread);
 
-	if (root.archivedAt !== undefined) {
-		await ctx.db.patch('threadRecords', root._id, { archivedAt: undefined });
-	}
+	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root._id, { state: 'unsettled' });
+}
+
+/** Working roots can't be snoozed, since any run wakes them anyway. */
+export async function snoozeRoot(
+	ctx: MutationCtx,
+	root: Doc<'threadRecords'>,
+	wakeAt: number
+): Promise<boolean> {
+	if (root.parentThreadId !== undefined) throw new Error('Only root threads can be snoozed.');
+
+	const { state } = await currentRootInbox(ctx.db, root);
+
+	if (state !== 'unsettled' && state !== 'snoozed') return false;
+
+	await moveInbox(ctx, root._id, { state: 'snoozed', wakeAt });
+
+	return true;
+}
+
+export async function wakeRoot(ctx: MutationCtx, root: Doc<'threadRecords'>) {
+	if (storedInbox(root).state === 'snoozed') await moveInbox(ctx, root._id, { state: 'unsettled' });
 }
 
 export async function listDirectChildrenPage(

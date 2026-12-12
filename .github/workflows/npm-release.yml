@@ -147,9 +147,11 @@ jobs:
             executable: sprocket
             rust-target: aarch64-unknown-linux-gnu
             glibc-version: '2.17'
+          # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
           - id: darwin-x64
-            runner: macos-15-intel
+            runner: macos-15
             executable: sprocket
+            rust-target: x86_64-apple-darwin
           - id: darwin-arm64
             runner: macos-15
             executable: sprocket
@@ -171,7 +173,12 @@ jobs:
       - run: rustup toolchain install
       - if: matrix.rust-target
         run: rustup target add ${{ matrix.rust-target }}
+      # Matrix jobs on the same runner would otherwise share a key, so one target always built cold.
+      # Only main's dev builds save: tag caches serve no later ref and evict main's.
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.id }}
+          save-if: ${{ github.event_name == 'workflow_run' }}
       - uses: mlugg/setup-zig@v2
         if: matrix.glibc-version
       - uses: taiki-e/install-action@cargo-zigbuild
@@ -191,7 +198,9 @@ jobs:
         shell: bash
         env:
           SPROCKET_VERSION: ${{ needs.prepare.outputs.version }}
-        run: cargo build --locked --release -p sprocket-cli
+        run: >-
+          cargo build --locked --release -p sprocket-cli
+          ${{ matrix.rust-target && format('--target {0}', matrix.rust-target) || '' }}
       - name: Upload native debug symbols
         if: runner.os != 'Windows'
         uses: ./.github/actions/upload-native-symbols
@@ -301,7 +310,8 @@ jobs:
           # Installs that resolve the root before its native packages keep the old binary.
           for name in $(node -p "require('./npm-dist/sprocket/targets.json').map((target) => target.packageName).join(' ')"); do
             for attempt in $(seq 60); do
-              if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+              # npm otherwise reuses the metadata it cached before publishing for 5 minutes.
+              if npm view --prefer-online "$name@$VERSION" version >/dev/null 2>&1; then
                 continue 2
               fi
               sleep 15

@@ -69,9 +69,11 @@ jobs:
           - id: darwin-arm64
             runner: macos-latest
             electron_args: --mac --arm64
+          # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
           - id: darwin-x64
-            runner: macos-15-intel
+            runner: macos-latest
             electron_args: --mac --x64
+            rust-target: x86_64-apple-darwin
           - id: win32-x64
             runner: windows-2022
             electron_args: --win nsis --x64
@@ -87,10 +89,10 @@ jobs:
       # when it inherits PowerShell 7's module path.
       - shell: bash
         run: env -u PSModulePath bun install --frozen-lockfile
+      # No rust-cache: caches saved under a tag serve no later tag and evict main's.
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: desktop-${{ matrix.id }}
+      - if: matrix.rust-target
+        run: rustup target add ${{ matrix.rust-target }}
       - name: Install Linux AppImage dependencies
         if: runner.os == 'Linux'
         run: |
@@ -118,14 +120,23 @@ jobs:
         shell: bash
         env:
           SPROCKET_VERSION: ${{ needs.prepare.outputs.version }}
-        run: cargo build --locked --release -p sprocket-cli
+        run: >-
+          cargo build --locked --release -p sprocket-cli
+          ${{ matrix.rust-target && format('--target {0}', matrix.rust-target) || '' }}
       - name: Upload native debug symbols
         if: runner.os != 'Windows'
         uses: ./.github/actions/upload-native-symbols
         with:
-          binary: target/release/sprocket
+          binary: target/${{ matrix.rust-target && format('{0}/', matrix.rust-target) || '' }}release/sprocket
           api-key: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           project-id: ${{ vars.POSTHOG_PROJECT_ID }}
+      # electron-builder packages the CLI from target/release.
+      - name: Stage cross-compiled CLI
+        if: matrix.rust-target
+        shell: bash
+        run: |
+          mkdir -p target/release
+          cp "target/${{ matrix.rust-target }}/release/sprocket" target/release/
       - name: Load optional Apple API key
         if: runner.os == 'macOS'
         shell: bash

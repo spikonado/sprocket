@@ -6,7 +6,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
-import type { InboxState } from '@convex/lib/inboxState';
+import { storedInbox, type InboxState } from '@convex/lib/inboxState';
 import { useRevealPaginatedThread } from '$lib/project/useThreadTree';
 
 const INBOX_PAGE_SIZE = 10;
@@ -40,7 +40,7 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 		args:
 			visible && scope
 				? {
-						state: input.state,
+						section: input.state,
 						repositoryKeys,
 						query: search || undefined
 					}
@@ -122,6 +122,8 @@ export function useThreadInbox(
 	};
 
 	const unsettled = useInboxSection({ state: 'unsettled', scope, ...sectionInput }, queryHook);
+	const working = useInboxSection({ state: 'working', scope, ...sectionInput }, queryHook);
+	const snoozed = useInboxSection({ state: 'snoozed', scope, ...sectionInput }, queryHook);
 
 	const settled = useInboxSection(
 		{ state: 'settled', scope: input.settledOpen ? scope : null, ...sectionInput },
@@ -129,8 +131,13 @@ export function useThreadInbox(
 	);
 
 	return {
-		sections: [unsettled.section, settled.section],
-		readPausedRows: () => [...unsettled.readPausedRows(), ...settled.readPausedRows()]
+		sections: [unsettled.section, working.section, snoozed.section, settled.section],
+		readPausedRows: () => [
+			...unsettled.readPausedRows(),
+			...working.readPausedRows(),
+			...snoozed.readPausedRows(),
+			...settled.readPausedRows()
+		]
 	};
 }
 
@@ -151,7 +158,7 @@ export function useRevealInboxThread(
 	const visibleRoot = root && repositoryKeys.includes(root.repositoryKey) ? root : null;
 	const emptyPage = { rows: [], loading: false, canLoadMore: false, loadMore: () => {} };
 
-	const state = visibleRoot?.archivedAt === undefined ? 'unsettled' : 'settled';
+	const state = visibleRoot ? storedInbox(visibleRoot).state : 'unsettled';
 
 	useRevealPaginatedThread(
 		visibleRoot?._id ?? null,

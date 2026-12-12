@@ -174,6 +174,14 @@ Older data directories keep workspace-specific `artifact-bindings/<identity-hash
 
 Older completion parts keep tool invocation IDs only in `work.toolInvocations`. `migrations:backfillCompletionToolInvocationIds` copies each onto its call item, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the migration. `withToolInvocationIds` stays for released agents' writes, as described in "Transcript part format".
 
+### Root thread inbox state
+
+Deploy the `inbox` indexes and listing switch only after `bunx convex run --prod --component migrations lib:getStatus` reports `migrations:backfillInbox` complete. Indexed listings cannot see roots without `inbox`.
+
+Released clients read `archivedAt` and pass `state` instead of `section` to `inbox:list`. Keep `archivedAt` in sync and include working and snoozed threads in their unsettled list. Snoozed threads sort first in that list.
+
+Once those clients age out, drop the `state` argument, stop writing `archivedAt` and run a migration to unset it. When that migration finishes, remove the field, the `storedInbox` fallback and both migrations.
+
 ### Transcript context location
 
 Older `threadRecords` rows carry `contextSummary`, `contextSummaryPartCount`, `contextSummaryHandoffKey` and `reasoningStrippedThroughPartNumber`. Writers now use `threadTranscriptStates`; readers fall back to the thread fields while `migrations:moveTranscriptContext` copies them and unsets the old fields. The Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the four fields from `threadRecords`, the location fallback and the migration. `transcript:getState` and `getStateForRun` keep the same result shape for released clients.

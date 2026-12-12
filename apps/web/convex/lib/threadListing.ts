@@ -3,7 +3,7 @@ import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import type { PaginationOptions } from 'convex/server';
 import { mergedStream, stream } from 'convex-helpers/server/stream';
 import type { Infer } from 'convex/values';
-import { inboxState, type InboxState } from '@convex/lib/inboxState';
+import { storedInbox, type InboxState } from '@convex/lib/inboxState';
 import { latestRunForThread } from '@convex/lib/runExecution';
 import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
 import type {
@@ -34,49 +34,43 @@ export function threadSettings(
 export async function rootThreadsPage(
 	ctx: ReadCtx,
 	userId: string,
-	state: InboxState,
+	states: readonly InboxState[],
 	repositoryKeys: RepositoryScope,
 	paginationOpts: PaginationOptions
 ) {
 	const rows = stream(ctx.db, schema).query('threadRecords');
+	// The Snoozed section lists the soonest wake first.
+	const order = states.length === 1 && states[0] === 'snoozed' ? 'asc' : 'desc';
 
 	const streams =
 		repositoryKeys === 'all'
-			? [
+			? states.map((state) =>
 					rows
-						.withIndex('by_userId_parentThreadId_archivedAt_lastMessageAt', (range) => {
-							const roots = range.eq('userId', userId).eq('parentThreadId', undefined);
-
-							return state === 'unsettled'
-								? roots.eq('archivedAt', undefined)
-								: roots.gt('archivedAt', 0);
-						})
-						.order('desc')
-				]
-			: [...new Set(repositoryKeys)].map((repositoryKey) =>
-					rows
-						.withIndex(
-							'by_userId_parentThreadId_repositoryKey_archivedAt_lastMessageAt',
-							(range) => {
-								const project = range
+						.withIndex('by_userId_parentThreadId_inbox', (range) =>
+							range.eq('userId', userId).eq('parentThreadId', undefined).eq('inbox.state', state)
+						)
+						.order(order)
+				)
+			: states.flatMap((state) =>
+					[...new Set(repositoryKeys)].map((repositoryKey) =>
+						rows
+							.withIndex('by_userId_parentThreadId_repositoryKey_inbox', (range) =>
+								range
 									.eq('userId', userId)
 									.eq('parentThreadId', undefined)
-									.eq('repositoryKey', repositoryKey);
-
-								return state === 'unsettled'
-									? project.eq('archivedAt', undefined)
-									: project.gt('archivedAt', 0);
-							}
-						)
-						.order('desc')
+									.eq('repositoryKey', repositoryKey)
+									.eq('inbox.state', state)
+							)
+							.order(order)
+					)
 				);
 
-	return await mergedStream(
-		streams,
-		state === 'unsettled'
-			? ['lastMessageAt', '_creationTime']
-			: ['archivedAt', 'lastMessageAt', '_creationTime']
-	).paginate(paginationOpts);
+	return await mergedStream(streams, [
+		'inbox.wakeAt',
+		'inbox.settledAt',
+		'lastMessageAt',
+		'_creationTime'
+	]).paginate(paginationOpts);
 }
 
 async function searchTitles(
@@ -145,7 +139,7 @@ export async function searchRootThreads(
 	for (const match of await searchTitles(ctx, userId, query, repositoryKeys)) {
 		const root = await findThreadRoot(ctx.db, match);
 
-		if (root && !roots.has(root._id) && states.includes(inboxState(root))) {
+		if (root && !roots.has(root._id) && states.includes(storedInbox(root).state)) {
 			roots.set(root._id, root);
 		}
 	}
@@ -181,7 +175,7 @@ export async function threadSummary(
 		parentThreadId: thread.parentThreadId,
 		repositoryKey: thread.repositoryKey,
 		lastMessageAt: new Date(thread.lastMessageAt).toISOString(),
-		settled: thread.archivedAt !== undefined,
+		settled: storedInbox(thread).state === 'settled',
 		descendantCount: hierarchy?.descendantCount ?? 0,
 		settings: threadSettings(thread),
 		pullRequests: thread.pullRequests

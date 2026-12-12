@@ -1,4 +1,5 @@
 import type { Doc, Id } from '@convex/_generated/dataModel';
+import { storedInbox } from '@convex/lib/inboxState';
 import type { Project, ThreadSummary } from '$lib/types/sprocket';
 
 export type ThreadSummaryRow = {
@@ -36,7 +37,7 @@ export function threadRecordToSummary(record: Doc<'threadRecords'>): ThreadSumma
 		reasoningEffort: record.reasoningEffort,
 		serviceTier: record.serviceTier ?? 'standard',
 		lastMessageAt: record.lastMessageAt,
-		threadStatus: record.archivedAt === undefined ? 'active' : 'archived',
+		threadStatus: storedInbox(record).state === 'settled' ? 'archived' : 'active',
 		status: record.status ?? 'completed'
 	});
 }
