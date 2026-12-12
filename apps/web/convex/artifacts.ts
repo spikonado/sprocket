@@ -176,28 +176,6 @@ async function deleteAccessibleArtifact(
 	return { artifactId };
 }
 
-async function transferAccessibleArtifact(
-	ctx: MutationCtx,
-	artifactId: Id<'artifacts'>,
-	userId: string,
-	destination: string
-) {
-	const repositoryKey = validateRepositoryKey(destination);
-	const artifact = await requireAccessibleArtifact(ctx, artifactId, userId);
-
-	if (artifact.repositoryKey !== repositoryKey) {
-		await ctx.db.patch('artifacts', artifactId, {
-			...retiredArtifactFields,
-			repositoryKey,
-			updatedAt: Date.now()
-		});
-		await bumpRegistry(ctx, userId, artifact.repositoryKey);
-		await bumpRegistry(ctx, userId, repositoryKey);
-	}
-
-	return {};
-}
-
 async function writeArtifactFields(
 	ctx: MutationCtx,
 	artifact: Doc<'artifacts'>,
@@ -361,21 +339,23 @@ export const transferArtifactForRun = mutation({
 	handler: async (ctx, args) => {
 		try {
 			const run = await requireActiveRun(ctx, args.runId, args.claimId, args.executionSecret);
+			const repositoryKey = validateRepositoryKey(args.repositoryKey);
+			const artifact = await requireAccessibleArtifact(ctx, args.artifactId, run.userId);
 
-			return await transferAccessibleArtifact(ctx, args.artifactId, run.userId, args.repositoryKey);
+			if (artifact.repositoryKey !== repositoryKey) {
+				await ctx.db.patch('artifacts', artifact._id, {
+					...retiredArtifactFields,
+					repositoryKey,
+					updatedAt: Date.now()
+				});
+				await bumpRegistry(ctx, run.userId, artifact.repositoryKey);
+				await bumpRegistry(ctx, run.userId, repositoryKey);
+			}
+
+			return {};
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}
-	}
-});
-
-export const transferArtifact = mutation({
-	args: { artifactId: v.id('artifacts'), repositoryKey: v.string() },
-	returns: v.object({}),
-	handler: async (ctx, args) => {
-		const userId = await getUserId(ctx);
-
-		return await transferAccessibleArtifact(ctx, args.artifactId, userId, args.repositoryKey);
 	}
 });
 

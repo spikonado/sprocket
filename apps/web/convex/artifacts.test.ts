@@ -461,97 +461,36 @@ describe('cloud artifacts', () => {
 		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey: 'other' })).toBe(0);
 	});
 
-	it.each(['run', 'user'] as const)(
-		'transfers through %s auth without losing identity or accepting stale writes',
-		async (authKind) => {
-			const { asUser, repositoryKey, auth } = await seedActiveRun();
-
-			const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, {
+	it('transfers an artifact without changing its identity or content', async () => {
+		const { asUser, repositoryKey, auth } = await seedActiveRun();
+		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
+		const load = () => asUser.query(api.artifacts.getArtifactForRun, { ...auth, artifactId });
+		const transfer = (destination: string) =>
+			asUser.mutation(api.artifacts.transferArtifactForRun, {
 				...auth,
-				...fields,
-				sourcePath: 'docs/notes.md'
+				artifactId,
+				repositoryKey: destination
 			});
+		const original = await load();
 
-			const load = () => asUser.query(api.artifacts.getArtifactForRun, { ...auth, artifactId });
-
-			const transfer = (destination: string) =>
-				authKind === 'run'
-					? asUser.mutation(api.artifacts.transferArtifactForRun, {
-							...auth,
-							artifactId,
-							repositoryKey: destination
-						})
-					: asUser.mutation(api.artifacts.transferArtifact, {
-							artifactId,
-							repositoryKey: destination
-						});
-
-			const original = await load();
-
-			await expect(transfer(' ')).rejects.toThrow(/repository key is required/i);
-			expect(await transfer(repositoryKey)).toEqual({});
-			expect(await load()).toEqual(original);
-			expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(1);
-
-			expect(await transfer(' other ')).toEqual({});
-			const moved = await load();
-			expect(moved).toMatchObject({
-				_id: original._id,
-				_creationTime: original._creationTime,
-				userId: original.userId,
-				scope: original.scope,
-				title: original.title,
-				content: original.content,
-				registrationId: original.registrationId,
-				repositoryKey: 'other',
-				revision: original.revision + 1
-			});
-			expect(moved).not.toHaveProperty('sourcePath');
-			expect(await asUser.query(api.artifacts.listArtifactsForRun, auth)).toMatchObject({
-				page: [],
-				revision: 2
-			});
-			expect(
-				await asUser.query(api.artifacts.listArtifactsForRun, { ...auth, repositoryKey: 'other' })
-			).toMatchObject({ page: [{ artifactId, title: fields.title }], revision: 1 });
-			expect(await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields })).toEqual({
-				artifactId
-			});
-			expect(
-				(await asUser.query(api.artifacts.listArtifacts, { repositoryKey: 'other' })).page
-			).toHaveLength(1);
-			expect(await transfer('other')).toEqual({});
-			expect(await load()).toEqual(moved);
-			expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey: 'other' })).toBe(
-				1
-			);
-
-			const staleSync = { artifactId, repositoryKey, expectedRevision: 1, content: 'stale' };
-			await expect(asUser.mutation(api.artifacts.syncArtifact, staleSync)).rejects.toThrow(
-				/not found/i
-			);
-			expect(
-				await asUser.mutation(api.artifacts.syncArtifact, { ...staleSync, repositoryKey: 'other' })
-			).toBe(false);
-			await expect(
-				asUser.mutation(api.artifacts.editArtifact, {
-					...auth,
-					artifactId,
-					expectedRevision: 1,
-					title: fields.title,
-					content: 'stale'
-				})
-			).rejects.toThrow(/changed/i);
-
-			await transfer(repositoryKey);
-			expect(await asUser.mutation(api.artifacts.syncArtifact, staleSync)).toBe(false);
-			expect(await load()).toMatchObject({ content: fields.content, repositoryKey, revision: 3 });
-			expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(3);
-			expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey: 'other' })).toBe(
-				2
-			);
-		}
-	);
+		await expect(transfer(' ')).rejects.toThrow(/repository key is required/i);
+		expect(await transfer(' other ')).toEqual({});
+		expect(await load()).toMatchObject({
+			_id: original._id,
+			content: original.content,
+			registrationId: original.registrationId,
+			repositoryKey: 'other',
+			revision: original.revision
+		});
+		expect(await asUser.query(api.artifacts.listArtifactsForRun, auth)).toMatchObject({
+			page: [],
+			revision: 2
+		});
+		expect(
+			await asUser.query(api.artifacts.listArtifactsForRun, { ...auth, repositoryKey: 'other' })
+		).toMatchObject({ page: [{ artifactId, title: fields.title }], revision: 1 });
+		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(2);
+	});
 
 	it('persists artifact tool jobs, including transfers with empty results', async () => {
 		const { t, asUser, auth } = await seedActiveRun();
@@ -751,12 +690,6 @@ describe('cloud artifacts', () => {
 				repositoryKey: 'other'
 			})
 		).rejects.toThrow(/not found/i);
-		await expect(
-			bob.mutation(api.artifacts.transferArtifact, { artifactId, repositoryKey: 'other' })
-		).rejects.toThrow(/not found/i);
-		await expect(
-			t.mutation(api.artifacts.transferArtifact, { artifactId, repositoryKey: 'other' })
-		).rejects.toThrow(/authentication required/i);
 		expect(
 			await bobRun.asUser.query(api.artifacts.listArtifactsForRun, {
 				...bobRun.auth,

@@ -32,6 +32,7 @@ pub(crate) struct TransferArtifactTool(pub(super) AgentToolContext);
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct TransferArtifactArgs {
     pub(crate) artifact_id: String,
+    /// Destination project.
     pub(crate) repository_key: String,
 }
 
@@ -371,7 +372,7 @@ impl rig::tool::Tool for ListArtifactsTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "List a project's artifacts. Ones bound in this workspace include their `path`.".to_string()
+        "List a project's artifacts. Ones bound on this machine include their `path`.".to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -432,8 +433,7 @@ impl rig::tool::Tool for TransferArtifactTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Move an artifact to another project, keeping its ID, content, and local file bindings."
-            .into()
+        "Move an artifact to another project. Its ID, content, and bound files stay the same.".into()
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -487,7 +487,7 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 _ = cancellation.cancelled() => return Err(cancelled_error()),
                 result = self.0.artifact_bindings.lock() => result.map_err(tool_error)?,
             };
-            let result = tokio::time::timeout(
+            tokio::time::timeout(
                 std::time::Duration::from_secs(10),
                 run_convex_tool_mutation(
                     &self.0.runtime,
@@ -506,7 +506,7 @@ impl rig::tool::Tool for DeleteArtifactTool {
                 .delete_artifact(&self.0.workspace_root, &args.artifact_id)
                 .await
                 .map_err(tool_error)?;
-            Ok(result)
+            Ok(json!({}))
         })
         .await
     }
