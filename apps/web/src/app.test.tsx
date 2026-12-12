@@ -272,7 +272,7 @@ async function renderThreadLaunch() {
 	const launch = Promise.withResolvers<Awaited<ReturnType<LocalApi['runAgent']>>>();
 	const runAgent = vi.fn<LocalApi['runAgent']>(() => launch.promise);
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread, otherThread]);
+	client.registerInbox([thread, otherThread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.chat.selectedThreadLifecycle, {
 		threadId: thread._id,
@@ -357,7 +357,7 @@ it.each(['sidebar', 'heading'])(
 		const beta = projectAttachment('/work/beta', 'repo-beta', 'Beta');
 		let attachments = [alpha, beta];
 		const client = createConvexFixtures();
-		client.registerPaginatedQuery(api.inbox.list, []);
+		client.registerInbox([]);
 		const inboxQueries = vi.spyOn(client, 'watchPaginatedQuery');
 
 		const removeProject = vi.fn<LocalApi['removeProject']>(async ({ workspacePath }) => {
@@ -390,7 +390,7 @@ it.each(['sidebar', 'heading'])(
 		expect(await projectTrigger('Choose a project')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Remove Alpha from project list' })).toBeNull();
 		expect(inboxQueries.mock.calls.at(-1)?.[1]).toEqual({
-			state: 'unsettled',
+			section: 'snoozed',
 			repositoryKeys: ['repo-beta']
 		});
 	}
@@ -492,9 +492,7 @@ it('keeps an unavailable project listed when removal fails and allows retry', as
 
 it('deletes an attached project artifact through the local server and keeps failures retryable', async () => {
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [
-		threadRecord('thread-1', 'repo-alpha', 'Alpha thread')
-	]);
+	client.registerInbox([threadRecord('thread-1', 'repo-alpha', 'Alpha thread')]);
 
 	client.registerPaginatedQuery(api.artifacts.listArtifactMetadata, [
 		{ _id: fixtureId<'artifacts'>('artifact-a'), title: 'Artifact notes' }
@@ -535,9 +533,7 @@ it('deletes an attached project artifact through the local server and keeps fail
 
 it('shows live artifact content in a workspace tab and returns to the list once it is deleted', async () => {
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [
-		threadRecord('thread-1', 'repo-alpha', 'Alpha thread')
-	]);
+	client.registerInbox([threadRecord('thread-1', 'repo-alpha', 'Alpha thread')]);
 
 	const metadata = { _id: fixtureId<'artifacts'>('artifact-a'), title: 'Artifact notes' };
 
@@ -586,9 +582,7 @@ it('shows live artifact content in a workspace tab and returns to the list once 
 
 it('opens the managed browser dashboard in a thread and keeps it mounted when splitting', async () => {
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [
-		threadRecord('thread-1', 'repo-alpha', 'Alpha thread')
-	]);
+	client.registerInbox([threadRecord('thread-1', 'repo-alpha', 'Alpha thread')]);
 
 	const ensureBrowser = vi.fn<LocalApi['ensureBrowser']>(async () => ({
 		state: 'ready',
@@ -622,7 +616,7 @@ it('restores each thread workspace when switching between threads in one project
 	const client = createConvexFixtures();
 	const first = threadRecord('thread-1', 'repo-alpha', 'First workspace');
 	const second = threadRecord('thread-2', 'repo-alpha', 'Second workspace');
-	client.registerPaginatedQuery(api.inbox.list, [first, second]);
+	client.registerInbox([first, second]);
 	await renderApp(
 		client,
 		createRuntime(
@@ -711,7 +705,7 @@ it('shares local message recency across the project menus and recent directories
 it('selects the sidebar project in the new thread heading and when starting a new thread', async () => {
 	const client = createConvexFixtures();
 	const alphaThread = threadRecord('thread-alpha', 'repo-alpha', 'Alpha thread');
-	client.registerPaginatedQuery(api.inbox.list, [alphaThread]);
+	client.registerInbox([alphaThread]);
 
 	await renderApp(
 		client,
@@ -1008,7 +1002,7 @@ it('keeps a local submission Starting beyond the old timeout until it starts', a
 	const priorRunId = fixtureId<'runs'>('prior-run');
 	const nextRunId = fixtureId<'runs'>('run-new');
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread]);
+	client.registerInbox([thread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.chat.selectedThreadLifecycle, {
 		threadId: thread._id,
@@ -1232,7 +1226,7 @@ it('collapses a pending question once its run has finished', async () => {
 	const alpha = projectAttachment('/work/alpha', 'repo-alpha', 'Alpha');
 	const thread = threadRecord('thread-1', 'repo-alpha', 'Fix the robot');
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread]);
+	client.registerInbox([thread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.agentQuestions.headPendingForThread, {
 		threadId: thread._id,
@@ -1279,7 +1273,7 @@ it('replaces Stop with Skip question while a question is pending', async () => {
 	const runId = fixtureId<'runs'>('run-1');
 
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread]);
+	client.registerInbox([thread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.agentQuestions.headPendingForThread, question);
 	client.registerMutation(api.agentRuntime.requestCancellation, true);
@@ -1342,7 +1336,7 @@ async function renderDetailedQuestion(
 	};
 
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread]);
+	client.registerInbox([thread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.agentQuestions.headPendingForThread, question);
 	client.registerMutation(api.agentQuestions.answer, {
@@ -1442,7 +1436,7 @@ it('shows a failed run beside the composer and scopes it to the selected thread'
 	const otherThread = threadRecord('thread-2', 'repo-alpha', 'Other work');
 	const error = 'ChatGPT usage limit reached. Try again after it resets or switch providers.';
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread, otherThread]);
+	client.registerInbox([thread, otherThread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.chat.selectedThreadLifecycle, {
 		threadId: thread._id,
@@ -1481,7 +1475,7 @@ it('shows reconnecting beside an empty selected conversation and clears it on re
 	const thread = threadRecord('thread-1', 'repo-alpha', 'Fix the robot');
 	const otherThread = threadRecord('thread-2', 'repo-alpha', 'Other work');
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread, otherThread]);
+	client.registerInbox([thread, otherThread]);
 
 	const watchers = new Map<string, Parameters<LocalApi['watchTranscript']>[1]['onEvent']>();
 
@@ -1546,7 +1540,7 @@ it('renders transcript snapshots progressively and allows sending before older h
 	};
 
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread]);
+	client.registerInbox([thread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.chat.selectedThreadLifecycle, {
 		threadId: thread._id,
@@ -1653,7 +1647,7 @@ it('keeps keyboard navigation while the inbox is paused and refreshes on return'
 	await waitFor(() => expect(subscriptions()).toEqual([false, false, false, false]));
 	expect(client.isSubscribed(api.chat.selectedThreadLifecycle)).toBe(true);
 
-	client.registerPaginatedQuery(api.inbox.list, [{ ...thread, title: 'Renamed while hidden' }]);
+	client.registerInbox([{ ...thread, title: 'Renamed while hidden' }]);
 	client.registerPaginatedQuery(api.threads.listChildren, [
 		{ ...child, title: 'Updated subagent' }
 	]);
@@ -1700,7 +1694,7 @@ it('launches the continuation prompt after an agent question is answered', async
 	}));
 
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread]);
+	client.registerInbox([thread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.chat.selectedThreadLifecycle, {
 		threadId: thread._id,
@@ -1769,7 +1763,7 @@ it('launches a continuation answered before leaving the thread when returning to
 	const launch = Promise.withResolvers<Awaited<ReturnType<LocalApi['runAgent']>>>();
 	const runAgent = vi.fn<LocalApi['runAgent']>(() => launch.promise);
 	const client = createConvexFixtures();
-	client.registerPaginatedQuery(api.inbox.list, [thread, otherThread]);
+	client.registerInbox([thread, otherThread]);
 	client.registerQuery(api.threads.getByThreadId, thread);
 	client.registerQuery(api.chat.selectedThreadLifecycle, {
 		threadId: thread._id,

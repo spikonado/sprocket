@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import { vCreditPackExpiry, vPackPrice, vPrice } from '@convex/lib/pricingValidators';
 import { workMembership } from '@convex/lib/workSections';
 import { vProviderOrderEntry } from '@convex/lib/providerOrder';
+import { vInbox } from '@convex/lib/inboxState';
 import {
 	vAgentQuestionDetail,
 	vAgentQuestionStatus,
@@ -257,7 +258,8 @@ export default defineSchema({
 		cwd: v.optional(v.string()),
 		pullRequests: v.optional(v.array(vLinkedPullRequest)),
 		lastMessageAt: v.number(),
-		archivedAt: v.optional(v.number())
+		archivedAt: v.optional(v.number()),
+		inbox: v.optional(vInbox)
 	})
 		// oxlint-disable-next-line @convex-dev/no-duplicate-indexes -- Tree cancellation needs stable cursors while lastMessageAt changes.
 		.index('by_userId_parentThreadId', ['userId', 'parentThreadId'])
@@ -268,17 +270,23 @@ export default defineSchema({
 			'lastMessageAt'
 		])
 		.index('by_parentThreadId_and_lastMessageAt', ['parentThreadId', 'lastMessageAt'])
-		.index('by_userId_parentThreadId_repositoryKey_archivedAt_lastMessageAt', [
+		// Only snoozed roots set `inbox.wakeAt` and only settled roots set `inbox.settledAt`,
+		// so each state sorts by its own field, then `lastMessageAt`.
+		.index('by_userId_parentThreadId_inbox', [
+			'userId',
+			'parentThreadId',
+			'inbox.state',
+			'inbox.wakeAt',
+			'inbox.settledAt',
+			'lastMessageAt'
+		])
+		.index('by_userId_parentThreadId_repositoryKey_inbox', [
 			'userId',
 			'parentThreadId',
 			'repositoryKey',
-			'archivedAt',
-			'lastMessageAt'
-		])
-		.index('by_userId_parentThreadId_archivedAt_lastMessageAt', [
-			'userId',
-			'parentThreadId',
-			'archivedAt',
+			'inbox.state',
+			'inbox.wakeAt',
+			'inbox.settledAt',
 			'lastMessageAt'
 		])
 		.searchIndex('search_title', {

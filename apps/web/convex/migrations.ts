@@ -12,7 +12,7 @@ import {
 import { transcriptContext } from '@convex/lib/contextHandoff';
 import { getRunExecutionState } from '@convex/lib/runExecution';
 import { requestedServiceTier } from '@convex/lib/serviceTier';
-import { findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
+import { currentRootInbox, findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
 import { getOrCreateTranscriptState, withToolInvocationIds } from '@convex/lib/transcriptParts';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import schema from '@convex/schema';
@@ -312,6 +312,15 @@ export const backfillTreeActivity = migrations.define({
 	}
 });
 
+export const backfillInbox = migrations.define({
+	table: 'threadRecords',
+	migrateOne: async (ctx, thread) => {
+		if (thread.parentThreadId !== undefined || thread.inbox !== undefined) return;
+
+		return { inbox: await currentRootInbox(ctx.db, thread) };
+	}
+});
+
 const LEGACY_REMOTE_PREFIX = 'remote:';
 
 function userServers(ctx: MutationCtx, userId: string) {
@@ -457,5 +466,6 @@ export const run = migrations.runner([
 	internal.migrations.deleteAttachmentUploads,
 	internal.migrations.backfillTreeActivity,
 	internal.migrations.prefixMcpServerIds,
-	internal.migrations.prefixIntegrationPreferences
+	internal.migrations.prefixIntegrationPreferences,
+	internal.migrations.backfillInbox
 ]);

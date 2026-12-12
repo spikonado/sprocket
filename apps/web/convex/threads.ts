@@ -16,15 +16,17 @@ import {
 } from '@convex/lib/access';
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
-import { INBOX_STATES, type InboxState } from '@convex/lib/inboxState';
+import { INBOX_STATES, settlementStates, type Settlement } from '@convex/lib/inboxState';
 import { vThreadRecord } from '@convex/lib/docs';
 import { deleteThread, deleteThreadDataBatch } from '@convex/lib/threadDeletion';
 import {
 	listDirectChildrenPage,
 	settleRoot,
+	snoozeRoot,
 	subtreeSummary,
 	threadAncestryIds,
-	unsettleRoot
+	unsettleRoot,
+	wakeRoot
 } from '@convex/lib/threadHierarchy';
 import {
 	rootThreadsPage,
@@ -38,7 +40,7 @@ import { withLegacyServiceTier } from '@convex/lib/serviceTier';
 const MAX_ATOMIC_MOVE_DESCENDANTS = 1000;
 const AGENT_LIST_PAGE_SIZE = 32;
 
-type RootListCursor = { state: InboxState; cursor: string | null };
+type RootListCursor = { state: Settlement; cursor: string | null };
 
 async function renameOwnedThread(ctx: MutationCtx, threadId: Id<'threadRecords'>, title: string) {
 	const trimmedTitle = title.trim();
@@ -111,6 +113,62 @@ export const unsettle = mutation({
 		}
 
 		await unsettleRoot(ctx, record);
+
+		return null;
+	}
+});
+
+export const snooze = mutation({
+	args: {
+		threadId: v.id('threadRecords'),
+		wakeAt: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const record = await getOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId);
+
+		if (!Number.isFinite(args.wakeAt) || args.wakeAt <= Date.now()) {
+			throw new Error('Choose a time in the future.');
+		}
+
+		if (!(await snoozeRoot(ctx, record, args.wakeAt))) {
+			throw new Error('Only unsettled threads that are not working can be snoozed.');
+		}
+
+		await ctx.scheduler.runAt(args.wakeAt, internal.threads.wakeSnoozed, args);
+
+		return null;
+	}
+});
+
+export const wake = mutation({
+	args: {
+		threadId: v.id('threadRecords')
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		await wakeRoot(ctx, await getOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId));
+
+		return null;
+	}
+});
+
+/** Snoozing again or waking early leaves this timer behind, so it acts only on its own `wakeAt`. */
+export const wakeSnoozed = internalMutation({
+	args: {
+		threadId: v.id('threadRecords'),
+		wakeAt: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const root = await ctx.db.get('threadRecords', args.threadId);
+
+		if (root?.inbox?.state !== 'snoozed' || root.inbox.wakeAt !== args.wakeAt) return null;
+
+		await wakeRoot(ctx, root);
+		await ctx.db.patch('threadRecords', root._id, {
+			lastMessageAt: Math.max(root.lastMessageAt, Date.now())
+		});
 
 		return null;
 	}
@@ -261,7 +319,10 @@ function parseRootCursor(cursor: string | undefined): RootListCursor {
 	if (cursor === undefined) return { state: 'unsettled', cursor: null };
 
 	const separator = cursor.indexOf(':');
-	const state = INBOX_STATES.find((candidate) => candidate === cursor.slice(0, separator));
+
+	const state = (['unsettled', 'settled'] as const).find(
+		(candidate) => candidate === cursor.slice(0, separator)
+	);
 
 	if (separator < 0 || !state) throw new Error('Invalid cursor.');
 
@@ -315,16 +376,21 @@ export const listForRun = query({
 			];
 
 			const includeSettled = args.includeSettled ?? false;
-			const states: readonly InboxState[] = includeSettled ? INBOX_STATES : ['unsettled'];
 
 			if (search) {
-				const roots = await searchRootThreads(ctx, run.userId, search, repositoryKeys, states);
+				const roots = await searchRootThreads(
+					ctx,
+					run.userId,
+					search,
+					repositoryKeys,
+					includeSettled ? INBOX_STATES : settlementStates('unsettled')
+				);
 
 				return { threads: await summaries(ctx, roots), nextCursor: null };
 			}
 
 			const readPage = async (position: RootListCursor) =>
-				await rootThreadsPage(ctx, run.userId, position.state, repositoryKeys, {
+				await rootThreadsPage(ctx, run.userId, settlementStates(position.state), repositoryKeys, {
 					numItems: AGENT_LIST_PAGE_SIZE,
 					cursor: position.cursor
 				});

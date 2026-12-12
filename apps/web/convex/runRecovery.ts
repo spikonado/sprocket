@@ -4,7 +4,7 @@ import {
 	automaticAgentContinuationEnabled,
 	isAutomaticallyRecoverableRun
 } from '@convex/lib/runRecovery';
-import { threadRoot } from '@convex/lib/threadHierarchy';
+import { treeSettled } from '@convex/lib/threadHierarchy';
 import { v, type Infer } from 'convex/values';
 
 const vRecoveryState = v.union(
@@ -51,11 +51,7 @@ export const state = query({
 
 		const thread = await ctx.db.get('threadRecords', run.threadId);
 
-		if (
-			latest?._id !== run._id ||
-			!thread ||
-			(await threadRoot(ctx.db, thread)).archivedAt !== undefined
-		) {
+		if (latest?._id !== run._id || !thread || (await treeSettled(ctx.db, thread))) {
 			return { state: 'discard' };
 		}
 

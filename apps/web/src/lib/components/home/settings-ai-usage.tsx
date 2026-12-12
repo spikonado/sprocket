@@ -24,7 +24,7 @@ import {
 	type ModelUsage,
 	type UsageRange
 } from '$lib/chat/ai-usage';
-import { useUsageTime } from '$lib/usage-time';
+import { useMinuteClock } from '$lib/use-minute-clock';
 import {
 	modelColors,
 	TokenTypeBreakdown,
@@ -51,7 +51,7 @@ export default function SettingsAiUsage({
 	const [hiddenModels, setHiddenModels] = useState<ReadonlySet<string>>(new Set());
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const convexAuth = useConvexAuth();
-	const now = useUsageTime();
+	const now = useMinuteClock();
 	const range = usageRanges.find((candidate) => candidate.id === rangeId) ?? usageRanges[2];
 
 	const usage = useQuery_experimental({

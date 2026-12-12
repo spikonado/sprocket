@@ -312,10 +312,17 @@ export default function DemoApp({
 						onAddProject={() => {}}
 						onSettings={() => {}}
 						onChange={async (thread, inboxState) => {
-							state.setInboxState(thread._id, inboxState);
+							state.setInbox(
+								thread._id,
+								inboxState === 'settled'
+									? { state: 'settled', settledAt: Date.now() }
+									: { state: 'unsettled' }
+							);
 
 							if (inboxState === 'settled' && currentThreadId === thread._id) selectThread(null);
 						}}
+						onSnooze={async (thread, wakeAt) => state.snooze(thread._id, wakeAt)}
+						onWake={async (thread) => state.setInbox(thread._id, { state: 'unsettled' })}
 						onRename={async (thread, title) => state.rename(thread._id, title)}
 						onRegenerateTitle={async () => {}}
 						onMove={async () => {}}
