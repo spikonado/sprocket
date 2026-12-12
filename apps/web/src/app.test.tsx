@@ -73,6 +73,7 @@ function threadRecord(
 	return {
 		_id: fixtureId<'threadRecords'>(id),
 		_creationTime: 1,
+		completionProvider: 'spikonado',
 		userId: 'user-a',
 		status: 'completed',
 		repositoryKey,

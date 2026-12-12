@@ -143,7 +143,8 @@ describe('thread mutations', () => {
 				threadId,
 				descendantCount: 2,
 				workingDescendantCount: 0,
-				activeDescendantCount: 0
+				activeDescendantCount: 0,
+				waitingDescendantCount: 0
 			});
 
 			const child = {
@@ -153,6 +154,7 @@ describe('thread mutations', () => {
 				cwd: '/alpha/sub',
 				selectedModel: 'gpt-5.6-sol',
 				reasoningEffort: 'medium',
+				completionProvider: 'spikonado',
 				fastMode: false,
 				lastMessageAt: Date.now()
 			} as const;

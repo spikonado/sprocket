@@ -132,26 +132,6 @@ Released v0.5.x clients attach files through Convex storage. `imageUploads:gener
 
 ## Convex data shims
 
-### Convex storage attachment rows
-
-`imageUploads` rows without `sha256` are user attachments from before R2. `migrations:deleteAttachmentUploads` deletes them with their `_storage` files, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove the migration.
-
-### Subagent activity on thread trees
-
-`threadHierarchyStates` rows from before thread retention lack `lastActivityAt`, so the retention sweep would date those trees from the root's `lastMessageAt` alone. `migrations:backfillTreeActivity` sets it on each root from its subagents' `lastMessageAt`, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove the migration.
-
-### Waiting descendant counts
-
-Older `threadHierarchyStates` rows lack `waitingDescendantCount`, so the schema keeps it optional. Activity changes leave it unset on those rows, and readers treat it as 0, so a working root whose subagent waits on the user stays in Working until the row is counted. `migrations:backfillWaitingDescendants` counts each row and moves its root to Unsettled when needed, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, make the field required, drop the unset checks and remove the migration.
-
-### Completion provider defaults
-
-Older `threadRecords` and `runs` rows lack `completionProvider`, so the schema keeps it optional. Convex readers, including provider handoffs and subagent settings, and the Rust agent's `RunSnapshot` treat a missing value as `spikonado`. `migrations:backfillThreadCompletionProviders` and `migrations:backfillRunCompletionProviders` set it, and the Convex Production workflow runs them after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports both done on production, make the field required, drop the `?? 'spikonado'` reads and the Rust default, and remove the migrations.
-
-### Stored usage-limit failure kinds
-
-Older `runs` rows carry `failureKind: 'usage_limit'`, so the schema uses `vStoredRunFailureKind` and `projectSelectedThreadLifecycle` reports only `abandoned`. `migrations:clearUsageLimitFailureKinds` clears it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, store `vRunFailureKind` and remove `vStoredRunFailureKind` and the migration.
-
 ### Stored conversation sharing preferences
 
 Older `uiPreferences` rows carry `shareConversationContent`, so the schema keeps it optional. `migrations:dropShareConversationContent` unsets it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production and the "Retired conversation content sharing" shim is gone, drop the field and the migration.
@@ -160,27 +140,9 @@ Older `uiPreferences` rows carry `shareConversationContent`, so the schema keeps
 
 `migrationSchedules` and the `migrations` component's data keep completion records for finished backfills. Remove the table and that data after an operator deletes or archives those records on each deployment.
 
-### Migrated tool parts without invocation IDs
-
-Tool parts written by the August 2026 transcript migration, with `migrated-tool:` source keys, lack `toolInvocationId`, so `vTranscriptToolBody` keeps it optional. `migrations:backfillToolInvocationIds` sets it to the source key, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, make the field required and remove the migration, its workflow step and the `migrations` component mount.
-
-### Stored artifact types
-
-Older `artifacts` rows carry `type`, so the schema keeps it optional. `migrations:removeArtifactTypes` deletes it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove `type` from the schema and remove the migration.
-
-### Split artifact content
-
-Production deploys before running migrations, so `artifacts.content`, `scope` and `sourcePath` remain optional during the transition. Reads fall back to inline content until `migrations:splitArtifactContents` copies it to `artifactContents` and removes all four retired fields, including `type`, without changing artifact IDs or revisions. New writes use the split tables transactionally. Once production migration status reports completion, remove the inline-content read fallback, optional retired fields, field-clearing writes and split migration. The legacy scope-suffixed index currently serves user/repository prefix queries; replacing it requires deploying its replacement before removing it. Artifact API and registry compatibility have separate released-client gates above.
-
-Backend rollback must retain split-table reads and the transitional schema, or first restore legacy inline fields from `artifactContents`. Released-client compatibility does not make the previous backend schema safe to redeploy after split writes begin.
-
 ### Machine-wide artifact bindings
 
 Older data directories keep workspace-specific `artifact-bindings/<identity-hash>/bindings.json` files. The machine-wide registry imports the current workspace and paths in `project-attachments.json` under both registry locks, makes paths absolute, and removes each imported registry only after persisting the replacement. Duplicate artifact bindings keep the existing machine-wide path and leave all files untouched. Keep this importer until supported data directories no longer contain workspace-specific registries; legacy entries without a synced revision use their content hash as the initial baseline.
-
-### Completion call invocation IDs
-
-Older completion parts keep tool invocation IDs only in `work.toolInvocations`. `migrations:backfillCompletionToolInvocationIds` copies each onto its call item, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the migration. `withToolInvocationIds` stays for released agents' writes, as described in "Transcript part format".
 
 ### Root thread inbox state
 
@@ -190,49 +152,21 @@ Released clients read `archivedAt` and pass `state` instead of `section` to `inb
 
 Once those clients age out, drop the `state` argument, stop writing `archivedAt` and run a migration to unset it. When that migration finishes, remove the field, the `storedInbox` fallback and both migrations.
 
-### Transcript context location
-
-Older `threadRecords` rows carry `contextSummary`, `contextSummaryPartCount`, `contextSummaryHandoffKey` and `reasoningStrippedThroughPartNumber`. Writers now use `threadTranscriptStates`; readers fall back to the thread fields while `migrations:moveTranscriptContext` copies them and unsets the old fields. The Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the four fields from `threadRecords`, the location fallback and the migration. `transcript:getState` and `getStateForRun` keep the same result shape for released clients.
-
-### Subscription mirror legacy fields
-
-Older `subscriptions` rows hold the retired webhook projection, including operator grants and free bootstrap rows without a Dodo subscription. So the schema keeps `tier`, `eventAt`, `accessPhase` and the other projection fields optional, along with the mirror's `dodoSubscriptionId`, `dodoProductId`, billing period, `cancelAtNextBillingDate` and `syncedAt`. `migrations:migrateSubscriptionRows` moves active grants to `users.grantedTier`, deletes the other rows without a Dodo subscription, cancels pending expiry checks and unsets the projection fields. `migrations:resyncDodoCustomers` then mirrors every Dodo customer's subscriptions. The Convex Production workflow runs both after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports both done on production, drop the projection fields, make the mirror fields required, and remove both migrations.
-
-### Retired billing tables
-
-`subscriptionReconciliations`, `supersededSubscriptions`, `billingCheckoutSessions`, `billingCheckoutAttempts` and `dodoPricingCache` are untyped tables kept only so the schema accepts their old rows. `clearSubscriptionReconciliations`, `clearSupersededSubscriptions`, `clearCheckoutSessions`, `clearCheckoutAttempts` and `clearPricingCache` in `migrations.ts` delete their rows. Once all five report done on production, remove the tables and the migrations, and delete the unmounted `billingWebhookWorkpool` and `billingReconciliationWorkpool` components' data on each deployment.
-
 ### Dodo webhook ledger
 
 `dodoWebhookEvents` keeps the retired webhook ledger so an operator can find customers it may have double-charged with `bunx convex run --prod billingAudit:listDoubleCharges`. Run it once `migrations:resyncDodoCustomers` reports done and the `dodo:syncCustomer` runs it spreads over the next hour have succeeded in the dashboard logs. Rerun any failed one by hand. After those refunds, run `bunx convex run --prod billingAudit:deleteWebhookEvents` on each deployment, then remove the table, `billingAudit.ts`, and the `billingAudit` assertions in `subscriptions.test.ts`.
-
-### Question settle timestamps
-
-Older `agentQuestions` rows carry an `answeredAt` that nothing reads, so the schema keeps it optional. `migrations:dropQuestionAnsweredAt` unsets it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, drop the field and the migration.
 
 ### Unprefixed MCP server IDs
 
 Older `mcpServers` rows carry an unprefixed `integrationId` slug, a `name` for built-in servers and a `catalogId`, so the schema keeps `catalogId` optional. `migrations:prefixMcpServerIds` rewrites each row, its `mcpToolPolicies` and its `remote:<slug>` preference to `built-in:<catalogId>`. It uses `custom:<slug>` instead when the row has no `catalogId`, an older row shares it, or `built-in:<catalogId>` is taken, and adds a `-<n>` suffix if that is taken too. It unsets `catalogId` and the built-in `name`, and schedules `mcpServers:moveCredentials` to move its WorkOS Vault objects to the new ID. After it, `migrations:prefixIntegrationPreferences` deletes `remote:` preferences left without a server and rewrites bare IDs to `built-in:<id>` for catalog entries and `local:<id>` otherwise. The Convex Production workflow runs both after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports them done on production and the deployment's scheduled functions show no pending or failed `mcpServers:moveCredentials` runs, drop `catalogId`, `moveCredentials` and both migrations.
 
-### Rate limiter usage buckets
+### Stored quota reset times
 
-Usage charged before the `usage` table lives in `modelUsageMonthly` buckets of the `rateLimiter` component. Until a window has a `usage` row, `lib/quota.ts` reads its usage from `lib/legacyUsage.ts`, and the first charge copies it into the new row. The bucket key includes `subscriptions.quotaResetAt`, which `resolvePlan` returns as `legacyQuotaResetAt`. Every window open at this deploy ends within 32 days. In any deploy at least 32 days after this one reaches production, remove `lib/legacyUsage.ts` and its fallback, `quotaResetAt` with `legacyQuotaResetAt`, the `app.use(rateLimiter)` mount in `convex.config.ts` (which deletes the component's data), the `rateLimiterTest.register` call in `test.setup.ts`, the `@convex-dev/rate-limiter` dependency, its `vite.config.ts` entry, and the legacy usage test in `subscriptionUsage.test.ts`.
+Older `subscriptions` rows carry `quotaResetAt`, which only keyed the retired rate limiter buckets, so the schema keeps it optional. `migrations:dropQuotaResetAt` unsets it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, drop the field and the migration.
 
 ### Retired Prava mandate rows
 
 `mandates` and `mandateCharges` are untyped tables kept only so the schema accepts their old rows. Remove both tables after `bunx convex run payments:deleteRetiredMandates` has emptied them on each deployment, and remove that mutation with them. Delete the unmounted `actionRetrier` component's data on each deployment at the same time.
-
-### Retired command sync tables
-
-`commandSessions` and `commandLogChunks` are untyped tables kept only so the schema accepts their old rows. `clearCommandSessions` and `clearCommandLogChunks` in `migrations.ts` delete those rows, and the Convex Production workflow runs both after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports both done on each deployment, remove the tables and the migrations.
-
-### Retired cloud request tables
-
-`hostedParseRequests` and `webRequests` are untyped tables kept only so the schema accepts their old rows. `clearHostedParseRequests` and `clearWebRequests` in `migrations.ts` delete those rows, and the Convex Production workflow runs both after each deploy. The `storageCleanup.cleanupUnregistered` cron deletes the files they referenced. Once `bunx convex run --component migrations lib:getStatus` reports both done on each deployment, remove the tables and the migrations. Delete the unmounted `contextDevWorkpool` and `firecrawlScrapeWorkpool` components' data on each deployment at the same time.
-
-### Terminal job payloads
-
-Jobs settled before terminal reconciliation started clearing `payload` and `result` still carry both, although their transcript parts hold the same output. `migrations:stripTerminalJobPayloads` clears them on jobs of runs whose terminal reconciliation finished, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the migration.
 
 ### Stored executor job and result fields
 
@@ -255,7 +189,7 @@ Run recovery records saved by released servers carry `storageIds`, so `AgentLaun
 
 ### Call item invocation IDs in local transcripts
 
-Parts that released clients saved locally keep tool invocation IDs in `work.toolInvocations` instead of on their call items. `TranscriptPart` deserialization and `to_local_part` in `crates/sprocket-transcript` copy them onto the items with `normalize_legacy_tool_invocations`. Remove it once old local transcript caches are deleted and downloaded again, and `migrations:backfillCompletionToolInvocationIds` reports done on production.
+Parts that released clients saved locally keep tool invocation IDs in `work.toolInvocations` instead of on their call items. `TranscriptPart` deserialization and `to_local_part` in `crates/sprocket-transcript` copy them onto the items with `normalize_legacy_tool_invocations`. Remove it once old local transcript caches are deleted and downloaded again.
 
 ### Windows private files from elevated runs
 

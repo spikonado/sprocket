@@ -62,7 +62,7 @@ describe('agentRuntime.insertGatewayRun', () => {
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const initialThread = await readThread(asUser, threadId);
 		expect(initialThread.selectedModel).toBe('gpt-5.6-sol');
-		expect(initialThread.completionProvider).toBeUndefined();
+		expect(initialThread.completionProvider).toBe('spikonado');
 
 		const created = await insertQueuedRun(t, asUser, {
 			threadId,
@@ -109,7 +109,7 @@ describe('agentRuntime.insertGatewayRun', () => {
 		).rejects.toThrow('Message cannot be empty.');
 		const unchangedThread = await readThread(asUser, threadId);
 		expect(unchangedThread.selectedModel).toBe('gpt-5.6-sol');
-		expect(unchangedThread.completionProvider).toBeUndefined();
+		expect(unchangedThread.completionProvider).toBe('spikonado');
 	});
 
 	it('creates a queued run and is idempotent for the same submission', async () => {

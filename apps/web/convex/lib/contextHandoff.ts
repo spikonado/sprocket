@@ -18,16 +18,12 @@ type TranscriptContext = Pick<
 	| 'reasoningStrippedThroughPartNumber'
 >;
 
-export function transcriptContext(
-	state: Doc<'threadTranscriptStates'> | null,
-	thread: Doc<'threadRecords'> | null
-): TranscriptContext {
+export function transcriptContext(state: Doc<'threadTranscriptStates'> | null): TranscriptContext {
 	return {
-		contextSummary: state?.contextSummary ?? thread?.contextSummary,
-		contextSummaryPartCount: state?.contextSummaryPartCount ?? thread?.contextSummaryPartCount,
-		contextSummaryHandoffKey: state?.contextSummaryHandoffKey ?? thread?.contextSummaryHandoffKey,
-		reasoningStrippedThroughPartNumber:
-			state?.reasoningStrippedThroughPartNumber ?? thread?.reasoningStrippedThroughPartNumber
+		contextSummary: state?.contextSummary,
+		contextSummaryPartCount: state?.contextSummaryPartCount,
+		contextSummaryHandoffKey: state?.contextSummaryHandoffKey,
+		reasoningStrippedThroughPartNumber: state?.reasoningStrippedThroughPartNumber
 	};
 }
 
@@ -37,7 +33,7 @@ export async function stripReasoningThrough(
 	throughPartNumber: number
 ): Promise<void> {
 	const state = await getOrCreateTranscriptState(ctx, thread._id);
-	const stripped = transcriptContext(state, thread).reasoningStrippedThroughPartNumber ?? -1;
+	const stripped = transcriptContext(state).reasoningStrippedThroughPartNumber ?? -1;
 
 	if (throughPartNumber <= stripped) return;
 
@@ -114,10 +110,7 @@ export async function getProviderHandoff(
 	ctx: QueryCtx | MutationCtx,
 	run: Doc<'runs'>
 ): Promise<Infer<typeof vProviderHandoff> | undefined> {
-	const context = transcriptContext(
-		await getTranscriptState(ctx, run.threadId),
-		await ctx.db.get('threadRecords', run.threadId)
-	);
+	const context = transcriptContext(await getTranscriptState(ctx, run.threadId));
 
 	const completions = ctx.db
 		.query('threadTranscriptParts')
@@ -135,13 +128,9 @@ export async function getProviderHandoff(
 
 		if (!source) throw new Error('Conversation completion run not found.');
 
-		const completionProvider =
-			source.lastCompletionProvider ?? source.completionProvider ?? 'spikonado';
+		const completionProvider = source.lastCompletionProvider ?? source.completionProvider;
 
-		if (
-			completionProvider === (run.completionProvider ?? 'spikonado') &&
-			source.selectedModel === run.selectedModel
-		)
+		if (completionProvider === run.completionProvider && source.selectedModel === run.selectedModel)
 			return undefined;
 
 		return {

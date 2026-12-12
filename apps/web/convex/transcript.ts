@@ -1,6 +1,6 @@
 import { query, type MutationCtx, type QueryCtx } from '@convex/_generated/server';
 import { v, type Infer } from 'convex/values';
-import type { Doc, Id } from '@convex/_generated/dataModel';
+import type { Id } from '@convex/_generated/dataModel';
 import { findOwnedThreadRecord, getOwnedThreadRecordByString } from '@convex/lib/access';
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
@@ -17,11 +17,10 @@ const vBlobs = v.optional(v.literal(true));
 
 export async function transcriptStateResult(
 	ctx: QueryCtx | MutationCtx,
-	threadId: Id<'threadRecords'>,
-	thread: Doc<'threadRecords'> | null
+	threadId: Id<'threadRecords'>
 ): Promise<Infer<typeof vTranscriptStateResult>> {
 	const state = await getTranscriptState(ctx, threadId);
-	const context = transcriptContext(state, thread);
+	const context = transcriptContext(state);
 
 	return {
 		threadId,
@@ -40,7 +39,7 @@ export const getState = query({
 	handler: async (ctx, args) => {
 		const thread = await findOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId);
 
-		return thread && (await transcriptStateResult(ctx, args.threadId, thread));
+		return thread && (await transcriptStateResult(ctx, args.threadId));
 	}
 });
 
@@ -86,7 +85,7 @@ export const getStateForRun = query({
 				args.threadId ?? run.threadId
 			);
 
-			return await transcriptStateResult(ctx, thread._id, thread);
+			return await transcriptStateResult(ctx, thread._id);
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}

@@ -2,9 +2,7 @@ import type { Doc } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import schema from '@convex/schema';
 
-export const vArtifactMetadata = schema
-	.doc('artifacts')
-	.omit('content', 'scope', 'type', 'sourcePath');
+export const vArtifactMetadata = schema.doc('artifacts').omit('scope');
 
 export function artifactMetadata(artifact: Doc<'artifacts'>) {
 	return {
@@ -29,11 +27,9 @@ export async function artifactContents(ctx: QueryCtx, artifact: Doc<'artifacts'>
 export async function artifactContent(ctx: QueryCtx, artifact: Doc<'artifacts'>) {
 	const contents = await artifactContents(ctx, artifact);
 
-	if (contents) return contents.content;
+	if (!contents) throw new Error('Artifact content is missing.');
 
-	if (artifact.content === undefined) throw new Error('Artifact content is missing.');
-
-	return artifact.content;
+	return contents.content;
 }
 
 export async function writeArtifactContent(
@@ -46,10 +42,3 @@ export async function writeArtifactContent(
 	if (contents) await ctx.db.patch('artifactContents', contents._id, { content });
 	else await ctx.db.insert('artifactContents', { artifactId: artifact._id, content });
 }
-
-export const retiredArtifactFields = {
-	content: undefined,
-	scope: undefined,
-	type: undefined,
-	sourcePath: undefined
-};

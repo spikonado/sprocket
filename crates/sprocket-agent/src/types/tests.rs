@@ -305,7 +305,7 @@ fn canonical_service_tier_wins_over_legacy_fast_mode() {
     assert_eq!(handoff.service_tier, "ultrafast");
     let run: super::RunSnapshot = serde_json::from_value(serde_json::json!({
         "_id": "run", "threadId": "thread", "userId": "user", "repositoryKey": "repo",
-        "selectedModel": "model", "reasoningEffort": "high", "startedAt": 1.0,
+        "selectedModel": "model", "completionProvider": "spikonado", "reasoningEffort": "high", "startedAt": 1.0,
         "serviceTier": "standard", "fastMode": true
     }))
     .unwrap();

@@ -15,7 +15,6 @@ describe('repositoryKeys.move', () => {
 				scope: 'project',
 				repositoryKey: 'alpha',
 				registrationId: 'artifact-1',
-				content: '# Notes',
 				title: 'Notes',
 				revision: 1,
 				updatedAt: Date.now()

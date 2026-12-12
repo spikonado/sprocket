@@ -12,12 +12,12 @@ import {
 	type ConvexTestInstance
 } from './test.setup';
 
-type Provider = NonNullable<Doc<'runs'>['completionProvider']>;
+type Provider = Doc<'runs'>['completionProvider'];
 
 async function historicalRun(
 	t: ConvexTestInstance,
 	threadId: Id<'threadRecords'>,
-	completionProvider: Provider | undefined,
+	completionProvider: Provider,
 	completion: 'nonempty' | 'empty' | 'none' = 'nonempty'
 ) {
 	return await t.run(async (ctx) => {
@@ -138,25 +138,6 @@ describe('provider handoff provenance', () => {
 
 		expect(context.providerHandoff).toMatchObject({ serviceTier: 'standard', fastMode: false });
 		expect(context.run).toMatchObject({ serviceTier: targetTier, fastMode: targetTier === 'fast' });
-	});
-
-	it('defaults missing historical provider to Spikonado without execution state', async () => {
-		const t = initConvexTest();
-		const { threadId } = await seedOwnedThread(t);
-		const historicalRunId = await historicalRun(t, threadId, undefined);
-		const run = await currentRun(t, threadId, 'chatgpt');
-		await t.run(async (ctx) => {
-			const state = await ctx.db
-				.query('runExecutionStates')
-				.withIndex('by_runId', (query) => query.eq('runId', historicalRunId))
-				.unique();
-
-			if (state) await ctx.db.delete('runExecutionStates', state._id);
-		});
-
-		expect(
-			(await t.query(api.agentRuntime.getContext, run)).providerHandoff?.completionProvider
-		).toBe('spikonado');
 	});
 
 	it.each(providers)(

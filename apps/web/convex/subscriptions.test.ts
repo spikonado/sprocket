@@ -215,7 +215,7 @@ describe('Dodo subscription mirror', () => {
 		});
 	});
 
-	it('resyncs every Dodo customer and reports users the old ledger may have double-charged', async () => {
+	it('reports users the old ledger may have double-charged', async () => {
 		const t = initConvexTest();
 		await seedTiers(t);
 		await t.run(async (ctx) => {
@@ -238,8 +238,7 @@ describe('Dodo subscription mirror', () => {
 			dodoSubscription({ subscription_id: 'sub_second', product_id: 'prod_max' })
 		]);
 
-		await t.mutation(internal.migrations.run, {});
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		await t.action(internal.dodo.syncCustomer, { dodoCustomerId: 'cus_owner' });
 
 		expect(await readMirror(t)).toHaveLength(2);
 		await expect(t.query(internal.billingAudit.listDoubleCharges, {})).resolves.toEqual({

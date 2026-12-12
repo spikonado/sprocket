@@ -288,7 +288,7 @@ export const authorizeRunCredential = internalQuery({
 		}
 
 		if (
-			(run.completionProvider ?? 'spikonado') !== args.provider &&
+			run.completionProvider !== args.provider &&
 			(await getProviderHandoff(ctx, run))?.completionProvider !== args.provider
 		) {
 			throw new ConvexError(`Run is not configured to use ${args.provider} credentials.`);

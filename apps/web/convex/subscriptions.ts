@@ -44,8 +44,7 @@ export const sync = internalMutation({
 		const row = {
 			...subscription,
 			userId,
-			syncedAt: fetchedAt,
-			quotaResetAt: existing?.quotaResetAt
+			syncedAt: fetchedAt
 		};
 
 		if (existing) await ctx.db.replace('subscriptions', existing._id, row);
@@ -163,6 +162,6 @@ export const listOverdue = internalQuery({
 			.order('desc')
 			.take(100);
 
-		return rows.flatMap((row) => (row.dodoSubscriptionId ? [row.dodoSubscriptionId] : []));
+		return rows.map((row) => row.dodoSubscriptionId);
 	}
 });

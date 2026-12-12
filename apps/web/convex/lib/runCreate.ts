@@ -469,7 +469,7 @@ export async function finalizeFailedQueuedStart(
 		run.status !== 'queued' ||
 		(args.threadId !== undefined && run.threadId !== args.threadId) ||
 		run.selectedModel !== args.selectedModel ||
-		(run.completionProvider ?? 'spikonado') !== args.completionProvider ||
+		run.completionProvider !== args.completionProvider ||
 		run.reasoningEffort !== args.reasoningEffort ||
 		requestedServiceTier(run) !== requestedServiceTier(args)
 	) {

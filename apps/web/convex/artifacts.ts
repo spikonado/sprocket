@@ -9,7 +9,6 @@ import {
 	artifactContent,
 	artifactContents,
 	artifactMetadata,
-	retiredArtifactFields,
 	vArtifactMetadata,
 	writeArtifactContent
 } from '@convex/lib/artifactContents';
@@ -209,7 +208,6 @@ async function writeArtifactFields(
 
 	await writeArtifactContent(ctx, artifact, fields.content);
 	await ctx.db.patch('artifacts', artifact._id, {
-		...retiredArtifactFields,
 		title: fields.title,
 		revision: artifact.revision + 1,
 		updatedAt: Date.now()

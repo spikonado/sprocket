@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 
-import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import migrationsTest from '@convex-dev/migrations/test';
 import exaTest from '@exalabs/convex-exa/test';
 import workpoolTest from '@convex-dev/workpool/test';
@@ -260,7 +259,6 @@ export const emptyCompletionAssignments = {
 
 export function initConvexTest(): ConvexTestInstance {
 	const t = convexTest({ schema, modules, transactionLimits: true });
-	rateLimiterTest.register(t);
 	migrationsTest.register(t);
 	exaTest.register(t);
 	workpoolTest.register(t, 'webSearchWorkpool');
@@ -331,6 +329,7 @@ export async function seedThreadRecord(
 			status: 'completed',
 			repositoryKey,
 			selectedModel: 'gpt-5.6-sol',
+			completionProvider: 'spikonado',
 			reasoningEffort: 'medium',
 			serviceTier: 'standard',
 			lastMessageAt: Date.now(),
@@ -344,6 +343,7 @@ export async function seedThreadRecord(
 			status: 'completed',
 			executionSecretHash: 'fixture',
 			selectedModel: 'gpt-5.6-sol',
+			completionProvider: 'spikonado',
 			reasoningEffort: 'medium',
 			serviceTier: 'standard',
 			completedAt: Date.now()

@@ -544,7 +544,7 @@ export const threadMonitorInfo = mutation({
 			const thread = await assertDescendantThreadAccess(ctx.db, callerRun, args.threadId);
 			const pending = await actionablePendingQuestionsForThread(ctx.db, thread._id);
 			const latest = await monitoredRun(ctx.db, thread._id, args.targetRunId);
-			const transcript = await transcriptStateResult(ctx, thread._id, thread);
+			const transcript = await transcriptStateResult(ctx, thread._id);
 			const pendingQuestions = pending.map(toAgentQuestionSnapshot);
 
 			return {

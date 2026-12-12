@@ -103,7 +103,6 @@ export const listDoubleCharges = internalQuery({
 			);
 
 			for (const row of rows) {
-				if (!row.dodoSubscriptionId) continue;
 				liveByUser.set(row.userId, [...(liveByUser.get(row.userId) ?? []), row.dodoSubscriptionId]);
 			}
 		}

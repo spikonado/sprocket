@@ -216,22 +216,23 @@ async function applyCountChanges(
 		const descendantCount = state.descendantCount + changes.total;
 		const activeDescendantCount = state.activeDescendantCount + changes.active;
 		const workingCount = state.workingDescendantCount + changes.working;
+		const waitingDescendantCount = state.waitingDescendantCount + changes.waiting;
 
-		if (descendantCount < 0 || activeDescendantCount < 0 || workingCount < 0) {
+		if (
+			descendantCount < 0 ||
+			activeDescendantCount < 0 ||
+			workingCount < 0 ||
+			waitingDescendantCount < 0
+		) {
 			throw new Error('Invalid thread activity aggregate.');
 		}
 
 		const counts: Partial<Doc<'threadHierarchyStates'>> = {
 			descendantCount,
 			activeDescendantCount,
-			workingDescendantCount: workingCount
+			workingDescendantCount: workingCount,
+			waitingDescendantCount
 		};
-
-		if (state.waitingDescendantCount !== undefined) {
-			counts.waitingDescendantCount = state.waitingDescendantCount + changes.waiting;
-
-			if (counts.waitingDescendantCount < 0) throw new Error('Invalid thread activity aggregate.');
-		}
 
 		if (changes.active !== 0) counts.lastActivityAt = Date.now();
 		await ctx.db.patch('threadHierarchyStates', state._id, counts);

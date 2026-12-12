@@ -903,8 +903,6 @@ export const vRunStatus = v.union(
 
 export const vRunFailureKind = v.literal('abandoned');
 
-export const vStoredRunFailureKind = v.union(vRunFailureKind, v.literal('usage_limit'));
-
 export type RunFailureKind = Infer<typeof vRunFailureKind>;
 
 export const vSubagentSettings = v.object({
@@ -1436,7 +1434,7 @@ export const vTranscriptToolStatus = v.union(
 );
 
 export const vTranscriptToolBody = v.object({
-	toolInvocationId: v.optional(v.string()),
+	toolInvocationId: v.string(),
 	callId: v.optional(v.string()),
 	name: v.optional(v.string()),
 	input: v.optional(vJsonValue),

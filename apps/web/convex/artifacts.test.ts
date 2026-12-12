@@ -168,7 +168,7 @@ describe('cloud artifacts', () => {
 		);
 	});
 
-	it('bounds metadata lookups while legacy artifacts still contain content', async () => {
+	it('bounds metadata lookups', async () => {
 		const { t, asUser, repositoryKey } = await seedActiveRun();
 
 		const artifactIds = await t.run(async (ctx) => {
@@ -181,7 +181,6 @@ describe('cloud artifacts', () => {
 						repositoryKey,
 						registrationId: `legacy-${i}`,
 						title: `Legacy ${i}`,
-						content: 'x'.repeat(500_000),
 						revision: 1,
 						updatedAt: 1
 					})
@@ -656,7 +655,7 @@ describe('cloud artifacts', () => {
 		).rejects.toThrow(/no longer active/i);
 	});
 
-	it.each(['split', 'inline'] as const)('pages more than 16 MB of %s content', async (storage) => {
+	it('pages more than 16 MB of content', async () => {
 		const { t, asUser, repositoryKey } = await seedActiveRun();
 
 		for (let i = 0; i < 36; i++) {
@@ -666,17 +665,11 @@ describe('cloud artifacts', () => {
 					repositoryKey,
 					registrationId: `registration-${i}`,
 					title: `Notes ${i}`,
-					content: storage === 'inline' ? 'x'.repeat(500_000) : undefined,
 					revision: 1,
 					updatedAt: 1
 				});
 
-				if (storage === 'split') {
-					await ctx.db.insert('artifactContents', {
-						artifactId,
-						content: 'x'.repeat(500_000)
-					});
-				}
+				await ctx.db.insert('artifactContents', { artifactId, content: 'x'.repeat(500_000) });
 			});
 		}
 
@@ -699,26 +692,12 @@ describe('cloud artifacts', () => {
 		expect(count).toBe(36);
 		expect(pages).toBeGreaterThan(4);
 
-		let metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
+		const metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
 			repositoryKey,
 			paginationOpts: { numItems: 50, cursor: null }
 		});
 
-		if (storage === 'inline') expect(metadata.isDone).toBe(false);
-		else expect(metadata.isDone).toBe(true);
-		const titles = metadata.page.map(({ title }) => title);
-
-		while (!metadata.isDone) {
-			const cursor = metadata.continueCursor;
-			metadata = await asUser.query(api.artifacts.listArtifactMetadata, {
-				repositoryKey,
-				paginationOpts: { numItems: 50, cursor }
-			});
-			titles.push(...metadata.page.map(({ title }) => title));
-
-			if (!metadata.isDone) expect(metadata.continueCursor).not.toBe(cursor);
-		}
-
-		expect(new Set(titles).size).toBe(36);
+		expect(metadata.isDone).toBe(true);
+		expect(new Set(metadata.page.map(({ title }) => title)).size).toBe(36);
 	});
 });

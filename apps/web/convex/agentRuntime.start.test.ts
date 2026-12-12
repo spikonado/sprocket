@@ -99,6 +99,7 @@ describe('agentRuntime.start', () => {
 				executionSecretHash: 'newer-fixture',
 				selectedModel: 'gpt-5.6-sol',
 				reasoningEffort: 'medium',
+				completionProvider: 'spikonado',
 				fastMode: false
 			});
 

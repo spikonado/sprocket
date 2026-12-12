@@ -543,7 +543,6 @@ pub struct RunSnapshot {
     pub user_id: String,
     pub repository_key: String,
     pub selected_model: String,
-    #[serde(default)]
     pub completion_provider: CompletionProvider,
     pub reasoning_effort: String,
     pub service_tier: String,
@@ -564,7 +563,6 @@ struct RunSnapshotWire {
     user_id: String,
     repository_key: String,
     selected_model: String,
-    #[serde(default)]
     completion_provider: CompletionProvider,
     reasoning_effort: String,
     #[serde(default)]

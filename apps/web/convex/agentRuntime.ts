@@ -261,7 +261,7 @@ export const issueGatewayCredential = mutation({
 		}
 
 		if (
-			(run.completionProvider ?? 'spikonado') !== 'spikonado' &&
+			run.completionProvider !== 'spikonado' &&
 			(await getProviderHandoff(ctx, run))?.completionProvider !== 'spikonado'
 		) {
 			throw new ConvexError('Run is not configured to use the Spikonado gateway.');
@@ -509,7 +509,7 @@ async function recordContextHandoff(
 
 	const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 	const state = await getOrCreateTranscriptState(ctx, run.threadId);
-	const context = transcriptContext(state, thread);
+	const context = transcriptContext(state);
 
 	const partCount =
 		(await throughPartNumberForHandoff(ctx, {
@@ -988,7 +988,7 @@ export const finalizeCompletionCall = mutation({
 			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 
 			if (completionResult?.inserted) {
-				const completionProvider = run.completionProvider ?? 'spikonado';
+				const completionProvider = run.completionProvider;
 
 				if (run.lastCompletionProvider !== completionProvider) {
 					await ctx.db.patch('runs', run._id, { lastCompletionProvider: completionProvider });

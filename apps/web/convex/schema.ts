@@ -16,7 +16,6 @@ import {
 	vExecutorJobPayload,
 	vExecutorJobResult,
 	vExecutorJobStatus,
-	vLegacyArtifactType,
 	vLinkedPullRequest,
 	vMcpServerAuth,
 	vMcpServerStatus,
@@ -24,10 +23,9 @@ import {
 	vModelCallUsage,
 	vPurchaseStatus,
 	vReasoningEffort,
-	vStoredRunFailureKind,
+	vRunFailureKind,
 	vRunStatus,
 	vTokenUsageTotals,
-	vBillingInterval,
 	vSubscriptionStatus,
 	vTokenEndpointAuthMethod,
 	vTranscriptCompletionBody,
@@ -130,48 +128,21 @@ export default defineSchema({
 		.index('by_tierId', ['tierId'])
 		.index('by_monthlyProductId', ['monthlyProductId'])
 		.index('by_annualProductId', ['annualProductId']),
-	billingCheckoutSessions: defineTable(v.any()),
-	billingCheckoutAttempts: defineTable(v.any()),
-	dodoPricingCache: defineTable(v.any()),
-	subscriptionReconciliations: defineTable(v.any()),
 	subscriptions: defineTable({
 		userId: v.string(),
-		dodoSubscriptionId: v.optional(v.string()),
+		dodoSubscriptionId: v.string(),
 		dodoProductId: v.optional(v.string()),
 		status: vSubscriptionStatus,
 		billingPeriodStart: v.optional(v.number()),
 		billingPeriodEnd: v.optional(v.number()),
 		cancelAtNextBillingDate: v.optional(v.boolean()),
-		syncedAt: v.optional(v.number()),
-		quotaResetAt: v.optional(v.number()),
-		tier: v.optional(v.string()),
-		eventAt: v.optional(v.number()),
-		projectionRevision: v.optional(v.number()),
-		observedAt: v.optional(v.number()),
-		providerStatus: v.optional(v.string()),
-		scheduleEventAt: v.optional(v.number()),
-		checkoutAttemptId: v.optional(v.string()),
-		accessPhase: v.optional(v.string()),
-		accessEndsAt: v.optional(v.number()),
-		scheduledChange: v.optional(
-			v.object({
-				id: v.string(),
-				productId: v.string(),
-				effectiveAt: v.number()
-			})
-		),
-		payloadEventAt: v.optional(v.number()),
-		termEventAt: v.optional(v.number()),
-		billingInterval: v.optional(vBillingInterval),
-		billingPeriodCheckId: v.optional(v.id('_scheduled_functions')),
-		quotaGeneration: v.optional(v.number()),
-		quotaTransitionAt: v.optional(v.number()),
-		terminalConfirmed: v.optional(v.boolean())
+		syncedAt: v.number(),
+		// Drop once `migrations:dropQuotaResetAt` has unset it on every row.
+		quotaResetAt: v.optional(v.number())
 	})
 		.index('by_userId', ['userId'])
 		.index('by_dodoSubscriptionId', ['dodoSubscriptionId'])
 		.index('by_status_and_billingPeriodEnd', ['status', 'billingPeriodEnd']),
-	supersededSubscriptions: defineTable(v.any()),
 	usage: defineTable({
 		userId: v.string(),
 		windowStart: v.number(),
@@ -249,12 +220,10 @@ export default defineSchema({
 		title: v.optional(v.string()),
 		titleRenameKey: v.optional(v.string()),
 		selectedModel: v.string(),
-		completionProvider: v.optional(vCompletionProvider),
+		completionProvider: vCompletionProvider,
 		reasoningEffort: vReasoningEffort,
 		serviceTier: v.optional(v.string()),
 		fastMode: v.optional(v.boolean()),
-		// Moving to threadTranscriptStates; kept until migrations:moveTranscriptContext empties them.
-		...transcriptContextFields,
 		cwd: v.optional(v.string()),
 		pullRequests: v.optional(v.array(vLinkedPullRequest)),
 		lastMessageAt: v.number(),
@@ -298,8 +267,8 @@ export default defineSchema({
 		workingDescendantCount: v.number(),
 		descendantCount: v.number(),
 		activeDescendantCount: v.number(),
-		// Descendants with a question the user can answer. Unset until `migrations:backfillWaitingDescendants` counts them.
-		waitingDescendantCount: v.optional(v.number()),
+		// Descendants with a question the user can answer.
+		waitingDescendantCount: v.number(),
 		// When this thread or a descendant last became active or idle. Retention reads it because replies and subagent prompts leave the root's `lastMessageAt` alone.
 		lastActivityAt: v.optional(v.number())
 	}).index('by_threadId', ['threadId']),
@@ -345,7 +314,7 @@ export default defineSchema({
 		machineId: v.optional(v.string()),
 		continuationOfRunId: v.optional(v.id('runs')),
 		selectedModel: v.string(),
-		completionProvider: v.optional(vCompletionProvider),
+		completionProvider: vCompletionProvider,
 		lastCompletionProvider: v.optional(vCompletionProvider),
 		reasoningEffort: vReasoningEffort,
 		serviceTier: v.optional(v.string()),
@@ -355,7 +324,7 @@ export default defineSchema({
 		client: v.optional(vAnalyticsClient),
 		completedAt: v.optional(v.number()),
 		lastError: v.optional(v.string()),
-		failureKind: v.optional(vStoredRunFailureKind),
+		failureKind: v.optional(vRunFailureKind),
 		taskDeadlineAt: v.optional(v.number()),
 		cancellationRequestedAt: v.optional(v.number()),
 		usageTotals: v.optional(v.array(vTokenUsageTotals))
@@ -379,8 +348,6 @@ export default defineSchema({
 			})
 		)
 	}).index('by_runId', ['runId']),
-	commandSessions: defineTable(v.any()),
-	commandLogChunks: defineTable(v.any()),
 	// Kept off threadRecords so appends don't invalidate thread list subscriptions.
 	threadTranscriptStates: defineTable({
 		threadId: v.id('threadRecords'),
@@ -438,8 +405,6 @@ export default defineSchema({
 		userId: v.string(),
 		bytes: v.number()
 	}).index('by_userId', ['userId']),
-	hostedParseRequests: defineTable(v.any()),
-	webRequests: defineTable(v.any()),
 	executorJobs: defineTable({
 		threadId: v.id('threadRecords'),
 		runId: v.id('runs'),
@@ -482,7 +447,6 @@ export default defineSchema({
 			})
 		),
 		timeoutAt: v.optional(v.number()),
-		answeredAt: v.optional(v.number()),
 		sequence: v.number()
 	})
 		.index('by_runId_sequence', ['runId', 'sequence'])
@@ -495,12 +459,10 @@ export default defineSchema({
 	}).index('by_userId_and_repositoryKey', ['userId', 'repositoryKey']),
 	artifacts: defineTable({
 		userId: v.string(),
+		// Kept so the scope-suffixed index can serve user/repository prefix queries.
 		scope: v.optional(v.literal('project')),
 		repositoryKey: v.string(),
 		registrationId: v.string(),
-		content: v.optional(v.string()),
-		sourcePath: v.optional(v.string()),
-		type: v.optional(vLegacyArtifactType),
 		title: v.string(),
 		revision: v.number(),
 		updatedAt: v.number()

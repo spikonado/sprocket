@@ -27,7 +27,7 @@ export function threadSettings(
 		reasoning: source.reasoningEffort,
 		serviceTier: requestedServiceTier(source),
 		fast: requestedServiceTier(source) === 'fast',
-		completionProvider: source.completionProvider ?? 'spikonado'
+		completionProvider: source.completionProvider
 	};
 }
 

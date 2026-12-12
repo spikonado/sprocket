@@ -573,6 +573,7 @@ describe('subagents.createOrSend', () => {
 					executionSecretHash: await executionSecretHash(`filler-secret-${index}`),
 					selectedModel: 'gpt-5.6-sol',
 					reasoningEffort: 'medium',
+					completionProvider: 'spikonado',
 					fastMode: false,
 					machineId: machine.machineId
 				});
@@ -772,6 +773,7 @@ describe('subagent monitor info', () => {
 				executionSecretHash: 'user-follow-up-secret',
 				selectedModel: 'gpt-5.6-sol',
 				reasoningEffort: 'medium',
+				completionProvider: 'spikonado',
 				fastMode: false
 			})
 		);
@@ -1118,6 +1120,7 @@ describe('subagents.control', () => {
 						repositoryKey: thread.repositoryKey,
 						selectedModel: thread.selectedModel,
 						reasoningEffort: thread.reasoningEffort,
+						completionProvider: thread.completionProvider,
 						fastMode: thread.fastMode,
 						lastMessageAt: Date.now() + 1
 					});
@@ -1130,6 +1133,7 @@ describe('subagents.control', () => {
 						executionSecretHash: 'historical',
 						selectedModel: thread.selectedModel,
 						reasoningEffort: thread.reasoningEffort,
+						completionProvider: thread.completionProvider,
 						fastMode: thread.fastMode,
 						completedAt: Date.now()
 					});
@@ -1227,12 +1231,12 @@ describe('subagents.control', () => {
 					.withIndex('by_threadId', (q) => q.eq('threadId', child.threadId))
 					.unique();
 
-				await ctx.db.patch('threadRecords', child.threadId, {
+				await ctx.db.patch('threadTranscriptStates', state!._id, {
 					contextSummary: 'Prior delegated work',
 					contextSummaryPartCount: 1
 				});
 
-				return state!;
+				return (await ctx.db.get('threadTranscriptStates', state!._id))!;
 			});
 
 			expect((await t.mutation(api.subagents.threadMonitorInfo, target)).transcript).toEqual({
