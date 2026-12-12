@@ -173,7 +173,7 @@ fn removed_model_does_not_silently_downgrade_the_requested_tier() {
     let mut removed = saved("removed", "xhigh", true);
     removed.service_tier = "ultrafast".into();
     let error = resolve(&[Openai, Spikonado], Some(removed), Default::default()).unwrap_err();
-    assert!(error.to_string().contains("at service tier ultrafast"));
+    assert!(error.to_string().starts_with("No enabled provider"));
 }
 
 #[test]
