@@ -22,9 +22,11 @@ import { deleteThread, deleteThreadDataBatch } from '@convex/lib/threadDeletion'
 import {
 	listDirectChildrenPage,
 	settleRoot,
+	snoozeRoot,
 	subtreeSummary,
 	threadAncestryIds,
-	unsettleRoot
+	unsettleRoot,
+	wakeRoot
 } from '@convex/lib/threadHierarchy';
 import {
 	rootThreadsPage,
@@ -111,6 +113,62 @@ export const unsettle = mutation({
 		}
 
 		await unsettleRoot(ctx, record);
+
+		return null;
+	}
+});
+
+export const snooze = mutation({
+	args: {
+		threadId: v.id('threadRecords'),
+		wakeAt: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const record = await getOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId);
+
+		if (!Number.isFinite(args.wakeAt) || args.wakeAt <= Date.now()) {
+			throw new Error('Choose a time in the future.');
+		}
+
+		if (!(await snoozeRoot(ctx, record, args.wakeAt))) {
+			throw new Error('Only unsettled threads that are not working can be snoozed.');
+		}
+
+		await ctx.scheduler.runAt(args.wakeAt, internal.threads.wakeSnoozed, args);
+
+		return null;
+	}
+});
+
+export const wake = mutation({
+	args: {
+		threadId: v.id('threadRecords')
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		await wakeRoot(ctx, await getOwnedThreadRecord(ctx.db, await getUserId(ctx), args.threadId));
+
+		return null;
+	}
+});
+
+/** Snoozing again or waking early leaves this timer behind, so it acts only on its own `wakeAt`. */
+export const wakeSnoozed = internalMutation({
+	args: {
+		threadId: v.id('threadRecords'),
+		wakeAt: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const root = await ctx.db.get('threadRecords', args.threadId);
+
+		if (root?.inbox?.state !== 'snoozed' || root.inbox.wakeAt !== args.wakeAt) return null;
+
+		await wakeRoot(ctx, root);
+		await ctx.db.patch('threadRecords', root._id, {
+			lastMessageAt: Math.max(root.lastMessageAt, Date.now())
+		});
 
 		return null;
 	}

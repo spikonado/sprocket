@@ -7,12 +7,7 @@ import {
 	formatQuestionContinuationPrompt,
 	normalizeQuestionAnswer
 } from '@convex/lib/agentQuestions';
-import {
-	INBOX_STATES,
-	storedInbox,
-	type InboxState,
-	type Settlement
-} from '@convex/lib/inboxState';
+import { INBOX_STATES, storedInbox, type Inbox, type InboxState } from '@convex/lib/inboxState';
 import { reasoningEffortIds, type SupportedReasoningEffort } from '@convex/lib/models';
 import type { TokenUsageTotals } from '@convex/lib/validators';
 import { fetchGatewayModelCatalog, type ModelCatalog } from '$lib/chat/model-catalog';
@@ -80,6 +75,16 @@ function reasoningEffort(effort: string): SupportedReasoningEffort {
 
 function byRecency(left: Thread, right: Thread) {
 	return right.lastMessageAt - left.lastMessageAt;
+}
+
+function wakeAt(thread: Thread) {
+	const inbox = storedInbox(thread);
+
+	return inbox.state === 'snoozed' ? inbox.wakeAt : 0;
+}
+
+function bySoonestWake(left: Thread, right: Thread) {
+	return wakeAt(left) - wakeAt(right);
 }
 
 function section(state: InboxState, rows: Thread[]): InboxSectionData {
@@ -183,16 +188,22 @@ export class DemoState implements Store<number> {
 			);
 
 			const grouped = Object.groupBy(roots, (thread) => this.#inboxState(thread));
+			grouped.snoozed?.sort(bySoonestWake);
 
 			return INBOX_STATES.map((state) => section(state, grouped[state] ?? []));
 		});
 	}
 
 	#inboxState(thread: Thread): InboxState {
+		const stored = storedInbox(thread).state;
+
+		// Fixture playback on open isn't a new run, so it doesn't wake a snoozed thread.
+		if (stored === 'snoozed') return stored;
+
 		const working =
 			thread.status === 'running' || this.treeSummary(thread._id).workingDescendantCount > 0;
 
-		return working ? 'working' : storedInbox(thread).state;
+		return working ? 'working' : stored;
 	}
 
 	children(threadId: string): Thread[] {
@@ -262,8 +273,23 @@ export class DemoState implements Store<number> {
 		}));
 	}
 
-	setInboxState(threadId: string, state: Settlement) {
-		this.#patch(threadId, { archivedAt: state === 'settled' ? Date.now() : undefined });
+	setInbox(threadId: string, inbox: Inbox) {
+		this.#patch(threadId, {
+			inbox,
+			archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
+		});
+	}
+
+	snooze(threadId: string, wakeAt: number) {
+		this.setInbox(threadId, { state: 'snoozed', wakeAt });
+
+		setTimeout(() => {
+			const record = this.record(threadId);
+			const inbox = record && storedInbox(record);
+
+			if (inbox?.state !== 'snoozed' || inbox.wakeAt !== wakeAt) return;
+			this.#patch(threadId, { inbox: { state: 'unsettled' }, lastMessageAt: Date.now() });
+		}, wakeAt - Date.now());
 	}
 
 	rename(threadId: string, title: string) {
@@ -294,6 +320,7 @@ export class DemoState implements Store<number> {
 	): Id<'threadRecords'> {
 		const id = threadId ?? this.#createThread(repositoryKey, text, model, effort);
 		this.#patch(id, { selectedModel: model, reasoningEffort: reasoningEffort(effort) });
+		this.#wakeRoot(id);
 		void this.#play(id, previewReply(text));
 
 		return id;
@@ -310,6 +337,7 @@ export class DemoState implements Store<number> {
 			text
 		});
 
+		this.#wakeRoot(threadId);
 		void this.#play(threadId, [
 			prompt(formatQuestionContinuationPrompt([{ question: run.question.question, answer }])),
 			...run.continueWith(answer)
@@ -413,6 +441,16 @@ export class DemoState implements Store<number> {
 
 	#descendants(threadId: string): string[] {
 		return this.children(threadId).flatMap((child) => [child._id, ...this.#descendants(child._id)]);
+	}
+
+	#wakeRoot(threadId: string) {
+		let root = this.record(threadId);
+
+		while (root?.parentThreadId) root = this.record(root.parentThreadId);
+
+		if (root && storedInbox(root).state === 'snoozed') {
+			this.setInbox(root._id, { state: 'unsettled' });
+		}
 	}
 
 	#threadTotals(threadId: string) {

@@ -269,11 +269,13 @@ export default defineSchema({
 			'lastMessageAt'
 		])
 		.index('by_parentThreadId_and_lastMessageAt', ['parentThreadId', 'lastMessageAt'])
-		// Only settled roots set `inbox.settledAt`, so other states sort by `lastMessageAt`.
+		// Only snoozed roots set `inbox.wakeAt` and only settled roots set `inbox.settledAt`,
+		// so each state sorts by its own field, then `lastMessageAt`.
 		.index('by_userId_parentThreadId_inbox', [
 			'userId',
 			'parentThreadId',
 			'inbox.state',
+			'inbox.wakeAt',
 			'inbox.settledAt',
 			'lastMessageAt'
 		])
@@ -282,6 +284,7 @@ export default defineSchema({
 			'parentThreadId',
 			'repositoryKey',
 			'inbox.state',
+			'inbox.wakeAt',
 			'inbox.settledAt',
 			'lastMessageAt'
 		])

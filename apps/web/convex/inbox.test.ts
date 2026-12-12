@@ -10,11 +10,13 @@ import {
 } from './test.setup';
 
 describe('thread inbox', () => {
-	it('lists each section across selected projects and keeps working threads in the legacy unsettled list', async () => {
+	it('lists each section across selected projects and keeps working and snoozed threads in the legacy unsettled list', async () => {
 		const t = initConvexTest();
 		const { asUser, subject, threadId } = await seedOwnedThread(t);
 		const second = await seedThreadRecord(t, subject, 'beta');
 		const working = await seedThreadRecord(t, subject, 'beta');
+		const wakesLater = await seedThreadRecord(t, subject, 'alpha');
+		const wakesSooner = await seedThreadRecord(t, subject, 'beta');
 		const excluded = await seedThreadRecord(t, subject, 'excluded');
 		await t.run(async (ctx) => {
 			await ctx.db.patch('threadRecords', threadId, { lastMessageAt: 10 });
@@ -22,6 +24,10 @@ describe('thread inbox', () => {
 			await ctx.db.patch('threadRecords', working, {
 				lastMessageAt: 15,
 				inbox: { state: 'working' }
+			});
+			await ctx.db.patch('threadRecords', wakesLater, { inbox: { state: 'snoozed', wakeAt: 200 } });
+			await ctx.db.patch('threadRecords', wakesSooner, {
+				inbox: { state: 'snoozed', wakeAt: 100 }
 			});
 			await ctx.db.patch('threadRecords', excluded, { lastMessageAt: 40 });
 		});
@@ -37,8 +43,14 @@ describe('thread inbox', () => {
 
 		expect(await list({ section: 'unsettled' })).toEqual([threadId]);
 		expect(await list({ section: 'working' })).toEqual([working]);
+		expect(await list({ section: 'snoozed' })).toEqual([wakesSooner, wakesLater]);
 		expect(await list({ section: 'settled' })).toEqual([second]);
-		expect(await list({ state: 'unsettled' })).toEqual([working, threadId]);
+		expect(await list({ state: 'unsettled' })).toEqual([
+			wakesLater,
+			wakesSooner,
+			working,
+			threadId
+		]);
 		expect(await list({ state: 'settled' })).toEqual([second]);
 	});
 
@@ -199,6 +211,7 @@ describe('thread inbox', () => {
 			(await asUser.query(api.threads.subtreeSummaryForThread, { threadId })).waitingForInput;
 
 		expect(await waitingForInput()).toBe(true);
+		await asUser.mutation(api.threads.snooze, { threadId, wakeAt: Date.now() + 60_000 });
 		await expect(asUser.mutation(api.threads.settle, { threadId })).rejects.toThrow('active work');
 		await asUser.mutation(api.agentRuntime.requestCancellation, { runId });
 		expect(await waitingForInput()).toBe(false);

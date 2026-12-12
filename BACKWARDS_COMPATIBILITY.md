@@ -178,7 +178,7 @@ Older completion parts keep tool invocation IDs only in `work.toolInvocations`. 
 
 Deploy the `inbox` indexes and listing switch only after `bunx convex run --prod --component migrations lib:getStatus` reports `migrations:backfillInbox` complete. Indexed listings cannot see roots without `inbox`.
 
-Released clients read `archivedAt` and pass `state` instead of `section` to `inbox:list`. Keep `archivedAt` in sync and include working threads in their unsettled list.
+Released clients read `archivedAt` and pass `state` instead of `section` to `inbox:list`. Keep `archivedAt` in sync and include working and snoozed threads in their unsettled list. Snoozed threads sort first in that list.
 
 Once those clients age out, drop the `state` argument, stop writing `archivedAt` and run a migration to unset it. When that migration finishes, remove the field, the `storedInbox` fallback and both migrations.
 

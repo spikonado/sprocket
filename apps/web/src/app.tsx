@@ -332,6 +332,8 @@ export default function App({
 	const regenerateThreadTitleRecord = useAction(api.threadTitles.regenerate);
 	const settleThreadRecord = useMutation(api.threads.settle);
 	const unsettleThreadRecord = useMutation(api.threads.unsettle);
+	const snoozeThreadRecord = useMutation(api.threads.snooze);
+	const wakeThreadRecord = useMutation(api.threads.wake);
 	const moveThreadRecord = useMutation(api.threads.moveToProject);
 	const deleteThreadRecord = useMutation(api.threads.remove);
 	const answerAgentQuestion = useMutation(api.agentQuestions.answer);
@@ -2550,6 +2552,12 @@ export default function App({
 							onRemoveProject={localApi ? removeProject : undefined}
 							onSettings={() => openSettings()}
 							onChange={changeInboxState}
+							onSnooze={async (thread, wakeAt) => {
+								await snoozeThreadRecord({ threadId: thread._id, wakeAt });
+							}}
+							onWake={async (thread) => {
+								await wakeThreadRecord({ threadId: thread._id });
+							}}
 							onRename={async (thread, title) => {
 								await renameThreadRecord({ threadId: thread._id, title });
 							}}

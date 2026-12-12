@@ -3,6 +3,7 @@ import { v, type Infer } from 'convex/values';
 export const vInbox = v.union(
 	v.object({ state: v.literal('unsettled') }),
 	v.object({ state: v.literal('working') }),
+	v.object({ state: v.literal('snoozed'), wakeAt: v.number() }),
 	v.object({ state: v.literal('settled'), settledAt: v.number() })
 );
 
