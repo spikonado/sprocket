@@ -10,7 +10,7 @@ use sprocket_workspace::github::status::GitHubStatus;
 use sprocket_workspace::github::{self, GitHubSettings, PUBLIC_HOST, gh_command};
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
-use crate::integration::Installer;
+use crate::integration::Software;
 use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall};
 
 const FILE_NAME: &str = "github-settings.json";
@@ -92,7 +92,7 @@ impl GitHubIntegration {
         let github = Arc::clone(self);
         let signed_in_host = host.to_string();
         self.sign_ins
-            .start(host, command, move |result| async move {
+            .start(host, vec![command], false, move |result| async move {
                 if result.is_ok()
                     && let Err(error) = github.remember_host(&signed_in_host, true).await
                 {
@@ -105,8 +105,13 @@ impl GitHubIntegration {
         self.sign_ins.cancel(host)
     }
 
-    pub async fn sign_out(&self, host: &str) -> anyhow::Result<()> {
-        let mut command = gh_command(&["auth", "logout", "--hostname", host]);
+    /// Signs out `user`, which gh needs when the host has more than one account.
+    pub async fn sign_out(&self, host: &str, user: Option<&str>) -> anyhow::Result<()> {
+        let mut args = vec!["auth", "logout", "--hostname", host];
+        if let Some(user) = user {
+            args.extend(["--user", user]);
+        }
+        let mut command = gh_command(&args);
         let output =
             tokio::time::timeout(SIGN_OUT_TIMEOUT, command.stderr(Stdio::piped()).output())
                 .await
@@ -133,6 +138,14 @@ impl GitHubIntegration {
         })
         .await
     }
+
+    async fn signed_in(&self) -> bool {
+        github::status::status()
+            .await
+            .hosts
+            .iter()
+            .any(|host| host.enabled && host.login.is_some())
+    }
 }
 
 fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
@@ -143,26 +156,32 @@ fn read(path: &Path) -> anyhow::Result<GitHubSettings> {
     }
 }
 
-/// The host installs `gh` like its other tools, so this integration only signs in.
-impl Installer for GitHubIntegration {
+/// The host keeps `gh` installed for git, so this integration counts as installed once
+/// `gh` is signed in to a GitHub host, and uninstalling signs it out.
+impl Software for GitHubIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move {
             match self.gh.install_state().await {
-                ToolInstall::NotInstalled | ToolInstall::Installing => SoftwareState::Installing,
-                ToolInstall::Installed => SoftwareState::Installed,
+                ToolInstall::Installing => SoftwareState::Installing,
                 ToolInstall::Failed { error } => SoftwareState::Retry { error },
+                // A gh account on a host the user turned off still counts, so its switch stays
+                // reachable.
+                ToolInstall::Installed
+                    if github::status::cli_accounts()
+                        .await
+                        .is_ok_and(|accounts| !accounts.is_empty())
+                        || self.signed_in().await =>
+                {
+                    SoftwareState::Installed
+                }
+                ToolInstall::Installed | ToolInstall::NotInstalled => SoftwareState::NotInstalled,
             }
         })
     }
 
     fn ready(&self) -> BoxFuture<'_, bool> {
         Box::pin(async move {
-            self.gh.install_state().await == ToolInstall::Installed
-                && github::status::status()
-                    .await
-                    .hosts
-                    .iter()
-                    .any(|host| host.enabled && host.login.is_some())
+            self.gh.install_state().await == ToolInstall::Installed && self.signed_in().await
         })
     }
 
@@ -171,6 +190,25 @@ impl Installer for GitHubIntegration {
             crate::gh_install::executable(&self.gh)
                 .is_file()
                 .then(|| self.gh.version().to_string())
+        })
+    }
+
+    fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(self.gh.ensure_installed())
+    }
+
+    fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(async move {
+            self.sign_ins.cancel_all().await;
+            for (host, login) in github::status::cli_accounts().await? {
+                self.sign_out(&host, Some(&login)).await?;
+            }
+            ensure!(
+                !self.signed_in().await,
+                "GitHub is still signed in through GH_TOKEN, GITHUB_TOKEN or an Enterprise token \
+                 set where Sprocket runs. Remove it there to uninstall GitHub."
+            );
+            Ok(())
         })
     }
 }

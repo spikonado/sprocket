@@ -9,6 +9,12 @@ import {
 	type FormattedRunError
 } from '$lib/chat/provider-errors';
 
+const NOTICE_SLOTS = ['auth', 'error', 'run', 'catalog'] as const;
+
+type NoticeSlot = (typeof NOTICE_SLOTS)[number];
+
+const ACTION_CLASS = 'h-8 shrink-0 px-4 text-xs';
+
 type Props = {
 	error: string | null;
 	authError?: {
@@ -36,48 +42,80 @@ export default function ConversationNotices({
 	onRetryCatalog,
 	onOpenProviderSettings
 }: Props) {
-	const formattedError = error ? formatRunError(error) : null;
-	const formattedRunError = runError && runError !== error ? formatRunError(runError) : null;
+	const current: Record<NoticeSlot, string | null> = {
+		auth: authError?.message ?? null,
+		error,
+		run: runError,
+		catalog: catalogError ? 'catalog' : null
+	};
+
+	// A dismissal covers one occurrence: it ends once that notice clears or changes, so the
+	// same failure shows again the next time it happens.
+	const [dismissed, setDismissed] = useState<Partial<Record<NoticeSlot, string>>>({});
+
+	useEffect(() => {
+		setDismissed((previous) => {
+			const slots = NOTICE_SLOTS.filter(
+				(slot) => previous[slot] !== undefined && previous[slot] !== current[slot]
+			);
+
+			if (slots.length === 0) return previous;
+
+			const next = { ...previous };
+
+			for (const slot of slots) delete next[slot];
+
+			return next;
+		});
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- `current` is rebuilt from these each render.
+	}, [current.auth, current.error, current.run, current.catalog]);
+
+	const visible = (slot: NoticeSlot) => current[slot] !== null && dismissed[slot] !== current[slot];
+
+	const dismiss = (slot: NoticeSlot) => () => {
+		const value = current[slot];
+
+		if (value !== null) setDismissed((previous) => ({ ...previous, [slot]: value }));
+	};
+
+	const formattedError = error && visible('error') ? formatRunError(error) : null;
+
+	const formattedRunError =
+		runError && runError !== error && visible('run') ? formatRunError(runError) : null;
 
 	return (
 		<>
-			{authError ? (
+			{authError && visible('auth') ? (
 				<ComposerNotice
-					title="Session unavailable"
-					tone="error"
 					action={<RetryButton retrying={authError.retrying} onRetry={authError.onRetry} />}
+					onDismiss={dismiss('auth')}
 				>
 					{authError.message}
 				</ComposerNotice>
 			) : null}
 			{formattedError ? (
-				<FormattedErrorNotice
-					formatted={
-						formattedError.category === 'generic'
-							? { ...formattedError, title: 'Something went wrong', tone: 'error' }
-							: formattedError
-					}
+				<RunErrorNotice
+					formatted={formattedError}
 					onOpenProviderSettings={onOpenProviderSettings}
+					onDismiss={dismiss('error')}
 				/>
 			) : null}
 			{formattedRunError ? (
-				<FormattedErrorNotice
+				<RunErrorNotice
 					formatted={formattedRunError}
 					onOpenProviderSettings={onOpenProviderSettings}
+					onDismiss={dismiss('run')}
 				/>
 			) : null}
 			{reconnecting ? (
-				<ComposerNotice title="Reconnecting" tone="status">
-					Reconnecting to conversation history.
-				</ComposerNotice>
+				<ComposerNotice tone="status">Reconnecting to conversation history…</ComposerNotice>
 			) : syncing ? (
 				<HistoryLoadingNotice />
 			) : null}
-			{catalogError ? (
+			{catalogError && visible('catalog') ? (
 				<ComposerNotice
-					title="Models unavailable"
-					tone="error"
 					action={<RetryButton retrying={catalogLoading} onRetry={onRetryCatalog} />}
+					onDismiss={dismiss('catalog')}
 				>
 					{CATALOG_UNAVAILABLE_MESSAGE}
 				</ComposerNotice>
@@ -86,55 +124,48 @@ export default function ConversationNotices({
 	);
 }
 
-function FormattedErrorNotice({
+function RunErrorNotice({
 	formatted,
-	onOpenProviderSettings
+	onOpenProviderSettings,
+	onDismiss
 }: {
 	formatted: FormattedRunError;
 	onOpenProviderSettings?: () => void;
+	onDismiss: () => void;
 }) {
 	const action =
-		formatted.showProviderSettingsAction && onOpenProviderSettings ? (
-			<Button variant="outline" className="h-8 px-3" onclick={onOpenProviderSettings}>
-				Open provider settings
+		formatted.action === 'provider_settings' && onOpenProviderSettings ? (
+			<Button variant="outline" className={ACTION_CLASS} onclick={onOpenProviderSettings}>
+				Open settings
+			</Button>
+		) : formatted.action === 'provider_docs' ? (
+			<Button
+				variant="outline"
+				className={ACTION_CLASS}
+				href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+				newTab
+			>
+				Learn more
 			</Button>
 		) : undefined;
 
 	return (
-		<ComposerNotice title={formatted.title} tone={formatted.tone} action={action}>
+		<ComposerNotice action={action} onDismiss={onDismiss}>
+			<LinkedText text={formatted.message} />
 			{formatted.entries ? (
-				<ul className="mt-1 space-y-1.5">
+				<ul className="text-muted-foreground mt-1 space-y-1">
 					{formatted.entries.map((entry, index) => (
 						<li key={`${entry.label}-${index}`} className="flex items-start gap-2">
 							{entry.provider ? (
 								<ProviderLogo provider={entry.provider} className="mt-0.5 size-3.5 shrink-0" />
 							) : null}
 							<span className="min-w-0 flex-1">
-								<span className="font-medium">{entry.label}:</span>{' '}
+								<span className="text-foreground">{entry.label}:</span>{' '}
 								<LinkedText text={entry.message} />
 							</span>
 						</li>
 					))}
 				</ul>
-			) : (
-				<LinkedText text={formatted.message} />
-			)}
-			{formatted.showDocsLink ? (
-				<>
-					{formatted.entries ? null : ' '}
-					<a
-						href="https://usesprocket.dev/docs/use/models-and-providers#providers"
-						target="_blank"
-						rel="noreferrer"
-						className={
-							formatted.entries
-								? 'mt-1.5 inline-block underline underline-offset-2'
-								: 'underline underline-offset-2'
-						}
-					>
-						Learn more
-					</a>
-				</>
 			) : null}
 		</ComposerNotice>
 	);
@@ -142,7 +173,7 @@ function FormattedErrorNotice({
 
 function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
 	return (
-		<Button variant="outline" className="h-8 px-3" disabled={retrying} onclick={onRetry}>
+		<Button variant="outline" className={ACTION_CLASS} disabled={retrying} onclick={onRetry}>
 			{retrying ? 'Retrying…' : 'Retry'}
 		</Button>
 	);
@@ -182,8 +213,6 @@ function HistoryLoadingNotice() {
 	}, []);
 
 	return visible ? (
-		<ComposerNotice title="Loading history" tone="status">
-			Conversation history is still loading. You can send a prompt while it loads.
-		</ComposerNotice>
+		<ComposerNotice tone="status">Loading history. You can send a prompt meanwhile.</ComposerNotice>
 	) : null;
 }

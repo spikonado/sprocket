@@ -5,6 +5,7 @@ import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
+	IntegrationSetupState,
 	LocalApi,
 	McpConnector
 } from '$lib/types/sprocket';
@@ -15,16 +16,17 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function kicad(overrides: Partial<IntegrationBundleStatus> = {}): IntegrationBundleStatus {
+function kicad(
+	setup: IntegrationSetupState = { state: 'notInstalled' },
+	version: string | null = null
+): IntegrationBundleStatus {
 	return {
 		id: 'kicad',
 		name: 'KiCad',
 		description: 'Design PCBs',
-		state: 'notInstalled',
-		error: null,
 		updateAvailable: false,
-		version: null,
-		...overrides
+		version,
+		...setup
 	};
 }
 
@@ -68,13 +70,15 @@ function mount(
 				userId="user-a"
 				localApi={{
 					fetchIntegrationBundles,
+					fetchIntegrationBundle: async (userId, id) =>
+						(await fetchIntegrationBundles(userId)).find((bundle) => bundle.id === id) ?? kicad(),
 					installIntegration,
 					uninstallIntegration,
+					submitIntegrationCode: unused,
+					cancelIntegrationSignIn: unused,
 					fetchGitHubStatus: unused,
-					fetchVercelStatus: unused,
 					updateGitHubSettings: unused,
 					signOutGitHub: unused,
-					signOutVercel: unused,
 					fetchConnectorSignIn: unused,
 					startConnectorSignIn: unused,
 					cancelConnectorSignIn: unused,
@@ -104,29 +108,35 @@ async function openAvailable(name: string) {
 	await act(async () => fireEvent.click(button));
 }
 
-it('keeps account enablement separate from installing and uninstalling software', async () => {
+it('enables a disabled integration on install and keeps the preference after uninstall', async () => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 	let installed = false;
 
-	const calls = mount(async () => [
-		kicad(installed ? { state: 'installed', version: '10.0.1' } : {})
-	]);
+	const calls = mount(
+		async () => [installed ? kicad({ state: 'installed' }, '10.0.1') : kicad()],
+		{},
+		[{ id: 'built-in:kicad', enabled: false }]
+	);
 
 	await openAvailable('KiCad');
-	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-
-	await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Install' })));
+	expect(screen.queryByRole('switch', { name: 'Enable KiCad' })).toBeNull();
+	const install = await screen.findByRole('button', { name: 'Install' });
+	await waitFor(() => expect(install).toHaveProperty('disabled', false));
+	await act(async () => fireEvent.click(install));
+	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'built-in:kicad', enabled: true });
 	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
-	expect(
-		(await screen.findByRole<HTMLButtonElement>('button', { name: 'Installing…' })).disabled
-	).toBe(true);
+	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
+		'disabled',
+		true
+	);
 	installed = true;
 	await act(() => vi.advanceTimersByTimeAsync(2000));
+	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
+
 	installed = false;
-	fireEvent.click(await screen.findByRole('button', { name: 'Uninstall' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Uninstall' }));
 	expect(calls.uninstallIntegration).toHaveBeenCalledWith('user-a', 'kicad');
 	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
-	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
 	expect(calls.setEnabled).toHaveBeenCalledTimes(1);
 
 	fireEvent.click(screen.getByRole('button', { name: 'Back to integrations' }));
@@ -134,28 +144,8 @@ it('keeps account enablement separate from installing and uninstalling software'
 	expect(await within(list).findByRole('button', { name: /^KiCad/ })).toBeTruthy();
 });
 
-it('enables a disabled integration when installing it', async () => {
-	const calls = mount(async () => [kicad()], {}, [{ id: 'built-in:kicad', enabled: false }]);
-	await openAvailable('KiCad');
-	expect(await screen.findByRole('switch', { name: 'Enable KiCad', checked: false })).toBeTruthy();
-	const install = await screen.findByRole('button', { name: 'Install' });
-	await waitFor(() => expect(install).toHaveProperty('disabled', false));
-	await act(async () => fireEvent.click(install));
-	expect(calls.installIntegration).toHaveBeenCalledWith('user-a', 'kicad');
-	expect(await screen.findByRole('button', { name: 'Installing…' })).toHaveProperty(
-		'disabled',
-		true
-	);
-	expect(screen.getByRole('switch', { name: 'Enable KiCad', checked: true })).toBeTruthy();
-	expect(calls.setEnabled).toHaveBeenCalledWith({ id: 'built-in:kicad', enabled: true });
-});
-
 it('waits for account preferences and preserves them when saving fails', async () => {
-	const { client } = mount(
-		async () => [kicad({ state: 'failed', error: 'Not enough disk space.' })],
-		{},
-		null
-	);
+	const { client } = mount(async () => [kicad({ state: 'installed' }, '10.0.1')], {}, null);
 
 	client.handleMutation(api.integrations.setEnabled, async () => {
 		throw new Error('Account unavailable.');
@@ -167,8 +157,7 @@ it('waits for account preferences and preserves them when saving fails', async (
 		true
 	);
 	await openIntegration('KiCad');
-	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
-	expect(screen.getByText('Not enough disk space.')).toBeTruthy();
+	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
 	const enable = screen.getByRole('switch', { name: 'Enable KiCad' });
 	expect(enable).toHaveProperty('disabled', true);
 	await act(async () =>
@@ -212,31 +201,60 @@ it('saves an MCP tool permission and reverts it when the save fails', async () =
 	expect(within(control).getByRole('button', { name: 'Enabled', pressed: true })).toBeTruthy();
 });
 
-it('renders a hybrid integration once and exposes both remote MCP and CLI actions', async () => {
-	const supabaseBundle = (state: IntegrationBundleStatus['state']): IntegrationBundleStatus => ({
-		id: 'supabase',
-		name: 'Supabase',
-		description: 'Manage Supabase projects and databases.',
-		state,
-		error: null,
+it('signs in right after installing, with a pasted code, and reports a failed sign-in', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	vi.spyOn(window, 'open').mockReturnValue(null);
+
+	const googleCloud = (setup: IntegrationSetupState): IntegrationBundleStatus => ({
+		id: 'google-cloud',
+		name: 'Google Cloud',
+		description: 'Deploy Google Cloud services.',
 		updateAvailable: false,
-		version: state === 'installed' ? '3.5.0' : null
+		version: setup.state === 'installed' ? '550.0.0' : null,
+		...setup
 	});
 
-	const installIntegration = vi.fn<LocalApi['installIntegration']>(async () =>
-		supabaseBundle('installed')
+	const waiting = googleCloud({
+		state: 'signingIn',
+		url: 'https://accounts.google.com/o/oauth2/auth',
+		code: null,
+		acceptsCode: true
+	});
+
+	let status = googleCloud({ state: 'notInstalled' });
+
+	const submitIntegrationCode = vi.fn<LocalApi['submitIntegrationCode']>(async () => {
+		status = googleCloud({ state: 'failed', error: 'Invalid authorization code.' });
+
+		return status;
+	});
+
+	mount(async () => [status], {
+		fetchIntegrationBundle: async () => status,
+		installIntegration: async () => {
+			status = waiting;
+
+			return status;
+		},
+		submitIntegrationCode
+	});
+
+	await openAvailable('Google Cloud');
+	const buttons = await screen.findAllByRole('button', { name: /Install|Sign in/ });
+	expect(buttons.map((button) => button.textContent)).toEqual(['Install']);
+	await act(async () => fireEvent.click(buttons[0]));
+
+	expect(await screen.findByRole('button', { name: 'Signing in…' })).toHaveProperty(
+		'disabled',
+		true
 	);
+	fireEvent.change(screen.getByLabelText('Paste the code from accounts.google.com'), {
+		target: { value: '4/0Ab-code' }
+	});
+	await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue' })));
+	expect(submitIntegrationCode).toHaveBeenCalledWith('user-a', 'google-cloud', '4/0Ab-code');
 
-	mount(async () => [supabaseBundle('notInstalled')], { installIntegration });
-
-	const available = screen.getByRole('list', { name: 'Available integrations' });
-	const matches = await within(available).findAllByRole('button', { name: /^Supabase/ });
-	expect(matches).toHaveLength(1);
-
-	await act(async () => fireEvent.click(matches[0]));
-	expect(await screen.findAllByRole('button', { name: 'Install' })).toHaveLength(2);
-
-	await act(async () => fireEvent.click(screen.getAllByRole('button', { name: 'Install' })[0]));
-	expect(installIntegration).toHaveBeenCalledWith('user-a', 'supabase');
-	expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+	await act(() => vi.advanceTimersByTimeAsync(2000));
+	expect(await screen.findByRole('button', { name: 'Install' })).toBeTruthy();
+	expect(screen.getByRole('alert').textContent).toBe('Invalid authorization code.');
 });

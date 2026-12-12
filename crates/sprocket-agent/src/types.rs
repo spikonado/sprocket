@@ -202,6 +202,19 @@ pub struct ChatGptAccess {
     pub expires_at: u64,
 }
 
+/// The saved ChatGPT connection can't authorize requests until the user acts: reconnects, waits
+/// out a refresh backoff, or starts a new run after switching accounts. Runs report it to the
+/// user, never to error tracking.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ChatGptConnectionUnavailable(pub String);
+
+/// The host dropped the ChatGPT session because a token refresh could not finish safely. The
+/// user reconnects like for [`ChatGptConnectionUnavailable`], but this one is reported as a fault.
+#[derive(Debug, thiserror::Error)]
+#[error("ChatGPT refresh could not be completed safely. Reconnect locally in Settings.")]
+pub struct ChatGptSessionDisconnected;
+
 pub trait ChatGptCredentials: Send + Sync {
     /// Session generation, not the saved-account selector ID. Switches and reconnects must change it.
     fn connection(&self) -> tokio::sync::watch::Receiver<Option<String>>;

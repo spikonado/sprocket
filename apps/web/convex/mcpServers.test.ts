@@ -291,6 +291,34 @@ describe('remote MCP servers', () => {
 		expect(await t.run((ctx) => ctx.db.query('mcpOAuthStates').collect())).toEqual([]);
 	});
 
+	it('uninstalls a server whose first sign-in fails, but keeps a connected or reinstalled one', async () => {
+		stubVault(oauthServer({ client_id_metadata_document_supported: true }).handler);
+		const t = initConvexTest();
+		const asUser = t.withIdentity({ subject: USER });
+		await seedServer(t, 'linear');
+		await seedServer(t, 'notion', 'connected');
+		const denied = (await startOAuth(t, 'linear')).get('state')!;
+		const rejected = (await startOAuth(t, 'notion')).get('state')!;
+
+		expect((await t.fetch(`/oauth/mcp/callback?state=${denied}&iss=${ISSUER}`)).status).toBe(400);
+		expect(
+			(await t.fetch(`/oauth/mcp/callback?state=${rejected}&code=bad&iss=${ISSUER}`)).status
+		).toBe(502);
+
+		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([
+			expect.objectContaining({ integrationId: 'notion', status: 'connected' })
+		]);
+
+		await seedServer(t, 'linear');
+		const stale = (await startOAuth(t, 'linear')).get('state')!;
+		await asUser.action(api.mcpServers.remove, { integrationId: 'linear' });
+		await seedServer(t, 'linear');
+		expect((await t.fetch(`/oauth/mcp/callback?state=${stale}&iss=${ISSUER}`)).status).toBe(400);
+		expect(await asUser.query(api.mcpServers.listMine, {})).toContainEqual(
+			expect.objectContaining({ integrationId: 'linear', status: 'needs_auth' })
+		);
+	});
+
 	describe('issueCredential', () => {
 		async function seedExpiredToken(onToken: TokenHandler) {
 			const vault = stubVault(oauthServer({}, onToken).handler);

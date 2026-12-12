@@ -1,29 +1,42 @@
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type Props = {
-	title: string;
 	children: ReactNode;
-	tone?: 'error' | 'warning' | 'status';
+	tone?: 'error' | 'status';
 	action?: ReactNode;
+	onDismiss?: () => void;
 };
 
-export default function ComposerNotice({ title, children, tone = 'warning', action }: Props) {
+/** A notice above the composer: the message, then what the user can do about it. */
+export default function ComposerNotice({ children, tone = 'error', action, onDismiss }: Props) {
+	const Icon = tone === 'status' ? LoaderCircle : CircleAlert;
+
 	return (
 		<div
-			className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-3 ${
-				tone === 'error'
-					? 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-200'
-					: 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200'
-			}`}
+			className="border-border bg-surface/80 flex items-center gap-3 rounded-xl border px-3.5 py-2.5"
 			role={tone === 'status' ? 'status' : 'alert'}
 		>
-			<CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-			<div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-				<p className="text-[13px] leading-5">{title}</p>
-				<div className="text-[12.5px] leading-5 whitespace-pre-line opacity-90">{children}</div>
-				{action ? <div className="mt-2">{action}</div> : null}
+			<Icon
+				className={`size-4 shrink-0 ${
+					tone === 'status' ? 'text-muted-foreground animate-spin' : 'text-rose-500'
+				}`}
+				aria-hidden="true"
+			/>
+			<div className="text-foreground min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]">
+				{children}
 			</div>
+			{action}
+			{onDismiss ? (
+				<button
+					type="button"
+					className="text-muted-foreground hover:text-foreground hover:bg-hover-fill -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition"
+					aria-label="Dismiss"
+					onClick={onDismiss}
+				>
+					<X className="size-3.5" aria-hidden="true" />
+				</button>
+			) : null}
 		</div>
 	);
 }

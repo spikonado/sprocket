@@ -22,17 +22,29 @@ impl ProviderErrorKind {
         matches!(self, Self::Unavailable)
     }
 
-    pub(crate) fn is_expected_user_error(self) -> bool {
-        matches!(
-            self,
-            Self::Authentication
-                | Self::Billing
-                | Self::RateLimit
-                | Self::Permission
-                | Self::ModelUnavailable
-                | Self::ContextLength
-                | Self::ContentPolicy
-        )
+    /// The provider rejected a request Sprocket built, which only a code change fixes. Every other
+    /// kind is a state of the user's account, the conversation, or the provider's service.
+    pub(crate) fn is_sprocket_fault(self) -> bool {
+        matches!(self, Self::InvalidRequest)
+    }
+
+    /// Another provider would get the same conversation and refuse it the same way.
+    pub(crate) fn follows_the_request(self) -> bool {
+        matches!(self, Self::ContextLength | Self::ContentPolicy)
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Authentication => "authentication",
+            Self::Billing => "billing",
+            Self::RateLimit => "rate_limit",
+            Self::Permission => "permission",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ContextLength => "context_length",
+            Self::ContentPolicy => "content_policy",
+            Self::Unavailable => "unavailable",
+            Self::InvalidRequest => "invalid_request",
+        }
     }
 }
 
@@ -45,15 +57,28 @@ pub(crate) struct ClassifiedProviderError {
     pub(crate) should_retry: Option<bool>,
 }
 
+impl ClassifiedProviderError {
+    /// Whether Sprocket caused the failure: it built a request the provider rejected, or it
+    /// dropped a ChatGPT session on a refresh it could not finish safely.
+    pub(crate) fn is_sprocket_fault(&self) -> bool {
+        self.kind.is_sprocket_fault()
+            || self.code.as_deref() == Some(crate::chatgpt::SESSION_DISCONNECTED_CODE)
+    }
+}
+
 const CURATED_PASSTHROUGH_CODES: &[&str] = &[
     crate::claude_code::USAGE_LIMIT_CODE,
     crate::claude_code::ERROR_CODE,
     crate::muse::USAGE_LIMIT_CODE,
     crate::muse::ERROR_CODE,
     crate::gateway::AT_CAPACITY_CODE,
+    crate::chatgpt::CONNECTION_UNAVAILABLE_CODE,
+    crate::chatgpt::SESSION_DISCONNECTED_CODE,
 ];
 
 const AUTH_CODES: &[&str] = &[
+    crate::chatgpt::CONNECTION_UNAVAILABLE_CODE,
+    crate::chatgpt::SESSION_DISCONNECTED_CODE,
     "invalid_api_key",
     "authentication_error",
     "authentication",
@@ -502,8 +527,28 @@ pub(crate) fn is_transient_server_failure(response: &rig::ProviderResponseError)
     classified.kind.is_transient_server_failure()
 }
 
-pub(crate) fn is_expected_provider_error(response: &rig::ProviderResponseError) -> bool {
-    classify_response(response).is_some_and(|classified| classified.kind.is_expected_user_error())
+/// Classifies a failure anywhere in Rig's error shapes. Rig's reports drop typed sources, so
+/// a failure classifies only through the provider reply or machine code it preserved.
+pub(crate) fn classify_error(
+    error: &(dyn std::error::Error + 'static),
+) -> Option<ClassifiedProviderError> {
+    if let Some(response) = crate::stream_recovery::provider_response(error) {
+        return classify_response(response);
+    }
+    let report = match error.downcast_ref::<rig::completion::PromptError>() {
+        Some(rig::completion::PromptError::Report(report)) => report,
+        _ => error.downcast_ref::<rig::ErrorReport>()?,
+    };
+    let code = report.code.clone()?;
+    Some(ClassifiedProviderError {
+        kind: classify_by_specific_code(&code)?,
+        code: Some(code),
+        message: None,
+        status: report
+            .http_status
+            .and_then(|status| StatusCode::from_u16(status).ok()),
+        should_retry: None,
+    })
 }
 
 fn looks_like_markup_or_json(text: &str) -> bool {

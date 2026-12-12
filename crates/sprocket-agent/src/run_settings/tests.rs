@@ -173,7 +173,10 @@ fn removed_model_does_not_silently_downgrade_the_requested_tier() {
     let mut removed = saved("removed", "xhigh", true);
     removed.service_tier = "ultrafast".into();
     let error = resolve(&[Openai, Spikonado], Some(removed), Default::default()).unwrap_err();
-    assert!(error.to_string().contains("at service tier ultrafast"));
+    assert_eq!(
+        error.to_string(),
+        "No enabled provider offers this model at the ultrafast service tier."
+    );
 }
 
 #[test]
@@ -227,10 +230,9 @@ fn unsupported_explicit_choices_fail() {
             .ends_with("choose one of: default, pro, gpt")
     );
     let unserved = resolve(&[Chatgpt], None, model("default")).unwrap_err();
-    assert!(
-        unserved
-            .to_string()
-            .contains("no enabled provider offers default")
+    assert_eq!(
+        unserved.to_string(),
+        "No enabled provider offers this model."
     );
 
     let reasoning = SettingsOverrides {

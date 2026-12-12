@@ -8,15 +8,16 @@ use rig::agent::{
 };
 use rig::completion::{FinishReason, PromptError, ToolDefinition};
 use rig::effect::{EffectId, EffectKind};
-use rig::error::ErrorKind;
 use rig::message::AssistantContent;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sprocket_convex::{ConvexErrorCode, convex_error_code};
 
-use crate::chatgpt::ChatGptNotConnected;
 use crate::provider::ProviderFailures;
-use crate::types::{CompletionProvider, ContextBudget};
+use crate::provider_error::{ClassifiedProviderError, classify_error};
+use crate::secret_redaction::redact_secrets;
+use crate::stream_recovery::is_provider_failure;
+use crate::types::{ChatGptConnectionUnavailable, CompletionProvider, ContextBudget};
 use crate::usage::{ModelCallUsage, UsageSource};
 
 #[derive(Clone)]
@@ -200,6 +201,7 @@ struct ModelCall<'a> {
     cost_usd: Option<f64>,
     finish_reason: Option<&'a FinishReason>,
     error: Option<String>,
+    classified: Option<ClassifiedProviderError>,
     context_handoff: bool,
     provider_fallback: bool,
 }
@@ -274,6 +276,8 @@ impl GenerationTracker {
         }
     }
 
+    /// A failure that is Sprocket's fault goes to error tracking here, even when a retry or
+    /// another provider recovers the run.
     pub(crate) fn capture_failure(
         &self,
         source: &UsageSource,
@@ -283,11 +287,15 @@ impl GenerationTracker {
         error: &PromptError,
     ) {
         let mut call = ModelCall {
-            error: Some(error.to_string()),
+            error: Some(redact_secrets(&error.to_string())),
+            classified: classify_error(error),
             usage,
             cost_usd: usage.and_then(|usage| source.cost_usd(usage)),
             ..self.model_call(source, reasoning_effort, context_handoff)
         };
+        if is_reportable_model_failure(error, call.classified.as_ref()) {
+            self.capture_model_failure(&call, error);
+        }
         let Some((turn, pending)) = self.state.lock().ok().and_then(|mut state| {
             let turn = state.in_flight_turn.take()?;
             if call.usage.is_some() {
@@ -357,6 +365,7 @@ impl GenerationTracker {
             cost_usd: None,
             finish_reason: None,
             error: None,
+            classified: None,
             context_handoff,
             provider_fallback: source.provider != self.initial_provider,
         }
@@ -393,6 +402,34 @@ impl GenerationTracker {
             "model_call",
             model_call_properties(call, started_at, first_token_at),
         )
+    }
+
+    fn capture_model_failure(&self, call: &ModelCall<'_>, error: &PromptError) {
+        let exception = ProviderRequestFailed {
+            provider: call.provider,
+            message: call.error.clone().unwrap_or_default(),
+        };
+        let mut options = posthog_rs::CaptureExceptionOptions::new()
+            .distinct_id(self.user_id.as_str())
+            .fingerprint(model_failure_fingerprint(call, error));
+        let mut properties = model_call_properties(call, None, None);
+        properties.insert("run_id".to_string(), json!(self.run_id));
+        properties.insert("thread_id".to_string(), json!(self.thread_id));
+        if let Some(session_id) = &self.session_id {
+            properties.insert("$session_id".to_string(), json!(session_id));
+        }
+        for (key, value) in properties {
+            match options.property(key, value) {
+                Ok(next) => options = next,
+                Err(_) => return,
+            }
+        }
+        // Hooks run inside the agent's runtime; a caller without one has nowhere to send it.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                let _ = posthog_rs::capture_exception_with(&exception, options).await;
+            });
+        }
     }
 
     fn capture_tool_call(&self, name: &str, pending: PendingTool, event: &OutcomeEvent<'_>) {
@@ -570,6 +607,14 @@ fn model_call_properties(
     set("stop_reason", to_json(call.finish_reason));
     set("is_error", json!(call.error.is_some()));
     set("error", json!(call.error));
+    if let Some(classified) = &call.classified {
+        set("error_kind", json!(classified.kind.as_str()));
+        set("error_code", json!(classified.code));
+        set(
+            "http_status",
+            json!(classified.status.map(|status| status.as_u16())),
+        );
+    }
     set("provider_fallback", json!(call.provider_fallback));
     set("context_handoff", json!(call.context_handoff));
     if let Some(started_at) = started_at {
@@ -624,14 +669,74 @@ fn handoff_properties(
         .collect()
 }
 
-fn is_reportable_run_failure(error: &anyhow::Error) -> bool {
+/// Provider failures that aren't Sprocket's fault are states the user sees in the conversation;
+/// `model_call` events count them by `error_kind`. A transport failure Rig may retry is noise.
+fn is_reportable_model_failure(
+    error: &PromptError,
+    classified: Option<&ClassifiedProviderError>,
+) -> bool {
+    if !is_provider_failure(error) {
+        return false;
+    }
+    match classified {
+        Some(classified) => classified.is_sprocket_fault(),
+        None => !is_retryable(error),
+    }
+}
+
+/// Rig retries transport trouble; an unclassified failure it would not retry, such as a reply
+/// Sprocket could not parse, is Sprocket's to fix.
+fn is_retryable(error: &PromptError) -> bool {
+    match error {
+        PromptError::Provider(error) => error.is_retryable(),
+        PromptError::Report(report) => report.retryable,
+        _ => false,
+    }
+}
+
+/// Groups by what failed, never by message text, which carries reset times and request IDs.
+fn model_failure_fingerprint(call: &ModelCall<'_>, error: &PromptError) -> String {
+    let cause = match &call.classified {
+        Some(classified) => format!(
+            "{}/{}",
+            classified.kind.as_str(),
+            classified.code.as_deref().unwrap_or("-")
+        ),
+        None => match error {
+            PromptError::Provider(error) => format!("{:?}", error.kind()),
+            PromptError::Report(report) => format!("{:?}", report.kind),
+            _ => "other".to_string(),
+        },
+    };
+    format!("provider_failure/{}/{cause}", call.provider.as_str())
+}
+
+/// PostHog names an issue after the captured error's type.
+#[derive(Debug)]
+struct ProviderRequestFailed {
+    provider: CompletionProvider,
+    message: String,
+}
+
+impl std::fmt::Display for ProviderRequestFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.provider.label(), self.message)
+    }
+}
+
+impl std::error::Error for ProviderRequestFailed {}
+
+/// Whether a failed run points at a Sprocket bug rather than a user or provider state such as
+/// an exhausted quota, a missing connection, or a cancelled run. Logs use it to pick their
+/// level, so an ERROR line means the same thing as a PostHog exception.
+pub fn is_sprocket_run_fault(error: &anyhow::Error) -> bool {
     if let Some(failures) = error
         .chain()
         .find_map(|cause| cause.downcast_ref::<ProviderFailures>())
     {
-        return failures.errors().any(is_reportable_run_failure);
+        return failures.errors().any(is_sprocket_run_fault);
     }
-    !matches!(
+    if matches!(
         convex_error_code(error),
         Some(
             ConvexErrorCode::UsageLimitReached
@@ -640,48 +745,46 @@ fn is_reportable_run_failure(error: &anyhow::Error) -> bool {
                 | ConvexErrorCode::RunNoLongerActive
                 | ConvexErrorCode::CompletionStreamSuperseded
         )
-    ) && !error
-        .chain()
-        .any(|cause| cause.is::<ChatGptNotConnected>() || is_expected_model_failure(cause))
-}
-
-fn is_expected_model_failure(error: &(dyn std::error::Error + 'static)) -> bool {
-    if let Some(error) = error.downcast_ref::<PromptError>() {
-        match error {
-            PromptError::Cancelled { .. } => true,
-            PromptError::Provider(error) => is_expected_error_report(&error.report()),
-            PromptError::Report(report) => is_expected_error_report(report),
-            _ => false,
-        }
-    } else if let Some(error) = error.downcast_ref::<rig::ProviderError>() {
-        is_expected_error_report(&error.report())
-    } else if let Some(report) = error.downcast_ref::<rig::ErrorReport>() {
-        is_expected_error_report(report)
-    } else {
-        false
+    ) {
+        return false;
+    }
+    if error.chain().any(|cause| {
+        cause.is::<ChatGptConnectionUnavailable>()
+            || cause
+                .downcast_ref::<PromptError>()
+                .is_some_and(|error| matches!(error, PromptError::Cancelled { .. }))
+    }) {
+        return false;
+    }
+    match error.chain().find_map(classify_error) {
+        Some(classified) => classified.is_sprocket_fault(),
+        // Matches the model call's own decision, so the log and its report agree.
+        None => !error.chain().any(|cause| {
+            cause
+                .downcast_ref::<PromptError>()
+                .is_some_and(|error| is_provider_failure(error) && is_retryable(error))
+        }),
     }
 }
 
-fn is_expected_error_report(report: &rig::ErrorReport) -> bool {
-    report.kind == ErrorKind::Cancelled
-        || matches!(report.http_status, Some(401 | 402 | 403 | 429))
-        || report
-            .provider_response
-            .as_ref()
-            .is_some_and(crate::provider_error::is_expected_provider_error)
-        || report.code.as_deref().is_some_and(|code| {
-            crate::chatgpt::usage_limit_message(code).is_some()
-                || matches!(
-                    code,
-                    crate::claude_code::USAGE_LIMIT_CODE
-                        | crate::muse::USAGE_LIMIT_CODE
-                        | "rate_limit_exceeded"
-                        | "rate_limit_error"
-                        | "insufficient_quota"
-                        | "authentication_error"
-                        | "invalid_api_key"
-                )
-        })
+fn is_model_call_failure(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<PromptError>()
+            .is_some_and(is_provider_failure)
+    })
+}
+
+/// Model call failures were reported as they happened, so a run failure reports only the
+/// faults outside them: building a provider, the transcript, Convex, or Sprocket itself.
+fn is_reportable_run_failure(error: &anyhow::Error) -> bool {
+    if let Some(failures) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<ProviderFailures>())
+    {
+        return failures.errors().any(is_reportable_run_failure);
+    }
+    !is_model_call_failure(error) && is_sprocket_run_fault(error)
 }
 
 /// PostHog names an issue after the captured error's static type, which for

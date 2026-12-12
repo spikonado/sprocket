@@ -9,5 +9,9 @@
 		{ "type": "cli", "command": "railway" },
 		{ "type": "skill", "name": "use-railway" }
 	],
-	"installer": "railway"
+	"installer": "railway",
+	"login": {
+		"check": ["whoami"],
+		"steps": [["login", "--browserless"]]
+	}
 }

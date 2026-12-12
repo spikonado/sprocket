@@ -19,3 +19,18 @@ fn lists_hosts_gh_is_signed_in_to() {
     assert_eq!(hosts, ["ghe.example.com", "github.com"]);
     assert!(parse_cli_hosts("unknown flag: --json").is_empty());
 }
+
+#[test]
+fn lists_every_account_gh_stores() {
+    let output = r#"{"hosts":{"GHE.Example.com":[{"login":"a"},{"login":"b"}],"github.com":[]}}"#;
+    let mut accounts = parse_cli_accounts(output).unwrap();
+    accounts.sort();
+    assert_eq!(
+        accounts,
+        [
+            ("ghe.example.com".to_string(), "a".to_string()),
+            ("ghe.example.com".to_string(), "b".to_string())
+        ]
+    );
+    assert!(parse_cli_accounts("unknown flag: --json").is_none());
+}

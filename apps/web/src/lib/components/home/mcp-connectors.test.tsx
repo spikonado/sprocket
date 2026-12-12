@@ -7,6 +7,7 @@ import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
+	IntegrationSetupState,
 	McpConnector
 } from '$lib/types/sprocket';
 import { remoteMcpIntegration } from '../../../../../../integrations/catalog';
@@ -41,13 +42,14 @@ function localApi(overrides: Partial<ConnectorsApi> = {}): ConnectorsApi {
 
 	return {
 		fetchIntegrationBundles: async () => [],
+		fetchIntegrationBundle: unused,
 		installIntegration: unused,
 		uninstallIntegration: unused,
+		submitIntegrationCode: unused,
+		cancelIntegrationSignIn: unused,
 		fetchGitHubStatus: unused,
 		updateGitHubSettings: unused,
 		signOutGitHub: unused,
-		fetchVercelStatus: unused,
-		signOutVercel: unused,
 		fetchConnectorSignIn: unused,
 		startConnectorSignIn: unused,
 		cancelConnectorSignIn: unused,
@@ -336,7 +338,6 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 	);
 	expect(onConnected).not.toHaveBeenCalled();
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
-	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	expect(await screen.findByLabelText('Client ID')).toBeTruthy();
 	fireEvent.change(screen.getByLabelText('Client ID'), {
 		target: { value: 'my-client' }
@@ -344,7 +345,7 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 	fireEvent.change(screen.getByLabelText('Client secret (optional)'), {
 		target: { value: 'my-secret' }
 	});
-	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 	await waitFor(() =>
 		expect(openExternal).toHaveBeenCalledWith('https://auth.linear.test/authorize')
 	);
@@ -377,7 +378,7 @@ it('opens a browser popup before starting OAuth and follows the returned authori
 	openConnector('Linear');
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://auth.linear.test/authorize'));
-	expect(screen.getByText(/Finish connecting in your browser/)).toBeTruthy();
+	expect(screen.getByText(/Finish signing in to Linear in your browser/)).toBeTruthy();
 });
 
 it('reuses a connected server by normalized URL when its request card is reopened', async () => {
@@ -469,7 +470,7 @@ it('enables before reconnecting', async () => {
 });
 
 it.each(['notInstalled', 'failed'] as const)(
-	'installs requested Vercel software from %s before sign-in',
+	'installs requested Vercel software from %s and signs in without another click',
 	async (state) => {
 		const id = 'vercel';
 		vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -481,21 +482,29 @@ it.each(['notInstalled', 'failed'] as const)(
 			.mockRejectedValueOnce(new Error('Account unavailable.'))
 			.mockReturnValueOnce(enabled.promise.then(() => null));
 
-		let bundle: IntegrationBundleStatus = {
+		const vercel = (setup: IntegrationSetupState): IntegrationBundleStatus => ({
 			id,
 			name: id,
 			description: '',
-			state,
-			error: state === 'failed' ? 'Download failed.' : null,
 			updateAvailable: false,
-			version: null
-		};
+			version: null,
+			...setup
+		});
 
-		const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => ({
-			...bundle,
-			state: 'installing',
-			error: null
-		}));
+		let bundle = vercel(
+			state === 'failed' ? { state, error: 'Download failed.' } : { state: 'notInstalled' }
+		);
+
+		const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => {
+			bundle = vercel({
+				state: 'signingIn',
+				url: 'https://vercel.com/oauth/device?user_code=ABCD-EFGH',
+				code: 'ABCD-EFGH',
+				acceptsCode: false
+			});
+
+			return vercel({ state: 'installing' });
+		});
 
 		render(
 			<ConvexTestProvider client={convex}>
@@ -511,12 +520,8 @@ it.each(['notInstalled', 'failed'] as const)(
 						userId: 'user-a',
 						localApi: localApi({
 							fetchIntegrationBundles: async () => [bundle],
-							installIntegration,
-							fetchVercelStatus: async () => ({
-								install: { state: 'installed' },
-								version: '50.1',
-								account: { state: 'signedOut' }
-							})
+							fetchIntegrationBundle: async () => bundle,
+							installIntegration
 						})
 					}}
 				/>
@@ -538,12 +543,12 @@ it.each(['notInstalled', 'failed'] as const)(
 			'disabled',
 			true
 		);
-		bundle = { ...bundle, state: 'installed', error: null };
-		await act(() => vi.advanceTimersByTimeAsync(2000));
-		expect(await screen.findByRole('button', { name: 'Sign in' })).toHaveProperty(
-			'disabled',
-			false
-		);
+		await act(() => vi.advanceTimersByTimeAsync(1000));
+		expect(await screen.findByText('ABCD-EFGH')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Signing in…' })).toHaveProperty('disabled', true);
+		bundle = vercel({ state: 'installed' });
+		await act(() => vi.advanceTimersByTimeAsync(1000));
+		expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
 	}
 );
 
@@ -571,7 +576,6 @@ it.each([
 		name: id,
 		description: 'Design PCBs',
 		state: 'installed',
-		error: null,
 		updateAvailable: false,
 		version: '10.0'
 	};
@@ -604,16 +608,6 @@ it.each([
 									problem: null
 								}
 							]
-						}),
-						fetchVercelStatus: async () => ({
-							install: { state: 'installed' },
-							version: '50.1',
-							account: { state: 'signedIn', login: 'robot', source: 'cli' }
-						}),
-						signOutVercel: async () => ({
-							install: { state: 'installed' },
-							version: '50.1',
-							account: { state: 'signedOut' }
 						}),
 						fetchMcpTools: async () => []
 					})
@@ -761,7 +755,7 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	expect(startOAuth).toHaveBeenCalledWith({ integrationId: server.integrationId });
 	expect(screen.getAllByText(entry.name)).toHaveLength(1);
 	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
-	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://auth.linear.test/authorize'));
 	expect(addRemote).toHaveBeenCalledTimes(1);
 
@@ -861,11 +855,10 @@ it('connects X with a Native App client ID and no client secret', async () => {
 	expect(screen.getByRole('button', { name: 'Uninstall' })).toBeTruthy();
 });
 
-it('keeps the callback URL when a later setup attempt fails', async () => {
+it('uninstalls a catalog server when its OAuth client form is canceled', async () => {
 	const entry = remoteMcpIntegration('built-in:linear');
 
 	if (!entry) throw new Error('Missing catalog entry.');
-
 	const convex = client();
 
 	const server = remoteServer({
@@ -874,39 +867,27 @@ it('keeps the callback URL when a later setup attempt fails', async () => {
 		url: entry.url
 	});
 
-	const addRemote = vi.fn(async () => null);
+	convex.handleAction(api.mcpServers.add, async () => null);
+	const remove = vi.fn(async () => null);
+	convex.handleAction(api.mcpServers.remove, remove);
 
-	convex.handleAction(api.mcpServers.add, addRemote);
 	convex.handleAction(api.mcpServers.startOAuth, async () => {
-		throw new ConvexError({
-			code: 'client_required',
-			message: 'Enter your client ID.',
-			callbackUrl: 'https://sprocket-test.convex.site/oauth/mcp/callback'
-		});
+		throw new ConvexError({ code: 'client_required', message: 'Enter your client ID.' });
 	});
-	const popup = { location: { replace: vi.fn() }, close: vi.fn(), opener: window };
-	const open = vi.fn<() => typeof popup | null>(() => popup);
 
-	vi.stubGlobal('open', open);
-	vi.stubGlobal('sprocketDesktopBridge', undefined);
-
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
 	renderConnectors(convex, null);
 	fireEvent.change(screen.getByRole('searchbox', { name: 'Search integrations' }), {
 		target: { value: entry.name }
 	});
 	fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${entry.name}`) }));
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
-	expect(
-		await screen.findByText('https://sprocket-test.convex.site/oauth/mcp/callback')
-	).toBeTruthy();
-
-	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
-	open.mockImplementation(() => null);
-	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-	await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Allow popups'));
-	expect(screen.getByText('https://sprocket-test.convex.site/oauth/mcp/callback')).toBeTruthy();
+	expect(await screen.findByLabelText('Client ID')).toBeTruthy();
+	fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	await waitFor(() =>
+		expect(remove).toHaveBeenCalledExactlyOnceWith({ integrationId: entry.integrationId })
+	);
 });
 
 it.each(['oauth', 'none'] as const)(

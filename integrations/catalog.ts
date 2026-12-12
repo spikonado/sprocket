@@ -7,6 +7,7 @@ import blender from './blender/integration.json' with { type: 'json' };
 import canva from './canva/integration.json' with { type: 'json' };
 import circleci from './circleci/integration.json' with { type: 'json' };
 import clerk from './clerk/integration.json' with { type: 'json' };
+import cloudflare from './cloudflare/integration.json' with { type: 'json' };
 import composio from './composio/integration.json' with { type: 'json' };
 import contextDev from './context-dev/integration.json' with { type: 'json' };
 import convex from './convex/integration.json' with { type: 'json' };
@@ -75,6 +76,7 @@ export const integrationCatalog = [
 	canva,
 	circleci,
 	clerk,
+	cloudflare,
 	composio,
 	contextDev,
 	convex,
@@ -216,14 +218,6 @@ export function hasRemoteMcp({ components }: Pick<IntegrationPackage, 'component
 
 export function hasLocalMcp({ components }: Pick<IntegrationPackage, 'components'>) {
 	return components.some((component) => component.type === 'mcp' && 'command' in component);
-}
-
-export function hasLocalAccess(entry: Pick<IntegrationPackage, 'installer' | 'components'>) {
-	return (
-		Boolean(entry.installer) ||
-		hasLocalMcp(entry) ||
-		entry.components.some((component) => component.type === 'cli')
-	);
 }
 
 export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>

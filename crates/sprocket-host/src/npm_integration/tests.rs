@@ -8,7 +8,7 @@ async fn failed_update_keeps_installed_cli_and_can_be_retried() {
     std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
     std::fs::write(&executable, "#!/bin/sh\necho offline >&2\nexit 1\n").unwrap();
     crate::tool_install::set_executable(&executable).unwrap();
-    let integration = ConvexIntegration::new(directory.path(), node).unwrap();
+    let integration = NpmIntegration::new(directory.path(), node, &CONVEX).unwrap();
     std::fs::create_dir_all(
         integration
             .root
@@ -20,7 +20,7 @@ async fn failed_update_keeps_installed_cli_and_can_be_retried() {
     assert!(!integration.ready().await);
     let previous = integration.root.join("1.0.0");
     std::fs::create_dir_all(previous.join("node_modules/convex/bin")).unwrap();
-    std::fs::write(previous.join(CLI), "previous CLI").unwrap();
+    std::fs::write(previous.join(CONVEX.cli), "previous CLI").unwrap();
     integration.write_launchers(&previous, &previous).unwrap();
 
     assert!(integration.install_or_update().await.is_err());
@@ -28,7 +28,7 @@ async fn failed_update_keeps_installed_cli_and_can_be_retried() {
     assert!(integration.ready().await);
     assert_eq!(integration.install_dir(), previous);
     assert_eq!(
-        std::fs::read_to_string(previous.join(CLI)).unwrap(),
+        std::fs::read_to_string(previous.join(CONVEX.cli)).unwrap(),
         "previous CLI"
     );
 
@@ -61,10 +61,10 @@ async fn launcher_uses_managed_node_despite_inherited_path() {
     std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
     std::fs::write(&executable, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n").unwrap();
     crate::tool_install::set_executable(&executable).unwrap();
-    let integration = ConvexIntegration::new(directory.path(), node).unwrap();
+    let integration = NpmIntegration::new(directory.path(), node, &CONVEX).unwrap();
     let destination = integration.root.join(&integration.version);
     std::fs::create_dir_all(destination.join("node_modules/convex/bin")).unwrap();
-    std::fs::write(destination.join(CLI), "cli").unwrap();
+    std::fs::write(destination.join(CONVEX.cli), "cli").unwrap();
     integration
         .write_launchers(&destination, &destination)
         .unwrap();
@@ -84,7 +84,7 @@ async fn launcher_uses_managed_node_despite_inherited_path() {
         String::from_utf8(output.stdout).unwrap(),
         format!(
             "{}\nargument with spaces\n",
-            destination.join(CLI).display()
+            destination.join(CONVEX.cli).display()
         )
     );
     assert_eq!(std::fs::read_dir(integration.bin_dir()).unwrap().count(), 1);

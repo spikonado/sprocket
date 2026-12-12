@@ -54,9 +54,14 @@ pub fn resolve_settings(
         .chain(providers.iter().copied())
         .find(|provider| model.supports_tier(*provider, tier))
         .with_context(|| {
-            format!(
-                "no enabled provider offers {model_id} at service tier {tier}; check your providers in Settings → Providers"
-            )
+            if providers
+                .iter()
+                .any(|provider| provider.serves(&model.route))
+            {
+                format!("No enabled provider offers this model at the {tier} service tier.")
+            } else {
+                "No enabled provider offers this model.".into()
+            }
         })?;
     let reasoning = match &overrides.reasoning {
         Some(reasoning) => {

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use anyhow::Context;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
@@ -136,6 +137,40 @@ fn parse_cli_version(output: &str) -> Option<String> {
         .split_whitespace()
         .next()
         .map(str::to_string)
+}
+
+/// The `(host, login)` of every account gh has stored, whether or not Sprocket uses it.
+pub async fn cli_accounts() -> anyhow::Result<Vec<(String, String)>> {
+    let output = credentials::gh_output(&["auth", "status", "--json", "hosts"])
+        .await
+        .context("gh didn't list its accounts")?;
+    parse_cli_accounts(&output).context("gh listed its accounts in an unknown format")
+}
+
+fn parse_cli_accounts(output: &str) -> Option<Vec<(String, String)>> {
+    #[derive(Deserialize)]
+    struct AuthStatus {
+        hosts: HashMap<String, Vec<Account>>,
+    }
+
+    #[derive(Deserialize)]
+    struct Account {
+        login: Option<String>,
+    }
+
+    let status = serde_json::from_str::<AuthStatus>(output).ok()?;
+    Some(
+        status
+            .hosts
+            .into_iter()
+            .flat_map(|(host, accounts)| {
+                let host = host.trim().to_ascii_lowercase();
+                accounts
+                    .into_iter()
+                    .filter_map(move |account| Some((host.clone(), account.login?)))
+            })
+            .collect(),
+    )
 }
 
 /// Hosts from `gh auth status --json hosts`, which gh has had since 2.81.

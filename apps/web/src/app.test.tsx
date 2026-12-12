@@ -160,13 +160,15 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		cloneRepository: unused,
 		createGitHubRepository: unused,
 		signOutGitHub: unused,
-		fetchVercelStatus: unused,
-		signOutVercel: unused,
 		fetchConnectorSignIn: unused,
 		startConnectorSignIn: unused,
 		cancelConnectorSignIn: unused,
 		fetchIntegrationBundles: unused,
+		fetchIntegrationBundle: unused,
 		installIntegration: unused,
+		updateIntegration: unused,
+		submitIntegrationCode: unused,
+		cancelIntegrationSignIn: unused,
 		uninstallIntegration: unused,
 		fetchMcpConnectors: unused,
 		addMcpConnector: unused,
@@ -1079,8 +1081,9 @@ it('restores the submitted prompt and error when an agent launch fails', async (
 		launch.reject(new Error('Local agent unavailable.'));
 	});
 	await waitFor(() => expect(composer).toHaveProperty('value', 'Fix the robot'));
-	const group = screen.getByRole('group', { name: 'Message composer' });
-	expect(within(group).getByRole('alert').textContent).toContain('Local agent unavailable.');
+	expect(within(conversationNotices()).getByRole('alert').textContent).toContain(
+		'Local agent unavailable.'
+	);
 });
 
 it('restores the prompt and shows the usage limit when the run ends before sending it', async () => {
@@ -1126,8 +1129,7 @@ it('restores the prompt and shows the usage limit when the run ends before sendi
 	});
 	await waitFor(() => expect(composer).toHaveProperty('value', 'Fix the robot'));
 	expect(screen.getByText(emptyState)).toBeTruthy();
-	const alert = within(screen.getByRole('group', { name: 'Message composer' })).getByRole('alert');
-	expect(alert.textContent).toContain(usageLimit);
+	expect(within(conversationNotices()).getByRole('alert').textContent).toContain(usageLimit);
 });
 
 it('leaves the open thread once it is deleted', async () => {
@@ -1153,15 +1155,15 @@ it('keeps a failed send error when another thread is settled', async () => {
 	await act(async () => {
 		launch.reject(new Error('Local agent unavailable.'));
 	});
-	const group = screen.getByRole('group', { name: 'Message composer' });
+	const notices = conversationNotices();
 	await waitFor(() =>
-		expect(within(group).getByRole('alert').textContent).toContain('Local agent unavailable.')
+		expect(within(notices).getByRole('alert').textContent).toContain('Local agent unavailable.')
 	);
 
 	fireEvent.click(screen.getByRole('button', { name: 'Settle Other work' }));
 	await flushPendingWork();
 
-	expect(within(group).getByRole('alert').textContent).toContain('Local agent unavailable.');
+	expect(within(notices).getByRole('alert').textContent).toContain('Local agent unavailable.');
 });
 
 it('restores a failed send after the composer held other text', async () => {
@@ -1184,8 +1186,9 @@ it('restores a failed send after the composer held other text', async () => {
 	await waitFor(() =>
 		expect(screen.getByRole('combobox')).toHaveProperty('value', 'Fix the robot')
 	);
-	const group = screen.getByRole('group', { name: 'Message composer' });
-	expect(within(group).getByRole('alert').textContent).toContain('Local agent unavailable.');
+	expect(within(conversationNotices()).getByRole('alert').textContent).toContain(
+		'Local agent unavailable.'
+	);
 });
 
 it('keeps a sent prompt cleared when returning to a thread before its lifecycle catches up', async () => {
@@ -1449,17 +1452,15 @@ it('shows a failed run beside the composer and scopes it to the selected thread'
 	);
 	await projectTrigger('Alpha');
 	fireEvent.click(await screen.findByText('Fix the robot'));
-	let composer = await screen.findByRole('group', { name: 'Message composer' });
-	expect((await within(composer).findByRole('alert')).textContent).toContain(error);
+	expect((await within(conversationNotices()).findByRole('alert')).textContent).toContain(error);
 	expect(screen.getByRole('button', { name: 'Continue working' })).toBeTruthy();
 
 	fireEvent.click(await screen.findByText('Other work'));
-	composer = screen.getByRole('group', { name: 'Message composer' });
-	await waitFor(() => expect(within(composer).queryByRole('alert')).toBeNull());
+	await waitFor(() => expect(within(conversationNotices()).queryByRole('alert')).toBeNull());
 
 	fireEvent.click(await screen.findByText('Fix the robot'));
-	composer = screen.getByRole('group', { name: 'Message composer' });
-	expect((await within(composer).findByRole('alert')).textContent).toContain(error);
+	expect((await within(conversationNotices()).findByRole('alert')).textContent).toContain(error);
+	const composer = screen.getByRole('group', { name: 'Message composer' });
 	await act(async () => {
 		client.registerQuery(api.chat.selectedThreadLifecycle, {
 			threadId: thread._id,
@@ -1499,28 +1500,27 @@ it('shows reconnecting beside an empty selected conversation and clears it on re
 	);
 	await projectTrigger('Alpha');
 	fireEvent.click(await screen.findByText('Fix the robot'));
-	let composer = screen.getByRole('group', { name: 'Message composer' });
-	expect((await within(composer).findByRole('status')).textContent).toContain(
-		'Reconnecting to conversation history.'
+	expect((await within(conversationNotices()).findByRole('status')).textContent).toContain(
+		'Reconnecting to conversation history'
 	);
-	expect(within(composer).getByRole('combobox')).toBeTruthy();
+	expect(
+		within(screen.getByRole('group', { name: 'Message composer' })).getByRole('combobox')
+	).toBeTruthy();
 
 	fireEvent.click(await screen.findByText('Other work'));
-	composer = screen.getByRole('group', { name: 'Message composer' });
-	await waitFor(() => expect(within(composer).queryByRole('status')).toBeNull());
+	await waitFor(() => expect(within(conversationNotices()).queryByRole('status')).toBeNull());
 	await act(async () => {
 		watchers.get(thread._id)?.({ ...emptyTranscriptSnapshot(), stale });
 	});
-	expect(within(composer).queryByRole('status')).toBeNull();
+	expect(within(conversationNotices()).queryByRole('status')).toBeNull();
 
 	fireEvent.click(await screen.findByText('Fix the robot'));
-	composer = screen.getByRole('group', { name: 'Message composer' });
-	await within(composer).findByRole('status');
+	await within(conversationNotices()).findByRole('status');
 	await act(async () => {
 		stale = false;
 		watchers.get(thread._id)?.(emptyTranscriptSnapshot());
 	});
-	await waitFor(() => expect(within(composer).queryByRole('status')).toBeNull());
+	await waitFor(() => expect(within(conversationNotices()).queryByRole('status')).toBeNull());
 });
 
 it('renders transcript snapshots progressively and allows sending before older history arrives', async () => {
@@ -1876,3 +1876,7 @@ it('checks Claude Code again when Providers opens', async () => {
 	fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
 	expect(await screen.findByRole('button', { name: 'Sign in with Claude' })).toBeTruthy();
 });
+
+function conversationNotices() {
+	return screen.getByRole('region', { name: 'Conversation notices' });
+}

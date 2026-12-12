@@ -19,7 +19,7 @@ use futures::future::BoxFuture;
 use serde::Deserialize;
 use tokio::process::Command;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::kicad_cache::KiCadCache;
 use crate::python_install::PythonTools;
 use crate::tool_install::{
@@ -752,7 +752,7 @@ fn copy_lib_tables(template: &Path, config: &Path) -> io::Result<()> {
     Ok(())
 }
 
-impl Installer for KiCadIntegration {
+impl Software for KiCadIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move { KiCadIntegration::software_state(self) })
     }
@@ -764,9 +764,7 @@ impl Installer for KiCadIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.kicad_version() })
     }
-}
 
-impl Software for KiCadIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(KiCadIntegration::install_or_update(self))
     }

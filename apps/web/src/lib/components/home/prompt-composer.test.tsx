@@ -171,8 +171,10 @@ describe('PromptComposer running commands', () => {
 
 		const toggle = await screen.findByRole('button', { name: 'Running commands' });
 		const dashboard = screen.getByRole('region', { name: 'Running commands' });
+		const notices = screen.getByRole('region', { name: 'Conversation notices' });
 		expect(dashboard.closest('footer')).toBe(composer.closest('footer'));
-		expect(dashboard.nextElementSibling).toBe(composer);
+		expect(dashboard.nextElementSibling).toBe(notices);
+		expect(notices.nextElementSibling).toBe(composer);
 		expect(toggle.getAttribute('aria-expanded')).toBe('false');
 		await click(toggle);
 		expect(screen.getByRole('button', { name: 'Stop command: bun run dev' })).toBeTruthy();
@@ -180,7 +182,7 @@ describe('PromptComposer running commands', () => {
 		rerender({ ...props, showContinueWorking: true });
 		const continueButton = screen.getByRole('button', { name: 'Continue working' });
 		expect(dashboard.nextElementSibling).toBe(continueButton.parentElement);
-		expect(continueButton.parentElement?.nextElementSibling).toBe(composer);
+		expect(continueButton.parentElement?.nextElementSibling).toBe(notices);
 		expect(toggle.getAttribute('aria-expanded')).toBe('false');
 		await click(continueButton);
 		expect(props.onContinueWorking).toHaveBeenCalledOnce();

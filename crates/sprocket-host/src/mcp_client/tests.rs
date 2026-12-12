@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
-use crate::integration::Installer;
+use crate::integration::Software;
 
 struct Wire {
     stream: BufReader<DuplexStream>,
@@ -709,6 +709,17 @@ fn command_resolution_uses_the_tool_environment_path() {
         assert_eq!(
             resolve_command("cmd", &environment).unwrap(),
             path.with_extension("EXE")
+        );
+        // A POSIX launcher beside the `.cmd` one can't be started on Windows.
+        std::fs::write(directory.path().join("cf"), "#!/bin/sh\n").unwrap();
+        std::fs::write(directory.path().join("cf.cmd"), "@echo off\r\n").unwrap();
+        let environment = vec![
+            ("PATH".into(), directory.path().into()),
+            ("PATHEXT".into(), ".cmd".into()),
+        ];
+        assert_eq!(
+            resolve_command("cf", &environment).unwrap(),
+            directory.path().join("cf.cmd")
         );
     }
 }

@@ -3,66 +3,52 @@ import { ChevronLeft, Plus } from 'lucide-react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import {
+	CUSTOM_PREFIX,
 	builtInId,
-	hasLocalAccess,
-	hasRemoteMcp,
 	integrationCatalog,
 	integrationEnabled,
-	installsSoftware,
 	matchesIntegration,
-	remoteMcpCatalog,
-	remoteMcpIntegration,
-	type IntegrationPackage,
-	type RemoteMcpIntegration
+	mcpServerName,
+	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import type {
 	IntegrationBundleStatus,
 	IntegrationPreference,
+	LocalApi,
 	McpConnector
 } from '$lib/types/sprocket';
 import { cn } from '$lib/utils';
 import {
 	BuiltinIntegration,
-	IntegrationSoftwareAction,
-	integrationLogo,
-	type IntegrationSoftwareApi
+	BuiltinIntegrationRow,
+	type BuiltinIntegrationApi
 } from './builtin-integration';
 import {
-	ConnectorPanel,
 	ConnectorRow,
 	Switch,
 	inputClass,
-	primaryButtonClass,
 	secondaryButtonClass,
 	useConnectorAction
 } from './connector-parts';
-import type { GitHubApi } from './github-connector';
 import {
-	CatalogConnectorSetup,
 	CustomConnectorForm,
 	McpConnectorPanel,
 	McpRemoveButton,
 	McpLogo,
 	RemoteConnectorSetup,
-	useMcpConnectorList,
-	type McpApi
+	RemoteServerRow,
+	useMcpConnectorList
 } from './mcp-connectors';
-import { remoteMcpConnector, type RemoteMcpServer } from './mcp-connectors-client';
+import type { RemoteMcpServer } from './mcp-connectors-client';
 import { useIntegrationBundles } from './use-connectors';
-import type { VercelApi } from './vercel-connector';
 
-export type ConnectorsApi = GitHubApi & VercelApi & IntegrationSoftwareApi & McpApi;
+export type ConnectorsApi = BuiltinIntegrationApi & Pick<LocalApi, 'fetchIntegrationBundles'>;
 
 type Selection =
 	| { type: 'builtin'; entry: IntegrationPackage }
 	| { type: 'custom' }
 	| { type: 'local'; connector: McpConnector }
-	| { type: 'remote'; integrationId: string }
-	| { type: 'catalog'; entry: RemoteMcpIntegration };
-
-const localPackages = integrationCatalog.filter(
-	(entry) => !hasRemoteMcp(entry) && hasLocalAccess(entry)
-);
+	| { type: 'remote'; integrationId: string; installWindow?: Window | null };
 
 const preferredIntegrations = ['GitHub', 'Blender', 'Godot', 'KiCad', 'SolidCraft'];
 
@@ -76,11 +62,19 @@ function compareIntegrationNames(a: string, b: string) {
 	return rank(a) - rank(b) || a.localeCompare(b);
 }
 
-function selectionId(
-	selection: Selection | null,
-	servers: RemoteMcpServer[] | undefined,
-	bundle: IntegrationBundleStatus | undefined
+/** Whether any part of a catalog integration is installed or being set up. */
+function isAdded(
+	entry: IntegrationPackage,
+	bundle: IntegrationBundleStatus | undefined,
+	servers: RemoteMcpServer[] | undefined
 ) {
+	return (
+		(bundle !== undefined && bundle.state !== 'notInstalled' && bundle.state !== 'failed') ||
+		Boolean(servers?.some((server) => server.integrationId === builtInId(entry)))
+	);
+}
+
+function selectionId(selection: Selection | null) {
 	switch (selection?.type) {
 		case 'builtin':
 			return builtInId(selection.entry);
@@ -88,12 +82,6 @@ function selectionId(
 			return selection.connector.id;
 		case 'remote':
 			return selection.integrationId;
-		case 'catalog':
-			return servers?.some((server) => server.integrationId === selection.entry.integrationId) ||
-				(bundle !== undefined && bundle.state !== 'notInstalled')
-				? selection.entry.integrationId
-				: null;
-
 		default:
 			return null;
 	}
@@ -118,13 +106,11 @@ export default function SettingsConnectors({
 	};
 
 	const bundle =
-		selection?.type === 'builtin' || selection?.type === 'catalog'
+		selection?.type === 'builtin'
 			? bundles?.find((entry) => entry.id === selection.entry.id)
-			: selection?.type === 'remote'
-				? bundles?.find((entry) => builtInId(entry) === selection.integrationId)
-				: undefined;
+			: undefined;
 
-	const preferenceId = selectionId(selection, mcp.remote, bundle);
+	const preferenceId = selectionId(selection);
 
 	return (
 		<section className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -245,51 +231,98 @@ function ConnectorList({
 	const [query, setQuery] = useState('');
 	const keywords = query.toLowerCase().split(/\s+/).filter(Boolean);
 
-	const matches = (entry: IntegrationPackage) => matchesIntegration(entry, keywords);
+	// A failed bundle load shows its error but still lists the catalog.
+	const loading =
+		mcp.remote === undefined || (localApi !== null && bundles === null && loadError === null);
 
-	const addedIntegrationIds = new Set(mcp.remote?.map((server) => server.integrationId));
+	const catalog = integrationCatalog.map((entry) => ({
+		entry,
+		bundle: bundles?.find((bundle) => bundle.id === entry.id)
+	}));
 
-	const local = localPackages.map((entry) => {
-		const bundle = bundles?.find((bundle) => bundle.id === entry.id);
-		const enabled = integrationEnabled(preferences, builtInId(entry));
+	const added = catalog.filter(({ entry, bundle }) => isAdded(entry, bundle, mcp.remote));
 
-		return { entry, bundle, enabled };
-	});
+	const available = loading
+		? []
+		: catalog
+				.filter(
+					(integration) =>
+						!added.includes(integration) && matchesIntegration(integration.entry, keywords)
+				)
+				.sort((a, b) => compareIntegrationNames(a.entry.name, b.entry.name));
 
-	const addedLocal = local.filter(
-		({ entry, bundle }) => !entry.installer || (bundle && bundle.state !== 'notInstalled')
+	const enablement = (id: string, name: string) => (
+		<AccountEnablement
+			id={id}
+			name={name}
+			enabled={integrationEnabled(preferences, id)}
+			loading={preferences === undefined}
+		/>
 	);
 
-	const availableLocal = local.filter(
-		(integration) => !addedLocal.includes(integration) && matches(integration.entry)
+	const catalogRow = ({
+		entry,
+		bundle
+	}: {
+		entry: IntegrationPackage;
+		bundle: IntegrationBundleStatus | undefined;
+	}) => (
+		<BuiltinIntegrationRow
+			key={entry.id}
+			entry={entry}
+			userId={userId}
+			localApi={localApi}
+			bundle={bundle}
+			onChange={onChange}
+			enablement={enablement(builtInId(entry), entry.name)}
+			onOpen={() => onSelect({ type: 'builtin', entry })}
+		/>
 	);
 
-	const addedHybrid = remoteMcpCatalog.flatMap((entry) => {
-		if (!installsSoftware(entry) || addedIntegrationIds.has(entry.integrationId)) return [];
+	const customRemote = (mcp.remote ?? []).filter((server) =>
+		server.integrationId.startsWith(CUSTOM_PREFIX)
+	);
 
-		const bundle = bundles?.find((candidate) => candidate.id === entry.id);
-
-		if (!bundle || bundle.state === 'notInstalled') return [];
-
-		return [{ entry, bundle, enabled: integrationEnabled(preferences, entry.integrationId) }];
-	});
-
-	const addedHybridIds = new Set(addedHybrid.map(({ entry }) => entry.integrationId));
-
-	const availableRemote =
-		mcp.remote === undefined
-			? []
-			: remoteMcpCatalog.filter(
-					(entry) =>
-						!addedIntegrationIds.has(entry.integrationId) &&
-						!addedHybridIds.has(entry.integrationId) &&
-						matches(entry)
-				);
-
-	const available = [
-		...availableLocal.map(({ entry }) => ({ type: 'builtin', entry }) satisfies Selection),
-		...availableRemote.map((entry) => ({ type: 'catalog', entry }) satisfies Selection)
-	].sort((a, b) => compareIntegrationNames(a.entry.name, b.entry.name));
+	const installed = [
+		...added.map((integration) => ({ name: integration.entry.name, row: catalogRow(integration) })),
+		...(mcp.local ?? []).map((connector) => ({
+			name: connector.name,
+			row: (
+				<ConnectorRow
+					key={connector.id}
+					logo={<McpLogo />}
+					name={connector.name}
+					detail={
+						connector.transport.type === 'stdio' ? 'MCP server on this computer' : 'MCP server'
+					}
+					actions={
+						<>
+							{enablement(connector.id, connector.name)}
+							<McpRemoveButton
+								userId={userId}
+								localApi={localApi}
+								connector={connector}
+								onRemoved={() => void mcp.reload()}
+							/>
+						</>
+					}
+					onOpen={() => onSelect({ type: 'local', connector })}
+				/>
+			)
+		})),
+		...customRemote.map((server) => ({
+			name: mcpServerName(server),
+			row: (
+				<RemoteServerRow
+					key={server.integrationId}
+					userId={userId}
+					remote={server}
+					enablement={enablement(server.integrationId, mcpServerName(server))}
+					onOpen={() => onSelect({ type: 'remote', integrationId: server.integrationId })}
+				/>
+			)
+		}))
+	];
 
 	const errors = [mcp.loadError, loadError].filter(Boolean);
 
@@ -303,132 +336,7 @@ function ConnectorList({
 					</p>
 				)}
 				<ul className="border-border divide-border divide-y border-y empty:hidden">
-					{[
-						...addedLocal.map(({ entry, bundle, enabled }) => (
-							<ConnectorRow
-								key={entry.id}
-								logo={integrationLogo(entry)}
-								name={entry.name}
-								detail={entry.description}
-								actions={
-									<>
-										<AccountEnablement
-											id={builtInId(entry)}
-											name={entry.name}
-											enabled={enabled}
-											loading={preferences === undefined}
-										/>
-										{installsSoftware(entry) && (
-											<IntegrationSoftwareAction
-												userId={userId}
-												localApi={localApi}
-												entry={entry}
-												bundle={bundle}
-												onChange={onChange}
-											/>
-										)}
-									</>
-								}
-								onOpen={() => onSelect({ type: 'builtin', entry })}
-							/>
-						)),
-						...addedHybrid.map(({ entry, bundle, enabled }) => (
-							<ConnectorRow
-								key={entry.integrationId}
-								logo={integrationLogo(entry)}
-								name={entry.name}
-								detail={entry.description}
-								actions={
-									<>
-										<AccountEnablement
-											id={entry.integrationId}
-											name={entry.name}
-											enabled={enabled}
-											loading={preferences === undefined}
-										/>
-										<IntegrationSoftwareAction
-											userId={userId}
-											localApi={localApi}
-											entry={entry}
-											bundle={bundle}
-											onChange={onChange}
-										/>
-									</>
-								}
-								onOpen={() => onSelect({ type: 'catalog', entry })}
-							/>
-						)),
-						...(mcp.local ?? []).map((connector) => (
-							<ConnectorRow
-								key={connector.id}
-								logo={<McpLogo />}
-								name={connector.name}
-								detail={
-									connector.transport.type === 'stdio'
-										? 'MCP server on this computer'
-										: 'MCP server'
-								}
-								actions={
-									<>
-										<AccountEnablement
-											id={connector.id}
-											name={connector.name}
-											enabled={integrationEnabled(preferences, connector.id)}
-											loading={preferences === undefined}
-										/>
-										<McpRemoveButton
-											userId={userId}
-											localApi={localApi}
-											connector={connector}
-											onRemoved={() => void mcp.reload()}
-										/>
-									</>
-								}
-								onOpen={() => onSelect({ type: 'local', connector })}
-							/>
-						)),
-						...(mcp.remote ?? []).map((server) => {
-							const catalog = remoteMcpIntegration(server.integrationId);
-							const connector = remoteMcpConnector(server);
-							const id = server.integrationId;
-
-							return (
-								<ConnectorRow
-									key={id}
-									logo={<McpLogo iconUrl={catalog?.iconUrl} />}
-									name={connector.name}
-									detail={catalog?.description ?? 'Remote MCP server'}
-									actions={
-										<>
-											<AccountEnablement
-												id={id}
-												name={connector.name}
-												enabled={integrationEnabled(preferences, id)}
-												loading={preferences === undefined}
-											/>
-											{server.status === 'needs_auth' ? (
-												<button
-													type="button"
-													className={primaryButtonClass}
-													onClick={() => onSelect({ type: 'remote', integrationId: id })}
-												>
-													Install
-												</button>
-											) : (
-												<McpRemoveButton
-													userId={userId}
-													localApi={localApi}
-													connector={connector}
-													remote={server}
-												/>
-											)}
-										</>
-									}
-									onOpen={() => onSelect({ type: 'remote', integrationId: id })}
-								/>
-							);
-						})
-					].sort((a, b) => compareIntegrationNames(a.props.name, b.props.name))}
+					{installed.sort((a, b) => compareIntegrationNames(a.name, b.name)).map(({ row }) => row)}
 				</ul>
 				{errors.map((error) => (
 					<p key={error} role="alert" className="text-destructive mt-2 text-[12px]">
@@ -459,36 +367,9 @@ function ConnectorList({
 					className="border-border divide-border mt-3 divide-y border-y"
 					aria-label="Available integrations"
 				>
-					{available.map((selection) => (
-						<ConnectorRow
-							key={selection.entry.id}
-							logo={integrationLogo(selection.entry)}
-							name={selection.entry.name}
-							detail={selection.entry.description}
-							actions={
-								selection.type === 'builtin' && installsSoftware(selection.entry) ? (
-									<IntegrationSoftwareAction
-										userId={userId}
-										localApi={localApi}
-										entry={selection.entry}
-										bundle={bundles?.find((bundle) => bundle.id === selection.entry.id)}
-										onChange={onChange}
-									/>
-								) : (
-									<button
-										type="button"
-										className={primaryButtonClass}
-										onClick={() => onSelect(selection)}
-									>
-										Install
-									</button>
-								)
-							}
-							onOpen={() => onSelect(selection)}
-						/>
-					))}
+					{available.map(catalogRow)}
 				</ul>
-				{available.length === 0 && (
+				{!loading && available.length === 0 && (
 					<p className="text-muted-foreground text-[13px]">
 						No integrations match your search. Add a custom MCP server instead.
 					</p>
@@ -528,24 +409,6 @@ function ConnectorDetail({
 	onRemoved: () => void;
 	enablement: ReactNode;
 }) {
-	const catalogEntry =
-		selection.type === 'catalog'
-			? selection.entry
-			: selection.type === 'remote'
-				? remoteMcpIntegration(selection.integrationId)
-				: undefined;
-
-	const softwareAction =
-		catalogEntry && installsSoftware(catalogEntry) ? (
-			<IntegrationSoftwareAction
-				userId={userId}
-				localApi={localApi}
-				entry={catalogEntry}
-				bundle={bundle}
-				onChange={onChange}
-			/>
-		) : null;
-
 	switch (selection.type) {
 		case 'local':
 			return (
@@ -563,41 +426,28 @@ function ConnectorDetail({
 					userId={userId}
 					localApi={localApi}
 					integrationId={selection.integrationId}
-					onRemoved={onRemoved}
 					enablement={enablement}
-					softwareAction={softwareAction}
-				/>
-			);
-		case 'catalog':
-			return (
-				<CatalogConnectorSetup
-					userId={userId}
-					localApi={localApi}
-					entry={selection.entry}
-					enablement={enablement}
-					onRemoved={onRemoved}
-					softwareAction={softwareAction}
+					installWindow={selection.installWindow}
 				/>
 			);
 		case 'custom':
-			return <CustomConnectorForm userId={userId} localApi={localApi} onAdded={onSelect} />;
-		case 'builtin': {
-			const { entry } = selection;
-
-			if (!localApi)
-				return (
-					<ConnectorPanel
-						logo={integrationLogo(entry)}
-						name={entry.name}
-						description="Open Sprocket on your computer to set up this integration."
-						actions={enablement}
-						error={null}
-					/>
-				);
-
+			return (
+				<CustomConnectorForm
+					userId={userId}
+					localApi={localApi}
+					onAdded={(added, installWindow) =>
+						onSelect(
+							added.type === 'local'
+								? { type: 'local', connector: added.connector }
+								: { type: 'remote', integrationId: added.integrationId, installWindow }
+						)
+					}
+				/>
+			);
+		case 'builtin':
 			return (
 				<BuiltinIntegration
-					entry={entry}
+					entry={selection.entry}
 					userId={userId}
 					localApi={localApi}
 					bundle={bundle}
@@ -606,6 +456,5 @@ function ConnectorDetail({
 					enablement={enablement}
 				/>
 			);
-		}
 	}
 }

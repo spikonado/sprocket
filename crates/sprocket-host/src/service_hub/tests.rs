@@ -252,6 +252,7 @@ async fn convex_is_discoverable_after_its_managed_install() {
         .join("node_modules/convex/bin/main.js");
     std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
     std::fs::write(cli, "").unwrap();
+    host.integration_setups.remember_signed_in("convex");
 
     let bundles = hub.ready_bundles(&[]).await;
     let (lines, ready) = ready_integrations(&[], bundles, &[], &[]);

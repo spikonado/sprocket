@@ -2,7 +2,6 @@ import { convexId } from '$lib/convex-id';
 import type {
 	LocalApi,
 	ProjectAttachment,
-	SignInTarget,
 	TranscriptRow,
 	TranscriptSnapshot,
 	TranscriptEvent
@@ -293,33 +292,30 @@ const gitHubStatusSchema = z.object({
 	)
 });
 
-const vercelStatusSchema = z.object({
-	install: toolInstallSchema,
-	version: z.string(),
-	account: z.discriminatedUnion('state', [
-		z.object({ state: z.literal('signedOut') }),
-		z.object({
-			state: z.literal('signedIn'),
-			login: z.string(),
-			source: z.enum(['cli', 'environment'])
-		}),
-		z.object({ state: z.literal('problem'), error: z.string() })
-	])
-});
+const GITHUB_SIGN_IN_PATH = '/api/connectors/github/sign-in';
 
-function signInRequest(userId: string, { connector, ...target }: SignInTarget) {
-	return { path: `/api/connectors/${connector}/sign-in`, params: { userId, ...target } };
-}
-
-const integrationBundleSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	description: z.string(),
-	state: z.enum(['notInstalled', 'installing', 'installed', 'failed']),
-	error: z.string().nullable(),
-	updateAvailable: z.boolean(),
-	version: z.string().nullable()
-});
+const integrationBundleSchema = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		description: z.string(),
+		updateAvailable: z.boolean(),
+		version: z.string().nullable()
+	})
+	.and(
+		z.discriminatedUnion('state', [
+			z.object({ state: z.literal('notInstalled') }),
+			z.object({ state: z.literal('installing') }),
+			z.object({
+				state: z.literal('signingIn'),
+				url: z.string().nullable(),
+				code: z.string().nullable(),
+				acceptsCode: z.boolean()
+			}),
+			z.object({ state: z.literal('installed') }),
+			z.object({ state: z.literal('failed'), error: z.string() })
+		])
+	);
 
 const mcpConnectorSchema = z.object({
 	id: z.string(),
@@ -871,47 +867,52 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				method: 'POST',
 				body: JSON.stringify({ userId, host })
 			}),
-		fetchVercelStatus: async (userId) =>
-			await request(
-				`/api/connectors/vercel?${new URLSearchParams({ userId }).toString()}`,
-				vercelStatusSchema
+		fetchConnectorSignIn: (userId, host) =>
+			request(
+				`${GITHUB_SIGN_IN_PATH}?${new URLSearchParams({ userId, host })}`,
+				signInStatusSchema
 			),
-		signOutVercel: async (userId) =>
-			await request('/api/connectors/vercel/sign-out', vercelStatusSchema, {
+		startConnectorSignIn: (userId, host) =>
+			request(GITHUB_SIGN_IN_PATH, signInStatusSchema, {
 				method: 'POST',
-				body: JSON.stringify({ userId })
+				body: JSON.stringify({ userId, host })
 			}),
-		fetchConnectorSignIn: async (userId, target) => {
-			const { path, params } = signInRequest(userId, target);
-
-			return await request(`${path}?${new URLSearchParams(params).toString()}`, signInStatusSchema);
-		},
-		startConnectorSignIn: async (userId, target) => {
-			const { path, params } = signInRequest(userId, target);
-
-			return await request(path, signInStatusSchema, {
+		cancelConnectorSignIn: (userId, host) =>
+			request(`${GITHUB_SIGN_IN_PATH}/cancel`, signInStatusSchema, {
 				method: 'POST',
-				body: JSON.stringify(params)
-			});
-		},
-		cancelConnectorSignIn: async (userId, target) => {
-			const { path, params } = signInRequest(userId, target);
-
-			return await request(`${path}/cancel`, signInStatusSchema, {
-				method: 'POST',
-				body: JSON.stringify(params)
-			});
-		},
+				body: JSON.stringify({ userId, host })
+			}),
 		fetchIntegrationBundles: (userId) =>
 			request(
 				`/api/integrations/bundles?${new URLSearchParams({ userId })}`,
 				z.array(integrationBundleSchema)
+			),
+		fetchIntegrationBundle: (userId, id) =>
+			request(
+				`/api/integrations/${encodeURIComponent(id)}?${new URLSearchParams({ userId })}`,
+				integrationBundleSchema
 			),
 		installIntegration: (userId, id) =>
 			request(`/api/integrations/${encodeURIComponent(id)}/install`, integrationBundleSchema, {
 				method: 'POST',
 				body: JSON.stringify({ userId })
 			}),
+		updateIntegration: (userId, id) =>
+			request(`/api/integrations/${encodeURIComponent(id)}/update`, integrationBundleSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
+			}),
+		submitIntegrationCode: (userId, id, code) =>
+			request(`/api/integrations/${encodeURIComponent(id)}/sign-in/code`, integrationBundleSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId, code })
+			}),
+		cancelIntegrationSignIn: (userId, id) =>
+			request(
+				`/api/integrations/${encodeURIComponent(id)}/sign-in/cancel`,
+				integrationBundleSchema,
+				{ method: 'POST', body: JSON.stringify({ userId }) }
+			),
 		uninstallIntegration: (userId, id) =>
 			request(`/api/integrations/${encodeURIComponent(id)}/uninstall`, integrationBundleSchema, {
 				method: 'POST',

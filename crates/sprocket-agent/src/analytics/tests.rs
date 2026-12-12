@@ -8,11 +8,13 @@ use serde_json::{Value, json};
 
 use super::{
     HandoffOutcome, ModelCall, PendingHandoff, RunTotals, changed_defaults, handoff_properties,
-    is_reportable_run_failure, model_call_properties, tools_called,
+    is_reportable_model_failure, is_reportable_run_failure, is_sprocket_run_fault,
+    model_call_properties, tools_called,
 };
-use crate::chatgpt::ChatGptNotConnected;
 use crate::provider::provider_failures;
 use crate::provider::test_support::coded_convex_error;
+use crate::provider_error::{ClassifiedProviderError, ProviderErrorKind, classify_error};
+use crate::types::ChatGptConnectionUnavailable;
 use crate::types::{CompletionProvider, UsagePricing};
 use crate::usage::UsageSource;
 
@@ -51,6 +53,7 @@ fn model_call_properties_describe_the_call() {
         cost_usd: Some(0.25),
         finish_reason: None,
         error: None,
+        classified: None,
         context_handoff: true,
         provider_fallback: false,
     };
@@ -73,13 +76,23 @@ fn model_call_properties_describe_the_call() {
     let failed = ModelCall {
         usage: None,
         cost_usd: None,
-        error: Some("connection reset".to_string()),
+        error: Some("Rate limit reached.".to_string()),
+        classified: Some(ClassifiedProviderError {
+            kind: ProviderErrorKind::RateLimit,
+            code: Some("rate_limit_exceeded".to_string()),
+            message: None,
+            status: Some(http::StatusCode::TOO_MANY_REQUESTS),
+            should_retry: None,
+        }),
         ..call
     };
     let properties = model_call_properties(&failed, None, None);
 
     assert_eq!(properties["is_error"], true);
-    assert_eq!(properties["error"], "connection reset");
+    assert_eq!(properties["error"], "Rate limit reached.");
+    assert_eq!(properties["error_kind"], "rate_limit");
+    assert_eq!(properties["error_code"], "rate_limit_exceeded");
+    assert_eq!(properties["http_status"], 429);
     assert!(!properties.contains_key("time_to_first_token_seconds"));
 }
 
@@ -107,6 +120,7 @@ fn handoff_properties_total_the_writing_calls() {
         cost_usd,
         finish_reason: None,
         error: None,
+        classified: None,
         context_handoff: true,
         provider_fallback: false,
     };
@@ -152,57 +166,45 @@ fn tools_called_lists_each_call_in_order() {
     );
 }
 
+fn reportable_model_failure(error: ProviderError) -> bool {
+    let error = PromptError::Provider(error);
+    is_reportable_model_failure(&error, classify_error(&error).as_ref())
+}
+
 #[test]
-fn terminal_model_failures_are_reportable() {
-    assert!(is_reportable_run_failure(&anyhow!(
-        "Agent stream ended without a final response."
-    )));
+fn model_failures_are_reported_only_when_sprocket_is_at_fault() {
+    for error in [
+        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()),
+        ProviderError::ProviderResponse(rig::ProviderResponseError::new(
+            http::StatusCode::BAD_REQUEST,
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"thinking.type: Field required"}}"#,
+        )),
+        // Unlike an expired session, a refresh that could not finish safely is Sprocket's fault.
+        ProviderError::ProviderResponse(rig::ProviderResponseError::new(
+            http::StatusCode::UNAUTHORIZED,
+            r#"{"error":{"code":"chatgpt_session_disconnected","message":"ChatGPT refresh could not be completed safely. Reconnect locally in Settings."}}"#,
+        )),
+    ] {
+        assert!(reportable_model_failure(error));
+    }
+    // Rig relays a stream's unparsable reply as a report rather than the typed error.
+    let relayed = PromptError::Report(
+        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()).report(),
+    );
+    assert!(is_reportable_model_failure(&relayed, None));
     for error in [
         ProviderError::from(rig::http_client::Error::transient(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
             "error decoding response body",
         ))),
-        ProviderError::Truncated,
-        ProviderError::Stalled(Duration::from_secs(300)),
-        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()),
         ProviderError::from_provider_body(r#"{"error":{"type":"server_error"}}"#),
-    ] {
-        assert!(is_reportable_run_failure(&anyhow!(error.report())));
-        assert!(is_reportable_run_failure(
-            &anyhow!(PromptError::Report(error.report())).context("Context handoff failed.")
-        ));
-        assert!(is_reportable_run_failure(&anyhow!(PromptError::Provider(
-            ProviderError::Relayed(Box::new(error.report()))
-        ))));
-        assert!(is_reportable_run_failure(&anyhow!(error)));
-    }
-    assert!(is_reportable_run_failure(&provider_failures(vec![
-        (
-            CompletionProvider::Claude,
-            coded_convex_error("PROVIDER_NOT_CONFIGURED"),
-        ),
-        (
-            CompletionProvider::Chatgpt,
-            anyhow!(PromptError::Report(ProviderError::Truncated.report())),
-        ),
-    ])));
-}
-
-#[test]
-fn expected_user_state_failures_remain_filtered() {
-    assert!(!is_reportable_run_failure(&anyhow::Error::new(
-        ChatGptNotConnected
-    )));
-    assert!(!is_reportable_run_failure(&coded_convex_error(
-        "USAGE_LIMIT_REACHED"
-    )));
-    assert!(!is_reportable_run_failure(&anyhow!(
-        PromptError::cancelled(vec![], "User stopped the run")
-    )));
-    for error in [
+        ProviderError::ProviderResponse(rig::ProviderResponseError::new(
+            http::StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":{"code":"spikonado_at_capacity","message":"We are currently at capacity, please try again later."}}"#,
+        )),
         ProviderError::ProviderResponse(rig::ProviderResponseError::new(
             http::StatusCode::UNAUTHORIZED,
-            "Reconnect your account",
+            r#"{"error":{"code":"chatgpt_connection_unavailable","message":"ChatGPT credentials cannot refresh yet. Retry later."}}"#,
         )),
         ProviderError::ProviderResponse(rig::ProviderResponseError::new(
             http::StatusCode::TOO_MANY_REQUESTS,
@@ -211,19 +213,74 @@ fn expected_user_state_failures_remain_filtered() {
         ProviderError::from_provider_body(
             r#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#,
         ),
-        ProviderError::from_provider_body(r#"{"error":{"type":"rate_limit_error"}}"#),
     ] {
-        assert!(!is_reportable_run_failure(&anyhow!(PromptError::Report(
-            error.report()
-        ))));
-        assert!(!is_reportable_run_failure(&anyhow!(error)));
+        assert!(!reportable_model_failure(error));
     }
-    assert!(!is_reportable_run_failure(&provider_failures(vec![
+}
+
+#[test]
+fn run_failures_split_sprocket_faults_from_user_states() {
+    assert!(is_sprocket_run_fault(&anyhow!(
+        "Agent stream ended without a final response."
+    )));
+    assert!(is_sprocket_run_fault(&provider_failures(vec![
         (
             CompletionProvider::Claude,
             coded_convex_error("PROVIDER_NOT_CONFIGURED"),
         ),
-        (CompletionProvider::Chatgpt, anyhow!(ChatGptNotConnected)),
+        (
+            CompletionProvider::Vertex,
+            anyhow!("Could not build the Vertex client.")
+        ),
+    ])));
+    let invalid_request = PromptError::Provider(ProviderError::ProviderResponse(
+        rig::ProviderResponseError::new(
+            http::StatusCode::BAD_REQUEST,
+            r#"{"error":{"type":"invalid_request_error","message":"Bad field"}}"#,
+        ),
+    ));
+    // A rejected request is a Sprocket fault worth an ERROR line, but its model call
+    // already reported it, so the run does not report it again.
+    let invalid_request = anyhow!(invalid_request).context("Context handoff failed.");
+    assert!(is_sprocket_run_fault(&invalid_request));
+    assert!(!is_reportable_run_failure(&invalid_request));
+    assert!(is_reportable_run_failure(&anyhow!(
+        "Agent stream ended without a final response."
+    )));
+    let unparsable = anyhow!(PromptError::Provider(ProviderError::from(
+        serde_json::from_str::<Value>("{").unwrap_err()
+    )));
+    assert!(is_sprocket_run_fault(&unparsable));
+    assert!(!is_reportable_run_failure(&unparsable));
+    let relayed = anyhow!(PromptError::Report(
+        ProviderError::from(serde_json::from_str::<Value>("{").unwrap_err()).report()
+    ));
+    assert!(!is_reportable_run_failure(&relayed));
+    let interrupted = anyhow!(PromptError::Provider(ProviderError::from(
+        rig::http_client::Error::transient(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "error decoding response body",
+        ))
+    )));
+    assert!(!is_sprocket_run_fault(&interrupted));
+    assert!(!is_sprocket_run_fault(&coded_convex_error(
+        "USAGE_LIMIT_REACHED"
+    )));
+    assert!(!is_sprocket_run_fault(&anyhow!(PromptError::cancelled(
+        vec![],
+        "User stopped the run"
+    ))));
+    assert!(!is_sprocket_run_fault(&provider_failures(vec![
+        (
+            CompletionProvider::Claude,
+            coded_convex_error("PROVIDER_NOT_CONFIGURED"),
+        ),
+        (
+            CompletionProvider::Chatgpt,
+            anyhow!(ChatGptConnectionUnavailable(
+                "ChatGPT is not connected. Connect in Settings.".to_string()
+            )),
+        ),
     ])));
 }
 
