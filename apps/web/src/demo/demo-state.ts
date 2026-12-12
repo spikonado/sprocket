@@ -7,7 +7,12 @@ import {
 	formatQuestionContinuationPrompt,
 	normalizeQuestionAnswer
 } from '@convex/lib/agentQuestions';
-import type { InboxState } from '@convex/lib/inboxState';
+import {
+	INBOX_STATES,
+	storedInbox,
+	type InboxState,
+	type Settlement
+} from '@convex/lib/inboxState';
 import { reasoningEffortIds, type SupportedReasoningEffort } from '@convex/lib/models';
 import type { TokenUsageTotals } from '@convex/lib/validators';
 import { fetchGatewayModelCatalog, type ModelCatalog } from '$lib/chat/model-catalog';
@@ -177,17 +182,17 @@ export class DemoState implements Store<number> {
 				(thread) => thread.parentThreadId === undefined && inProjects(thread) && matches(thread)
 			);
 
-			return [
-				section(
-					'unsettled',
-					roots.filter((thread) => thread.archivedAt === undefined)
-				),
-				section(
-					'settled',
-					roots.filter((thread) => thread.archivedAt !== undefined)
-				)
-			];
+			const grouped = Object.groupBy(roots, (thread) => this.#inboxState(thread));
+
+			return INBOX_STATES.map((state) => section(state, grouped[state] ?? []));
 		});
+	}
+
+	#inboxState(thread: Thread): InboxState {
+		const working =
+			thread.status === 'running' || this.treeSummary(thread._id).workingDescendantCount > 0;
+
+		return working ? 'working' : storedInbox(thread).state;
 	}
 
 	children(threadId: string): Thread[] {
@@ -257,7 +262,7 @@ export class DemoState implements Store<number> {
 		}));
 	}
 
-	setInboxState(threadId: string, state: InboxState) {
+	setInboxState(threadId: string, state: Settlement) {
 		this.#patch(threadId, { archivedAt: state === 'settled' ? Date.now() : undefined });
 	}
 

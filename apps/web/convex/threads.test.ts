@@ -7,7 +7,8 @@ import {
 	insertDraftFile,
 	readThread,
 	seedOwnedThread,
-	seedThreadRecord
+	seedThreadRecord,
+	settledFields
 } from './test.setup';
 
 describe('thread mutations', () => {
@@ -18,8 +19,8 @@ describe('thread mutations', () => {
 		const child = await seedThreadRecord(t, subject, 'alpha');
 		await seedThreadRecord(t, subject, 'beta');
 		await t.run(async (ctx) => {
-			await ctx.db.patch('threadRecords', settled, { archivedAt: 1 });
-			await ctx.db.patch('threadRecords', child, { parentThreadId: threadId });
+			await ctx.db.patch('threadRecords', settled, settledFields(1));
+			await ctx.db.patch('threadRecords', child, { parentThreadId: threadId, inbox: undefined });
 		});
 		const executionSecret = 'list-threads-secret';
 		const { runId } = await createQueuedRun(t, asUser, threadId, 'list', executionSecret);

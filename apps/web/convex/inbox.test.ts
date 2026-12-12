@@ -1,33 +1,45 @@
 import { describe, expect, it } from 'vitest';
 import { api } from './_generated/api';
-import { createQueuedRun, initConvexTest, seedOwnedThread, seedThreadRecord } from './test.setup';
+import type { InboxState, Settlement } from './lib/inboxState';
+import {
+	createQueuedRun,
+	initConvexTest,
+	seedOwnedThread,
+	seedThreadRecord,
+	settledFields
+} from './test.setup';
 
 describe('thread inbox', () => {
-	it('paginates unsettled and settled threads across selected projects', async () => {
+	it('lists each section across selected projects and keeps working threads in the legacy unsettled list', async () => {
 		const t = initConvexTest();
 		const { asUser, subject, threadId } = await seedOwnedThread(t);
 		const second = await seedThreadRecord(t, subject, 'beta');
+		const working = await seedThreadRecord(t, subject, 'beta');
 		const excluded = await seedThreadRecord(t, subject, 'excluded');
 		await t.run(async (ctx) => {
 			await ctx.db.patch('threadRecords', threadId, { lastMessageAt: 10 });
-			await ctx.db.patch('threadRecords', second, { lastMessageAt: 20, archivedAt: 30 });
+			await ctx.db.patch('threadRecords', second, { lastMessageAt: 20, ...settledFields(30) });
+			await ctx.db.patch('threadRecords', working, {
+				lastMessageAt: 15,
+				inbox: { state: 'working' }
+			});
 			await ctx.db.patch('threadRecords', excluded, { lastMessageAt: 40 });
 		});
 
-		const unsettled = await asUser.query(api.inbox.list, {
-			state: 'unsettled',
-			repositoryKeys: ['alpha', 'beta'],
-			paginationOpts: { numItems: 10, cursor: null }
-		});
+		const list = async (args: { section: InboxState } | { state: Settlement }) =>
+			(
+				await asUser.query(api.inbox.list, {
+					...args,
+					repositoryKeys: ['alpha', 'beta'],
+					paginationOpts: { numItems: 10, cursor: null }
+				})
+			).page.map((thread) => thread._id);
 
-		const settled = await asUser.query(api.inbox.list, {
-			state: 'settled',
-			repositoryKeys: ['alpha', 'beta'],
-			paginationOpts: { numItems: 10, cursor: null }
-		});
-
-		expect(unsettled.page.map((thread) => thread._id)).toEqual([threadId]);
-		expect(settled.page.map((thread) => thread._id)).toEqual([second]);
+		expect(await list({ section: 'unsettled' })).toEqual([threadId]);
+		expect(await list({ section: 'working' })).toEqual([working]);
+		expect(await list({ section: 'settled' })).toEqual([second]);
+		expect(await list({ state: 'unsettled' })).toEqual([working, threadId]);
+		expect(await list({ state: 'settled' })).toEqual([second]);
 	});
 
 	it('lists root threads whose own or subagent titles match a search', async () => {
@@ -42,7 +54,10 @@ describe('thread inbox', () => {
 				parentThreadId: threadId,
 				title: 'Fix the sidebar test'
 			});
-			await ctx.db.patch('threadRecords', settled, { title: 'Sidebar redesign', archivedAt: 1 });
+			await ctx.db.patch('threadRecords', settled, {
+				title: 'Sidebar redesign',
+				...settledFields(1)
+			});
 		});
 
 		const search = async (state: 'unsettled' | 'settled') =>
@@ -119,7 +134,7 @@ describe('thread inbox', () => {
 	it('keeps the settle time when settling a settled thread again', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
-		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, { archivedAt: 1 }));
+		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, settledFields(1)));
 
 		await asUser.mutation(api.threads.settle, { threadId });
 		expect((await t.run((ctx) => ctx.db.get('threadRecords', threadId)))?.archivedAt).toBe(1);

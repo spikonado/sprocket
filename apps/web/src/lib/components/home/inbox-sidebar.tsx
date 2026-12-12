@@ -23,7 +23,7 @@ import type {
 } from 'react';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { CatalogModel } from '@convex/lib/uiModelCatalog';
-import { inboxState, type InboxState } from '@convex/lib/inboxState';
+import { storedInbox, type InboxState, type Settlement } from '@convex/lib/inboxState';
 import type { Project } from '$lib/types/sprocket';
 import type { SprocketTheme } from '$lib/theme';
 import type { InboxSectionData } from '$lib/project/inbox';
@@ -51,6 +51,7 @@ type ThreadMenu = { thread: Thread; x: number; y: number; choosingProject?: bool
 
 const labels = {
 	unsettled: 'Unsettled',
+	working: 'Working',
 	settled: 'Settled Threads'
 } satisfies Record<InboxState, string>;
 
@@ -83,7 +84,7 @@ type ThreadTreeRowProps = {
 	onCancelRename: () => void;
 	onCommitRename: () => Promise<void>;
 	onRenameTitleChange: (title: string) => void;
-	onChange: (thread: Thread, state: InboxState, subtreeActive: boolean) => Promise<void>;
+	onChange: (thread: Thread, state: Settlement, subtreeActive: boolean) => Promise<void>;
 };
 
 type InboxSidebarProps = {
@@ -109,7 +110,7 @@ type InboxSidebarProps = {
 	onRemoveProject?: (project: Project) => void;
 	onSettings: () => void;
 	onClose: () => void;
-	onChange: (thread: Thread, state: InboxState) => Promise<void>;
+	onChange: (thread: Thread, state: Settlement) => Promise<void>;
 	onRename: (thread: Thread, title: string) => Promise<void>;
 	onRegenerateTitle: (thread: Thread) => Promise<void>;
 	onMove: (thread: Thread, project: Project) => Promise<void>;
@@ -193,7 +194,7 @@ export default function InboxSidebar({
 	const noSearchMatches =
 		search.trim() !== '' &&
 		sections
-			.filter((section) => section.state === 'unsettled' || settledOpen)
+			.filter((section) => section.state !== 'settled' || settledOpen)
 			.every((section) => !section.loading && !section.error && section.rows.length === 0);
 
 	const menuThread = menu?.thread ?? null;
@@ -319,13 +320,15 @@ export default function InboxSidebar({
 		return mutate('Could not delete thread.', () => onDelete(thread));
 	}
 
-	function canChange(thread: Thread, state: InboxState, subtreeActive: boolean) {
-		if (inboxState(thread) === state || !isRootThread(thread)) return false;
+	function canChange(thread: Thread, state: Settlement, subtreeActive: boolean) {
+		if (!isRootThread(thread)) return false;
 
-		return state !== 'settled' || canSettleThread(thread, subtreeActive);
+		const settled = storedInbox(thread).state === 'settled';
+
+		return state === 'settled' ? !settled && canSettleThread(thread, subtreeActive) : settled;
 	}
 
-	function change(thread: Thread, state: InboxState, subtreeActive: boolean) {
+	function change(thread: Thread, state: Settlement, subtreeActive: boolean) {
 		return mutate('Could not update thread.', () => {
 			closeMenu();
 
@@ -542,6 +545,9 @@ export default function InboxSidebar({
 						id={`inbox-${section.state}`}
 						aria-label={labels[section.state]}
 					>
+						{section.state === 'working' && (
+							<h2 className="inbox-section-heading inbox-primary-navigation">{labels.working}</h2>
+						)}
 						{section.state === 'settled' && (
 							<button
 								className="inbox-section-heading inbox-primary-navigation"
@@ -622,7 +628,7 @@ export default function InboxSidebar({
 						) : (
 							<>
 								{isRootThread(menuThread) &&
-									(inboxState(menuThread) === 'unsettled' ? (
+									(storedInbox(menuThread).state !== 'settled' ? (
 										<button
 											type="button"
 											role="menuitem"
@@ -858,7 +864,7 @@ function ThreadTreeRow({
 				</div>
 				{!renaming && isRoot && (
 					<div className="inbox-row-actions">
-						{sectionState === 'unsettled' ? (
+						{sectionState !== 'settled' ? (
 							<button
 								className="inbox-icon inbox-row-state-action"
 								type="button"

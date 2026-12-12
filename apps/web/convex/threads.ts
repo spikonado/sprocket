@@ -16,7 +16,7 @@ import {
 } from '@convex/lib/access';
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
-import { INBOX_STATES, type InboxState } from '@convex/lib/inboxState';
+import { INBOX_STATES, settlementStates, type Settlement } from '@convex/lib/inboxState';
 import { vThreadRecord } from '@convex/lib/docs';
 import { deleteThread, deleteThreadDataBatch } from '@convex/lib/threadDeletion';
 import {
@@ -38,7 +38,7 @@ import { withLegacyServiceTier } from '@convex/lib/serviceTier';
 const MAX_ATOMIC_MOVE_DESCENDANTS = 1000;
 const AGENT_LIST_PAGE_SIZE = 32;
 
-type RootListCursor = { state: InboxState; cursor: string | null };
+type RootListCursor = { state: Settlement; cursor: string | null };
 
 async function renameOwnedThread(ctx: MutationCtx, threadId: Id<'threadRecords'>, title: string) {
 	const trimmedTitle = title.trim();
@@ -261,7 +261,10 @@ function parseRootCursor(cursor: string | undefined): RootListCursor {
 	if (cursor === undefined) return { state: 'unsettled', cursor: null };
 
 	const separator = cursor.indexOf(':');
-	const state = INBOX_STATES.find((candidate) => candidate === cursor.slice(0, separator));
+
+	const state = (['unsettled', 'settled'] as const).find(
+		(candidate) => candidate === cursor.slice(0, separator)
+	);
 
 	if (separator < 0 || !state) throw new Error('Invalid cursor.');
 
@@ -315,16 +318,21 @@ export const listForRun = query({
 			];
 
 			const includeSettled = args.includeSettled ?? false;
-			const states: readonly InboxState[] = includeSettled ? INBOX_STATES : ['unsettled'];
 
 			if (search) {
-				const roots = await searchRootThreads(ctx, run.userId, search, repositoryKeys, states);
+				const roots = await searchRootThreads(
+					ctx,
+					run.userId,
+					search,
+					repositoryKeys,
+					includeSettled ? INBOX_STATES : settlementStates('unsettled')
+				);
 
 				return { threads: await summaries(ctx, roots), nextCursor: null };
 			}
 
 			const readPage = async (position: RootListCursor) =>
-				await rootThreadsPage(ctx, run.userId, position.state, repositoryKeys, {
+				await rootThreadsPage(ctx, run.userId, settlementStates(position.state), repositoryKeys, {
 					numItems: AGENT_LIST_PAGE_SIZE,
 					cursor: position.cursor
 				});

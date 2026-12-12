@@ -269,17 +269,20 @@ export default defineSchema({
 			'lastMessageAt'
 		])
 		.index('by_parentThreadId_and_lastMessageAt', ['parentThreadId', 'lastMessageAt'])
-		.index('by_userId_parentThreadId_repositoryKey_archivedAt_lastMessageAt', [
+		// Only settled roots set `inbox.settledAt`, so other states sort by `lastMessageAt`.
+		.index('by_userId_parentThreadId_inbox', [
+			'userId',
+			'parentThreadId',
+			'inbox.state',
+			'inbox.settledAt',
+			'lastMessageAt'
+		])
+		.index('by_userId_parentThreadId_repositoryKey_inbox', [
 			'userId',
 			'parentThreadId',
 			'repositoryKey',
-			'archivedAt',
-			'lastMessageAt'
-		])
-		.index('by_userId_parentThreadId_archivedAt_lastMessageAt', [
-			'userId',
-			'parentThreadId',
-			'archivedAt',
+			'inbox.state',
+			'inbox.settledAt',
 			'lastMessageAt'
 		])
 		.searchIndex('search_title', {

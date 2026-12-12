@@ -138,7 +138,7 @@ import {
 	useThreadChildren,
 	type UseExpandedThreads
 } from '$lib/project/useThreadTree';
-import type { InboxState } from '@convex/lib/inboxState';
+import type { Settlement } from '@convex/lib/inboxState';
 import { useTranscriptStore } from '$lib/home/transcript-store';
 import { clearLaunchHash, readWorkspaceLaunchFromHash, resolveLocalApi } from '$lib/local/client';
 import { isServerRejection } from '$lib/local/transport';
@@ -1492,7 +1492,7 @@ export default function App({
 		return blob ? URL.createObjectURL(blob) : null;
 	}
 
-	async function changeInboxState(thread: Doc<'threadRecords'>, state: InboxState) {
+	async function changeInboxState(thread: Doc<'threadRecords'>, state: Settlement) {
 		const expectedUserId = signedInUserIdRef.current;
 		const request = { threadId: thread._id };
 
