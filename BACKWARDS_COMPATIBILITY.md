@@ -176,7 +176,11 @@ Older completion parts keep tool invocation IDs only in `work.toolInvocations`. 
 
 ### Root thread inbox state
 
-Root `threadRecords` now store their sidebar state in `inbox`. Released clients read `archivedAt` from listed threads, so every inbox write also sets `archivedAt` to the settled time or clears it, and listings still read `archivedAt`. `storedInbox` derives the state from `archivedAt` for roots that `migrations:backfillInbox` has not reached; the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, listings can read `inbox`. Once released clients that read `archivedAt` age out, the backfill is done and every backend listing reads `inbox`, stop the dual write, unset the stored `archivedAt` on every `threadRecords` row with a new migration, and once that reports done drop `archivedAt`, its two indexes, `storedInbox`'s fallback and both migrations.
+Root threads store their sidebar state in `inbox`. Listings and released clients still read `archivedAt`, so inbox writes keep it in sync. `storedInbox` falls back to `archivedAt` until the production deploy workflow finishes `migrations:backfillInbox`.
+
+1. Wait for `bunx convex run --prod --component migrations lib:getStatus` to report the backfill complete before switching listings to `inbox` and dropping the two `archivedAt` indexes.
+2. Once all listings use `inbox` and clients that read `archivedAt` age out, stop writing `archivedAt` and run a migration to unset it.
+3. When that migration finishes, remove the field, the fallback and both migrations.
 
 ### Transcript context location
 

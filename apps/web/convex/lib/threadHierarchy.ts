@@ -182,25 +182,18 @@ async function applyCountChanges(
 	}
 }
 
-function rootWorking(
-	root: Doc<'threadRecords'>,
-	state: Pick<Doc<'threadHierarchyStates'>, 'workingDescendantCount'> | null
-) {
-	return (
-		root.status === 'running' ||
-		root.status === 'queued' ||
-		(state?.workingDescendantCount ?? 0) > 0
-	);
-}
-
 export async function currentRootInbox(
 	db: DatabaseReader,
 	root: Doc<'threadRecords'>,
 	becameActive = false
 ): Promise<Inbox> {
-	const stored = storedInbox(root);
+	if (root.status === 'running' || root.status === 'queued') return { state: 'working' };
 
-	if (rootWorking(root, await hierarchyState(db, root._id))) return { state: 'working' };
+	const hierarchy = await hierarchyState(db, root._id);
+
+	if (hierarchy && hierarchy.workingDescendantCount > 0) return { state: 'working' };
+
+	const stored = storedInbox(root);
 
 	if (stored.state === 'working' || (becameActive && stored.state === 'settled')) {
 		return { state: 'unsettled' };

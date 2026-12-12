@@ -80,7 +80,6 @@
               bun
               commitlint
               cargo-edit
-              cargo-nextest
               gcc
               nodejs_26
               prek

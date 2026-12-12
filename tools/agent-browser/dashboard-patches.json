@@ -1,4 +1,8 @@
 [
+	[
+		"n(bB,f[0].port)",
+		"n(bB,(f.find(s=>s.session===new URLSearchParams(window.location.search).get(\"session\"))??f[0]).port)"
+	],
 	[",{id:\"lightpanda\",label:\"Lightpanda\",engine:\"lightpanda\"}", ""],
 	[",{id:\"agentcore\",label:\"AgentCore\",provider:\"agentcore\"}", ""],
 	[",{id:\"browserbase\",label:\"Browserbase\",provider:\"browserbase\"}", ""],
