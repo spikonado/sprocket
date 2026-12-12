@@ -659,6 +659,58 @@ test('run backfills root inbox states from settlement and current work', async (
 	vi.useRealTimers();
 });
 
+test('run counts waiting descendants and moves their working roots to unsettled', async () => {
+	vi.useFakeTimers();
+	const t = initConvexTest();
+	const root = await seedThreadRecord(t, 'user_alice', 'alpha');
+	const subagent = await seedThreadRecord(t, 'user_alice', 'alpha');
+
+	const rootState = await t.run(async (ctx) => {
+		await ctx.db.patch('threadRecords', root, { status: 'running', inbox: { state: 'working' } });
+		await ctx.db.patch('threadRecords', subagent, { parentThreadId: root, inbox: undefined });
+
+		const run = await ctx.db
+			.query('runs')
+			.withIndex('by_threadId', (q) => q.eq('threadId', subagent))
+			.first();
+
+		const question = { threadId: subagent, runId: run!._id, sequence: 0 };
+
+		const jobId = await ctx.db.insert('executorJobs', {
+			...question,
+			kind: 'ask_question',
+			payload: { question: 'Continue?', options: [] },
+			status: 'completed',
+			enqueuedAt: 0,
+			toolInvocationId: 'question'
+		});
+
+		await ctx.db.insert('agentQuestions', {
+			...question,
+			jobId,
+			question: 'Continue?',
+			options: [],
+			status: 'pending'
+		});
+
+		const counts = { descendantCount: 1, activeDescendantCount: 1, workingDescendantCount: 0 };
+		await ctx.db.insert('threadHierarchyStates', { threadId: subagent, ...counts, descendantCount: 0 });
+
+		return await ctx.db.insert('threadHierarchyStates', { threadId: root, ...counts });
+	});
+
+	await t.mutation(internal.migrations.run, {});
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+	expect(
+		(await t.run((ctx) => ctx.db.get('threadHierarchyStates', rootState)))?.waitingDescendantCount
+	).toBe(1);
+	expect((await t.run((ctx) => ctx.db.get('threadRecords', root)))?.inbox).toEqual({
+		state: 'unsettled'
+	});
+	vi.useRealTimers();
+});
+
 test('run removes the retired conversation sharing preference', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();

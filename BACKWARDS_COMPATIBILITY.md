@@ -136,6 +136,10 @@ Released v0.5.x clients attach files through Convex storage. `imageUploads:gener
 
 `threadHierarchyStates` rows from before thread retention lack `lastActivityAt`, so the retention sweep would date those trees from the root's `lastMessageAt` alone. `migrations:backfillTreeActivity` sets it on each root from its subagents' `lastMessageAt`, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove the migration.
 
+### Waiting descendant counts
+
+Older `threadHierarchyStates` rows lack `waitingDescendantCount`, so the schema keeps it optional. Activity changes leave it unset on those rows, and readers treat it as 0, so a working root whose subagent waits on the user stays in Working until the row is counted. `migrations:backfillWaitingDescendants` counts each row and moves its root to Unsettled when needed, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, make the field required, drop the unset checks and remove the migration.
+
 ### Completion provider defaults
 
 Older `threadRecords` and `runs` rows lack `completionProvider`, so the schema keeps it optional. Convex readers, including provider handoffs and subagent settings, and the Rust agent's `RunSnapshot` treat a missing value as `spikonado`. `migrations:backfillThreadCompletionProviders` and `migrations:backfillRunCompletionProviders` set it, and the Convex Production workflow runs them after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports both done on production, make the field required, drop the `?? 'spikonado'` reads and the Rust default, and remove the migrations.

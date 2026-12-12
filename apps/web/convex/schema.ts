@@ -297,6 +297,8 @@ export default defineSchema({
 		workingDescendantCount: v.number(),
 		descendantCount: v.number(),
 		activeDescendantCount: v.number(),
+		// Descendants with a question the user can answer. Unset until `migrations:backfillWaitingDescendants` counts them.
+		waitingDescendantCount: v.optional(v.number()),
 		// When this thread or a descendant last became active or idle. Retention reads it because replies and subagent prompts leave the root's `lastMessageAt` alone.
 		lastActivityAt: v.optional(v.number())
 	}).index('by_threadId', ['threadId']),

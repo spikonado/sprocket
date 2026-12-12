@@ -200,10 +200,9 @@ export class DemoState implements Store<number> {
 		// Fixture playback on open isn't a new run, so it doesn't wake a snoozed thread.
 		if (stored === 'snoozed') return stored;
 
-		const working =
-			thread.status === 'running' || this.treeSummary(thread._id).workingDescendantCount > 0;
+		const tree = [thread._id, ...this.#descendants(thread._id)].map((id) => this.run(id));
 
-		return working ? 'working' : stored;
+		return tree.some(isWorking) && !tree.some(isWaiting) ? 'working' : stored;
 	}
 
 	children(threadId: string): Thread[] {

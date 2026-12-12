@@ -3,7 +3,11 @@ import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { api, internal } from '@convex/_generated/api';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { actionablePendingQuestionsForThread } from '@convex/lib/agentQuestions';
-import { registerChildThread, subtreeSummary } from '@convex/lib/threadHierarchy';
+import {
+	changeThreadActivity,
+	registerChildThread,
+	subtreeSummary
+} from '@convex/lib/threadHierarchy';
 import { recordToolTranscript } from '@convex/lib/transcriptWrites';
 import { toolSourceKey } from '@convex/lib/transcriptParts';
 import { getRunExecutionState, patchRunExecution } from '@convex/lib/runExecution';
@@ -729,20 +733,22 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		});
 		const { runId } = await createQueuedRun(t, asUser, threadId, 'child-cleanup', 'child-secret');
 		const jobs = await seedJobs(t, runId, 35, false);
-		await t.run(async (ctx) => {
-			for (let sequence = 0; sequence < 35; sequence++) {
-				await ctx.db.insert('agentQuestions', {
-					threadId,
-					runId,
-					jobId: jobs[0]._id,
-					question: 'Child question?',
-					options: [{ id: 'yes', label: 'Yes' }],
-					status: 'pending',
-					timeoutAt: Date.now() + 60_000,
-					sequence
-				});
-			}
-		});
+		await t.run((ctx) =>
+			changeThreadActivity(ctx, threadId, async () => {
+				for (let sequence = 0; sequence < 35; sequence++) {
+					await ctx.db.insert('agentQuestions', {
+						threadId,
+						runId,
+						jobId: jobs[0]._id,
+						question: 'Child question?',
+						options: [{ id: 'yes', label: 'Yes' }],
+						status: 'pending',
+						timeoutAt: Date.now() + 60_000,
+						sequence
+					});
+				}
+			})
+		);
 
 		const rootSummary = () =>
 			t.run(async (ctx) => subtreeSummary(ctx.db, (await ctx.db.get('threadRecords', rootId))!));

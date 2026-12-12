@@ -12,7 +12,12 @@ import {
 import { transcriptContext } from '@convex/lib/contextHandoff';
 import { getRunExecutionState } from '@convex/lib/runExecution';
 import { requestedServiceTier } from '@convex/lib/serviceTier';
-import { currentRootInbox, findThreadRoot, hierarchyState } from '@convex/lib/threadHierarchy';
+import {
+	currentRootInbox,
+	findThreadRoot,
+	hierarchyState,
+	waitingForInput
+} from '@convex/lib/threadHierarchy';
 import { getOrCreateTranscriptState, withToolInvocationIds } from '@convex/lib/transcriptParts';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import schema from '@convex/schema';
@@ -321,6 +326,41 @@ export const backfillInbox = migrations.define({
 	}
 });
 
+export const backfillWaitingDescendants = migrations.define({
+	table: 'threadHierarchyStates',
+	migrateOne: async (ctx, state) => {
+		if (state.waitingDescendantCount !== undefined) return;
+
+		const thread = await ctx.db.get('threadRecords', state.threadId);
+
+		if (!thread) return;
+
+		let waitingDescendantCount = 0;
+		const parents = [thread._id];
+
+		for (let parentId = parents.pop(); parentId; parentId = parents.pop()) {
+			const children = ctx.db
+				.query('threadRecords')
+				.withIndex('by_userId_and_parentThreadId_and_lastMessageAt', (q) =>
+					q.eq('userId', thread.userId).eq('parentThreadId', parentId)
+				);
+
+			for await (const child of children) {
+				waitingDescendantCount += Number(await waitingForInput(ctx.db, child._id));
+				parents.push(child._id);
+			}
+		}
+
+		await ctx.db.patch('threadHierarchyStates', state._id, { waitingDescendantCount });
+
+		if (thread.parentThreadId !== undefined) return;
+
+		const inbox = await currentRootInbox(ctx.db, thread);
+
+		if (inbox.state !== thread.inbox?.state) await ctx.db.patch('threadRecords', thread._id, { inbox });
+	}
+});
+
 const LEGACY_REMOTE_PREFIX = 'remote:';
 
 function userServers(ctx: MutationCtx, userId: string) {
@@ -467,5 +507,6 @@ export const run = migrations.runner([
 	internal.migrations.backfillTreeActivity,
 	internal.migrations.prefixMcpServerIds,
 	internal.migrations.prefixIntegrationPreferences,
-	internal.migrations.backfillInbox
+	internal.migrations.backfillInbox,
+	internal.migrations.backfillWaitingDescendants
 ]);

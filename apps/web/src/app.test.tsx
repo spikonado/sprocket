@@ -392,7 +392,7 @@ it.each(['sidebar', 'heading'])(
 		expect(await projectTrigger('Choose a project')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Remove Alpha from project list' })).toBeNull();
 		expect(inboxQueries.mock.calls.at(-1)?.[1]).toEqual({
-			section: 'snoozed',
+			section: 'unsettled',
 			repositoryKeys: ['repo-beta']
 		});
 	}

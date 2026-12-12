@@ -7,6 +7,7 @@ import { INBOX_STATES, storedInbox } from '@convex/lib/inboxState';
 import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
 import type { LinkedPullRequest } from '@convex/lib/validators';
 import InboxSidebar, { type SidebarChildrenResolver } from './inbox-sidebar';
+import { CLOSED_INBOX_SECTIONS } from '$lib/project/inbox';
 import type {
 	ThreadTreeSummary,
 	ThreadTreeSummaryRead,
@@ -20,7 +21,7 @@ const readTreeSummary: ThreadTreeSummaryRead = ({ threadId }) =>
 
 type SidebarProps = Omit<
 	ComponentProps<typeof InboxSidebar>,
-	'settledOpen' | 'onSettledOpenChange'
+	'openSections' | 'onOpenSectionsChange'
 >;
 
 type Thread = Doc<'threadRecords'>;
@@ -122,13 +123,13 @@ function props(records: Thread[]) {
 }
 
 function Harness(input: SidebarProps) {
-	const [settledOpen, setSettledOpen] = useState(false);
+	const [openSections, setOpenSections] = useState(CLOSED_INBOX_SECTIONS);
 
 	const [client] = useState(() => new ConvexTestClient());
 
 	return (
 		<ConvexTestProvider client={client}>
-			<InboxSidebar {...input} settledOpen={settledOpen} onSettledOpenChange={setSettledOpen} />
+			<InboxSidebar {...input} openSections={openSections} onOpenSectionsChange={setOpenSections} />
 		</ConvexTestProvider>
 	);
 }
@@ -186,12 +187,13 @@ it('snoozes an unsettled thread until a preset and wakes a snoozed one', async (
 	);
 
 	const heading = [...document.querySelectorAll('button')].find((button) =>
-		button.textContent?.startsWith('Snoozed (1)')
+		button.textContent?.startsWith('Snoozed')
 	)!;
 
 	expect(heading.getAttribute('aria-expanded')).toBe('false');
 	await user.click(heading);
 	expect(document.querySelector('#inbox-snoozed-threads')!.textContent).toContain('3h');
+	expect(localStorage.getItem('sprocket.inbox.snoozed-open')).toBe('true');
 
 	await user.click(document.querySelector<HTMLButtonElement>('[aria-label="Wake Later now"]')!);
 	expect(input.onWake).toHaveBeenCalledWith(expect.objectContaining({ _id: 'snoozed' }));
@@ -1025,5 +1027,5 @@ it('clears the thread search with Escape or the clear button', async () => {
 it('explains when a search matches nothing', async () => {
 	const input = { ...props([]), search: ' rover ' };
 	const view = renderView(<Harness {...input} />);
-	expect(view.getByRole('status').textContent).toBe('No unsettled threads match your search.');
+	expect(view.getByRole('status').textContent).toBe('No threads in open sections match your search.');
 });

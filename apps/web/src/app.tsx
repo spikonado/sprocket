@@ -124,7 +124,12 @@ import {
 	type PendingAgentLaunch,
 	type PendingAgentLaunches
 } from '$lib/project/threads';
-import { useRevealInboxThread, useThreadInbox } from '$lib/project/inbox';
+import {
+	CLOSED_INBOX_SECTIONS,
+	inboxSectionOpen,
+	useRevealInboxThread,
+	useThreadInbox
+} from '$lib/project/inbox';
 import {
 	usePullRequestRefresher,
 	useShownPullRequests,
@@ -177,7 +182,7 @@ function InboxSidebarContainer(
 	useShownPullRequests(
 		pullRequestRefresher,
 		props.sections.flatMap((section) =>
-			section.state === 'settled' && !props.settledOpen ? [] : section.rows
+			inboxSectionOpen(props.openSections, section.state) ? section.rows : []
 		)
 	);
 
@@ -507,7 +512,7 @@ export default function App({
 	const inboxVisible = sidebarOpen && !settingsOpen;
 	const inboxEnabled = authReady && inboxVisible;
 	const [projectFilter, setProjectFilter] = useState<string[]>([]);
-	const [settledInboxOpen, setSettledInboxOpen] = useState(false);
+	const [openInboxSections, setOpenInboxSections] = useState(CLOSED_INBOX_SECTIONS);
 	const [threadSearch, setThreadSearch] = useState('');
 	const [pendingProjectLaunches, setPendingProjectLaunches] = useState<string[]>([]);
 	const [initialProjectLaunchResolved, setInitialProjectLaunchResolved] = useState(false);
@@ -687,7 +692,7 @@ export default function App({
 		userId: authReady ? signedInUserId : null,
 		visible: inboxVisible,
 		repositoryKeys: inboxProjectKeys,
-		settledOpen: settledInboxOpen,
+		openSections: openInboxSections,
 		search: threadSearch
 	});
 
@@ -2537,8 +2542,8 @@ export default function App({
 							models={modelCatalog?.models ?? []}
 							selectedProjects={projectFilter}
 							currentThreadId={currentThreadId}
-							settledOpen={settledInboxOpen}
-							onSettledOpenChange={setSettledInboxOpen}
+							openSections={openInboxSections}
+							onOpenSectionsChange={setOpenInboxSections}
 							search={threadSearch}
 							onSearchChange={setThreadSearch}
 							mutationsEnabled={inboxEnabled}

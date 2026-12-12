@@ -28,7 +28,13 @@ import type { CatalogModel } from '@convex/lib/uiModelCatalog';
 import { storedInbox, type InboxState, type Settlement } from '@convex/lib/inboxState';
 import type { Project } from '$lib/types/sprocket';
 import type { SprocketTheme } from '$lib/theme';
-import type { InboxSectionData } from '$lib/project/inbox';
+import {
+	CLOSED_INBOX_SECTIONS,
+	inboxSectionOpen,
+	type CollapsibleInboxState,
+	type InboxSectionData,
+	type OpenInboxSections
+} from '$lib/project/inbox';
 import { isRootThread, subagentSummaryLabel } from '$lib/project/subagents';
 import type { UseExpandedThreads, ThreadTreeSummaryRead } from '$lib/project/useThreadTree';
 import { useThreadTreeSummary } from '$lib/project/useThreadTree';
@@ -47,7 +53,9 @@ import LinkedPullRequests from './linked-pull-requests';
 import SidebarTopActions from './sidebar-top-actions';
 import ProjectSelectorMenu from './project-selector-menu';
 
-const SETTLED_INBOX_OPEN_KEY = 'sprocket.inbox.settled-open';
+const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state}-open`;
+
+const COLLAPSIBLE_STATES = Object.keys(CLOSED_INBOX_SECTIONS) as CollapsibleInboxState[];
 
 type Thread = Doc<'threadRecords'>;
 
@@ -113,8 +121,8 @@ type InboxSidebarProps = {
 	models: readonly Pick<CatalogModel, 'id' | 'aliases' | 'label' | 'provider'>[];
 	selectedProjects: string[];
 	currentThreadId: Id<'threadRecords'> | null;
-	settledOpen?: boolean;
-	onSettledOpenChange: (open: boolean) => void;
+	openSections: OpenInboxSections;
+	onOpenSectionsChange: (open: OpenInboxSections) => void;
 	search: string;
 	onSearchChange: (search: string) => void;
 	mutationsEnabled: boolean;
@@ -148,8 +156,8 @@ export default function InboxSidebar({
 	models,
 	selectedProjects,
 	currentThreadId,
-	settledOpen = false,
-	onSettledOpenChange,
+	openSections,
+	onOpenSectionsChange,
 	search,
 	onSearchChange,
 	mutationsEnabled,
@@ -174,7 +182,6 @@ export default function InboxSidebar({
 	readTreeSummary = useThreadTreeSummary
 }: InboxSidebarProps) {
 	const [menu, setMenu] = useState<ThreadMenu | null>(null);
-	const [snoozedOpen, setSnoozedOpen] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const mutating = useRef(false);
@@ -185,7 +192,7 @@ export default function InboxSidebar({
 	const renameInputRef = useRef<HTMLInputElement | null>(null);
 	const projectMenuRef = useRef<HTMLDetailsElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
-	const onSettledOpenChangeRef = useLatest(onSettledOpenChange);
+	const onOpenSectionsChangeRef = useLatest(onOpenSectionsChange);
 
 	const closeMenu = useCallback(() => {
 		const trigger = menuTriggerRef.current;
@@ -194,22 +201,16 @@ export default function InboxSidebar({
 		trigger?.focus();
 	}, []);
 
-	const rows = sections.flatMap((section) => section.rows);
-	const snoozedShown = snoozedOpen || search.trim() !== '';
-
-	function sectionOpen(state: InboxState) {
-		if (state === 'settled') return settledOpen;
-
-		return state !== 'snoozed' || snoozedShown;
-	}
+	const sectionOpen = (state: InboxState) => inboxSectionOpen(openSections, state);
+	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
 	const visibleSections = sections.filter(
 		(section) =>
+			section.state !== 'unsettled' ||
 			section.rows.length ||
-			(section.loading && section.state !== 'working' && section.state !== 'snoozed') ||
+			section.loading ||
 			section.error ||
-			section.canLoadMore ||
-			(section.state === 'settled' && !settledOpen)
+			section.canLoadMore
 	);
 
 	const projectFilterLabel =
@@ -234,12 +235,12 @@ export default function InboxSidebar({
 	});
 
 	useEffect(() => {
-		const savedSettledOpen = readStorage(SETTLED_INBOX_OPEN_KEY);
+		const saved = Object.fromEntries(
+			COLLAPSIBLE_STATES.map((state) => [state, readStorage(sectionOpenKey(state)) === 'true'])
+		) as OpenInboxSections;
 
-		if (savedSettledOpen !== null) {
-			onSettledOpenChangeRef.current(savedSettledOpen === 'true');
-		}
-	}, [onSettledOpenChangeRef]);
+		onOpenSectionsChangeRef.current(saved);
+	}, [onOpenSectionsChangeRef]);
 
 	useEffect(() => {
 		if (!renameThread || !renameInputRef.current) return;
@@ -283,10 +284,10 @@ export default function InboxSidebar({
 		onAddProject();
 	}
 
-	function toggleSettled() {
-		const next = !settledOpen;
-		onSettledOpenChange(next);
-		writeStorage(SETTLED_INBOX_OPEN_KEY, String(next));
+	function toggleSection(state: CollapsibleInboxState) {
+		const open = !openSections[state];
+		onOpenSectionsChange({ ...openSections, [state]: open });
+		writeStorage(sectionOpenKey(state), String(open));
 	}
 
 	async function mutate(failureMessage: string, action: () => Promise<void> | void) {
@@ -487,10 +488,7 @@ export default function InboxSidebar({
 				return;
 
 			if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-				const navigationRows = (readPausedRows?.() ?? rows).filter(
-					(thread) => snoozedShown || storedInbox(thread).state !== 'snoozed'
-				);
-
+				const navigationRows = readPausedRows?.() ?? rows;
 				const index = navigationRows.findIndex((thread) => thread._id === currentThreadId);
 				const row = navigationRows[index + (event.key === 'ArrowDown' ? 1 : -1)];
 
@@ -500,7 +498,7 @@ export default function InboxSidebar({
 				}
 			}
 		},
-		[menu, closeMenu, onNew, rows, readPausedRows, snoozedShown, currentThreadId, onSelect]
+		[menu, closeMenu, onNew, rows, readPausedRows, currentThreadId, onSelect]
 	);
 
 	useEffect(() => {
@@ -601,24 +599,15 @@ export default function InboxSidebar({
 						id={`inbox-${section.state}`}
 						aria-label={labels[section.state]}
 					>
-						{section.state === 'working' && (
-							<h2 className="inbox-section-heading inbox-primary-navigation">{labels.working}</h2>
-						)}
-						{(section.state === 'snoozed' || section.state === 'settled') && (
+						{section.state !== 'unsettled' && (
 							<button
 								className="inbox-section-heading inbox-primary-navigation"
 								type="button"
 								aria-expanded={sectionOpen(section.state)}
 								aria-controls={`inbox-${section.state}-threads`}
-								onClick={
-									section.state === 'settled' ? toggleSettled : () => setSnoozedOpen(!snoozedOpen)
-								}
+								onClick={() => toggleSection(section.state as CollapsibleInboxState)}
 							>
-								<span>
-									{section.state === 'settled'
-										? 'Settled Threads'
-										: `${labels.snoozed} (${section.rows.length}${section.canLoadMore ? '+' : ''})`}
-								</span>
+								<span>{labels[section.state]}</span>
 								<ChevronDown
 									className={sectionOpen(section.state) ? 'inbox-section-chevron-open' : undefined}
 									size={14}
@@ -637,9 +626,9 @@ export default function InboxSidebar({
 				))}
 				{noSearchMatches && (
 					<p className="inbox-search-empty" role="status">
-						{settledOpen
+						{COLLAPSIBLE_STATES.every((state) => openSections[state])
 							? 'No threads match your search.'
-							: 'No unsettled threads match your search.'}
+							: 'No threads in open sections match your search.'}
 					</p>
 				)}
 			</div>

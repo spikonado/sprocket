@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Doc } from '@convex/_generated/dataModel';
 import {
+	CLOSED_INBOX_SECTIONS,
 	useRevealInboxThread,
 	useThreadInbox,
 	type InboxQueryHook,
@@ -61,7 +62,7 @@ const openInbox: Parameters<typeof useThreadInbox>[0] = {
 	userId: 'user-a',
 	visible: true,
 	repositoryKeys: ['alpha'],
-	settledOpen: true
+	openSections: { working: true, snoozed: true, settled: true }
 };
 
 afterEach(() => {
@@ -123,27 +124,27 @@ it('requests every section with normalized repositories when enabled', () => {
 	]);
 });
 
-it('requests the settled section when it is opened', () => {
+it('requests each collapsible section only once it is opened', () => {
 	const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 
 	const { rerender } = renderHook(
-		(settledOpen) => useThreadInbox({ ...openInbox, settledOpen }, query),
-		{ initialProps: false }
+		(openSections) => useThreadInbox({ ...openInbox, openSections }, query),
+		{ initialProps: CLOSED_INBOX_SECTIONS }
 	);
 
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'] },
-		{ section: 'working', repositoryKeys: ['alpha'] },
-		{ section: 'snoozed', repositoryKeys: ['alpha'] },
+		'skip',
+		'skip',
 		'skip'
 	]);
 	query.mockClear();
-	rerender(true);
+	rerender({ ...CLOSED_INBOX_SECTIONS, working: true });
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'] },
 		{ section: 'working', repositoryKeys: ['alpha'] },
-		{ section: 'snoozed', repositoryKeys: ['alpha'] },
-		{ section: 'settled', repositoryKeys: ['alpha'] }
+		'skip',
+		'skip'
 	]);
 });
 

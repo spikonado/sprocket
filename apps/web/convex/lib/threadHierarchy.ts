@@ -16,7 +16,7 @@ async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>
 	return latest !== null && !isRunFinalStatus(latest.status);
 }
 
-async function waitingForInput(db: DatabaseReader, threadId: Id<'threadRecords'>) {
+export async function waitingForInput(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	return (await headActionablePendingQuestion(db, threadId)) !== null;
 }
 
@@ -24,7 +24,13 @@ export async function threadOwnActivity(
 	db: DatabaseReader,
 	threadId: Id<'threadRecords'>
 ): Promise<boolean> {
-	return (await latestRunActive(db, threadId)) || (await waitingForInput(db, threadId));
+	return (await ownActivity(db, threadId)).active;
+}
+
+async function ownActivity(db: DatabaseReader, threadId: Id<'threadRecords'>) {
+	const waiting = await waitingForInput(db, threadId);
+
+	return { waiting, active: waiting || (await latestRunActive(db, threadId)) };
 }
 
 /** Returns null when an ancestor is missing, as it is while a deleted tree is cleaned up. */
@@ -123,7 +129,8 @@ async function ensureHierarchyState(ctx: MutationCtx, threadId: Id<'threadRecord
 		threadId,
 		descendantCount: 0,
 		activeDescendantCount: 0,
-		workingDescendantCount: 0
+		workingDescendantCount: 0,
+		waitingDescendantCount: 0
 	};
 
 	const state = { ...initial, _id: await ctx.db.insert('threadHierarchyStates', initial) };
@@ -137,15 +144,24 @@ async function ensureHierarchyState(ctx: MutationCtx, threadId: Id<'threadRecord
 }
 
 async function addOwnActivityToAncestors(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
+	const own = await ownActivity(ctx.db, thread._id);
+
 	await applyAncestorCountChanges(ctx, thread, {
 		total: 0,
-		active: Number(await threadOwnActivity(ctx.db, thread._id)),
+		active: Number(own.active),
 		working: Number(thread.status === 'running'),
+		waiting: Number(own.waiting),
 		runQueued: thread.status === 'queued'
 	});
 }
 
-type CountChanges = { total: number; active: number; working: number; runQueued?: boolean };
+type CountChanges = {
+	total: number;
+	active: number;
+	working: number;
+	waiting: number;
+	runQueued?: boolean;
+};
 
 async function applyAncestorCountChanges(
 	ctx: MutationCtx,
@@ -154,7 +170,7 @@ async function applyAncestorCountChanges(
 ): Promise<void> {
 	const ancestors = await findAncestorThreads(ctx.db, thread);
 
-	if (changes.total !== 0 || changes.active !== 0 || changes.working !== 0) {
+	if (changes.total !== 0 || changes.active !== 0 || changes.working !== 0 || changes.waiting !== 0) {
 		if (!ancestors) throw new Error('Thread not found.');
 
 		await applyCountChanges(ctx, ancestors, changes);
@@ -184,6 +200,12 @@ async function applyCountChanges(
 			workingDescendantCount: workingCount
 		};
 
+		if (state.waitingDescendantCount !== undefined) {
+			counts.waitingDescendantCount = state.waitingDescendantCount + changes.waiting;
+
+			if (counts.waitingDescendantCount < 0) throw new Error('Invalid thread activity aggregate.');
+		}
+
 		if (changes.active !== 0) counts.lastActivityAt = Date.now();
 		await ctx.db.patch('threadHierarchyStates', state._id, counts);
 	}
@@ -194,11 +216,17 @@ export async function currentRootInbox(
 	root: Doc<'threadRecords'>,
 	changes?: CountChanges
 ): Promise<Inbox> {
-	if (root.status === 'running' || root.status === 'queued') return { state: 'working' };
-
 	const hierarchy = await hierarchyState(db, root._id);
 
-	if (hierarchy && hierarchy.workingDescendantCount > 0) return { state: 'working' };
+	const waiting =
+		(hierarchy?.waitingDescendantCount ?? 0) > 0 || (await waitingForInput(db, root._id));
+
+	const working =
+		root.status === 'running' ||
+		root.status === 'queued' ||
+		(hierarchy?.workingDescendantCount ?? 0) > 0;
+
+	if (working && !waiting) return { state: 'working' };
 
 	const stored = storedInbox(root);
 
@@ -235,7 +263,8 @@ export async function registerChildThread(ctx: MutationCtx, thread: Doc<'threadR
 	await applyAncestorCountChanges(ctx, thread, {
 		total: 1,
 		active: 0,
-		working: 0
+		working: 0,
+		waiting: 0
 	});
 }
 
@@ -277,14 +306,15 @@ async function countActivityChange<T>(
 
 	if (!before) return await change();
 
-	const wasActive = await threadOwnActivity(ctx.db, threadId);
+	const was = await ownActivity(ctx.db, threadId);
 	const ownState = await ensureHierarchyState(ctx, threadId);
 
 	const result = await change();
 	const after = await ctx.db.get('threadRecords', threadId);
 
 	if (after) {
-		const active = Number(await threadOwnActivity(ctx.db, threadId)) - Number(wasActive);
+		const now = await ownActivity(ctx.db, threadId);
+		const active = Number(now.active) - Number(was.active);
 
 		if (active !== 0) {
 			await ctx.db.patch('threadHierarchyStates', ownState._id, { lastActivityAt: Date.now() });
@@ -294,6 +324,7 @@ async function countActivityChange<T>(
 			total: 0,
 			active,
 			working: Number(after.status === 'running') - Number(before.status === 'running'),
+			waiting: Number(now.waiting) - Number(was.waiting),
 			runQueued: after.status === 'queued' && before.status !== 'queued'
 		});
 	}
