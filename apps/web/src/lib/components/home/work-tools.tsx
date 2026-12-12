@@ -58,12 +58,7 @@ function McpToolDetail({ name, mcp }: { name: string; mcp: McpToolDisplay }) {
 		>
 			{mcp.arguments ? (
 				<div className="px-2.5 py-2">
-					<div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-[11px] font-medium">
-						<span>Arguments</span>
-						{mcp.argumentsTruncated ? (
-							<span className="text-muted-foreground/70 font-normal">(truncated)</span>
-						) : null}
-					</div>
+					<div className="text-muted-foreground mb-1 text-[11px] font-medium">Arguments</div>
 					<pre className="text-foreground max-h-64 overflow-auto font-mono leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
 						{mcp.arguments}
 					</pre>
@@ -71,12 +66,7 @@ function McpToolDetail({ name, mcp }: { name: string; mcp: McpToolDisplay }) {
 			) : null}
 			{mcp.result ? (
 				<div className={`px-2.5 py-2 ${mcp.arguments ? 'border-border/60 border-t' : ''}`}>
-					<div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-[11px] font-medium">
-						<span>{resultLabel}</span>
-						{mcp.resultTruncated ? (
-							<span className="text-muted-foreground/70 font-normal">(truncated)</span>
-						) : null}
-					</div>
+					<div className="text-muted-foreground mb-1 text-[11px] font-medium">{resultLabel}</div>
 					<pre className="text-foreground max-h-80 overflow-auto font-mono leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
 						{mcp.result}
 					</pre>

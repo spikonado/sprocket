@@ -6,7 +6,6 @@ use serde::Serialize;
 use serde_json::Value;
 
 const ROW_SUMMARY_CHARS: usize = 300;
-const MAX_MCP_DETAIL_CHARS: usize = 16_000;
 const MAX_MCP_INLINE_STRING_CHARS: usize = 60;
 const MAX_MCP_INLINE_COMPLEX_CHARS: usize = 40;
 
@@ -53,20 +52,13 @@ pub struct McpToolDisplay {
     pub tool: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arguments: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub arguments_truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub result_truncated: bool,
 }
 
 impl McpToolDisplay {
     fn shorten(&mut self) -> bool {
-        let dropped = self.arguments.take().is_some() | self.result.take().is_some();
-        self.arguments_truncated = false;
-        self.result_truncated = false;
-        dropped
+        self.arguments.take().is_some() | self.result.take().is_some()
     }
 }
 
@@ -326,35 +318,26 @@ impl<'a> ToolDisplayInput<'a> {
                     Some((server, tool)) => (Some(server.to_owned()), Some(tool.to_owned())),
                     None => (None, path.map(str::to_owned)),
                 };
-                let (arguments, arguments_truncated) = truncate_detail(
-                    mcp_call_arguments(self.input)
-                        .and_then(|args| serde_json::to_string_pretty(&args).ok()),
-                );
-                let (result, result_truncated) = truncate_detail(
-                    self.output
-                        .and_then(mcp_call_output_text)
-                        .filter(|text| Some(text.trim()) != error),
-                );
+                let arguments = mcp_call_arguments(self.input)
+                    .and_then(|args| serde_json::to_string_pretty(&args).ok());
+                let result = self
+                    .output
+                    .and_then(mcp_call_output_text)
+                    .filter(|text| Some(text.trim()) != error);
                 Some(McpToolDisplay {
                     server,
                     tool,
                     arguments,
-                    arguments_truncated,
                     result,
-                    result_truncated,
                 })
             }
             "service_describe" => {
                 if let Some(server) = string(self.input, "server") {
-                    let (result, result_truncated) =
-                        truncate_detail(mcp_server_tools_detail(server, self.output));
                     Some(McpToolDisplay {
                         server: Some(server.to_owned()),
                         tool: None,
                         arguments: None,
-                        arguments_truncated: false,
-                        result,
-                        result_truncated,
+                        result: mcp_server_tools_detail(server, self.output),
                     })
                 } else {
                     mcp_tool_describe_display(self.input, self.output)
@@ -370,9 +353,7 @@ impl<'a> ToolDisplayInput<'a> {
                     server: Some(server.to_owned()),
                     tool: None,
                     arguments: None,
-                    arguments_truncated: false,
                     result: None,
-                    result_truncated: false,
                 }),
             _ => None,
         }
@@ -672,7 +653,7 @@ fn mcp_tool_describe_display(input: &Value, output: Option<&Value>) -> Option<Mc
         .map(|items| items.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
     let server = common_server(&paths).map(str::to_owned);
-    let detail = output
+    let result = output
         .and_then(|value| value.get("tools"))
         .and_then(Value::as_array)
         .filter(|tools| !tools.is_empty())
@@ -703,7 +684,6 @@ fn mcp_tool_describe_display(input: &Value, output: Option<&Value>) -> Option<Mc
             })
         })
         .filter(|text| !text.is_empty());
-    let (result, result_truncated) = truncate_detail(detail);
     if server.is_none() && result.is_none() {
         return None;
     }
@@ -711,9 +691,7 @@ fn mcp_tool_describe_display(input: &Value, output: Option<&Value>) -> Option<Mc
         server,
         tool: None,
         arguments: None,
-        arguments_truncated: false,
         result,
-        result_truncated,
     })
 }
 
@@ -859,14 +837,6 @@ fn summarize_error(text: &str) -> String {
     } else {
         trimmed
     }
-}
-
-fn truncate_detail(text: Option<String>) -> (Option<String>, bool) {
-    text.map(|text| {
-        let (trimmed, truncated) = truncate_chars(&text, MAX_MCP_DETAIL_CHARS);
-        (Some(trimmed), truncated)
-    })
-    .unwrap_or((None, false))
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {

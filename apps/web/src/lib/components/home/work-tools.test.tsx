@@ -244,8 +244,7 @@ describe('tool rows', () => {
 				server: 'built-in:posthog',
 				tool: 'query-run',
 				arguments: '{\n  "limit": 10,\n  "query": "SELECT 1"\n}',
-				result: '{\n  "rows": [[1]]\n}',
-				resultTruncated: true
+				result: '{\n  "rows": [[1]]\n}'
 			}
 		});
 
@@ -262,7 +261,6 @@ describe('tool rows', () => {
 		expect(view.container.textContent).toContain('Arguments');
 		expect(view.container.textContent).toContain('"query": "SELECT 1"');
 		expect(view.container.textContent).toContain('Result');
-		expect(view.container.textContent).toContain('(truncated)');
 		expect(view.container.textContent).toContain('"rows": [[1]]');
 	});
 
