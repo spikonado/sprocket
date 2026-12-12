@@ -9,8 +9,8 @@ use anyhow::Context;
 use clap::{Args, Parser, Subcommand};
 use sprocket_server::{
     INSTALLED_WEB_DIR, PairingProofRequest, PairingProofResponse, RunOptions, ServerConfig,
-    ServerExit, browser_launch_url, load_repo_env, pairing_proof_message, read_pairing_credential,
-    run, verify_pairing_proof,
+    browser_launch_url, load_repo_env, pairing_proof_message, read_pairing_credential, run,
+    verify_pairing_proof,
 };
 use sprocket_workspace::{SPROCKET_VERSION, resolve_workspace_root};
 use tracing_subscriber::EnvFilter;
@@ -19,7 +19,6 @@ use uuid::Uuid;
 const DESKTOP_EXECUTABLE_ENV: &str = "SPROCKET_DESKTOP_EXECUTABLE";
 const DESKTOP_EXECUTABLE_FILE: &str = "desktop-executable";
 const DESKTOP_WORKSPACE_ARG: &str = "--sprocket-workspace";
-const RESTART_EXIT_CODE: u8 = 75;
 const RESTARTED_ENV: &str = "SPROCKET_RESTARTED";
 const DEFAULT_LOG_FILTER: &str = "error,sprocket_agent=info,sprocket_transcript=warn";
 #[derive(Debug, Parser)]
@@ -142,14 +141,16 @@ fn entry() -> anyhow::Result<u8> {
             if workspace_path.is_some() {
                 anyhow::bail!("a workspace directory cannot be combined with `serve`");
             }
-            serve_local(serve.server, serve.quiet, false, None, serve.cli_temporary)
+            serve_local(serve.server, serve.quiet, false, None, serve.cli_temporary)?;
+            Ok(0)
         }
         Some(Commands::Update(_)) => {
             anyhow::bail!("`sprocket update` requires the usesprocket package launcher")
         }
         None if cli.web => {
             let server = ServerConfig::try_parse_from(["sprocket"])?;
-            serve_local(server, false, !restarted, workspace_path, false)
+            serve_local(server, false, !restarted, workspace_path, false)?;
+            Ok(0)
         }
         None => {
             let server = ServerConfig::try_parse_from(["sprocket"])?;
@@ -165,7 +166,8 @@ fn entry() -> anyhow::Result<u8> {
                      Note: This has no impact on Sprocket's capabilities or performance."
                 );
             }
-            serve_local(server, false, !restarted, workspace_path, false)
+            serve_local(server, false, !restarted, workspace_path, false)?;
+            Ok(0)
         }
     }
 }
@@ -192,15 +194,15 @@ fn serve_local(
     open_browser: bool,
     workspace_path: Option<String>,
     temporary: bool,
-) -> anyhow::Result<u8> {
-    let exit = tokio::runtime::Builder::new_multi_thread()
+) -> anyhow::Result<()> {
+    tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
         .block_on(async move {
             if open_browser
                 && open_running_web_app(&server, workspace_path.as_deref()).await?
             {
-                return Ok(ServerExit::Stopped);
+                return Ok(());
             }
 
             if !server.api_only && server.resolve_static_dir().is_none() {
@@ -213,7 +215,7 @@ fn serve_local(
             if let Err(error) = init_analytics().await {
                 tracing::warn!("analytics disabled: {error:#}");
             }
-            let exit = run(
+            let result = run(
                 server,
                 RunOptions {
                     temporary,
@@ -224,12 +226,8 @@ fn serve_local(
             )
             .await;
             posthog_rs::shutdown().await;
-            exit
-        })?;
-    Ok(match exit {
-        ServerExit::Stopped => 0,
-        ServerExit::Restart => RESTART_EXIT_CODE,
-    })
+            result
+        })
 }
 
 async fn init_analytics() -> anyhow::Result<()> {

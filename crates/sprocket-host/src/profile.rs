@@ -27,8 +27,6 @@ impl ProfileLock {
         file.try_lock().context(
             "another Sprocket server owns this data directory; connect to it or use a different SPROCKET_DATA_DIR",
         )?;
-        #[cfg(windows)]
-        remove_unreadable_private_files(directory);
         Ok(Self {
             _file: file,
             directory: directory.to_owned(),
@@ -155,49 +153,6 @@ fn current_user_sid() -> anyhow::Result<String> {
         let text = String::from_utf16(std::slice::from_raw_parts(sid, sid_len));
         LocalFree(sid.cast());
         Ok(text?)
-    }
-}
-
-#[cfg(windows)]
-fn remove_unreadable_private_files(directory: &Path) {
-    const DATA_DIR_FILES: &[&str] = &[
-        "chatgpt-siwc.json",
-        "grok-oauth.json",
-        "github-settings.json",
-        "pairing-credential",
-        "project-attachments.json",
-        "run-recovery.json",
-        "server-address.json",
-        "sessions.json",
-    ];
-    const CREDENTIAL_FILES: &[&str] = &["refresh-token", "store.json"];
-    let credential_files = std::fs::read_dir(directory.join("credentials"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .flat_map(|account| {
-            CREDENTIAL_FILES
-                .iter()
-                .map(move |name| account.path().join(name))
-        });
-    let files = DATA_DIR_FILES
-        .iter()
-        .map(|name| directory.join(name))
-        .chain(credential_files);
-    for path in files {
-        if File::open(&path)
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
-        {
-            match std::fs::remove_file(&path) {
-                Ok(()) => tracing::warn!("removed unreadable private file {}", path.display()),
-                Err(error) => {
-                    tracing::warn!(
-                        "failed to remove unreadable file {}: {error}",
-                        path.display()
-                    )
-                }
-            }
-        }
     }
 }
 
