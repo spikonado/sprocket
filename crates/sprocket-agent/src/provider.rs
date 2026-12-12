@@ -1277,15 +1277,9 @@ async fn run_with_completion_model(
                                 continue 'generations;
                             }
                             Some(Ok(rig::agent::MultiTurnStreamItem::ToolExecutionCommitted { .. })) => {
-                                if context_handoff_hook.is_writing() {
-                                    if provider_switch.is_some() {
-                                        continue_without_handoff!(stream, 'generations, 'agent_run, "the agent called a tool");
-                                    }
-                                    break 'agent_run AgentProviderResult::Failed {
-                                        error: anyhow!("Context handoff failed: the agent called a tool."),
-                                    };
-                                }
-                                if let Err(error) = transcript.begin_next_turn_after_tools().await {
+                                if !context_handoff_hook.is_writing()
+                                    && let Err(error) = transcript.begin_next_turn_after_tools().await
+                                {
                                     break 'agent_run transcript_error(error);
                                 }
                             }

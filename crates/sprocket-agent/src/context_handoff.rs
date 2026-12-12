@@ -1,8 +1,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rig::agent::{
-    AgentHook, CompletionCallAction, CompletionCallEvent, HookContext, InvalidToolCallAction,
-    InvalidToolCallContext, ModelTurnAction, ModelTurnFinished, StepEventKind,
+    AgentHook, CompletionCallAction, CompletionCallEvent, DispatchAction, DispatchEvent,
+    HookContext, InvalidToolCallAction, InvalidToolCallContext, ModelTurnAction, ModelTurnFinished,
+    StepEventKind,
 };
 use rig::completion::{Message, Usage};
 use rig::message::AssistantContent;
@@ -10,6 +11,10 @@ use rig::message::AssistantContent;
 pub(crate) const HANDOFF_PROMPT: &str = "Sprocket sent this message, not the user. Your context is filled up; reply with only a handoff document summarising the current conversation so a fresh agent can continue the work. Do not call any tools. Don't talk about the handoff document itself, and don't record this message as a user request. Include the user's last request from the conversation before this message, your decisions and the reasoning behind them, and a summary of the work you have completed. Do not duplicate content already captured in other artifacts (specs, plans, issues, commits, diffs). Reference them by path or URL instead. Redact any sensitive information, such as API keys, passwords, or personally identifiable information.";
 pub(crate) const HANDOFF_SUBMITTED: &str = "SPROCKET_CONTEXT_HANDOFF_SUBMITTED";
 const HANDOFF_REQUESTED: &str = "SPROCKET_CONTEXT_HANDOFF_REQUESTED";
+const HANDOFF_TOOL_REFUSAL: &str = "Sprocket skipped this tool call because tools are unavailable while you write the handoff document. Reply with only the handoff document.";
+/// The handoff keeps the turn's tools so the prompt cache survives, so models
+/// sometimes call one anyway; each refused call costs a turn on a full context.
+const MAX_REFUSED_TOOL_TURNS: u8 = 2;
 const MAX_DOCUMENT_BYTES: usize = 256_000;
 const MAX_COMPLETION_CALLS: usize = 1_000;
 
@@ -31,13 +36,19 @@ enum HandoffPhase {
     #[default]
     Idle,
     Requested(Vec<Message>),
-    Writing,
+    Writing {
+        refused_tool_turns: u8,
+    },
     Written(String),
 }
 
 impl HandoffPhase {
+    const WRITING: Self = Self::Writing {
+        refused_tool_turns: 0,
+    };
+
     fn is_writing(&self) -> bool {
-        matches!(self, Self::Writing | Self::Written(_))
+        matches!(self, Self::Writing { .. } | Self::Written(_))
     }
 }
 
@@ -64,7 +75,15 @@ impl HandoffState {
     }
 
     fn finish_turn(&mut self, event: &ModelTurnFinished<'_>) -> ModelTurnAction {
-        if !self.phase.is_writing() {
+        let HandoffPhase::Writing { refused_tool_turns } = &mut self.phase else {
+            return ModelTurnAction::Continue;
+        };
+        let calls_tool = event
+            .content
+            .iter()
+            .any(|content| matches!(content, AssistantContent::ToolCall(_)));
+        if calls_tool && *refused_tool_turns < MAX_REFUSED_TOOL_TURNS {
+            *refused_tool_turns += 1;
             return ModelTurnAction::Continue;
         }
         match handoff_document(event) {
@@ -143,7 +162,7 @@ impl ContextHandoffHook {
     }
 
     pub(crate) fn start_handoff(&self) {
-        self.state().phase = HandoffPhase::Writing;
+        self.state().phase = HandoffPhase::WRITING;
     }
 
     pub(crate) fn is_writing(&self) -> bool {
@@ -154,7 +173,7 @@ impl ContextHandoffHook {
         let mut state = self.state();
         match std::mem::take(&mut state.phase) {
             HandoffPhase::Written(summary) => {
-                state.phase = HandoffPhase::Writing;
+                state.phase = HandoffPhase::WRITING;
                 Some(summary)
             }
             phase => {
@@ -220,8 +239,20 @@ impl AgentHook for ContextHandoffHook {
         self.state().finish_turn(&event)
     }
 
-    fn observes(&self, _kind: StepEventKind) -> bool {
-        false
+    async fn on_dispatch(
+        &self,
+        _context: &HookContext,
+        event: DispatchEvent<'_>,
+    ) -> DispatchAction {
+        if event.tool_name().is_some() && self.is_writing() {
+            DispatchAction::skip(HANDOFF_TOOL_REFUSAL)
+        } else {
+            DispatchAction::proceed()
+        }
+    }
+
+    fn observes(&self, kind: StepEventKind) -> bool {
+        matches!(kind, StepEventKind::ToolDispatch)
     }
 }
 
