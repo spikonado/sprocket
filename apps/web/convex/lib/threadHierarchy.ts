@@ -16,7 +16,7 @@ async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>
 	return latest !== null && !isRunFinalStatus(latest.status);
 }
 
-/** Purchases have no run, so only a run that is still going can act on an approval. */
+/** Only the run that started a checkout can finish it after approval. */
 async function purchaseAwaitingApproval(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	const latest = await db
 		.query('runs')
@@ -35,7 +35,7 @@ async function purchaseAwaitingApproval(db: DatabaseReader, threadId: Id<'thread
 		);
 
 	for await (const purchase of purchases) {
-		if (purchase.approvalUrl !== undefined) return true;
+		if (purchase.runId === latest._id && purchase.approvalUrl !== undefined) return true;
 	}
 
 	return false;

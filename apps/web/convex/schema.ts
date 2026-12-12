@@ -524,6 +524,8 @@ export default defineSchema({
 	purchases: defineTable({
 		userId: v.string(),
 		threadId: v.id('threadRecords'),
+		// Unset on purchases from before runs owned them.
+		runId: v.optional(v.id('runs')),
 		attemptId: v.string(),
 		authorizationId: v.string(),
 		merchant: v.string(),

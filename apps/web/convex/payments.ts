@@ -173,6 +173,7 @@ export const insertPurchase = internalMutation({
 	args: {
 		userId: v.string(),
 		threadId: v.id('threadRecords'),
+		runId: v.id('runs'),
 		attemptId: v.string(),
 		authorizationId: v.string(),
 		merchant: v.string(),
@@ -507,6 +508,7 @@ export const checkoutCreate = action({
 			const purchaseId: Id<'purchases'> = await ctx.runMutation(internal.payments.insertPurchase, {
 				userId: actor.userId,
 				threadId: actor.threadId,
+				runId: args.runId,
 				attemptId: args.attemptId,
 				authorizationId: authorization.id,
 				merchant,

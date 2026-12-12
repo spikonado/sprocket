@@ -383,6 +383,7 @@ describe('thread hierarchy', () => {
 		await t.mutation(internal.payments.insertPurchase, {
 			userId: 'user_alice',
 			threadId: subagent,
+			runId: runIds[subagent],
 			attemptId: 'attempt',
 			authorizationId: 'authorization',
 			merchant: 'sparkfun.com',
