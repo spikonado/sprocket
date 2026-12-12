@@ -3,7 +3,7 @@ import { fireEvent, render as renderView } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Doc, Id } from '@convex/_generated/dataModel';
-import { INBOX_STATES } from '@convex/lib/inboxState';
+import { INBOX_STATES, storedInbox } from '@convex/lib/inboxState';
 import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
 import type { LinkedPullRequest } from '@convex/lib/validators';
 import InboxSidebar, { type SidebarChildrenResolver } from './inbox-sidebar';
@@ -83,7 +83,7 @@ function props(records: Thread[]) {
 	return {
 		sections: INBOX_STATES.map((state) => ({
 			state,
-			rows: records.filter((row) => (row.archivedAt === undefined) === (state === 'unsettled')),
+			rows: records.filter((row) => storedInbox(row).state === state),
 			loading: false,
 			canLoadMore: false,
 			loadMore: vi.fn()
@@ -109,6 +109,8 @@ function props(records: Thread[]) {
 		onSettings: vi.fn(),
 		onClose: vi.fn(),
 		onChange: vi.fn().mockResolvedValue(undefined),
+		onSnooze: vi.fn().mockResolvedValue(undefined),
+		onWake: vi.fn().mockResolvedValue(undefined),
 		onRename: vi.fn().mockResolvedValue(undefined),
 		onRegenerateTitle: vi.fn().mockResolvedValue(undefined),
 		onMove: vi.fn().mockResolvedValue(undefined),
@@ -155,7 +157,7 @@ async function flush() {
 	await act(async () => {});
 }
 
-it('settles an idle thread without offering snooze actions', async () => {
+it('settles an idle thread', async () => {
 	const input = await render([thread()]);
 	act(() => {
 		document.querySelector<HTMLButtonElement>('[aria-label="Settle Thread"]')!.click();
@@ -166,8 +168,33 @@ it('settles an idle thread without offering snooze actions', async () => {
 		expect.objectContaining({ _id: 'thread' }),
 		'settled'
 	);
-	expect(document.body.textContent).not.toContain('Snooze');
 	expect(document.querySelector('.inbox-notice')).toBeNull();
+});
+
+it('snoozes an unsettled thread until a preset and wakes a snoozed one', async () => {
+	const wakeAt = Date.now() + 3 * 3_600_000;
+	const snoozed = { ...thread(), _id: fixtureId<'threadRecords'>('snoozed'), title: 'Later' };
+	snoozed.inbox = { state: 'snoozed', wakeAt };
+	const input = await render([thread(), snoozed]);
+	const user = userEvent.setup();
+
+	await user.click(document.querySelector<HTMLButtonElement>('[aria-label="Snooze Thread"]')!);
+	await user.click(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+	expect(input.onSnooze).toHaveBeenCalledWith(
+		expect.objectContaining({ _id: 'thread' }),
+		expect.any(Number)
+	);
+
+	const heading = [...document.querySelectorAll('button')].find((button) =>
+		button.textContent?.startsWith('Snoozed (1)')
+	)!;
+
+	expect(heading.getAttribute('aria-expanded')).toBe('false');
+	await user.click(heading);
+	expect(document.querySelector('#inbox-snoozed-threads')!.textContent).toContain('3h');
+
+	await user.click(document.querySelector<HTMLButtonElement>('[aria-label="Wake Later now"]')!);
+	expect(input.onWake).toHaveBeenCalledWith(expect.objectContaining({ _id: 'snoozed' }));
 });
 
 it('removes a project from the project filter without filtering by it', async () => {

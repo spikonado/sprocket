@@ -118,6 +118,7 @@ it('requests every section with normalized repositories when enabled', () => {
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha', 'zeta'] },
 		{ section: 'working', repositoryKeys: ['alpha', 'zeta'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha', 'zeta'] },
 		{ section: 'settled', repositoryKeys: ['alpha', 'zeta'] }
 	]);
 });
@@ -133,6 +134,7 @@ it('requests the settled section when it is opened', () => {
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'] },
 		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
 		'skip'
 	]);
 	query.mockClear();
@@ -140,6 +142,7 @@ it('requests the settled section when it is opened', () => {
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'] },
 		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
 		{ section: 'settled', repositoryKeys: ['alpha'] }
 	]);
 });
@@ -149,7 +152,7 @@ it.each([{ visible: false }, { userId: null }, { repositoryKeys: [] }])(
 	(input) => {
 		const query = vi.fn<InboxQueryHook>(() => inboxQuery());
 		renderHook(() => useThreadInbox({ ...openInbox, ...input }, query));
-		expect(query.mock.calls.map(([call]) => call.args)).toEqual(['skip', 'skip', 'skip']);
+		expect(query.mock.calls.map(([call]) => call.args)).toEqual(['skip', 'skip', 'skip', 'skip']);
 	}
 );
 
@@ -169,7 +172,7 @@ it('maps query state into sections, preserving errors and pagination', () => {
 
 	const { result } = renderHook(() => useThreadInbox(openInbox, query));
 
-	const [unsettled, , settled] = result.current.sections;
+	const [unsettled, , , settled] = result.current.sections;
 	expect(unsettled).toMatchObject({
 		state: 'unsettled',
 		rows,
@@ -195,6 +198,7 @@ it('passes the trimmed search to every section after a debounce and drops it whe
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'] },
 		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
 		{ section: 'settled', repositoryKeys: ['alpha'] }
 	]);
 	query.mockClear();
@@ -204,6 +208,7 @@ it('passes the trimmed search to every section after a debounce and drops it whe
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'], query: 'rover' },
 		{ section: 'working', repositoryKeys: ['alpha'], query: 'rover' },
+		{ section: 'snoozed', repositoryKeys: ['alpha'], query: 'rover' },
 		{ section: 'settled', repositoryKeys: ['alpha'], query: 'rover' }
 	]);
 	query.mockClear();
@@ -211,6 +216,7 @@ it('passes the trimmed search to every section after a debounce and drops it whe
 	expect(query.mock.calls.map(([call]) => call.args)).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha'] },
 		{ section: 'working', repositoryKeys: ['alpha'] },
+		{ section: 'snoozed', repositoryKeys: ['alpha'] },
 		{ section: 'settled', repositoryKeys: ['alpha'] }
 	]);
 });

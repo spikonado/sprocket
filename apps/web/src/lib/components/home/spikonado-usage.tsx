@@ -4,7 +4,7 @@ import { api } from '@convex/_generated/api';
 import { usageMeters } from '@convex/lib/usageMeters';
 import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/tiers';
 import { formatExpiresIn, formatRemainingDuration } from '$lib/format';
-import { useUsageTime } from '$lib/usage-time';
+import { useMinuteClock } from '$lib/use-minute-clock';
 
 type MyUsage = FunctionReturnType<typeof api.usage.getMyUsage>;
 
@@ -119,7 +119,7 @@ function UsageSkeleton() {
 
 export default function SpikonadoUsage() {
 	const convexAuth = useConvexAuth();
-	const now = useUsageTime();
+	const now = useMinuteClock();
 
 	const usageQuery = useConvexQueryResult({
 		query: api.usage.getMyUsage,

@@ -39,6 +39,8 @@ export async function rootThreadsPage(
 	paginationOpts: PaginationOptions
 ) {
 	const rows = stream(ctx.db, schema).query('threadRecords');
+	// The Snoozed section lists the soonest wake first.
+	const order = states.length === 1 && states[0] === 'snoozed' ? 'asc' : 'desc';
 
 	const streams =
 		repositoryKeys === 'all'
@@ -47,7 +49,7 @@ export async function rootThreadsPage(
 						.withIndex('by_userId_parentThreadId_inbox', (range) =>
 							range.eq('userId', userId).eq('parentThreadId', undefined).eq('inbox.state', state)
 						)
-						.order('desc')
+						.order(order)
 				)
 			: states.flatMap((state) =>
 					[...new Set(repositoryKeys)].map((repositoryKey) =>
@@ -59,11 +61,12 @@ export async function rootThreadsPage(
 									.eq('repositoryKey', repositoryKey)
 									.eq('inbox.state', state)
 							)
-							.order('desc')
+							.order(order)
 					)
 				);
 
 	return await mergedStream(streams, [
+		'inbox.wakeAt',
 		'inbox.settledAt',
 		'lastMessageAt',
 		'_creationTime'
