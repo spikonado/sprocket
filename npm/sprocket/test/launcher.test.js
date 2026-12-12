@@ -151,7 +151,7 @@ test('starts the updated launcher after the native server exits to restart', asy
 			if (invocations.length === 1) {
 				writeFileSync(options.env.SPROCKET_RESTART_FILE, updatedLauncher);
 
-				return successfulChild(75);
+				return successfulChild();
 			}
 
 			return successfulChild();
@@ -186,11 +186,11 @@ test('a restarted launcher passes the next restart and its exit code up to its p
 			invocations.push(options.env);
 			writeFileSync(options.env.SPROCKET_RESTART_FILE, '/opt/sprocket/bin/sprocket.js');
 
-			return successfulChild(75);
+			return successfulChild(3);
 		}
 	});
 
-	assert.equal(code, 75);
+	assert.equal(code, 3);
 	assert.equal(invocations.length, 1);
 	assert.equal(invocations[0].SPROCKET_RESTARTED, '1');
 	assert.equal(existsSync(restartFile), true);
