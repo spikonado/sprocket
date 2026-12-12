@@ -5,7 +5,7 @@ import { findOwnedThreadRecord, getOwnedThreadRecordByString } from '@convex/lib
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { vTranscriptPartsResult, vTranscriptStateResult } from '@convex/lib/docs';
-import { transcriptContext, transcriptHistoryFromNumber } from '@convex/lib/contextHandoff';
+import { transcriptHistoryFromNumber } from '@convex/lib/contextHandoff';
 import {
 	getTranscriptState,
 	loadTranscriptPartsPage,
@@ -20,14 +20,13 @@ export async function transcriptStateResult(
 	threadId: Id<'threadRecords'>
 ): Promise<Infer<typeof vTranscriptStateResult>> {
 	const state = await getTranscriptState(ctx, threadId);
-	const context = transcriptContext(state);
 
 	return {
 		threadId,
 		totalParts: state?.totalParts ?? 0,
-		historyFromNumber: transcriptHistoryFromNumber(context),
-		contextSummary: context.contextSummary || undefined,
-		reasoningStrippedThroughPartNumber: context.reasoningStrippedThroughPartNumber
+		historyFromNumber: transcriptHistoryFromNumber(state),
+		contextSummary: state?.contextSummary || undefined,
+		reasoningStrippedThroughPartNumber: state?.reasoningStrippedThroughPartNumber
 	};
 }
 

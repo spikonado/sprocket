@@ -137,7 +137,6 @@ export default defineSchema({
 		billingPeriodEnd: v.optional(v.number()),
 		cancelAtNextBillingDate: v.optional(v.boolean()),
 		syncedAt: v.number(),
-		// Drop once `migrations:dropQuotaResetAt` has unset it on every row.
 		quotaResetAt: v.optional(v.number())
 	})
 		.index('by_userId', ['userId'])

@@ -179,8 +179,8 @@ describe('cloud artifacts', () => {
 					await ctx.db.insert('artifacts', {
 						userId: 'user_alice',
 						repositoryKey,
-						registrationId: `legacy-${i}`,
-						title: `Legacy ${i}`,
+						registrationId: `artifact-${i}`,
+						title: `Notes ${i}`,
 						revision: 1,
 						updatedAt: 1
 					})

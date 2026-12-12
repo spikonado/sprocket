@@ -24,8 +24,7 @@ import {
 	existingContextSummaryPartCount,
 	getProviderHandoff,
 	stripReasoningThrough,
-	throughPartNumberForHandoff,
-	transcriptContext
+	throughPartNumberForHandoff
 } from '@convex/lib/contextHandoff';
 import { getThreadContextTokens, setThreadContextTokens } from '@convex/lib/threadUsage';
 import { recordModelCallUsage } from '@convex/lib/tokenUsage';
@@ -509,7 +508,6 @@ async function recordContextHandoff(
 
 	const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 	const state = await getOrCreateTranscriptState(ctx, run.threadId);
-	const context = transcriptContext(state);
 
 	const partCount =
 		(await throughPartNumberForHandoff(ctx, {
@@ -519,14 +517,14 @@ async function recordContextHandoff(
 		})) + 1;
 
 	const handoffKey = contextHandoffKey(run._id, args.claimId, args.completionAttemptSeq);
-	const existingPartCount = existingContextSummaryPartCount(context);
+	const existingPartCount = existingContextSummaryPartCount(state);
 
 	if (existingPartCount !== undefined && partCount < existingPartCount) {
 		throw new Error('Invalid context handoff cutoff.');
 	}
 
-	if (context.contextSummaryHandoffKey === handoffKey) {
-		if (context.contextSummary !== args.summary) {
+	if (state.contextSummaryHandoffKey === handoffKey) {
+		if (state.contextSummary !== args.summary) {
 			throw new Error('Conflicting context handoff retry.');
 		}
 

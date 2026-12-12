@@ -19,7 +19,6 @@ pub(crate) struct ThreadSettings {
     selected_model: String,
     reasoning_effort: String,
     service_tier: String,
-    #[serde(default)]
     completion_provider: CompletionProvider,
 }
 
@@ -85,6 +84,3 @@ pub(crate) async fn resolve(
     .context("timed out choosing run settings")??;
     resolve_settings(&catalog, &providers, saved, overrides)
 }
-
-#[cfg(test)]
-mod tests;

@@ -29,7 +29,6 @@ struct SubagentSettingsWire {
     service_tier: Option<String>,
     #[serde(default)]
     fast: bool,
-    #[serde(default)]
     completion_provider: CompletionProvider,
 }
 

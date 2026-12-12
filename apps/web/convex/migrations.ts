@@ -38,6 +38,7 @@ function deleteEveryRow(table: TableNames, batchSize?: number) {
 	});
 }
 
+// Run only after released registry subscribers have aged out and their API shim is removed.
 export const clearArtifactRegistries = deleteEveryRow('artifactRegistries');
 
 export const dropShareConversationContent = migrations.define({
