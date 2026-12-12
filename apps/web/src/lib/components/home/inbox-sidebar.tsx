@@ -1096,7 +1096,12 @@ function SnoozePresetMenu({
 	disabled: boolean;
 	onSelect: (wakeAt: number) => void;
 }) {
-	const now = useMinuteClock();
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timeout = setTimeout(() => setNow(Date.now()), 60_000 - (Date.now() % 60_000));
+
+		return () => clearTimeout(timeout);
+	}, [now]);
 
 	return snoozePresets(new Date(now)).map((preset) => (
 		<button
@@ -1107,7 +1112,12 @@ function SnoozePresetMenu({
 			disabled={disabled}
 			onClick={() => {
 				const selected = snoozePresets().find((item) => item.label === preset.label);
-				if (selected) onSelect(selected.wakeAt);
+				if (selected) {
+					onSelect(selected.wakeAt);
+					return;
+				}
+
+				setNow(Date.now());
 			}}
 		>
 			<span>{preset.label}</span>
