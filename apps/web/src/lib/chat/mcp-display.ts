@@ -1,8 +1,7 @@
 import {
 	builtInIntegration,
 	integrationCatalog,
-	parseIntegrationId,
-	type IntegrationPackage
+	parseIntegrationId
 } from '../../../../../integrations/catalog';
 
 function humanizeSlug(slug: string): string {
@@ -17,14 +16,14 @@ function humanizeSlug(slug: string): string {
 
 type ResolvedMcpServer = {
 	name: string;
-	integration?: IntegrationPackage;
+	integrationId?: string;
 };
 
 export function resolveMcpServer(serverId: string): ResolvedMcpServer {
 	const builtIn =
 		builtInIntegration(serverId) ?? integrationCatalog.find((entry) => entry.id === serverId);
 
-	if (builtIn) return { name: builtIn.name, integration: builtIn };
+	if (builtIn) return { name: builtIn.name, integrationId: builtIn.id };
 
 	const parsed = parseIntegrationId(serverId);
 

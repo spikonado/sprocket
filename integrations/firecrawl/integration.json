@@ -3,6 +3,5 @@
 	"name": "Firecrawl",
 	"description": "Search, scrape, and crawl web content.",
 	"keywords": ["firecrawl", "alexandria", "web search", "scraping", "crawling", "content library"],
-	"iconUrl": "https://www.firecrawl.dev/brand/firecrawl-logo.png",
 	"components": [{ "type": "mcp", "url": "https://mcp.firecrawl.dev/v2/mcp-oauth" }]
 }

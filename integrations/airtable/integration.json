@@ -3,6 +3,5 @@
 	"name": "Airtable",
 	"description": "Manage Airtable databases and records.",
 	"keywords": ["airtable", "databases", "records", "operations"],
-	"iconUrl": "https://www.airtable.com/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.airtable.com/mcp" }]
 }

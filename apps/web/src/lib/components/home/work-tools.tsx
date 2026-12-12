@@ -1,7 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { createElement, memo, use, useEffect, useLayoutEffect, useState } from 'react';
 import { isCommandToolKind } from '@convex/lib/commandToolKinds';
-import type { IntegrationPackage } from '../../../../../../integrations/catalog';
 import { fileLinkTarget, MarkdownFileLinksContext } from '$lib/chat/markdown-file-links';
 import { resolveMcpServer } from '$lib/chat/mcp-display';
 import { toolKindIcon } from '$lib/chat/tool-icons';
@@ -9,7 +8,7 @@ import { useTranscriptExpanded, type TranscriptStore } from '$lib/home/transcrip
 import { useTranscriptRunRow } from '$lib/home/transcript-run';
 import type { McpToolDisplay } from '$lib/types/sprocket';
 import HighlightedCommand from './highlighted-command';
-import { integrationLogo } from './integration-logo';
+import { IntegrationLogo } from './integration-logo';
 import SaveCardButton from './save-card-button';
 
 type Props = { store: TranscriptStore; rowId: string };
@@ -33,11 +32,11 @@ function expands(name: string) {
 	return isCommandToolKind(name) || EXPANDING_TOOLS.has(name);
 }
 
-function ToolRowIcon({ name, integration }: { name: string; integration?: IntegrationPackage }) {
-	if (integration) {
+function ToolRowIcon({ name, integrationId }: { name: string; integrationId?: string }) {
+	if (integrationId) {
 		return (
 			<span className="mt-1 flex size-3.5 shrink-0 [&>*]:size-full">
-				{integrationLogo(integration)}
+				<IntegrationLogo id={integrationId} />
 			</span>
 		);
 	}
@@ -176,7 +175,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 
 	const content = (
 		<>
-			<ToolRowIcon name={row.name} integration={mcpServer?.integration} />
+			<ToolRowIcon name={row.name} integrationId={mcpServer?.integrationId} />
 			{isServiceCall ? (
 				<>
 					{mcpServer ? <span className="shrink-0">{mcpServer.name}</span> : null}

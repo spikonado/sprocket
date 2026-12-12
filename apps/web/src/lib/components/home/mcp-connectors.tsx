@@ -53,22 +53,7 @@ const policies: { value: ToolPolicy; label: string }[] = [
 	{ value: 'disabled', label: 'Disabled' }
 ];
 
-export function McpLogo({ iconUrl }: { iconUrl?: string }) {
-	const [failed, setFailed] = useState(false);
-
-	if (iconUrl && !failed) {
-		return (
-			<img
-				src={iconUrl}
-				alt=""
-				className="rounded-sm object-contain p-[6%]"
-				loading="lazy"
-				referrerPolicy="no-referrer"
-				onError={() => setFailed(true)}
-			/>
-		);
-	}
-
+export function McpLogo() {
 	return <Plug className="p-[15%]" aria-hidden="true" />;
 }
 

@@ -3,6 +3,5 @@
 	"name": "Mintlify Admin",
 	"description": "Edit and publish Mintlify documentation.",
 	"keywords": ["mintlify", "docs", "pages", "navigation", "settings", "analytics", "publishing"],
-	"iconUrl": "https://www.mintlify.com/favicon.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.mintlify.com/" }]
 }

@@ -3,6 +3,5 @@
 	"name": "PayPal",
 	"description": "Manage PayPal payments and invoices.",
 	"keywords": ["paypal", "payments", "invoices", "payment services"],
-	"iconUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0e/PayPal_2024_%28Icon%29.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.paypal.com/mcp" }]
 }

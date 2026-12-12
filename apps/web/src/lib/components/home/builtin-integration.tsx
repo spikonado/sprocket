@@ -7,7 +7,7 @@ import {
 import type { IntegrationBundleStatus } from '$lib/types/sprocket';
 import { ConnectorPanel, ConnectorRow, PanelSection, useOnConnected } from './connector-parts';
 import { GitHubHosts, type GitHubApi } from './github-connector';
-import { integrationLogo } from './integration-logo';
+import { IntegrationLogo } from './integration-logo';
 import {
 	IntegrationSetupAction,
 	setupTarget,
@@ -42,7 +42,7 @@ export function BuiltinIntegrationRow(props: Props & { onOpen: () => void }) {
 
 	return (
 		<ConnectorRow
-			logo={integrationLogo(props.entry)}
+			logo={<IntegrationLogo id={props.entry.id} />}
 			name={props.entry.name}
 			detail={props.entry.description}
 			actions={<IntegrationSetupAction setup={setup} enablement={props.enablement} />}
@@ -66,7 +66,7 @@ export function BuiltinIntegration(
 
 	return (
 		<ConnectorPanel
-			logo={integrationLogo(entry)}
+			logo={<IntegrationLogo id={entry.id} />}
 			name={entry.name}
 			description={entry.description}
 			error={props.loadError}

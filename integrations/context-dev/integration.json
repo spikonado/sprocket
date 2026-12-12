@@ -3,6 +3,5 @@
 	"name": "Context.dev",
 	"description": "Research the web, companies, brands, and news.",
 	"keywords": ["context.dev", "web search", "scraping", "crawling", "brands", "companies", "news"],
-	"iconUrl": "https://www.context.dev/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.context.dev/mcp" }]
 }

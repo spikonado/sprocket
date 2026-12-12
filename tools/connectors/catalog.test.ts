@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import {
 	builtInIntegration,
-	hasBundledLogo,
 	integrationCatalog,
 	matchesIntegration,
 	parseIntegrationId,
@@ -39,7 +39,7 @@ test('integration search discovers capabilities kept in keywords alongside descr
 	assert.equal(matchesIntegration(atlassian, ['jira', 'work']), true);
 });
 
-test('reviewed packages are all cataloged with sorted unique ids, one logo source, and HTTPS endpoints', async () => {
+test('reviewed packages are all cataloged with sorted unique ids, a logo, and HTTPS endpoints', async () => {
 	const directories = (await readdir(packages, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name)
@@ -51,17 +51,14 @@ test('reviewed packages are all cataloged with sorted unique ids, one logo sourc
 	);
 
 	for (const entry of integrationCatalog) {
-		const { id, iconUrl, components } = entry;
+		const { id, components } = entry;
 
 		assert.match(id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
-		assert.notEqual(
-			Boolean(iconUrl),
-			hasBundledLogo(id),
-			`${id}: give integrations/${id}/integration.json an iconUrl, or add ${id} to bundledLogoIds in integrations/catalog.ts and ship its logo in integrationLogo (not both)`
+		assert.ok(
+			['logo.svg', 'logo.png'].some((name) => existsSync(new URL(`${id}/${name}`, packages))),
+			`${id}: add integrations/${id}/logo.svg or logo.png`
 		);
-
-		if (iconUrl) assert.equal(new URL(iconUrl).protocol, 'https:', `${id}: ${iconUrl}`);
 
 		for (const component of components) {
 			if (component.type === 'mcp' && 'url' in component) {
