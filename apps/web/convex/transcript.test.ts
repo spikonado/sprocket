@@ -242,6 +242,15 @@ describe('numbered transcript parts', () => {
 			'Update Sprocket to open this thread.'
 		);
 
+		await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
+			...base,
+			attemptSeq: 1,
+			streamId: 'custom-section',
+			items: [{ type: 'reasoning', id: 'thinking', text: 'Review output' }],
+			work: { ranges: [{ start: 0, end: 1, sectionKey: 'custom' }] },
+			blob: { sha256: 'd'.repeat(64), size: 4096 }
+		});
+
 		const next = await asUser.mutation(api.agentRuntime.finalizeCompletionCall, {
 			...base,
 			attemptSeq: 1,

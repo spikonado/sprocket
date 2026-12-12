@@ -10,17 +10,6 @@ type CompletionWork = {
 	toolInvocations: { callId: string; toolInvocationId: string; sectionKey?: string }[];
 };
 
-function legacySectionOrdinal(sectionKey: string): number {
-	const suffix = /:section:(\d+)$/u.exec(sectionKey)?.[1];
-	const ordinal = suffix === undefined ? NaN : Number(suffix);
-
-	if (!Number.isSafeInteger(ordinal) || ordinal < 0) {
-		throw new Error('Invalid legacy section key.');
-	}
-
-	return ordinal;
-}
-
 function hasText(items: TranscriptCompletionItem[]): boolean {
 	return items.some((item) => item.type === 'text' && item.text.trim().length > 0);
 }
@@ -87,7 +76,13 @@ export async function deriveLegacyCompletionWork(
 					continue;
 				}
 
-				const sectionOrdinal = legacySectionOrdinal(range.sectionKey);
+				const sectionOrdinal = Number(/:section:(\d+)$/u.exec(range.sectionKey)?.[1]);
+
+				if (!Number.isSafeInteger(sectionOrdinal)) {
+					closed = true;
+					continue;
+				}
+
 				nextOrdinal = sectionOrdinal + 1;
 
 				if (
