@@ -53,7 +53,16 @@ pub fn resolve_settings(
         .into_iter()
         .chain(providers.iter().copied())
         .find(|provider| model.supports_tier(*provider, tier))
-        .context("No enabled provider offers this model.")?;
+        .with_context(|| {
+            if providers
+                .iter()
+                .any(|provider| provider.serves(&model.route))
+            {
+                format!("No enabled provider offers this model at the {tier} service tier.")
+            } else {
+                "No enabled provider offers this model.".into()
+            }
+        })?;
     let reasoning = match &overrides.reasoning {
         Some(reasoning) => {
             anyhow::ensure!(
