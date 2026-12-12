@@ -9,9 +9,10 @@ export type BrowserApi = Pick<
 
 type Props = {
 	browserApi: BrowserApi | null;
+	session?: string | null;
 };
 
-export default function BrowserView({ browserApi }: Props) {
+export default function BrowserView({ browserApi, session }: Props) {
 	const [status, setStatus] = useState<BrowserStatus>({ state: 'installing', error: null });
 	const [attempt, setAttempt] = useState(0);
 
@@ -71,6 +72,10 @@ export default function BrowserView({ browserApi }: Props) {
 		);
 	}
 
+	const dashboard = new URL(browserApi.browserDashboardUrl);
+
+	if (session) dashboard.searchParams.set('session', session);
+
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			{status.state === 'ready' ? (
@@ -81,7 +86,7 @@ export default function BrowserView({ browserApi }: Props) {
 							Browser ready
 						</span>
 						<a
-							href={browserApi.browserDashboardUrl}
+							href={dashboard.href}
 							target="_blank"
 							rel="noopener noreferrer"
 							className="text-muted-foreground hover:text-foreground rounded-md p-1 transition"
@@ -92,7 +97,7 @@ export default function BrowserView({ browserApi }: Props) {
 						</a>
 					</div>
 					<iframe
-						src={browserApi.browserDashboardUrl}
+						src={dashboard.href}
 						title="Agent browser dashboard"
 						className="min-h-0 w-full flex-1 border-0"
 						allow="clipboard-read; clipboard-write"
