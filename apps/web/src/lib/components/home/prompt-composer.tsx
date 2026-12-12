@@ -591,6 +591,15 @@ export default function PromptComposer({
 					) : null}
 
 					<div
+						className="mx-auto mb-2 max-h-[min(30dvh,16rem)] w-full max-w-[48rem] space-y-2 overflow-y-auto empty:hidden"
+						role="region"
+						aria-label="Conversation notices"
+						tabIndex={0}
+					>
+						{notices}
+					</div>
+
+					<div
 						className={COMPOSER_SHELL_CLASS}
 						role="group"
 						aria-label="Message composer"
@@ -611,14 +620,6 @@ export default function PromptComposer({
 								</div>
 							) : null}
 							<div className="relative flex min-h-33 flex-col px-4 pt-4 pb-2.5">
-								<div
-									className="mb-3 max-h-[min(30dvh,16rem)] space-y-2 overflow-y-auto empty:hidden"
-									role="region"
-									aria-label="Conversation notices"
-									tabIndex={0}
-								>
-									{notices}
-								</div>
 								{pendingQuestion ? (
 									<AgentQuestion
 										key={pendingQuestion.questionId}

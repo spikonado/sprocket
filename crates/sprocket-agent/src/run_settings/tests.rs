@@ -227,11 +227,7 @@ fn unsupported_explicit_choices_fail() {
             .ends_with("choose one of: default, pro, gpt")
     );
     let unserved = resolve(&[Chatgpt], None, model("default")).unwrap_err();
-    assert!(
-        unserved
-            .to_string()
-            .contains("no enabled provider offers default")
-    );
+    assert!(unserved.to_string().starts_with("No enabled provider"));
 
     let reasoning = SettingsOverrides {
         reasoning: Some("low".into()),

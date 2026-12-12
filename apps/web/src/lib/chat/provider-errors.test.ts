@@ -3,98 +3,37 @@ import { formatRunError, parseMessageSegments } from './provider-errors';
 
 describe('formatRunError', () => {
 	it('categorizes authentication, billing, rate limit, permission, model, context, content, and outage errors', () => {
-		expect(
-			formatRunError(
-				'OpenAI API: Incorrect API key provided. Update your credentials in Settings > Providers.'
-			)
-		).toMatchObject({
-			category: 'authentication',
-			title: 'Authentication failed',
-			showProviderSettingsAction: true
-		});
-
-		expect(
-			formatRunError(
-				'Google Gemini: API key not valid. Please pass a valid API key. Update your credentials in Settings > Providers.'
-			)
-		).toMatchObject({
-			category: 'authentication',
-			title: 'Authentication failed',
-			showProviderSettingsAction: true
-		});
-
-		expect(
-			formatRunError(
-				'OpenRouter: Invalid credentials. Update your credentials in Settings > Providers.'
-			)
-		).toMatchObject({
-			category: 'authentication',
-			title: 'Authentication failed',
-			showProviderSettingsAction: true
-		});
-
-		expect(formatRunError('ChatGPT credentials cannot refresh yet. Retry later.')).toMatchObject({
-			category: 'authentication',
-			showProviderSettingsAction: true
-		});
-
-		expect(
-			formatRunError('Anthropic API: Your credit balance is too low to access the Anthropic API.')
-		).toMatchObject({
-			category: 'billing',
-			title: 'Billing or credit limit reached',
-			showProviderSettingsAction: true,
-			showDocsLink: true
-		});
-
-		expect(
-			formatRunError(
-				"Your ChatGPT subscription's usage limit for connected apps has been reached. Review your limits at https://chatgpt.com/settings/usage, or switch to another provider."
-			)
-		).toMatchObject({
-			category: 'rate_limit',
-			title: 'Usage limit reached',
-			showProviderSettingsAction: true,
-			showDocsLink: true
-		});
-
-		expect(
-			formatRunError('Google Vertex AI: Permission denied on resource project.')
-		).toMatchObject({
-			category: 'permission',
-			title: 'Access denied',
-			showProviderSettingsAction: true
-		});
-
-		expect(formatRunError('OpenRouter: No endpoints found for this model.')).toMatchObject({
-			category: 'model_unavailable',
-			title: 'Model unavailable',
-			showProviderSettingsAction: true
-		});
-
-		expect(
-			formatRunError('Anthropic API: prompt is too long: 210000 tokens > 200000 maximum')
-		).toMatchObject({
-			category: 'context_length',
-			title: 'Context limit exceeded',
-			showProviderSettingsAction: false
-		});
-
-		expect(formatRunError('The model response was blocked by a content filter.')).toMatchObject({
-			category: 'content_policy',
-			title: 'Blocked by content filter',
-			showProviderSettingsAction: false
-		});
-
-		expect(
-			formatRunError(
-				'OpenRouter is temporarily unavailable. Try again in a moment, or switch to another provider.'
-			)
-		).toMatchObject({
-			category: 'unavailable',
-			title: 'Provider temporarily unavailable',
-			showDocsLink: true
-		});
+		for (const [message, category] of [
+			[
+				'OpenAI API: Incorrect API key provided. Update your credentials in Settings > Providers.',
+				'authentication'
+			],
+			[
+				'Google Gemini: API key not valid. Please pass a valid API key. Update your credentials in Settings > Providers.',
+				'authentication'
+			],
+			[
+				'OpenRouter: Invalid credentials. Update your credentials in Settings > Providers.',
+				'authentication'
+			],
+			['ChatGPT credentials cannot refresh yet. Retry later.', 'authentication'],
+			['Anthropic API: Your credit balance is too low to access the Anthropic API.', 'billing'],
+			[
+				"Your ChatGPT subscription's usage limit for connected apps has been reached. Review your limits at https://chatgpt.com/settings/usage, or switch to another provider.",
+				'rate_limit'
+			],
+			['Google Vertex AI: Permission denied on resource project.', 'permission'],
+			['OpenRouter: No endpoints found for this model.', 'model_unavailable'],
+			['No enabled provider offers this model.', 'model_unavailable'],
+			['Anthropic API: prompt is too long: 210000 tokens > 200000 maximum', 'context_length'],
+			['The model response was blocked by a content filter.', 'content_policy'],
+			[
+				'OpenRouter is temporarily unavailable. Try again in a moment, or switch to another provider.',
+				'unavailable'
+			]
+		]) {
+			expect(formatRunError(message).category, message).toBe(category);
+		}
 	});
 
 	it('unwraps raw provider JSON errors and redacts echoed API keys', () => {
@@ -114,8 +53,6 @@ describe('formatRunError', () => {
 		);
 
 		expect(formatted.category).toBe('all_providers_failed');
-		expect(formatted.title).toBe('Every provider failed');
-		expect(formatted.showProviderSettingsAction).toBe(true);
 		expect(formatted.entries).toEqual([
 			{
 				provider: 'spikonado',
@@ -155,12 +92,7 @@ describe('parseMessageSegments', () => {
 
 	it('leaves untrusted https URLs as plain text', () => {
 		expect(parseMessageSegments('Visit https://untrusted.example/phish for more details.')).toEqual(
-			[
-				{
-					type: 'text',
-					value: 'Visit https://untrusted.example/phish for more details.'
-				}
-			]
+			[{ type: 'text', value: 'Visit https://untrusted.example/phish for more details.' }]
 		);
 	});
 });

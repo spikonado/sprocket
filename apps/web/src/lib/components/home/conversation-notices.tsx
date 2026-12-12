@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import ComposerNotice, { NoticeAction } from './composer-notice';
+import ComposerNotice from './composer-notice';
+import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { CATALOG_UNAVAILABLE_MESSAGE } from '$lib/chat/model-catalog';
 import {
@@ -12,8 +13,7 @@ const NOTICE_SLOTS = ['auth', 'error', 'run', 'catalog'] as const;
 
 type NoticeSlot = (typeof NOTICE_SLOTS)[number];
 
-/** Longest unrecognized message shown whole as a notice's title instead of behind a toggle. */
-const INLINE_MESSAGE_LIMIT = 90;
+const ACTION_CLASS = 'h-8 shrink-0 px-4 text-xs';
 
 type Props = {
 	error: string | null;
@@ -87,7 +87,6 @@ export default function ConversationNotices({
 		<>
 			{authError && visible('auth') ? (
 				<ComposerNotice
-					title="Session unavailable"
 					action={<RetryButton retrying={authError.retrying} onRetry={authError.onRetry} />}
 					onDismiss={dismiss('auth')}
 				>
@@ -95,27 +94,26 @@ export default function ConversationNotices({
 				</ComposerNotice>
 			) : null}
 			{formattedError ? (
-				<FormattedErrorNotice
+				<RunErrorNotice
 					formatted={formattedError}
 					onOpenProviderSettings={onOpenProviderSettings}
 					onDismiss={dismiss('error')}
 				/>
 			) : null}
 			{formattedRunError ? (
-				<FormattedErrorNotice
+				<RunErrorNotice
 					formatted={formattedRunError}
 					onOpenProviderSettings={onOpenProviderSettings}
 					onDismiss={dismiss('run')}
 				/>
 			) : null}
 			{reconnecting ? (
-				<ComposerNotice title="Reconnecting to conversation history" tone="status" />
+				<ComposerNotice tone="status">Reconnecting to conversation history…</ComposerNotice>
 			) : syncing ? (
 				<HistoryLoadingNotice />
 			) : null}
 			{catalogError && visible('catalog') ? (
 				<ComposerNotice
-					title="Models unavailable"
 					action={<RetryButton retrying={catalogLoading} onRetry={onRetryCatalog} />}
 					onDismiss={dismiss('catalog')}
 				>
@@ -126,7 +124,7 @@ export default function ConversationNotices({
 	);
 }
 
-function FormattedErrorNotice({
+function RunErrorNotice({
 	formatted,
 	onOpenProviderSettings,
 	onDismiss
@@ -136,24 +134,26 @@ function FormattedErrorNotice({
 	onDismiss: () => void;
 }) {
 	const action =
-		formatted.showProviderSettingsAction && onOpenProviderSettings ? (
-			<NoticeAction onClick={onOpenProviderSettings}>Settings</NoticeAction>
+		formatted.action === 'provider_settings' && onOpenProviderSettings ? (
+			<Button variant="outline" className={ACTION_CLASS} onclick={onOpenProviderSettings}>
+				Open settings
+			</Button>
+		) : formatted.action === 'provider_docs' ? (
+			<Button
+				variant="outline"
+				className={ACTION_CLASS}
+				href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+				newTab
+			>
+				Learn more
+			</Button>
 		) : undefined;
 
-	// An unrecognized short message, such as "Local agent unavailable.", says more than any
-	// generic title, so it becomes the title and leaves nothing to expand.
-	if (
-		formatted.category === 'generic' &&
-		formatted.message.length <= INLINE_MESSAGE_LIMIT &&
-		!formatted.message.includes('\n')
-	) {
-		return <ComposerNotice title={formatted.message} action={action} onDismiss={onDismiss} />;
-	}
-
 	return (
-		<ComposerNotice title={formatted.title} action={action} onDismiss={onDismiss}>
+		<ComposerNotice action={action} onDismiss={onDismiss}>
+			<LinkedText text={formatted.message} />
 			{formatted.entries ? (
-				<ul className="space-y-1.5">
+				<ul className="text-muted-foreground mt-1 space-y-1">
 					{formatted.entries.map((entry, index) => (
 						<li key={`${entry.label}-${index}`} className="flex items-start gap-2">
 							{entry.provider ? (
@@ -166,18 +166,6 @@ function FormattedErrorNotice({
 						</li>
 					))}
 				</ul>
-			) : (
-				<LinkedText text={formatted.message} />
-			)}
-			{formatted.showDocsLink ? (
-				<a
-					href="https://usesprocket.dev/docs/use/models-and-providers#providers"
-					target="_blank"
-					rel="noreferrer"
-					className="mt-1.5 block w-fit underline underline-offset-2"
-				>
-					Learn more
-				</a>
 			) : null}
 		</ComposerNotice>
 	);
@@ -185,9 +173,9 @@ function FormattedErrorNotice({
 
 function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
 	return (
-		<NoticeAction disabled={retrying} onClick={onRetry}>
+		<Button variant="outline" className={ACTION_CLASS} disabled={retrying} onclick={onRetry}>
 			{retrying ? 'Retrying…' : 'Retry'}
-		</NoticeAction>
+		</Button>
 	);
 }
 
@@ -225,6 +213,6 @@ function HistoryLoadingNotice() {
 	}, []);
 
 	return visible ? (
-		<ComposerNotice title="Loading history. You can send a prompt meanwhile." tone="status" />
+		<ComposerNotice tone="status">Loading history. You can send a prompt meanwhile.</ComposerNotice>
 	) : null;
 }

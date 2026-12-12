@@ -22,11 +22,25 @@ export type ProviderFailureEntry = {
 
 export type FormattedRunError = {
 	category: RunErrorCategory;
-	title: string;
 	message: string;
 	entries?: ProviderFailureEntry[];
-	showProviderSettingsAction: boolean;
-	showDocsLink: boolean;
+	action: RunErrorAction | null;
+};
+
+/** What the user can do about a failure: fix their providers, or read about them. */
+export type RunErrorAction = 'provider_settings' | 'provider_docs';
+
+const CATEGORY_ACTIONS: Record<RunErrorCategory, RunErrorAction | null> = {
+	authentication: 'provider_settings',
+	billing: 'provider_settings',
+	rate_limit: 'provider_settings',
+	permission: 'provider_settings',
+	model_unavailable: 'provider_settings',
+	all_providers_failed: 'provider_settings',
+	unavailable: 'provider_docs',
+	context_length: null,
+	content_policy: null,
+	generic: null
 };
 
 export type MessageSegment =
@@ -259,7 +273,7 @@ function classifyMessage(
 
 	if (
 		status === 404 ||
-		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve/i.test(
+		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve|no enabled provider offers/i.test(
 			combined
 		)
 	) {
@@ -331,91 +345,16 @@ export function formatRunError(raw: string): FormattedRunError {
 	if (multi) {
 		return {
 			category: 'all_providers_failed',
-			title: 'Every provider failed',
-			message: raw.trim(),
+			message: 'Every provider failed.',
 			entries: multi,
-			showProviderSettingsAction: true,
-			showDocsLink: true
+			action: CATEGORY_ACTIONS.all_providers_failed
 		};
 	}
 
 	const { message, status, code } = unwrapRawProviderError(raw);
 	const category = classifyMessage(message, status, code);
 
-	switch (category) {
-		case 'authentication':
-			return {
-				category,
-				title: 'Authentication failed',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: false
-			};
-		case 'billing':
-			return {
-				category,
-				title: 'Billing or credit limit reached',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: true
-			};
-		case 'rate_limit':
-			return {
-				category,
-				title: /usage limit/i.test(message) ? 'Usage limit reached' : 'Rate limit reached',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: true
-			};
-		case 'permission':
-			return {
-				category,
-				title: 'Access denied',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: false
-			};
-		case 'model_unavailable':
-			return {
-				category,
-				title: 'Model unavailable',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: false
-			};
-		case 'context_length':
-			return {
-				category,
-				title: 'Context limit exceeded',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: false
-			};
-		case 'content_policy':
-			return {
-				category,
-				title: 'Blocked by content filter',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: false
-			};
-		case 'unavailable':
-			return {
-				category,
-				title: 'Provider temporarily unavailable',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: true
-			};
-		case 'generic':
-			return {
-				category,
-				title: "Run couldn't continue",
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: false
-			};
-	}
+	return { category, message, action: CATEGORY_ACTIONS[category] };
 }
 
 const URL_PATTERN = /https:\/\/[^\s<>()]+/g;

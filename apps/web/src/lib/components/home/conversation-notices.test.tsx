@@ -105,28 +105,24 @@ describe('Conversation notices', () => {
 			)
 		);
 
-		const group = screen.getByRole('group', { name: 'Message composer' });
-		expect(within(group).getAllByRole('alert')).toHaveLength(2);
-		expect(within(group).getByRole('status').textContent).toContain(
+		const region = screen.getByRole('region', { name: 'Conversation notices' });
+		expect(within(region).getAllByRole('alert')).toHaveLength(2);
+		expect(within(region).getByRole('status').textContent).toContain(
 			'Reconnecting to conversation history'
 		);
-		expect(within(group).getByRole('combobox')).not.toBeNull();
+		expect(within(region).queryByRole('combobox')).toBeNull();
 
 		view.rerender(composer(notices()));
-		expect(within(group).queryByRole('alert')).toBeNull();
-		expect(within(group).queryByRole('status')).toBeNull();
+		expect(within(region).queryByRole('alert')).toBeNull();
+		expect(within(region).queryByRole('status')).toBeNull();
 	});
 
-	it('deduplicates a launch failure, expands its details, and stays dismissed until it recurs', () => {
+	it('deduplicates a launch failure and keeps it dismissed until it recurs', () => {
 		const view = render(composer(notices({ error: usageLimit, runError: usageLimit })));
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
-		const title = screen.getByRole('button', { name: 'Usage limit reached' });
-		expect(screen.getByRole('alert').textContent).not.toContain(usageLimit);
-		fireEvent.click(title);
-		expect(title.getAttribute('aria-expanded')).toBe('true');
 		expect(screen.getByRole('alert').textContent).toContain(usageLimit);
 
-		fireEvent.click(screen.getByRole('button', { name: 'Dismiss Usage limit reached' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 		expect(screen.queryByRole('alert')).toBeNull();
 		view.rerender(composer(notices({ error: usageLimit, runError: usageLimit })));
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -135,7 +131,7 @@ describe('Conversation notices', () => {
 			'Agent stream ended without a final response.'
 		);
 
-		fireEvent.click(screen.getByRole('button', { name: /^Dismiss / }));
+		fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 		view.rerender(composer(notices()));
 		view.rerender(composer(notices({ runError: 'Agent stream ended without a final response.' })));
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
@@ -153,21 +149,19 @@ describe('Conversation notices', () => {
 		expect(screen.getByRole('button', { name: 'Retrying…' })).toHaveProperty('disabled', true);
 	});
 
-	it('formats BYOK provider errors with specific titles, clickable links, and provider settings action', () => {
+	it('shows a provider failure as its message with a button to open provider settings', () => {
 		const openSettings = vi.fn();
 		render(
 			composer(
 				notices({
-					runError:
-						'OpenAI API: Incorrect API key provided. Update your credentials in Settings > Providers.',
+					runError: 'No enabled provider offers this model.',
 					onOpenProviderSettings: openSettings
 				})
 			)
 		);
 		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain('Authentication failed');
-		expect(within(alert).queryByRole('link', { name: 'Learn more' })).toBeNull();
-		fireEvent.click(within(alert).getByRole('button', { name: 'Settings' }));
+		expect(alert.textContent).toContain('No enabled provider offers this model.');
+		fireEvent.click(within(alert).getByRole('button', { name: 'Open settings' }));
 		expect(openSettings).toHaveBeenCalledOnce();
 	});
 
@@ -181,7 +175,6 @@ describe('Conversation notices', () => {
 			)
 		);
 		const alert = screen.getByRole('alert');
-		fireEvent.click(within(alert).getByRole('button', { name: 'Every provider failed' }));
 		expect(within(alert).getAllByRole('listitem')).toHaveLength(2);
 
 		const link = within(alert).getByRole('link', {
@@ -189,8 +182,5 @@ describe('Conversation notices', () => {
 		});
 
 		expect(link.getAttribute('href')).toBe('https://platform.openai.com/account/billing');
-		expect(within(alert).getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
-			'https://usesprocket.dev/docs/use/models-and-providers#providers'
-		);
 	});
 });
