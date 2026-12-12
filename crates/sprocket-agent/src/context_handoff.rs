@@ -211,7 +211,7 @@ impl AgentHook for ContextHandoffHook {
         _context: &HookContext,
         _event: &InvalidToolCallContext,
     ) -> Option<InvalidToolCallAction> {
-        // A repaired call skips on_model_turn_finished, which rejects handoff tool calls.
+        // A repaired call skips on_model_turn_finished, which caps refused handoff tool turns.
         self.is_writing().then(InvalidToolCallAction::fail)
     }
 

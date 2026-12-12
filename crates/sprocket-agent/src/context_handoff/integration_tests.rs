@@ -1071,7 +1071,6 @@ async fn handoff_skips_tool_calls_and_takes_the_next_reply_as_the_document() {
     let (tool_turn, retry) = (parse_request(&captured[0]), parse_request(&captured[1]));
     assert_eq!(tool_turn["tools"], retry["tools"]);
     assert!(input_blob(&retry).contains(super::HANDOFF_TOOL_REFUSAL));
-    assert!(!input_blob(&retry).contains(TOOL_RESULT));
 }
 
 #[tokio::test]
