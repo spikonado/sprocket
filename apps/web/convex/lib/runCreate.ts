@@ -181,7 +181,8 @@ export async function createQueuedRunRecord(
 			reasoningEffort: args.reasoningEffort,
 			serviceTier: requestedServiceTier(args),
 			cwd: parentThread?.cwd,
-			lastMessageAt: now
+			lastMessageAt: now,
+			inbox: args.parentThreadId === undefined ? { state: 'working' } : undefined
 		});
 
 		threadRecord = (await ctx.db.get('threadRecords', threadId))!;

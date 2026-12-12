@@ -84,9 +84,13 @@ describe('thread mutations', () => {
 		).resolves.toBeNull();
 		expect((await readThread(asUser, threadId)).title).toBe('Renamed directly');
 		await expect(asUser.mutation(api.threads.settle, { threadId })).resolves.toBeNull();
-		expect((await readThread(asUser, threadId)).archivedAt).toBeDefined();
+		const settled = await readThread(asUser, threadId);
+		expect(settled.archivedAt).toEqual(expect.any(Number));
+		expect(settled.inbox).toEqual({ state: 'settled', settledAt: settled.archivedAt });
 		await expect(asUser.mutation(api.threads.unsettle, { threadId })).resolves.toBeNull();
-		expect((await readThread(asUser, threadId)).archivedAt).toBeUndefined();
+		const unsettled = await readThread(asUser, threadId);
+		expect(unsettled.inbox).toEqual({ state: 'unsettled' });
+		expect(unsettled.archivedAt).toBeUndefined();
 	});
 
 	it('moves a thread tree to another project and resets its cwd', async () => {

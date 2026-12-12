@@ -4,6 +4,7 @@ import { paginationOptsValidator } from 'convex/server';
 import type { Infer } from 'convex/values';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
+import { storedInbox, type Inbox } from '@convex/lib/inboxState';
 
 async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	const latest = await db
@@ -144,9 +145,23 @@ async function applyAncestorCountChanges(
 	thread: Doc<'threadRecords'>,
 	changes: { total: number; active: number; working: number }
 ): Promise<void> {
-	if (changes.total === 0 && changes.active === 0 && changes.working === 0) return;
+	const ancestors = await findAncestorThreads(ctx.db, thread);
 
-	for (const ancestor of await ancestorThreads(ctx.db, thread)) {
+	if (changes.total !== 0 || changes.active !== 0 || changes.working !== 0) {
+		if (!ancestors) throw new Error('Thread not found.');
+
+		await applyCountChanges(ctx, ancestors, changes);
+	}
+
+	if (ancestors) await syncRootInbox(ctx, (ancestors.at(-1) ?? thread)._id, changes.active > 0);
+}
+
+async function applyCountChanges(
+	ctx: MutationCtx,
+	ancestors: Doc<'threadRecords'>[],
+	changes: { total: number; active: number; working: number }
+) {
+	for (const ancestor of ancestors) {
 		const state = await ensureHierarchyState(ctx, ancestor._id);
 		const descendantCount = state.descendantCount + changes.total;
 		const activeDescendantCount = state.activeDescendantCount + changes.active;
@@ -165,8 +180,43 @@ async function applyAncestorCountChanges(
 		if (changes.active !== 0) counts.lastActivityAt = Date.now();
 		await ctx.db.patch('threadHierarchyStates', state._id, counts);
 	}
+}
 
-	if (changes.active > 0) await unsettleRoot(ctx, thread);
+export async function currentRootInbox(
+	db: DatabaseReader,
+	root: Doc<'threadRecords'>,
+	becameActive = false
+): Promise<Inbox> {
+	if (root.status === 'running' || root.status === 'queued') return { state: 'working' };
+
+	const hierarchy = await hierarchyState(db, root._id);
+
+	if (hierarchy && hierarchy.workingDescendantCount > 0) return { state: 'working' };
+
+	const stored = storedInbox(root);
+
+	if (stored.state === 'working' || (becameActive && stored.state === 'settled')) {
+		return { state: 'unsettled' };
+	}
+
+	return stored;
+}
+
+async function moveInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, inbox: Inbox) {
+	await ctx.db.patch('threadRecords', rootId, {
+		inbox,
+		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
+	});
+}
+
+async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, becameActive: boolean) {
+	const root = await ctx.db.get('threadRecords', rootId);
+
+	if (!root) return;
+
+	const inbox = await currentRootInbox(ctx.db, root, becameActive);
+
+	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root._id, inbox);
 }
 
 export async function registerChildThread(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
@@ -256,11 +306,11 @@ export async function subtreeSummary(db: DatabaseReader, thread: Doc<'threadReco
 export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): Promise<boolean> {
 	if (root.parentThreadId !== undefined) throw new Error('Only root threads can be settled.');
 
-	if (root.archivedAt !== undefined) return true;
+	if (storedInbox(root).state === 'settled') return true;
 
 	if ((await subtreeSummary(ctx.db, root)).anyActive) return false;
 
-	await ctx.db.patch('threadRecords', root._id, { archivedAt: Date.now() });
+	await moveInbox(ctx, root._id, { state: 'settled', settledAt: Date.now() });
 
 	return true;
 }
@@ -268,9 +318,7 @@ export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): 
 export async function unsettleRoot(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
 	const root = await threadRoot(ctx.db, thread);
 
-	if (root.archivedAt !== undefined) {
-		await ctx.db.patch('threadRecords', root._id, { archivedAt: undefined });
-	}
+	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root._id, { state: 'unsettled' });
 }
 
 export async function listDirectChildrenPage(
