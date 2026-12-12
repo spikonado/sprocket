@@ -316,6 +316,7 @@ export class DemoState implements Store<number> {
 	): Id<'threadRecords'> {
 		const id = threadId ?? this.#createThread(repositoryKey, text, model, effort);
 		this.#patch(id, { selectedModel: model, reasoningEffort: reasoningEffort(effort) });
+		this.#wakeRoot(id);
 		void this.#play(id, previewReply(text));
 
 		return id;
@@ -332,6 +333,7 @@ export class DemoState implements Store<number> {
 			text
 		});
 
+		this.#wakeRoot(threadId);
 		void this.#play(threadId, [
 			prompt(formatQuestionContinuationPrompt([{ question: run.question.question, answer }])),
 			...run.continueWith(answer)
@@ -352,9 +354,6 @@ export class DemoState implements Store<number> {
 		const thread = this.#threads.get(threadId);
 
 		if (!thread) return;
-		const root = this.#root(thread.record);
-
-		if (storedInbox(root).state === 'snoozed') this.setInbox(root._id, { state: 'unsettled' });
 		const runId = `run-${threadId}-${this.#runs.size}`;
 		const fixture = recordRun(runId, steps);
 		const abort = new AbortController();
@@ -363,7 +362,7 @@ export class DemoState implements Store<number> {
 		this.#set(threadId, {
 			run: { status: 'running', runId, abort },
 			runIds: [...thread.runIds, runId],
-			record: { ...(this.record(threadId) ?? thread.record), status: 'running' }
+			record: { ...thread.record, status: 'running' }
 		});
 
 		const played = await playRun(this.transcripts, threadId, fixture, abort.signal, () =>
@@ -440,10 +439,14 @@ export class DemoState implements Store<number> {
 		return this.children(threadId).flatMap((child) => [child._id, ...this.#descendants(child._id)]);
 	}
 
-	#root(thread: Thread): Thread {
-		const parent = thread.parentThreadId && this.record(thread.parentThreadId);
+	#wakeRoot(threadId: string) {
+		let root = this.record(threadId);
 
-		return parent ? this.#root(parent) : thread;
+		while (root?.parentThreadId) root = this.record(root.parentThreadId);
+
+		if (root && storedInbox(root).state === 'snoozed') {
+			this.setInbox(root._id, { state: 'unsettled' });
+		}
 	}
 
 	#threadTotals(threadId: string) {
