@@ -202,15 +202,21 @@ describe('numbered transcript parts', () => {
 			blob: completionBlob
 		});
 
-		const job = await asUser.mutation(api.agentRuntime.beginToolJob, {
+		const jobArgs = {
 			...base,
 			attemptSeq: 1,
 			streamId: 'blob-stream',
 			callId: call.callId,
 			toolInvocationId: call.toolInvocationId,
-			kind: 'exec_cmd',
+			kind: 'exec_cmd' as const,
 			payload: call.input
-		});
+		};
+
+		await expect(
+			asUser.mutation(api.agentRuntime.beginToolJob, { ...jobArgs, callId: 'wrong' })
+		).rejects.toThrow('Tool invocation does not match a saved completion call.');
+
+		const job = await asUser.mutation(api.agentRuntime.beginToolJob, jobArgs);
 
 		await asUser.mutation(api.executor.complete, {
 			...base,

@@ -134,7 +134,7 @@ export async function recordCompletionTranscript(
 
 		if (!invocation) throw new Error('Missing tool invocation assignment.');
 
-		return [{ item: index, toolInvocationId: invocation.toolInvocationId }];
+		return [{ item: index, toolInvocationId: invocation.toolInvocationId, callId: item.callId }];
 	});
 
 	return await appendTranscriptPart(ctx, {
