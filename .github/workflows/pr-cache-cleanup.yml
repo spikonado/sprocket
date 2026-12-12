@@ -2,9 +2,9 @@ name: PR Cache Cleanup
 
 # Caches a PR saves serve only that PR, yet count toward the repository's 10 GB cache limit,
 # where they evict main's caches. Delete them once the PR closes.
-# pull_request_target gives fork PRs a token that can delete caches; this job never checks out PR code.
+# pull_request_target fails to start in this repository, so fork PRs, whose token is read-only, keep their caches.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
