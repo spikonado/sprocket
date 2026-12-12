@@ -27,5 +27,9 @@
 			"args": ["-y", "@azure/mcp@3.0.1", "server", "start"]
 		}
 	],
-	"installer": "azure"
+	"installer": "azure",
+	"login": {
+		"check": ["account", "show"],
+		"steps": [["login", "--use-device-code"]]
+	}
 }

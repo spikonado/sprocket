@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anyhow::ensure;
 use futures::future::BoxFuture;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::python_install::PythonTools;
 use crate::tool_install::{IntegrationTool, SoftwareState};
 
@@ -71,7 +71,7 @@ fn unpack(archive: &Path, root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-impl Installer for GoogleCloudIntegration {
+impl Software for GoogleCloudIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move { self.state() })
     }
@@ -83,9 +83,7 @@ impl Installer for GoogleCloudIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.tool.installed_version() })
     }
-}
 
-impl Software for GoogleCloudIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(
             self.tool

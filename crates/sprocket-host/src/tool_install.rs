@@ -291,10 +291,6 @@ impl IntegrationTool {
         })
     }
 
-    pub(crate) fn version(&self) -> &str {
-        &self.pinned.release.version
-    }
-
     pub fn bin_dir(&self) -> PathBuf {
         self.installed_version()
             .map_or_else(

@@ -10,7 +10,6 @@ import {
 } from '@convex/lib/agentQuestions';
 import {
 	builtInIntegration,
-	hasLocalMcp,
 	integrationEnabled,
 	parseIntegrationId,
 	remoteMcpIntegration,
@@ -18,12 +17,7 @@ import {
 } from '../../../../../../integrations/catalog';
 import { BuiltinIntegration } from './builtin-integration';
 import { primaryButtonClass, useConnectorAction, useOnConnected } from './connector-parts';
-import {
-	CatalogConnectorSetup,
-	RequestedConnectorSetup,
-	RemoteConnectorSetup,
-	normalizedMcpUrl
-} from './mcp-connectors';
+import { RequestedConnectorSetup, RemoteConnectorSetup, normalizedMcpUrl } from './mcp-connectors';
 import type { ConnectorsApi } from './settings-connectors';
 import { useIntegrationBundles } from './use-connectors';
 
@@ -190,9 +184,7 @@ function ConnectorRequest({
 
 	const connected = enabled && pending === null ? onConnected : undefined;
 
-	const local =
-		(identity?.scope === 'custom' && identity.local) ||
-		Boolean(builtin && !builtin.installer && hasLocalMcp(builtin));
+	const local = identity?.scope === 'custom' && identity.local;
 
 	useOnConnected(Boolean(setup) && local, connected);
 
@@ -232,11 +224,11 @@ function ConnectorRequest({
 					connector={connector}
 					onConnected={connected}
 				/>
-			) : catalog ? (
-				<CatalogConnectorSetup
+			) : builtin ? (
+				<BuiltinConnectorRequest
+					entry={builtin}
 					userId={setup.userId}
 					localApi={setup.localApi}
-					entry={catalog}
 					onConnected={connected}
 				/>
 			) : identity?.scope === 'custom' && !identity.local ? (
@@ -248,13 +240,6 @@ function ConnectorRequest({
 				/>
 			) : local ? null : !setup.localApi ? (
 				openSprocket
-			) : builtin?.installer ? (
-				<BuiltinConnectorRequest
-					entry={builtin}
-					userId={setup.userId}
-					localApi={setup.localApi}
-					onConnected={connected}
-				/>
 			) : (
 				<p className="text-muted-foreground text-[13px]">
 					This version of Sprocket can’t set up “{connector.id}”.
@@ -272,7 +257,7 @@ function BuiltinConnectorRequest({
 }: {
 	entry: IntegrationPackage;
 	userId: string;
-	localApi: ConnectorsApi;
+	localApi: ConnectorsApi | null;
 	onConnected?: () => void;
 }) {
 	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);

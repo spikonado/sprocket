@@ -34,7 +34,7 @@ async fn restart(
         .prepare_restart()
         .await
         .map_err(|error| ApiError::with_status(StatusCode::CONFLICT, error))?;
-    if let Err(error) = state.host.lifetime.request_restart() {
+    if let Err(error) = state.host.request_restart() {
         state.host.package_updates.discard_restart().await;
         return Err(ApiError::with_status(StatusCode::CONFLICT, error));
     }

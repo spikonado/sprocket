@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use futures::future::{BoxFuture, join_all};
+use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
 use crate::Host;
@@ -10,14 +10,11 @@ use crate::tool_install::SoftwareState;
 pub const BUILT_IN_PREFIX: &str = "built-in:";
 pub const BUILT_IN_LOCAL_PREFIX: &str = "built-in:local:";
 
-pub trait Installer: Send + Sync {
+/// Software the user installs and removes from Settings.
+pub trait Software: Send + Sync {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState>;
     fn ready(&self) -> BoxFuture<'_, bool>;
     fn version(&self) -> BoxFuture<'_, Option<String>>;
-}
-
-/// An installer whose software the user installs and removes from Settings.
-pub trait Software: Installer {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>>;
     fn uninstall(&self) -> BoxFuture<'_, anyhow::Result<()>>;
 }
@@ -34,6 +31,20 @@ pub struct Bundle {
     pub keywords: Vec<String>,
     pub components: Vec<Component>,
     pub installer: Option<String>,
+    pub login: Option<Login>,
+}
+
+/// The CLI commands that check for and create the account an integration needs.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Login {
+    /// Exits successfully when the CLI is already signed in.
+    pub check: Vec<String>,
+    /// Run in order; each prints a URL, and often a code, for the user to approve.
+    pub steps: Vec<Vec<String>>,
+    /// The CLI reads an authorization code that the user pastes from the provider's page.
+    #[serde(default)]
+    pub accepts_code: bool,
 }
 
 impl Bundle {
@@ -176,13 +187,21 @@ pub fn built_in_with_server(server_id: &str) -> Option<&'static Bundle> {
         .find(|bundle| bundle.mcp_server_id().as_deref() == Some(server_id))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
 pub enum SetupState {
     NotInstalled,
     Installing,
+    #[serde(rename_all = "camelCase")]
+    SigningIn {
+        url: Option<String>,
+        code: Option<String>,
+        accepts_code: bool,
+    },
     Installed,
-    Failed,
+    Failed {
+        error: String,
+    },
 }
 
 #[derive(Serialize)]
@@ -191,28 +210,21 @@ pub struct BundleStatus {
     pub id: &'static str,
     pub name: &'static str,
     pub description: &'static str,
+    #[serde(flatten)]
     pub state: SetupState,
-    pub error: Option<String>,
     pub update_available: bool,
     pub version: Option<String>,
 }
 
 impl Host {
-    pub(crate) fn integration_installer(&self, bundle: &Bundle) -> Option<&dyn Installer> {
-        match bundle.installer.as_deref()? {
-            "github" => Some(self.github.as_ref()),
-            installer => self
-                .software(installer)
-                .map(|software| software as &dyn Installer),
-        }
-    }
-
-    fn software(&self, installer: &str) -> Option<&dyn Software> {
+    pub(crate) fn software(&self, bundle: &Bundle) -> Option<&dyn Software> {
+        let installer = bundle.installer.as_deref()?;
         match installer {
             "blender" => Some(self.blender.as_ref()),
+            "cloudflare" => Some(self.cloudflare.as_ref()),
             "convex" => Some(self.convex_integration.as_ref()),
+            "github" => Some(self.github.as_ref()),
             "godot" => Some(self.godot.as_ref()),
-            "vercel" => Some(self.vercel.as_ref()),
             "azure" => Some(self.azure.as_ref()),
             "google-cloud" => Some(self.google_cloud.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
@@ -222,68 +234,6 @@ impl Host {
                 .get(installer)
                 .map(|cli| cli.as_ref() as &dyn Software),
         }
-    }
-
-    pub async fn integration_bundle_statuses(&self) -> Vec<BundleStatus> {
-        join_all(bundles().iter().filter_map(|bundle| {
-            let installer = self.integration_installer(bundle)?;
-            Some(bundle_status(bundle, installer))
-        }))
-        .await
-    }
-
-    pub async fn integration_bundle_status(&self, id: &str) -> anyhow::Result<BundleStatus> {
-        let (bundle, installer) = bundle(id)
-            .and_then(|bundle| Some((bundle, self.integration_installer(bundle)?)))
-            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local installer."))?;
-        Ok(bundle_status(bundle, installer).await)
-    }
-
-    /// Checks that `id` has software to install before the caller reports it as installing.
-    pub async fn integration_software_status(&self, id: &str) -> anyhow::Result<BundleStatus> {
-        self.software_installer(id)?;
-        self.integration_bundle_status(id).await
-    }
-
-    pub async fn install_integration(&self, id: &str) -> anyhow::Result<()> {
-        let software = self.software_installer(id)?;
-        let bundle = bundle(id).expect("software installer has a bundle");
-        let _processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
-        software.install_or_update().await
-    }
-
-    pub async fn uninstall_integration(&self, id: &str) -> anyhow::Result<()> {
-        let software = self.software_installer(id)?;
-        let bundle = bundle(id).expect("software installer has a bundle");
-        let mut processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
-        processes.stop().await?;
-        software.uninstall().await
-    }
-
-    fn software_installer(&self, id: &str) -> anyhow::Result<&dyn Software> {
-        bundle(id)
-            .and_then(|bundle| self.software(bundle.installer.as_deref()?))
-            .ok_or_else(|| anyhow::anyhow!("Integration '{id}' has no local software."))
-    }
-}
-
-async fn bundle_status(bundle: &'static Bundle, installer: &dyn Installer) -> BundleStatus {
-    let software = installer.software_state().await;
-    let update_available = matches!(software, SoftwareState::UpdateAvailable);
-    let (state, error) = match software {
-        SoftwareState::NotInstalled => (SetupState::NotInstalled, None),
-        SoftwareState::Installing => (SetupState::Installing, None),
-        SoftwareState::Retry { error } => (SetupState::Failed, Some(error)),
-        SoftwareState::Installed | SoftwareState::UpdateAvailable => (SetupState::Installed, None),
-    };
-    BundleStatus {
-        id: &bundle.id,
-        name: &bundle.name,
-        description: &bundle.description,
-        state,
-        error,
-        update_available,
-        version: installer.version().await,
     }
 }
 

@@ -9,5 +9,9 @@
 		{ "type": "cli", "command": "fly" },
 		{ "type": "cli", "command": "flyctl" }
 	],
-	"installer": "fly"
+	"installer": "fly",
+	"login": {
+		"check": ["auth", "whoami"],
+		"steps": [["auth", "login"]]
+	}
 }

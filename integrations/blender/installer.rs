@@ -11,7 +11,7 @@ use futures::future::BoxFuture;
 use serde::Deserialize;
 use tokio::process::Command;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::tool_install::{
     Activity, Asset, INSTALL_LOCK, IntegrationTool, Lifecycle, SoftwareState, acquire_lock,
     download_atomic, large_download_client,
@@ -136,7 +136,7 @@ impl BlenderIntegration {
     }
 }
 
-impl Installer for BlenderIntegration {
+impl Software for BlenderIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async move { self.state() })
     }
@@ -148,9 +148,7 @@ impl Installer for BlenderIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async move { self.tool.installed_version() })
     }
-}
 
-impl Software for BlenderIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.lifecycle.run(async {
             self.tool.install_or_update().await?;

@@ -25,5 +25,10 @@
 		},
 		{ "type": "skill", "name": "finding-google-skills" }
 	],
-	"installer": "google-cloud"
+	"installer": "google-cloud",
+	"login": {
+		"check": ["auth", "print-access-token"],
+		"steps": [["auth", "login", "--update-adc", "--no-launch-browser"]],
+		"acceptsCode": true
+	}
 }

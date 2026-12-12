@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::ensure;
 use futures::future::BoxFuture;
 
-use crate::integration::{Installer, Software};
+use crate::integration::Software;
 use crate::python_install::PythonTools;
 use crate::tool_install::{IntegrationTool, SoftwareState, set_executable};
 
@@ -107,7 +107,7 @@ fn unpack_tar_gz(archive: &Path, directory: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-impl Installer for AzureIntegration {
+impl Software for AzureIntegration {
     fn software_state(&self) -> BoxFuture<'_, SoftwareState> {
         Box::pin(async { self.state() })
     }
@@ -119,9 +119,7 @@ impl Installer for AzureIntegration {
     fn version(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { self.tool.installed_version() })
     }
-}
 
-impl Software for AzureIntegration {
     fn install_or_update(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         Box::pin(self.tool.install_or_update_with(async {
             if !cfg!(windows) {

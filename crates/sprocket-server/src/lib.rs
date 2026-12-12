@@ -110,7 +110,6 @@ pub fn build_router(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .merge(routes::grok::routes())
         .merge(routes::muse::routes())
         .merge(routes::github::routes())
-        .merge(routes::vercel::routes())
         .merge(routes::integrations::routes())
         .merge(routes::mcp::routes())
         .merge(routes::cli::routes())

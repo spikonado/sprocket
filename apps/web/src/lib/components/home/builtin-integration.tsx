@@ -1,37 +1,28 @@
 import type { ReactNode } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import awsLogo from 'devicon/icons/amazonwebservices/amazonwebservices-original.svg';
 import azureLogo from 'devicon/icons/azure/azure-original.svg';
 import blenderLogo from 'devicon/icons/blender/blender-original.svg';
 import godotLogo from 'devicon/icons/godot/godot-original.svg';
 import googleCloudLogo from 'devicon/icons/googlecloud/googlecloud-original.svg';
-import { useMutation } from 'convex/react';
-import { api } from '@convex/_generated/api';
 import {
 	builtInId,
 	hasBundledLogo,
 	hasLocalMcp,
-	installsSoftware,
 	type BundledLogoId,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
-import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
+import type { IntegrationBundleStatus } from '$lib/types/sprocket';
+import { ConnectorPanel, ConnectorRow, PanelSection, useOnConnected } from './connector-parts';
+import { GitHubHosts, GitHubMark, type GitHubApi } from './github-connector';
 import {
-	ConnectorPanel,
-	PanelSection,
-	primaryButtonClass,
-	secondaryButtonClass,
-	useConnectorAction,
-	useOnConnected
-} from './connector-parts';
-import GitHubConnector, { GitHubMark, type GitHubApi } from './github-connector';
+	IntegrationSetupAction,
+	setupTarget,
+	useIntegrationSetup,
+	type IntegrationSetupApi
+} from './integration-setup';
 import { McpLogo, McpToolList, type McpApi } from './mcp-connectors';
-import VercelConnector, { VercelMark, type VercelApi } from './vercel-connector';
 
-export type IntegrationSoftwareApi = Pick<
-	LocalApi,
-	'fetchIntegrationBundles' | 'installIntegration' | 'uninstallIntegration'
->;
+export type BuiltinIntegrationApi = IntegrationSetupApi & GitHubApi & McpApi;
 
 const bundledLogos: Record<BundledLogoId, () => ReactNode> = {
 	aws: () => <img src={awsLogo} alt="" />,
@@ -49,132 +40,81 @@ export function integrationLogo(entry: IntegrationPackage) {
 	return hasBundledLogo(entry.id) ? bundledLogos[entry.id]() : <McpLogo iconUrl={entry.iconUrl} />;
 }
 
-export function IntegrationSoftwareAction({
-	userId,
-	localApi,
-	entry,
-	bundle,
-	onChange
-}: {
-	userId: string;
-	localApi: IntegrationSoftwareApi | null;
+type Props = {
 	entry: IntegrationPackage;
+	userId: string;
+	localApi: BuiltinIntegrationApi | null;
 	bundle: IntegrationBundleStatus | undefined;
 	onChange: (bundle: IntegrationBundleStatus) => void;
-}) {
-	const setEnabled = useMutation(api.integrations.setEnabled);
-	const { pending, error, act } = useConnectorAction<'install' | 'uninstall'>(entry.name);
-	const installing = bundle?.state === 'installing';
-	const installed = bundle?.state === 'installed';
-	const busy = pending !== null || installing;
+	enablement?: ReactNode;
+};
+
+function useEntrySetup({ entry, userId, localApi, bundle, onChange }: Props) {
+	return useIntegrationSetup({
+		target: setupTarget(entry),
+		userId,
+		localApi,
+		bundle,
+		onBundle: onChange
+	});
+}
+
+export function BuiltinIntegrationRow(props: Props & { onOpen: () => void }) {
+	const setup = useEntrySetup(props);
 
 	return (
-		<div className="flex min-w-0 flex-col items-end gap-1.5">
-			<button
-				type="button"
-				className={installed ? secondaryButtonClass : primaryButtonClass}
-				disabled={!localApi || !bundle || busy}
-				onClick={() => {
-					if (!localApi) return;
-					void act(installed ? 'uninstall' : 'install', async () => {
-						if (!installed) await setEnabled({ id: builtInId(entry), enabled: true });
-						onChange(
-							await (installed
-								? localApi.uninstallIntegration(userId, entry.id)
-								: localApi.installIntegration(userId, entry.id))
-						);
-					});
-				}}
-			>
-				{busy && (
-					<LoaderCircle
-						className="size-3.5 animate-spin motion-reduce:animate-none"
-						aria-hidden="true"
-					/>
-				)}
-				{installing || pending === 'install'
-					? 'Installing…'
-					: pending === 'uninstall'
-						? 'Uninstalling…'
-						: installed
-							? 'Uninstall'
-							: 'Install'}
-			</button>
-			{(error ?? bundle?.error) && (
-				<p role="alert" className="text-destructive max-w-64 text-right text-[12px]">
-					{error ?? bundle?.error}
-				</p>
-			)}
-		</div>
+		<ConnectorRow
+			logo={integrationLogo(props.entry)}
+			name={props.entry.name}
+			detail={props.entry.description}
+			actions={<IntegrationSetupAction setup={setup} enablement={props.enablement} />}
+			onOpen={props.onOpen}
+		/>
 	);
 }
 
-export function BuiltinIntegration({
-	entry,
-	userId,
-	localApi,
-	bundle,
-	loadError,
-	onChange,
-	enablement,
-	onConnected
-}: {
-	entry: IntegrationPackage;
-	userId: string;
-	localApi: IntegrationSoftwareApi & GitHubApi & VercelApi & McpApi;
-	bundle: IntegrationBundleStatus | undefined;
-	loadError: string | null;
-	onChange: (bundle: IntegrationBundleStatus) => void;
-	enablement?: ReactNode;
-	onConnected?: () => void;
-}) {
-	const AccountPanel =
-		entry.id === 'github' ? GitHubConnector : entry.id === 'vercel' ? VercelConnector : null;
+export function BuiltinIntegration(
+	props: Props & { loadError: string | null; onConnected?: () => void }
+) {
+	const { entry, userId, localApi } = props;
+	const setup = useEntrySetup(props);
+	useOnConnected(setup.installed, props.onConnected);
 
-	const software = installsSoftware(entry);
-	const installed = bundle?.state === 'installed';
-	const ready = !entry.installer || installed;
-	useOnConnected(!AccountPanel && ready, onConnected);
-
-	const actions = (
-		<>
-			{enablement}
-			{software && (
-				<IntegrationSoftwareAction
-					userId={userId}
-					localApi={localApi}
-					entry={entry}
-					bundle={bundle}
-					onChange={onChange}
-				/>
-			)}
-		</>
-	);
-
-	if (AccountPanel && (!software || installed)) {
-		return (
-			<AccountPanel
-				userId={userId}
-				localApi={localApi}
-				actions={actions}
-				onConnected={onConnected}
-			/>
-		);
-	}
+	const toolsId = hasLocalMcp(entry)
+		? builtInId(entry)
+		: setup.server?.status === 'connected'
+			? setup.server.integrationId
+			: null;
 
 	return (
 		<ConnectorPanel
 			logo={integrationLogo(entry)}
 			name={entry.name}
 			description={entry.description}
-			error={loadError}
-			actions={actions}
+			error={props.loadError}
+			actions={<IntegrationSetupAction setup={setup} enablement={props.enablement} />}
 		>
-			{ready && hasLocalMcp(entry) && (
+			{setup.installed && localApi && entry.id === 'github' && (
+				<GitHubHosts userId={userId} localApi={localApi} />
+			)}
+			{setup.installed && localApi && toolsId && (
 				<PanelSection title="Tools">
-					<McpToolList userId={userId} localApi={localApi} integrationId={builtInId(entry)} />
+					<McpToolList
+						userId={userId}
+						localApi={localApi}
+						integrationId={toolsId}
+						remote={hasLocalMcp(entry) ? undefined : setup.server}
+					/>
 				</PanelSection>
 			)}
 		</ConnectorPanel>
+	);
+}
+
+function VercelMark() {
+	return (
+		<svg viewBox="0 0 76 65" fill="currentColor" aria-hidden="true" className="p-[14%]">
+			<path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
+		</svg>
 	);
 }
