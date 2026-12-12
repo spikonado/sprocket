@@ -692,19 +692,10 @@ export default function InboxSidebar({
 								onSelect={(project) => void move(menuThread, project)}
 							/>
 						) : menu.view === 'snooze' ? (
-							snoozePresets().map((preset) => (
-								<button
-									key={preset.label}
-									type="button"
-									role="menuitem"
-									data-ph-capture-attribute-action="snooze_thread"
-									disabled={!mutationsEnabled || busy}
-									onClick={() => void snooze(menuThread, preset.wakeAt)}
-								>
-									<span>{preset.label}</span>
-									<span className="inbox-menu-hint">{formatWakeTime(preset.wakeAt)}</span>
-								</button>
-							))
+							<SnoozePresetMenu
+								disabled={!mutationsEnabled || busy}
+								onSelect={(wakeAt) => void snooze(menuThread, wakeAt)}
+							/>
 						) : (
 							<>
 								{isRootThread(menuThread) &&
@@ -1096,4 +1087,31 @@ function SnoozeTimeLeft({ wakeAt }: { wakeAt: number }) {
 			{formatTimeLeft(wakeAt, now)}
 		</span>
 	);
+}
+
+function SnoozePresetMenu({
+	disabled,
+	onSelect
+}: {
+	disabled: boolean;
+	onSelect: (wakeAt: number) => void;
+}) {
+	const now = useMinuteClock();
+
+	return snoozePresets(new Date(now)).map((preset) => (
+		<button
+			key={preset.label}
+			type="button"
+			role="menuitem"
+			data-ph-capture-attribute-action="snooze_thread"
+			disabled={disabled}
+			onClick={() => {
+				const selected = snoozePresets().find((item) => item.label === preset.label);
+				if (selected) onSelect(selected.wakeAt);
+			}}
+		>
+			<span>{preset.label}</span>
+			<span className="inbox-menu-hint">{formatWakeTime(preset.wakeAt)}</span>
+		</button>
+	));
 }
