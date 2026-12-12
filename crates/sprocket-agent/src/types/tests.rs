@@ -269,6 +269,7 @@ fn deserializes_a_pending_prompt_from_convex_numbers() {
             "userId": "user_1",
             "repositoryKey": "github.com/acme/robot",
             "selectedModel": "gpt-5.6-sol",
+            "completionProvider": "spikonado",
             "reasoningEffort": "medium",
             "fastMode": false,
             "startedAt": 1.0
