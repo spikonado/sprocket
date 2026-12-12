@@ -666,7 +666,7 @@ export const reportOrder = action({
 	args: {
 		...runAuth,
 		purchaseId: v.string(),
-		outcome: v.optional(vOrderOutcome),
+		outcome: vOrderOutcome,
 		orderNumber: v.optional(v.string()),
 		orderLink: v.optional(v.string()),
 		trackingLink: v.optional(v.string())

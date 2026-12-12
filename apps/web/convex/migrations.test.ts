@@ -387,7 +387,7 @@ test('run splits legacy artifact content without changing identity or overwritin
 	});
 	expect(
 		await asUser.query(api.artifacts.getArtifact, { artifactId, repositoryKey: 'alpha' })
-	).toMatchObject({ content: '<p>hi</p>', revision: 1, type: 'html' });
+	).toMatchObject({ content: '<p>hi</p>', revision: 1 });
 	expect(
 		await asUser.query(api.artifacts.getArtifact, { artifactId: editedId, repositoryKey: 'alpha' })
 	).toMatchObject({ content: 'edited after deploy', revision: 5 });
@@ -715,7 +715,7 @@ test('run counts waiting descendants and moves their working roots to unsettled'
 	vi.useRealTimers();
 });
 
-test('run removes the retired conversation sharing preference', async () => {
+test('run removes retired preferences', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();
 
@@ -723,7 +723,8 @@ test('run removes the retired conversation sharing preference', async () => {
 		ctx.db.insert('uiPreferences', {
 			userId: 'user-1',
 			theme: 'dark',
-			shareConversationContent: true
+			shareConversationContent: true,
+			restrictSubagentsToProvider: true
 		})
 	);
 
@@ -732,6 +733,7 @@ test('run removes the retired conversation sharing preference', async () => {
 
 	const preferences = await t.run((ctx) => ctx.db.get('uiPreferences', preferencesId));
 	expect(preferences).not.toHaveProperty('shareConversationContent');
+	expect(preferences).not.toHaveProperty('restrictSubagentsToProvider');
 	expect(preferences?.theme).toBe('dark');
 	vi.useRealTimers();
 });

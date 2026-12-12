@@ -1,16 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { z } from 'zod';
 import { patchRunExecution } from '@convex/lib/runExecution';
 import { api, internal } from './_generated/api';
 import { initConvexTest, insertQueuedRun, seedOwnedThread } from './test.setup';
 
-type VaultEntry = {
-	id: string;
-	name: string;
-	value: string;
-	metadata: { version_id: string };
-};
+type VaultEntry = { id: string; name: string; value: string; metadata: { version_id: string } };
 
 function stubVaultFetch(entries: Map<string, VaultEntry>) {
 	vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -200,7 +194,8 @@ describe('provider credentials', () => {
 		);
 
 		await expect(
-			t.action(api.providerCredentials.issueOpenAiCredential, {
+			t.action(api.providerCredentials.issueApiKey, {
+				provider: 'openai',
 				runId: created.runId,
 				claimId,
 				executionSecret
@@ -217,7 +212,7 @@ describe('provider credentials', () => {
 				executionSecret,
 				provider: 'openai'
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.RUN_NO_LONGER_ACTIVE });
+		).rejects.toMatchObject({ data: { code: 'RUN_NO_LONGER_ACTIVE' } });
 		await t.run(async (ctx) => {
 			await ctx.db.patch('runs', created.runId, { cancellationRequestedAt: undefined });
 		});
@@ -254,7 +249,7 @@ describe('provider credentials', () => {
 				executionSecret,
 				provider: 'openai'
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.RUN_NO_LONGER_ACTIVE });
+		).rejects.toMatchObject({ data: { code: 'RUN_NO_LONGER_ACTIVE' } });
 	}, 30_000);
 
 	it('stores a Claude token without calling Anthropic and issues it to Claude runs', async () => {
@@ -332,7 +327,10 @@ describe('provider credentials', () => {
 		});
 
 		stubVaultFetch(new Map());
-		await asUser.action(api.providerCredentials.saveOpenAiKey, { apiKey: 'sk-user' });
+		await asUser.action(api.providerCredentials.saveApiKey, {
+			provider: 'openai',
+			apiKey: 'sk-user'
+		});
 		await asUser.action(api.providerCredentials.saveApiKey, {
 			provider: 'openrouter',
 			apiKey: 'sk-or-user'

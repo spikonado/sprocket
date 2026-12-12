@@ -17,6 +17,7 @@ import { registerChildThread } from '@convex/lib/threadHierarchy';
 import {
 	createQueuedRun,
 	initConvexTest,
+	knownProviders,
 	readTranscriptRange,
 	seedOwnedThread,
 	toolTranscriptAssignment
@@ -94,7 +95,10 @@ describe('run execution state', () => {
 			const paymentCalls = [
 				{ kind: 'card_checkout', payload: { amount: '1.00', currency: 'usd', payButton: '@e1' } },
 				{ kind: 'poll_checkout', payload: { purchaseId: 'purchase' } },
-				{ kind: 'report_order', payload: { purchaseId: 'purchase', orderNumber: '1' } }
+				{
+					kind: 'report_order',
+					payload: { purchaseId: 'purchase', orderNumber: '1', outcome: 'ordered' }
+				}
 			] as const;
 
 			for (const call of paymentCalls) {
@@ -127,7 +131,7 @@ describe('run execution state', () => {
 			...auth,
 			...toolTranscriptAssignment(auth.runId, auth.claimId),
 			kind: 'report_order',
-			payload: { purchaseId: 'purchase', orderNumber: '1' }
+			payload: { purchaseId: 'purchase', orderNumber: '1', outcome: 'ordered' }
 		});
 
 		expect(
@@ -139,19 +143,6 @@ describe('run execution state', () => {
 				})
 			)?.status
 		).toBe('claimed');
-	});
-
-	it('tells released agents that mandate tools moved to Agentcard', async () => {
-		const { asUser, auth } = await startedRun();
-
-		await expect(
-			asUser.mutation(api.agentRuntime.beginToolJob, {
-				...auth,
-				...toolTranscriptAssignment(auth.runId, auth.claimId),
-				kind: 'mandate_list',
-				payload: {}
-			})
-		).rejects.toThrow('Payments moved to Agentcard.');
 	});
 
 	it.each([
@@ -339,7 +330,7 @@ describe('run execution state', () => {
 			const query = vi.spyOn(ctx.db, 'query');
 			const get = vi.spyOn(ctx.db, 'get');
 			expect(await isFinishedHandler(ctx, auth)).toBe(false);
-			const context = await getContextHandler(ctx, auth);
+			const context = await getContextHandler(ctx, { ...auth, knownProviders });
 			expect(context.run._id).toBe(auth.runId);
 			expect(Object.keys(context.run).sort()).toEqual([
 				'_id',

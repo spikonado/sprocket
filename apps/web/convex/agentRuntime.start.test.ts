@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { getRunWithExecution, patchRunExecution } from '@convex/lib/runExecution';
 import { RUN_CLAIM_LEASE_DURATION_MS } from '@convex/lib/runLease';
 import { api } from '@convex/_generated/api';
@@ -30,7 +29,6 @@ describe('agentRuntime.start', () => {
 			runId,
 			expectedStatus: 'running',
 			expectedClaimId: 'claim-revision',
-			text: 'done',
 			status: 'completed',
 			executionSecret
 		});
@@ -122,7 +120,6 @@ describe('agentRuntime.start', () => {
 			runId: older.runId,
 			expectedStatus: 'running',
 			expectedClaimId: 'older-claim',
-			text: 'older finished',
 			status: 'completed',
 			executionSecret: 'older-secret'
 		});
@@ -194,12 +191,11 @@ describe('agentRuntime.start', () => {
 				attemptSeq: 1,
 				executionSecret
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.RUN_NO_LONGER_ACTIVE });
+		).rejects.toMatchObject({ data: { code: 'RUN_NO_LONGER_ACTIVE' } });
 		await expect(
 			asUser.mutation(api.agentRuntime.finalizeClaimFailure, {
 				runId,
 				claimId: 'claim-someone-else',
-				text: 'stale failure',
 				lastError: 'claim expired',
 				executionSecret
 			})
@@ -208,7 +204,6 @@ describe('agentRuntime.start', () => {
 			asUser.mutation(api.agentRuntime.finalizeClaimFailure, {
 				runId,
 				claimId: 'claim-expired',
-				text: 'stale failure',
 				lastError: 'claim expired',
 				executionSecret
 			})

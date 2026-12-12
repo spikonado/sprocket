@@ -42,11 +42,7 @@ import {
 	recordPromptTranscript,
 	recordToolTranscript
 } from '@convex/lib/transcriptWrites';
-import {
-	PAYMENTS_MOVED_TO_AGENTCARD,
-	agentError,
-	toAgentToolConvexError
-} from '@convex/lib/agentErrors';
+import { agentError, toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { setRunAndThreadStatus } from '@convex/lib/threadRunStatus';
 import {
 	createQueuedRunRecord,
@@ -56,7 +52,7 @@ import {
 	type ClientRunRequest
 } from '@convex/lib/runCreate';
 import { getUiPreferences } from '@convex/lib/uiPreferences';
-import { enabledProviders, releasedClientProviders } from '@convex/lib/providerOrder';
+import { enabledProviders } from '@convex/lib/providerOrder';
 import { beginExecutorJob } from '@convex/lib/toolJobs';
 import { sectionOrder, workMembership } from '@convex/lib/workSections';
 import { deriveLegacyCompletionWork } from '@convex/lib/legacyTranscriptWork';
@@ -81,7 +77,6 @@ import {
 } from '@convex/lib/runLease';
 import {
 	isRunFinalStatus,
-	retiredMandateToolKinds,
 	vAnalyticsClient,
 	vCurrentExecutorJobKind,
 	vCurrentExecutorJobPayload,
@@ -135,8 +130,7 @@ const vCreatedGatewayRun = v.object({
 	created: v.boolean(),
 	runId: v.id('runs'),
 	threadId: v.id('threadRecords'),
-	userId: v.string(),
-	promptPart: v.optional(schema.doc('threadTranscriptParts'))
+	userId: v.string()
 });
 
 const vCreateGatewayRunResult = vCreatedGatewayRun.extend({
@@ -173,8 +167,7 @@ export const insertGatewayRun = internalMutation({
 		client: v.optional(vAnalyticsClient),
 		machineId: v.optional(v.string()),
 		continuationOfRunId: v.optional(v.id('runs')),
-		automaticRecovery: v.optional(v.boolean()),
-		deferPrompt: v.optional(v.boolean())
+		automaticRecovery: v.optional(v.boolean())
 	},
 	returns: vCreatedGatewayRun,
 	handler: async (ctx, args) => {
@@ -227,8 +220,6 @@ export const createGatewayRun = action({
 			client: args.client,
 			machineId: args.machineId
 		};
-
-		if (args.deferPrompt) request.deferPrompt = true;
 
 		if (args.continuationOfRunId) request.continuationOfRunId = args.continuationOfRunId;
 
@@ -398,7 +389,7 @@ function getContextResult(args: {
 const getContextArgs = {
 	runId: v.id('runs'),
 	executionSecret: v.string(),
-	knownProviders: v.optional(v.array(vCompletionProvider))
+	knownProviders: v.array(vCompletionProvider)
 };
 
 export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof getContextArgs>) {
@@ -408,7 +399,6 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 	const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 	const providerHandoff = await getProviderHandoff(ctx, run);
 	const preferences = await getUiPreferences(ctx.db, run.userId);
-	const knownProviders = args.knownProviders ?? releasedClientProviders;
 
 	if (!promptPart?.prompt && !run.pendingPrompt && !run.continuationOfRunId) {
 		throw new Error('Run does not contain a user prompt.');
@@ -421,12 +411,11 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 		pendingPrompt: run.pendingPrompt,
 		contextTokens,
 		providerHandoff:
-			providerHandoff && knownProviders.includes(providerHandoff.completionProvider)
+			providerHandoff && args.knownProviders.includes(providerHandoff.completionProvider)
 				? providerHandoff
 				: undefined,
 		providerPreferences: {
-			enabledProviders: enabledProviders(preferences?.providerOrder, knownProviders),
-			restrictSubagentsToProvider: false
+			enabledProviders: enabledProviders(preferences?.providerOrder, args.knownProviders)
 		},
 		cwd: thread.cwd,
 		coAuthorCommits: preferences?.coAuthorCommits ?? true,
@@ -483,8 +472,7 @@ export const completionActor = query({
 
 const vHandoffSummary = {
 	summary: v.string(),
-	completionAttemptSeq: v.number(),
-	handoffCalls: v.optional(v.array(vModelCallUsage))
+	completionAttemptSeq: v.number()
 };
 
 async function recordContextHandoff(
@@ -494,8 +482,6 @@ async function recordContextHandoff(
 		claimId: string;
 		summary: string;
 		completionAttemptSeq: number;
-		beforePrompt?: boolean;
-		handoffCalls?: Infer<typeof vModelCallUsage>[];
 		workspaceContext?: HiddenPrompt[];
 	}
 ): Promise<Doc<'threadTranscriptParts'>[] | null> {
@@ -512,11 +498,7 @@ async function recordContextHandoff(
 	const context = transcriptContext(state, thread);
 
 	const partCount =
-		(await throughPartNumberForHandoff(ctx, {
-			threadId: run.threadId,
-			runId: run._id,
-			beforePrompt: args.beforePrompt ?? false
-		})) + 1;
+		(await throughPartNumberForHandoff(ctx, { threadId: run.threadId, runId: run._id })) + 1;
 
 	const handoffKey = contextHandoffKey(run._id, args.claimId, args.completionAttemptSeq);
 	const existingPartCount = existingContextSummaryPartCount(context);
@@ -551,14 +533,6 @@ async function recordContextHandoff(
 		prompts: args.workspaceContext ?? []
 	});
 
-	for (const [index, call] of (args.handoffCalls ?? []).entries()) {
-		await recordModelCallUsage(ctx, thread, {
-			run,
-			eventId: `handoff:${args.claimId}:${args.completionAttemptSeq}:${index}`,
-			call
-		});
-	}
-
 	await setThreadContextTokens(ctx, thread, undefined);
 
 	return parts;
@@ -571,8 +545,6 @@ export const saveContextHandoff = mutation({
 		claimId: v.string(),
 		executionSecret: v.string(),
 		...vHandoffSummary,
-		beforePrompt: v.optional(v.boolean()),
-		processedTokens: v.optional(v.number()),
 		returnParts: v.optional(v.boolean()),
 		/** Shown after the summary; parts before the cutoff no longer reach the model. */
 		workspaceContext: v.optional(v.array(vHiddenPrompt))
@@ -686,8 +658,7 @@ export const omitReasoningReplay = mutation({
 	args: {
 		runId: v.id('runs'),
 		claimId: v.string(),
-		executionSecret: v.string(),
-		beforePrompt: v.optional(v.boolean())
+		executionSecret: v.string()
 	},
 	returns: v.boolean(),
 	handler: async (ctx, args) => {
@@ -699,8 +670,7 @@ export const omitReasoningReplay = mutation({
 
 		const throughPartNumber = await throughPartNumberForHandoff(ctx, {
 			threadId: run.threadId,
-			runId: run._id,
-			beforePrompt: args.beforePrompt ?? false
+			runId: run._id
 		});
 
 		await stripReasoningThrough(ctx, thread, throughPartNumber);
@@ -727,8 +697,7 @@ export const fallBackToProvider = mutation({
 		// The next provider cannot replay the failed provider's reasoning.
 		const throughPartNumber = await throughPartNumberForHandoff(ctx, {
 			threadId: run.threadId,
-			runId: run._id,
-			beforePrompt: false
+			runId: run._id
 		});
 
 		await ctx.db.patch('runs', run._id, { completionProvider: args.completionProvider });
@@ -839,9 +808,7 @@ export const finalizeCompletionCall = mutation({
 		returnParts: v.optional(v.boolean()),
 		usage: v.optional(
 			v.object({
-				contextTokens: v.number(),
-				processedTokens: v.optional(v.number()),
-				call: v.optional(vModelCallUsage)
+				contextTokens: v.number()
 			})
 		),
 		executionSecret: v.string()
@@ -1001,14 +968,6 @@ export const finalizeCompletionCall = mutation({
 
 			if (args.usage) {
 				await setThreadContextTokens(ctx, thread, args.usage.contextTokens);
-
-				if (args.usage.call) {
-					await recordModelCallUsage(ctx, thread, {
-						run,
-						eventId: `turn:${args.claimId}:${args.attemptSeq}`,
-						call: args.usage.call
-					});
-				}
 			}
 		}
 
@@ -1043,7 +1002,6 @@ export const finalizeExecutorRun = mutation({
 		expectedStatus: v.optional(vRunStatus),
 		expectedClaimId: v.optional(v.string()),
 		runId: v.id('runs'),
-		text: v.optional(v.string()),
 		status: vRunFinalStatus,
 		lastError: v.optional(v.string()),
 		failureKind: v.optional(v.literal('usage_limit')),
@@ -1084,14 +1042,11 @@ export const finalizeFailedStart = mutation({
 	args: {
 		submissionId: v.string(),
 		threadId: v.optional(v.id('threadRecords')),
-		prompt: v.optional(v.string()),
-		storageIds: v.optional(v.array(v.id('_storage'))),
 		selectedModel: v.string(),
 		completionProvider: vCompletionProvider,
 		reasoningEffort: vReasoningEffort,
 		serviceTier: v.optional(v.string()),
 		fastMode: v.optional(v.boolean()),
-		text: v.optional(v.string()),
 		lastError: v.string(),
 		executionSecret: v.string()
 	},
@@ -1109,7 +1064,6 @@ export const finalizeClaimFailure = mutation({
 	args: {
 		claimId: v.string(),
 		runId: v.id('runs'),
-		text: v.optional(v.string()),
 		lastError: v.string(),
 		executionSecret: v.string()
 	},
@@ -1149,10 +1103,6 @@ export async function beginToolJobHandler(
 
 		if (!isCurrentCompletionAttempt(run, args.claimId, args.attemptSeq)) {
 			throw agentError('COMPLETION_STREAM_SUPERSEDED');
-		}
-
-		if (retiredMandateToolKinds.has(args.kind)) {
-			throw new Error(PAYMENTS_MOVED_TO_AGENTCARD);
 		}
 
 		if (paymentToolJobKinds.has(args.kind)) {

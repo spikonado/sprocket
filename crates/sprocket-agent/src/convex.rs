@@ -320,7 +320,6 @@ impl RuntimeClient {
         if request.automatic_recovery {
             args.insert("automaticRecovery".to_string(), Value::Boolean(true));
         }
-        args.insert("deferPrompt".to_string(), Value::Boolean(true));
         self.add_execution_secret(&mut args);
 
         let mut retry_delay = TRANSPORT_INITIAL_RETRY_DELAY;

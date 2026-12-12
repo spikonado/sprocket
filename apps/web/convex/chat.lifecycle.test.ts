@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { api, internal } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
 import { CANCELLATION_FORCE_AFTER_MS } from '@convex/lib/runCancellation';
@@ -8,7 +7,8 @@ import {
 	initConvexTest,
 	seedOwnedThread,
 	tickPastLastCommit,
-	toolTranscriptAssignment
+	toolTranscriptAssignment,
+	startRun
 } from './test.setup';
 import { registerChildThread } from '@convex/lib/threadHierarchy';
 
@@ -36,8 +36,9 @@ async function runWithQuestion(
 	);
 
 	const claimId = 'question-claim';
-	await asUser.mutation(api.agentRuntime.start, { runId, claimId, executionSecret });
-	await asUser.mutation(api.agentRuntime.beginToolJob, {
+	await startRun(t, { runId, claimId, executionSecret });
+
+	const { jobId } = await asUser.mutation(api.agentRuntime.beginToolJob, {
 		runId,
 		claimId,
 		executionSecret,
@@ -47,6 +48,7 @@ async function runWithQuestion(
 	});
 
 	const { questionId } = await asUser.mutation(api.agentQuestions.createWithOptionalExpiry, {
+		jobId,
 		runId,
 		claimId,
 		executionSecret,
@@ -54,7 +56,7 @@ async function runWithQuestion(
 		options: [{ id: 'a', label: 'Target A' }]
 	});
 
-	return { asUser, threadId, runId, claimId, executionSecret, questionId };
+	return { asUser, threadId, runId, claimId, executionSecret, jobId, questionId };
 }
 
 describe('chat.selectedThreadLifecycle', { timeout: 20_000 }, () => {
@@ -106,7 +108,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 	it('immediately cancels questions on ordinary Stop and keeps them cancelled after resuming', async () => {
 		const t = initConvexTest();
 
-		const { asUser, threadId, runId, claimId, executionSecret, questionId } =
+		const { asUser, threadId, runId, claimId, executionSecret, jobId, questionId } =
 			await runWithQuestion(t);
 
 		expect((await asUser.query(api.chat.selectedThreadLifecycle, { threadId })).phase).toBe(
@@ -123,6 +125,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 		).rejects.toThrow(/no longer awaiting/);
 		await expect(
 			asUser.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				executionSecret,
@@ -134,8 +137,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 			runId,
 			expectedClaimId: claimId,
 			executionSecret,
-			status: 'cancelled',
-			text: ''
+			status: 'cancelled'
 		});
 		await createQueuedRun(t, asUser, threadId, 'resumed-task', 'new-secret');
 		expect((await t.run((ctx) => ctx.db.get('agentQuestions', questionId)))?.status).toBe(
@@ -154,8 +156,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 			runId,
 			expectedClaimId: claimId,
 			executionSecret,
-			status: 'completed',
-			text: 'Waiting for your choice.'
+			status: 'completed'
 		});
 		expect((await asUser.query(api.chat.selectedThreadLifecycle, { threadId })).phase).toBe(
 			'waiting_for_input'
@@ -183,8 +184,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 			runId: child.runId,
 			expectedClaimId: child.claimId,
 			executionSecret: child.executionSecret,
-			status: 'cancelled',
-			text: ''
+			status: 'cancelled'
 		});
 		expect(await asUser.query(api.threads.subtreeSummaryForThread, { threadId })).toMatchObject({
 			descendantCount: 1,
@@ -228,14 +228,11 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 			run: {
 				runId: created.runId,
 				startedAt: queued.run?.startedAt,
-				executorFriendlyName: 'Workshop'
+				executorFriendlyName: 'Workshop',
+				promptUnsent: true
 			}
 		});
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-cancel',
-			runId: created.runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-cancel', runId: created.runId, executionSecret });
 		expect(await asUser.query(api.chat.selectedThreadLifecycle, { threadId })).toMatchObject({
 			phase: 'running',
 			run: { runId: created.runId }
@@ -268,7 +265,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 				attemptSeq: 1,
 				executionSecret
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.RUN_CANCELLED });
+		).rejects.toMatchObject({ data: { code: 'RUN_CANCELLED' } });
 		await expect(
 			asUser.mutation(api.agentRuntime.beginToolJob, {
 				claimId: 'claim-cancel',
@@ -278,7 +275,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 				payload: { cmd: 'true' },
 				executionSecret
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.RUN_CANCELLED });
+		).rejects.toMatchObject({ data: { code: 'RUN_CANCELLED' } });
 
 		const runStatus = async () =>
 			await t.run(async (ctx) => (await ctx.db.get('runs', created.runId))?.status);
@@ -296,17 +293,12 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const executionSecret = 'complete-wins-secret';
 		const completed = await createQueuedRun(t, asUser, threadId, 'complete-wins', executionSecret);
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-complete',
-			runId: completed.runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-complete', runId: completed.runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.requestCancellation, { runId: completed.runId });
 		expect(
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId: completed.runId,
 				expectedClaimId: 'claim-complete',
-				text: 'done',
 				status: 'completed',
 				executionSecret
 			})
@@ -319,7 +311,7 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 		);
 
 		const failed = await createQueuedRun(t, asUser, threadId, 'fail-to-cancel', 'fail-secret');
-		await asUser.mutation(api.agentRuntime.start, {
+		await startRun(t, {
 			claimId: 'claim-fail',
 			runId: failed.runId,
 			executionSecret: 'fail-secret'
@@ -329,7 +321,6 @@ describe('durable run cancellation', { timeout: 30_000 }, () => {
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId: failed.runId,
 				expectedClaimId: 'claim-fail',
-				text: 'boom',
 				status: 'failed',
 				lastError: 'model exploded',
 				executionSecret: 'fail-secret'

@@ -15,8 +15,7 @@ describe('executor finalization acknowledgments', () => {
 			runId,
 			executionSecret,
 			expectedClaimId: 'claim',
-			status: 'failed',
-			text: ''
+			status: 'failed'
 		});
 
 		expect(result).toEqual({ accepted: true, outcome: { status: 'cancelled', error: null } });
@@ -25,8 +24,7 @@ describe('executor finalization acknowledgments', () => {
 				runId,
 				executionSecret,
 				expectedClaimId: 'claim',
-				status: 'completed',
-				text: 'done'
+				status: 'completed'
 			})
 		).toEqual({ accepted: false, outcome: { status: 'cancelled', error: null } });
 	});
@@ -50,7 +48,6 @@ describe('executor finalization acknowledgments', () => {
 				runId,
 				executionSecret,
 				claimId: 'other',
-				text: '',
 				lastError: 'lost'
 			})
 		).toEqual({ accepted: false, outcome: null });
@@ -59,8 +56,7 @@ describe('executor finalization acknowledgments', () => {
 				runId,
 				executionSecret,
 				expectedClaimId: 'owner',
-				status: 'completed',
-				text: 'done'
+				status: 'completed'
 			})
 		).toEqual({ accepted: true, outcome: { status: 'completed', error: null } });
 	});
@@ -76,7 +72,6 @@ describe('executor finalization acknowledgments', () => {
 				runId,
 				executionSecret: 'wrong',
 				claimId: 'owner',
-				text: '',
 				lastError: 'lost'
 			})
 		).rejects.toThrow();
@@ -85,7 +80,6 @@ describe('executor finalization acknowledgments', () => {
 				runId,
 				executionSecret,
 				claimId: 'owner',
-				text: '',
 				lastError: 'lost'
 			})
 		).toEqual({ accepted: true, outcome: { status: 'failed', error: 'lost' } });

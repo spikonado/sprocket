@@ -17,8 +17,7 @@ import { abandonRunRecord, finalizeRunRecord } from '@convex/lib/runFinalize';
 import { assertContinuableParent } from '@convex/lib/runResume';
 import {
 	automaticAgentContinuationEnabled,
-	isAutomaticallyRecoverableRun,
-	LEGACY_AUTOMATIC_RECOVERY_SUBMISSION_PREFIX
+	isAutomaticallyRecoverableRun
 } from '@convex/lib/runRecovery';
 import { assertThreadCanStartRun } from '@convex/lib/runs';
 import { getUiPreferences } from '@convex/lib/uiPreferences';
@@ -26,8 +25,7 @@ import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
 import { registerChildThread, treeSettled } from '@convex/lib/threadHierarchy';
 import { insertQueuedRun } from '@convex/lib/threadRunStatus';
 import { startRunLifecycle } from '@convex/runLifecycle';
-import { firstUserPromptPart, getPromptPart } from '@convex/lib/transcriptParts';
-import { recordPromptTranscript } from '@convex/lib/transcriptWrites';
+import { firstUserPromptPart } from '@convex/lib/transcriptParts';
 import { posthog } from '@convex/lib/analytics';
 import {
 	isRunFinalStatus,
@@ -58,7 +56,6 @@ export type QueuedRunRequest = {
 	continuationOfRunId?: Id<'runs'>;
 	automaticRecovery?: boolean;
 	taskDeadlineAt?: number;
-	deferPrompt?: boolean;
 };
 
 export type ClientRunRequest = Omit<QueuedRunRequest, 'parentThreadId' | 'taskDeadlineAt'>;
@@ -68,7 +65,6 @@ type CreatedGatewayRun = {
 	runId: Id<'runs'>;
 	threadId: Id<'threadRecords'>;
 	userId: string;
-	promptPart?: Doc<'threadTranscriptParts'>;
 };
 
 export async function submissionReadiness(
@@ -238,9 +234,7 @@ export async function createQueuedRunRecord(
 	if (continuationOfRunId) {
 		const parent = assertContinuableParent(latestRun, continuationOfRunId, recordsPrompt);
 
-		const automaticRecovery =
-			args.automaticRecovery === true ||
-			args.submissionId.startsWith(LEGACY_AUTOMATIC_RECOVERY_SUBMISSION_PREFIX);
+		const automaticRecovery = args.automaticRecovery === true;
 
 		if (
 			automaticRecovery &&
@@ -293,7 +287,7 @@ export async function createQueuedRunRecord(
 
 	if (taskDeadlineAt !== undefined) runRecord.taskDeadlineAt = taskDeadlineAt;
 
-	if (promptBody && args.deferPrompt) runRecord.pendingPrompt = promptBody;
+	if (promptBody) runRecord.pendingPrompt = promptBody;
 
 	const runId = await insertQueuedRun(ctx, runRecord);
 
@@ -310,24 +304,9 @@ export async function createQueuedRunRecord(
 		await attachRunToMachine(ctx, machine, runId);
 	}
 
-	const created: CreatedGatewayRun = {
-		created: true,
-		runId,
-		threadId: threadRecord._id,
-		userId: args.userId
-	};
-
 	await attachFiles(ctx, files, threadRecord._id);
 
-	if (promptBody && !args.deferPrompt) {
-		created.promptPart = await recordPromptTranscript(ctx, {
-			threadId: threadRecord._id,
-			runId,
-			prompt: promptBody
-		});
-	}
-
-	const threadUpdates = {
+	await ctx.db.patch('threadRecords', threadRecord._id, {
 		title: threadRecord.title ?? fallbackTitle,
 		selectedModel: args.selectedModel,
 		completionProvider: args.completionProvider,
@@ -335,21 +314,11 @@ export async function createQueuedRunRecord(
 		serviceTier: requestedServiceTier(args),
 		fastMode: undefined,
 		lastMessageAt: Date.now()
-	};
-
-	await ctx.db.patch('threadRecords', threadRecord._id, threadUpdates);
-
-	if (created.promptPart) {
-		await generateTitleAfterFirstPrompt(
-			ctx,
-			{ ...threadRecord, title: threadUpdates.title },
-			created.promptPart
-		);
-	}
+	});
 
 	await startRunLifecycle(ctx, runId);
 
-	return created;
+	return { created: true, runId, threadId: threadRecord._id, userId: args.userId };
 }
 
 export async function generateTitleAfterFirstPrompt(
@@ -407,18 +376,12 @@ async function reconcileExistingQueuedRun(
 		await startRunLifecycle(ctx, existingRun._id);
 	}
 
-	const existingPrompt = await getPromptPart(ctx, existingRun.threadId, existingRun._id);
-
-	const reconciled: CreatedGatewayRun = {
+	return {
 		created: false,
 		runId: existingRun._id,
 		threadId: existingRun.threadId,
 		userId: args.userId
 	};
-
-	if (existingPrompt) reconciled.promptPart = existingPrompt;
-
-	return reconciled;
 }
 
 function runForSubmission(ctx: MutationCtx, userId: string, submissionId: string) {

@@ -257,6 +257,15 @@ export const dropShareConversationContent = migrations.define({
 	}
 });
 
+export const dropRestrictSubagentsToProvider = migrations.define({
+	table: 'uiPreferences',
+	migrateOne: (_ctx, preferences) => {
+		if (preferences.restrictSubagentsToProvider !== undefined) {
+			return { restrictSubagentsToProvider: undefined };
+		}
+	}
+});
+
 export const deleteToolImages = migrations.define({
 	table: 'imageUploads',
 	migrateOne: async (ctx, upload) => {
@@ -503,6 +512,7 @@ export const run = migrations.runner([
 	internal.migrations.backfillRunCompletionProviders,
 	internal.migrations.clearUsageLimitFailureKinds,
 	internal.migrations.dropShareConversationContent,
+	internal.migrations.dropRestrictSubagentsToProvider,
 	internal.migrations.stripTerminalJobPayloads,
 	internal.migrations.deleteAttachmentUploads,
 	internal.migrations.backfillTreeActivity,

@@ -2,11 +2,7 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import type { Infer } from 'convex/values';
 import type { vProviderHandoff } from '@convex/lib/docs';
-import {
-	getOrCreateTranscriptState,
-	getPromptPart,
-	getTranscriptState
-} from '@convex/lib/transcriptParts';
+import { getOrCreateTranscriptState, getTranscriptState } from '@convex/lib/transcriptParts';
 
 export const EMPTY_CONTEXT_PREFIX_THROUGH_PART_NUMBER = -1;
 
@@ -50,18 +46,17 @@ export function contextHandoffKey(runId: Id<'runs'>, claimId: string, attemptSeq
 	return `${runId}:${claimId}:${attemptSeq}`;
 }
 
-async function partNumberForRun(
+async function lastPartNumberForRun(
 	ctx: QueryCtx | MutationCtx,
 	threadId: Id<'threadRecords'>,
-	runId: Id<'runs'>,
-	order: 'asc' | 'desc'
+	runId: Id<'runs'>
 ): Promise<number | undefined> {
 	const part = await ctx.db
 		.query('threadTranscriptParts')
 		.withIndex('by_threadId_and_runId_and_number', (query) =>
 			query.eq('threadId', threadId).eq('runId', runId)
 		)
-		.order(order)
+		.order('desc')
 		.first();
 
 	return part?.number;
@@ -80,20 +75,11 @@ async function lastTranscriptPartNumber(
 
 export async function throughPartNumberForHandoff(
 	ctx: QueryCtx | MutationCtx,
-	args: { threadId: Id<'threadRecords'>; runId: Id<'runs'>; beforePrompt: boolean }
+	args: { threadId: Id<'threadRecords'>; runId: Id<'runs'> }
 ): Promise<number> {
-	if (args.beforePrompt) {
-		const promptPart = await getPromptPart(ctx, args.threadId, args.runId);
+	const lastRunPart = await lastPartNumberForRun(ctx, args.threadId, args.runId);
 
-		if (promptPart) return promptPart.number - 1;
-		const firstRunPart = await partNumberForRun(ctx, args.threadId, args.runId, 'asc');
-
-		if (firstRunPart !== undefined) return firstRunPart - 1;
-	} else {
-		const lastRunPart = await partNumberForRun(ctx, args.threadId, args.runId, 'desc');
-
-		if (lastRunPart !== undefined) return lastRunPart;
-	}
+	if (lastRunPart !== undefined) return lastRunPart;
 
 	return await lastTranscriptPartNumber(ctx, args.threadId);
 }

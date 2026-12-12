@@ -172,14 +172,12 @@ export const vLegacyArtifactType = v.union(
 
 export const vArtifactScope = v.union(v.literal('thread'), v.literal('project'));
 
-// Released agents still start add_artifact jobs with this payload.
 export const vBindArtifactPayload = v.object({
 	artifactId: v.optional(v.string()),
 	scope: v.optional(vArtifactScope)
 });
 
-// Released agents still start edit_artifact jobs.
-export const vEditArtifactPayload = v.object({
+export const vArtifactIdPayload = v.object({
 	artifactId: v.string()
 });
 
@@ -334,14 +332,6 @@ const vMandateReportPayload = v.object({
 	amountPaid: v.optional(v.string())
 });
 
-export const retiredMandateToolKinds: ReadonlySet<string> = new Set([
-	'mandate_setup',
-	'mandate_status',
-	'mandate_list',
-	'mandate_charge',
-	'mandate_report'
-]);
-
 export const vCardCheckoutPayload = v.object({
 	amount: v.string(),
 	currency: v.string(),
@@ -358,10 +348,14 @@ export const vOrderOutcome = v.union(v.literal('ordered'), v.literal('failed'));
 
 export const vReportOrderPayload = v.object({
 	purchaseId: v.string(),
-	outcome: v.optional(vOrderOutcome),
+	outcome: vOrderOutcome,
 	orderNumber: v.optional(v.string()),
 	orderLink: v.optional(v.string()),
 	trackingLink: v.optional(v.string())
+});
+
+const vHistoricalReportOrderPayload = vReportOrderPayload.extend({
+	outcome: v.optional(vOrderOutcome)
 });
 
 export const purchaseStatuses = [
@@ -566,13 +560,9 @@ export const vCurrentExecutorJobPayload = v.union(
 	vPollCommandPayload,
 	vPollCommandsPayload,
 	vBindArtifactPayload,
-	vEditArtifactPayload,
+	vArtifactIdPayload,
 	vCreateArtifactPayload,
 	vUpdateArtifactPayload,
-	vMandateSetupPayload,
-	vMandateIdPayload,
-	vMandateChargePayload,
-	vMandateReportPayload,
 	vCardCheckoutPayload,
 	vPollCheckoutPayload,
 	vReportOrderPayload
@@ -583,7 +573,12 @@ export const vExecutorJobPayload = v.union(
 	vHistoricalBrowserActPayload,
 	vBrowserInteractPayload,
 	vRequestConnectorPayload,
-	vSearchConnectorsPayload
+	vSearchConnectorsPayload,
+	vMandateSetupPayload,
+	vMandateIdPayload,
+	vMandateChargePayload,
+	vMandateReportPayload,
+	vHistoricalReportOrderPayload
 );
 
 const wiringCheckFields = {
@@ -871,6 +866,13 @@ const vQuestionResultFields = {
 	answer: v.optional(v.object({ optionId: v.optional(v.string()), text: v.optional(v.string()) }))
 };
 
+export const vPollQuestionResult = v.object(vQuestionResultFields);
+
+const vAskQuestionResult = v.object({
+	...vQuestionResultFields,
+	questionId: v.id('agentQuestions')
+});
+
 const vLegacyQuestionResultFields = {
 	pending: v.boolean(),
 	timedOut: v.boolean(),
@@ -878,20 +880,14 @@ const vLegacyQuestionResultFields = {
 	answer: v.optional(vAskQuestionAnswer)
 };
 
-export const vPollQuestionResult = v.union(
-	v.object(vQuestionResultFields),
-	v.object(vLegacyQuestionResultFields)
-);
+const vLegacyPollQuestionResult = v.object(vLegacyQuestionResultFields);
 
-export const vAskQuestionResult = v.union(
-	v.object({ ...vQuestionResultFields, questionId: v.id('agentQuestions') }),
-	v.object({
-		...vLegacyQuestionResultFields,
-		questionId: v.id('agentQuestions'),
-		question: v.optional(v.string()),
-		options: v.optional(v.array(vAskQuestionOption))
-	})
-);
+const vLegacyAskQuestionResult = v.object({
+	...vLegacyQuestionResultFields,
+	questionId: v.id('agentQuestions'),
+	question: v.optional(v.string()),
+	options: v.optional(v.array(vAskQuestionOption))
+});
 
 export const vRunStatus = v.union(
 	v.literal('queued'),
@@ -1204,6 +1200,12 @@ export const vExecutorJobResult = v.union(
 	vHistoricalReportOrderResult
 );
 
+export const vStoredExecutorJobResult = v.union(
+	vExecutorJobResult,
+	vLegacyAskQuestionResult,
+	vLegacyPollQuestionResult
+);
+
 export const runFinalStatus = ['cancelled', 'completed', 'failed'] as const;
 
 export const vRunFinalStatus = v.union(...literals(runFinalStatus));
@@ -1225,11 +1227,6 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('service_call'),
 	v.literal('exec_cmd'),
 	v.literal('get_workspace_instructions'),
-	v.literal('mandate_setup'),
-	v.literal('mandate_status'),
-	v.literal('mandate_list'),
-	v.literal('mandate_charge'),
-	v.literal('mandate_report'),
 	v.literal('card_checkout'),
 	v.literal('poll_checkout'),
 	v.literal('report_order'),
@@ -1245,13 +1242,11 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('control_cmd'),
 	v.literal('poll_cmd'),
 	v.literal('bind_artifact'),
-	v.literal('add_artifact'),
 	v.literal('list_artifacts'),
 	v.literal('list_subagent_models'),
 	v.literal('list_subagents'),
 	v.literal('list_threads'),
 	v.literal('download_threads'),
-	v.literal('edit_artifact'),
 	v.literal('delete_artifact'),
 	v.literal('save_artifact'),
 	v.literal('spawn_subagent'),
@@ -1274,13 +1269,20 @@ export const vExecutorJobKind = v.union(
 	v.literal('list_connectors'),
 	v.literal('service_search'),
 	v.literal('search_connectors'),
-	v.literal('request_connector')
+	v.literal('request_connector'),
+	v.literal('mandate_setup'),
+	v.literal('mandate_status'),
+	v.literal('mandate_list'),
+	v.literal('mandate_charge'),
+	v.literal('mandate_report')
 );
 
 export const vStoredExecutorJobKind = v.union(
 	vExecutorJobKind,
 	v.literal('create_artifact'),
-	v.literal('update_artifact')
+	v.literal('update_artifact'),
+	v.literal('add_artifact'),
+	v.literal('edit_artifact')
 );
 
 export const vAgentQuestionStatus = v.union(

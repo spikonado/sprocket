@@ -88,10 +88,11 @@ describe('agentQuestions', () => {
 		vi.useFakeTimers();
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		await expect(
 			t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'x'.repeat(2001),
@@ -101,6 +102,7 @@ describe('agentQuestions', () => {
 		).rejects.toThrow(/2000/);
 
 		const first = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'First question?',
@@ -121,6 +123,7 @@ describe('agentQuestions', () => {
 		expect(first.timeoutAt).toBeGreaterThan(Date.now());
 
 		const second = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Second question?',
@@ -170,6 +173,7 @@ describe('agentQuestions', () => {
 		).toBe(second.questionId);
 
 		const timed = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Will time out?',
@@ -207,13 +211,14 @@ describe('agentQuestions', () => {
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
 
-			const { executionSecret, claimId, runId } = await startRun(
+			const { executionSecret, claimId, runId, jobId } = await startRun(
 				t,
 				threadId,
 				'timeoutMs' in extra ? extra.timeoutMs : undefined
 			);
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'No expiry?',
@@ -251,9 +256,10 @@ describe('agentQuestions', () => {
 		it('creates an already timed-out question atomically when timeoutMs is zero', async () => {
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Too late?',
@@ -288,10 +294,11 @@ describe('agentQuestions', () => {
 			vi.setSystemTime(new Date('2026-08-01T10:00:00.000Z'));
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 			tickPastLastCommit();
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Quick question?',
@@ -320,12 +327,13 @@ describe('agentQuestions', () => {
 			vi.setSystemTime(new Date('2026-08-01T10:00:00.000Z'));
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 			const timeoutMs = 48 * 60 * 60 * 1000;
 			tickPastLastCommit();
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Slow question?',
@@ -352,11 +360,12 @@ describe('agentQuestions', () => {
 		it('rejects non-integer, negative, and non-finite lifetimes', async () => {
 			const t = initConvexTest();
 			const { threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 			for (const timeoutMs of [-1, 1.5, Number.POSITIVE_INFINITY, Number.NaN]) {
 				await expect(
 					t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+						jobId,
 						runId,
 						claimId,
 						question: 'Bad timeout?',
@@ -373,12 +382,13 @@ describe('agentQuestions', () => {
 			vi.setSystemTime(new Date('2026-08-01T10:00:00.000Z'));
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 			const timeoutMs = 400 * 24 * 60 * 60 * 1000;
 			tickPastLastCommit();
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Far-future question?',
@@ -426,12 +436,13 @@ describe('agentQuestions', () => {
 			vi.setSystemTime(new Date('2026-08-01T10:00:00.000Z'));
 			const t = initConvexTest();
 			const { threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 			const timeoutMs = 400 * 24 * 60 * 60 * 1000;
 			tickPastLastCommit();
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Far-future question?',
@@ -460,10 +471,11 @@ describe('agentQuestions', () => {
 			vi.useFakeTimers();
 			const t = initConvexTest();
 			const { threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 			const timeoutMs = 2 ** 64;
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Long-lived question?',
@@ -490,9 +502,10 @@ describe('agentQuestions', () => {
 		vi.setSystemTime(new Date('2026-08-01T10:00:00.000Z'));
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Durable answer?',
@@ -541,6 +554,7 @@ describe('agentQuestions', () => {
 		const first = await startRun(t, threadId);
 
 		const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId: first.jobId,
 			runId: first.runId,
 			claimId: first.claimId,
 			question: 'Which board?',
@@ -555,7 +569,6 @@ describe('agentQuestions', () => {
 		});
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: first.runId,
-			text: '',
 			status: 'completed',
 			executionSecret: first.executionSecret
 		});
@@ -582,9 +595,10 @@ describe('agentQuestions', () => {
 	it('cancels no-expiry questions when the run is cancelled', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Still open?',
@@ -594,7 +608,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'cancelled',
 			executionSecret
 		});
@@ -613,9 +626,10 @@ describe('agentQuestions', () => {
 		vi.setSystemTime(new Date('2026-08-01T10:00:00.000Z'));
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Which database?',
@@ -626,7 +640,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'failed',
 			lastError: 'Stopped before receiving the answer.',
 			executionSecret
@@ -665,9 +678,10 @@ describe('agentQuestions', () => {
 	it('uses the answer as the continuation prompt for one terminal question', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Which database?',
@@ -677,7 +691,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'failed',
 			lastError: 'Stopped before receiving the answer.',
 			executionSecret
@@ -717,9 +730,10 @@ describe('agentQuestions', () => {
 	it('does not repeat answers consumed before the run finished', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const consumed = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Which database?',
@@ -734,6 +748,7 @@ describe('agentQuestions', () => {
 		});
 
 		const pending = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Where should I deploy it?',
@@ -743,7 +758,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'completed',
 			executionSecret
 		});
@@ -765,9 +779,10 @@ describe('agentQuestions', () => {
 	it('keeps pending questions after completion and aggregates their answers', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const first = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'First open question?',
@@ -776,6 +791,7 @@ describe('agentQuestions', () => {
 		});
 
 		const second = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Second open question?',
@@ -785,7 +801,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'completed',
 			executionSecret
 		});
@@ -837,10 +852,11 @@ describe('agentQuestions', () => {
 	it('skips questions and continues only with the answered ones', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const ask = (question: string) =>
 			t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question,
@@ -868,7 +884,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'completed',
 			executionSecret
 		});
@@ -901,9 +916,10 @@ describe('agentQuestions', () => {
 		vi.setSystemTime(new Date('2026-07-26T12:00:00.000Z'));
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const overdue = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Overdue?',
@@ -913,6 +929,7 @@ describe('agentQuestions', () => {
 		});
 
 		const next = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Still live?',
@@ -962,9 +979,10 @@ describe('agentQuestions', () => {
 	it('returns the committed answer instead of overwriting when already answered', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Choose?',
@@ -996,10 +1014,11 @@ describe('agentQuestions', () => {
 	it('does not start a follow-up when retrying an answer or skip the run already used', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const ask = (question: string) =>
 			t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question,
@@ -1022,7 +1041,6 @@ describe('agentQuestions', () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'completed',
 			executionSecret
 		});
@@ -1043,9 +1061,10 @@ describe('agentQuestions', () => {
 	it('rejects answers once cancellation is requested, before terminal cleanup', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId,
 			claimId,
 			question: 'Still open?',
@@ -1072,12 +1091,13 @@ describe('agentQuestions', () => {
 	it('rejects creating a question in the gap between stop and terminal cleanup', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-		const { executionSecret, claimId, runId } = await startRun(t, threadId);
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 		await asUser.mutation(api.agentRuntime.requestCancellation, { runId });
 
 		await expect(
 			t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Too late?',
@@ -1091,9 +1111,10 @@ describe('agentQuestions', () => {
 		async function createWithDetail(detail: AgentQuestionDetail) {
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
-			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
 
 			const created = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId,
 				claimId,
 				question: 'Needs the user',

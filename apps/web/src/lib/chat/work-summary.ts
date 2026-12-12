@@ -3,12 +3,9 @@ import type { vCurrentExecutorJobKind } from '@convex/lib/validators';
 
 type Activity = { verb: string; noun: string; plural?: string };
 
-type SummarizedToolName = Exclude<
-	Infer<typeof vCurrentExecutorJobKind>,
-	`poll_${string}` | `mandate_${string}` | 'add_artifact'
->;
+type SummarizedToolName = Exclude<Infer<typeof vCurrentExecutorJobKind>, `poll_${string}`>;
 
-const ACTIVITIES: Record<SummarizedToolName | 'check_docs', Activity> = {
+const ACTIVITIES: Record<SummarizedToolName | 'edit_artifact' | 'check_docs', Activity> = {
 	read_skill: { verb: 'read', noun: 'skill' },
 	exec_cmd: { verb: 'ran', noun: 'command' },
 	apply_patch: { verb: 'applied', noun: 'patch', plural: 'patches' },
