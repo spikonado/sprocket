@@ -58,6 +58,7 @@ type Props = {
 	threadCwd?: string;
 	onDeleteArtifact?: (artifactId: string) => Promise<void>;
 	browserApi: BrowserApi | null;
+	browserSession?: string | null;
 	filesApi: (FilesApi & FileEditorApi) | null;
 	loading?: boolean;
 	error?: string | null;
@@ -822,6 +823,7 @@ const TabPanel = memo(
 		threadCwd,
 		onDeleteArtifact,
 		browserApi,
+		browserSession,
 		filesApi,
 		loading = false,
 		error = null,
@@ -863,7 +865,7 @@ const TabPanel = memo(
 					<Activity mode={visible ? 'visible' : 'hidden'}>{transcript}</Activity>
 				) : tab.view === 'browser' ? (
 					// The dashboard iframe streams the browser on the page's main thread, even when hidden.
-					visible && <BrowserView browserApi={browserApi} />
+					visible && <BrowserView browserApi={browserApi} session={browserSession} />
 				) : tab.view === 'files' ? (
 					<FilesView
 						api={filesApi}

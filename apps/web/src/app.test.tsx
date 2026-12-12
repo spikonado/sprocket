@@ -607,7 +607,10 @@ it('opens the managed browser dashboard in a thread and keeps it mounted when sp
 	expect(ensureBrowser).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole('button', { name: 'Browser' }));
 	const iframe = await screen.findByTitle('Agent browser dashboard');
-	expect(iframe.getAttribute('src')).toBe(localApi.browserDashboardUrl);
+	const dashboard = `${localApi.browserDashboardUrl}?session=thread-1`;
+	expect(iframe.getAttribute('src')).toBe(dashboard);
+	const external = screen.getByRole('link', { name: 'Open browser dashboard in a new tab' });
+	expect(external.getAttribute('href')).toBe(dashboard);
 	expect(ensureBrowser).toHaveBeenCalledOnce();
 	fireEvent.click(screen.getByRole('button', { name: 'Split right' }));
 	expect(screen.getByTitle('Agent browser dashboard')).toBe(iframe);
