@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { api, internal } from '@convex/_generated/api';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { actionablePendingQuestionsForThread } from '@convex/lib/agentQuestions';
@@ -13,21 +12,37 @@ import { toolSourceKey } from '@convex/lib/transcriptParts';
 import { getRunExecutionState, patchRunExecution } from '@convex/lib/runExecution';
 import { RUN_QUEUED_STARTUP_DEADLINE_MS } from '@convex/lib/runLease';
 import {
+	type ConvexTestInstance,
 	createQueuedRun,
 	finishDueScheduledFunctions,
 	initConvexTest,
 	insertDraftFile,
 	insertQueuedRun,
+	knownProviders,
 	readTranscriptState,
 	seedOwnedThread,
 	seedThreadRecord,
 	tickPastLastCommit,
-	type ConvexTestInstance
+	startRun
 } from './test.setup';
 
 beforeEach(() => vi.useFakeTimers());
 
 afterEach(() => vi.useRealTimers());
+
+async function createStartedRun(
+	t: ConvexTestInstance,
+	asUser: Parameters<typeof createQueuedRun>[1],
+	threadId: Id<'threadRecords'>,
+	submissionId: string,
+	executionSecret: string,
+	prompt?: string
+) {
+	const created = await createQueuedRun(t, asUser, threadId, submissionId, executionSecret, prompt);
+	await startRun(t, { runId: created.runId, executionSecret, claimId: `${submissionId}-claim` });
+
+	return created;
+}
 
 async function seedJobs(
 	t: ConvexTestInstance,
@@ -140,12 +155,11 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		async (status) => {
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t);
-			const { runId } = await createQueuedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
+			const { runId } = await createStartedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
 			const jobs = await seedJobs(t, runId, 35, true);
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId,
 				executionSecret: 'prior-secret',
-				text: '',
 				status
 			});
 
@@ -160,7 +174,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 				);
 
 			expect(await asUser.mutation(api.agentRuntime.prepareSubmission, { threadId })).toBe(false);
-			await expect(submit()).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_WAITING });
+			await expect(submit()).rejects.toMatchObject({ data: { code: 'SUBMISSION_WAITING' } });
 			expect(
 				(await transcriptParts(t, threadId)).filter((part) => part.kind === 'prompt')
 			).toHaveLength(1);
@@ -183,12 +197,12 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			expect(next.created).toBe(true);
 			expect(await submit()).toMatchObject({ created: false, runId: next.runId });
 			const auth = { runId: next.runId, executionSecret: 'follow-up-secret' };
-			expect(
-				await asUser.mutation(api.agentRuntime.start, { ...auth, claimId: 'next-claim' })
-			).toMatchObject({ claimed: true });
-			expect(await t.query(api.agentRuntime.getContext, auth)).toMatchObject({
-				prompt: 'Use the prior results'
+			expect(await startRun(t, { ...auth, claimId: 'next-claim' })).toMatchObject({
+				claimed: true
 			});
+			expect(await t.query(api.agentRuntime.getContext, { ...auth, knownProviders })).toMatchObject(
+				{ prompt: 'Use the prior results' }
+			);
 			const parts = await transcriptParts(t, threadId);
 			const prompt = parts.find((part) => part.runId === next.runId && part.kind === 'prompt');
 			expect(prompt?.prompt?.text).toBe('Use the prior results');
@@ -206,18 +220,17 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 	it('keeps a cancelled message committed ahead of its replacement', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
-		const { runId } = await createQueuedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
+		const { runId } = await createStartedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
 		await seedJobs(t, runId, 35, false);
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'prior-secret',
-			text: '',
 			status: 'cancelled'
 		});
 
 		await finishDueScheduledFunctions(t);
 
-		const next = await createQueuedRun(
+		const next = await createStartedRun(
 			t,
 			asUser,
 			threadId,
@@ -229,12 +242,11 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: next.runId,
 			executionSecret: 'next-secret',
-			text: '',
 			status: 'cancelled'
 		});
 		await finishDueScheduledFunctions(t);
 
-		await createQueuedRun(
+		await createStartedRun(
 			t,
 			asUser,
 			threadId,
@@ -258,7 +270,6 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'prior-secret',
-			text: '',
 			status: 'failed'
 		});
 		await finishDueScheduledFunctions(t);
@@ -279,12 +290,11 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 	it('reconciles a long cancelled run history across bounded, idempotent transactions', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
-		const { runId } = await createQueuedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
+		const { runId } = await createStartedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
 		await seedJobs(t, runId, 35, false);
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'prior-secret',
-			text: '',
 			status: 'cancelled'
 		});
 		await finishDueScheduledFunctions(t);
@@ -293,7 +303,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		for (let index = 0; index < 20; index++) {
 			const executionSecret = `next-secret-${index}`;
 
-			const created = await createQueuedRun(
+			const created = await createStartedRun(
 				t,
 				asUser,
 				threadId,
@@ -306,12 +316,11 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId: created.runId,
 				executionSecret,
-				text: '',
 				status: 'cancelled'
 			});
 		}
 
-		const next = await createQueuedRun(t, asUser, threadId, 'replacement', 'replacement-secret');
+		const next = await createStartedRun(t, asUser, threadId, 'replacement', 'replacement-secret');
 		await finishDueScheduledFunctions(t);
 		const prompts = (await transcriptParts(t, threadId)).filter((part) => part.kind === 'prompt');
 		expect(prompts.map((part) => part.runId)).toEqual([runId, ...runIds, next.runId]);
@@ -320,12 +329,11 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 	it('commits attachments and prompt in order on a retry after waiting, surviving Stop', async () => {
 		const t = initConvexTest();
 		const { asUser, subject, threadId } = await seedOwnedThread(t);
-		const { runId } = await createQueuedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
+		const { runId } = await createStartedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
 		await seedJobs(t, runId, 35, false);
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'prior-secret',
-			text: '',
 			status: 'failed'
 		});
 
@@ -341,7 +349,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 
 		expect(await asUser.mutation(api.agentRuntime.prepareSubmission, { threadId })).toBe(false);
 		await expect(insertQueuedRun(t, asUser, args)).rejects.toMatchObject({
-			data: agentErrorMessages.SUBMISSION_WAITING
+			data: { code: 'SUBMISSION_WAITING' }
 		});
 		await finishDueScheduledFunctions(t);
 
@@ -351,6 +359,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			runId: next.runId
 		});
 		expect(await t.run((ctx) => ctx.db.get('files', fileId))).toMatchObject({ threadId });
+		await startRun(t, { runId: next.runId, executionSecret: 'next-secret', claimId: 'next-claim' });
 		await asUser.mutation(api.agentRuntime.requestCancellation, {
 			runId: next.runId
 		});
@@ -363,7 +372,6 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: next.runId,
 			executionSecret: 'next-secret',
-			text: '',
 			status: 'cancelled'
 		});
 		await finishDueScheduledFunctions(t);
@@ -379,8 +387,8 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		}
 
 		expect(await insertQueuedRun(t, asUser, args)).toMatchObject({
-			runId: next.runId,
-			promptPart: prompt
+			created: false,
+			runId: next.runId
 		});
 		expect(await t.run((ctx) => ctx.db.get('runs', next.runId))).toMatchObject({
 			status: 'cancelled'
@@ -390,12 +398,11 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 	it('accepts an empty continuation only after previous outcomes are recorded', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
-		const { runId } = await createQueuedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
+		const { runId } = await createStartedRun(t, asUser, threadId, 'prior-run', 'prior-secret');
 		await seedJobs(t, runId, 35, false);
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'prior-secret',
-			text: '',
 			status: 'failed'
 		});
 
@@ -409,7 +416,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 
 		expect(await asUser.mutation(api.agentRuntime.prepareSubmission, { threadId })).toBe(false);
 		await expect(insertQueuedRun(t, asUser, args)).rejects.toMatchObject({
-			data: agentErrorMessages.SUBMISSION_WAITING
+			data: { code: 'SUBMISSION_WAITING' }
 		});
 		await finishDueScheduledFunctions(t);
 		expect(await asUser.mutation(api.agentRuntime.prepareSubmission, { threadId })).toBe(true);
@@ -421,6 +428,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		});
 		expect(
 			await t.query(api.agentRuntime.getContext, {
+				knownProviders,
 				runId: next.runId,
 				executionSecret: 'next-secret'
 			})
@@ -452,10 +460,10 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			};
 
 			const legacy = await asUser.action(api.agentRuntime.createGatewayRun, request);
-			expect(legacy).toMatchObject({
-				promptPart: { prompt: { text: request.prompt } }
+			expect(await t.run((ctx) => ctx.db.get('runs', legacy.runId))).toMatchObject({
+				pendingPrompt: { text: request.prompt }
 			});
-			await t.mutation(api.agentRuntime.start, {
+			await startRun(t, {
 				runId: legacy.runId,
 				executionSecret: request.executionSecret,
 				claimId: 'legacy-claim'
@@ -464,8 +472,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId: legacy.runId,
 				executionSecret: request.executionSecret,
-				status: 'failed',
-				text: ''
+				status: 'failed'
 			});
 
 			const nextRequest = {
@@ -478,7 +485,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			expect(await asUser.mutation(api.agentRuntime.prepareSubmission, { threadId })).toBe(false);
 			await expect(
 				asUser.action(api.agentRuntime.createGatewayRun, nextRequest)
-			).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_WAITING });
+			).rejects.toMatchObject({ data: { code: 'SUBMISSION_WAITING' } });
 			expect(
 				await t.run((ctx) =>
 					ctx.db
@@ -502,18 +509,14 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const { runId } = await createQueuedRun(t, asUser, threadId, 'expired-run', 'prior-secret');
-		await asUser.mutation(api.agentRuntime.start, {
-			runId,
-			executionSecret: 'prior-secret',
-			claimId: 'expired-claim'
-		});
+		await startRun(t, { runId, executionSecret: 'prior-secret', claimId: 'expired-claim' });
 		await seedJobs(t, runId, 35, true);
 		await t.run((ctx) => patchRunExecution(ctx, runId, { claimExpiresAt: Date.now() - 1 }));
 
 		expect(await asUser.mutation(api.agentRuntime.prepareSubmission, { threadId })).toBe(false);
 		await expect(
 			createQueuedRun(t, asUser, threadId, 'after-expiry', 'next-secret')
-		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_WAITING });
+		).rejects.toMatchObject({ data: { code: 'SUBMISSION_WAITING' } });
 		expect(await t.run((ctx) => ctx.db.get('runs', runId))).toMatchObject({ status: 'failed' });
 
 		await finishDueScheduledFunctions(t);
@@ -526,7 +529,7 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 	it('force-cancels a large history and resumes transcript retries in fresh transactions', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
-		const { runId } = await createQueuedRun(t, asUser, threadId, 'large-run', 'secret');
+		const { runId } = await createStartedRun(t, asUser, threadId, 'large-run', 'secret');
 		const jobs = await seedJobs(t, runId, 35, true);
 		await t.run((ctx) => ctx.db.patch('runs', runId, { cancellationRequestedAt: Date.now() }));
 
@@ -634,7 +637,6 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'secret',
-			text: '',
 			status: 'failed'
 		});
 
@@ -687,7 +689,6 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'old-secret',
-			text: '',
 			status: 'cancelled'
 		});
 		await finishDueScheduledFunctions(t);
@@ -758,7 +759,6 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
 			executionSecret: 'child-secret',
-			text: '',
 			status: 'cancelled'
 		});
 		expect(await t.run((ctx) => ctx.db.query('agentQuestions').first())).toMatchObject({
@@ -797,7 +797,6 @@ describe('bounded terminal cleanup', { timeout: 30_000 }, () => {
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId,
 				executionSecret: 'secret',
-				text: '',
 				status
 			});
 

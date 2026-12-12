@@ -24,21 +24,9 @@ Once clients through v0.5.x age out, stop writing these fields, migrate `work` a
 
 Current agents upload large completion `{ items }` and tool `{ output }` bodies to R2 and store only `blob: { sha256, size }` on the part. Released clients read parts inline, so `transcript:getPartsPage`, `getPartsPageForRun` and `subagents:transcriptPartsPage` throw "Update Sprocket to open this thread." when a page has a blob part, unless the caller sends `blobs: true`. Agents still send the items to `finalizeCompletionCall` and the result to `executor:complete` inline, because Convex validates tool assignments and settles jobs from them. Once clients that omit `blobs` age out, make blob reads the only path, remove `subagents:transcriptPartsPage`, and migrate inline history bodies to R2.
 
-### Retired subagent provider restriction
-
-Released agents require `providerPreferences.restrictSubagentsToProvider` in `agentRuntime.getContext`, so it is always `false`. Released UIs still call `uiPreferences.setRestrictSubagentsToProvider`, which keeps saving the ignored `restrictSubagentsToProvider` field. Once those clients age out, remove the context field and the mutation, migrate the field off `uiPreferences` rows, then drop it from the schema.
-
 ### Retired conversation content sharing
 
 Released UIs unmask session replays unless `uiPreferences.getMine` reports `shareConversationContent: false`, so it always does, returning only that field for users with no saved preferences. They also call `uiPreferences.setShareConversationContent`, which accepts and ignores the value. Released agents default the missing `shareConversationContent` in `agentRuntime.getContext` to `false` and send no content. Once those UIs age out, remove the mutation and the `getMine` override.
-
-### Enabled providers for released clients
-
-Released clients reject unknown completion providers. `uiPreferences.getMyEnabledProviders` and `agentRuntime.getContext` take the providers a client can parse as `knownProviders` and leave the others out of enabled providers and provider handoffs. Released clients omit it, so a missing `knownProviders` means `releasedClientProviders` in `lib/providerOrder.ts`: `spikonado`, `openai` and `chatgpt`. Once clients that omit it age out, make `knownProviders` required and remove `releasedClientProviders`.
-
-### OpenAI-only credential actions
-
-Released UIs call `providerCredentials:saveOpenAiKey` and `removeOpenAiKey`, and released agents call `issueOpenAiCredential`. They wrap `saveApiKey`, `removeApiKey` and `issueApiKey` with `provider: 'openai'`, except that `issueOpenAiCredential` throws string `data` instead of `PROVIDER_NOT_CONFIGURED`, because v0.4 agents read only string error data. Once the UIs and agents that call them age out, remove the three actions.
 
 ### Retired cloud request mutations
 
@@ -48,27 +36,17 @@ Released agents start cloud scrapes with `webRequests:start` or `firecrawlReques
 
 Released hosts call `commands:get` to decide whether to upload each local command session, and to read sessions they can't find on disk. `get` returns a finished, failed command with no output, so hosts mark every session synced, report missing sessions as failed, and never call the removed `sync` or `getLogChunks`. Remove `commands.ts` once hosts that call `commands:get` age out.
 
-### Artifact types
-
-Released agents send `contentType` to `artifacts:addArtifact` and `artifacts:editArtifact`, which accept and ignore it. Released agents read `type` from `artifacts:getArtifactForRun`, and released servers read it from `artifacts:listArtifacts`, so `artifacts.ts` derives it from the title. Released agents also start `add_artifact` and `edit_artifact` jobs, so `vCurrentExecutorJobKind` keeps both kinds. Once those clients age out, remove the argument and the derived `type` from the artifact functions, and move both kinds to `vStoredExecutorJobKind`. Stored jobs of both kinds stay readable, see the permanent list.
-
-### Artifact document and registry APIs
-
-Released agents send `sourcePath` to `artifacts:addArtifact` and `artifacts:editArtifact`, which accept and ignore it. Released clients read full documents from `artifacts:getArtifact`, `getArtifactForRun` and `listArtifacts`; these join metadata with `artifactContents` and derive `scope: 'project'`. Remove the ignored argument and derived scope once those clients age out. Joined content remains needed by current native clients.
+### Artifact registry
 
 Released hosts subscribe to `artifacts:getArtifactState` and require increasing revisions, including on deletion. Released hosts and agents also compare the registry revision across `listArtifacts` and `listArtifactsForRun` pages. Keep `artifactRegistries` and its transactional updates until those clients age out. Current UI queries read metadata directly. Once registry clients age out, remove `getArtifactState`, the registry page revisions and registry writes, run `migrations:clearArtifactRegistries` on production, then remove the empty table, helper and cleanup migration. Do not run that cleanup while released registry subscribers are supported.
 
-### Prompts recorded at run creation
+### Ignored prompt deferral flag
 
-Released agents omit `deferPrompt` from `agentRuntime.createGatewayRun` and `subagents:createOrSend`, so their runs record the prompt at creation and return it as `promptPart`. They also read `prompt` from `subagents:recoverSubmission`, send `beforePrompt: true` to `saveContextHandoff` and `omitReasoningReplay` (which places the handoff cutoff before the recorded prompt), and send `prompt` and `storageIds` to `finalizeFailedStart`, which ignores them. Once those agents age out, make `deferPrompt` the only path and remove `promptPart`, the `recoverSubmission` prompt, `beforePrompt`, and the ignored arguments.
+Agents released through v0.6.0 send `deferPrompt: true` to `agentRuntime.createGatewayRun` and `subagents:createOrSend`. Every run now records its prompt in `beginRun`, so both accept and ignore the argument. Remove it once those agents age out.
 
 ### Run context prompt
 
 Released agents require `prompt` from `agentRuntime.getContext`. Current agents read the prompt they submitted from memory and the pending prompt or transcript otherwise. Once agents that read `prompt` age out, remove it from `getContext`.
-
-### Run finalization text
-
-Released agents send `text` to `agentRuntime.finalizeExecutorRun`, `finalizeFailedStart` and `finalizeClaimFailure`. All three accept and ignore it. Remove the argument once those agents age out.
 
 ### Usage-limit failure kind
 
@@ -77,42 +55,6 @@ Released v0.5.x agents send `failureKind: 'usage_limit'` to `agentRuntime.finali
 ### Retired transcript section summaries
 
 Released agents send `sections` to `agentRuntime.finalizeCompletionCall`. The mutation accepts and ignores it. Remove the argument and `sectionOrder` once agents that send it age out. Transcript parts still keep `work`, and tool jobs still accept their section assignments, because supported clients use those fields to display history.
-
-### Processed-token usage
-
-Released agents send `processedTokens` to `agentRuntime.finalizeCompletionCall` (inside `usage`) and `agentRuntime.saveContextHandoff`. Both accept and ignore it, so those agents record no token usage. Remove the argument once those agents age out.
-
-### Model call usage on transcript writes
-
-Released agents send each call's usage as `usage.call` on `agentRuntime.finalizeCompletionCall` and as `handoffCalls` on `saveContextHandoff` and `beginRun`. Current agents send it to `agentRuntime.recordModelCall` when the call completes. Remove `usage.call`, `handoffCalls` and the code that records them once those agents age out.
-
-### Question result booleans
-
-Released agents complete `ask_question` and `poll_question` jobs with `pending`, `timedOut` and `skipped` booleans and `answer.optionLabel`, in place of `status`. `vPollQuestionResult` and `vAskQuestionResult` accept both shapes. Once those agents age out, migrate stored job results to `status`, drop `optionLabel` from them, and remove the boolean variants.
-
-### Question job IDs
-
-Released agents omit `jobId` from `agentQuestions:createWithOptionalExpiry`, so it falls back to the run's `activeJobId`. Make `jobId` required and drop the fallback once those agents age out.
-
-### Retired Prava mandate tools
-
-Released v0.4.x agents still start `mandate_setup`, `mandate_status`, `mandate_list`, `mandate_charge` and `mandate_report` jobs. `beginToolJob` accepts their payloads and fails them with "Payments moved to Agentcard. Update Sprocket to buy things." Remove the retired payload validators from the job-start path and `PAYMENTS_MOVED_TO_AGENTCARD` once those agents age out. Stored jobs stay readable, see the permanent list.
-
-### Agent error text
-
-Production Convex delivers only a `ConvexError`'s `data`. Agents from v0.4.3 and earlier match executor errors by that text, and `SPROCKET_SUBMISSION_WAITING` must match exactly. So `agentError` throws the legacy message from `lib/agentErrorCodes.json` as string `data`. Current agents map that text back to its code in `sprocket-convex/src/decode.rs` and also accept `{ code, message }` data. Once those agents age out, throw `{ code, message }` and remove the message lookup.
-
-### Automatic recovery submission prefix
-
-Hosts from v0.4.3 and earlier mark automatic recovery only with an `automatic-recovery:` submission-ID prefix, so `createQueuedRunRecord` treats that prefix like `automaticRecovery: true`. Remove `LEGACY_AUTOMATIC_RECOVERY_SUBMISSION_PREFIX` once those hosts age out.
-
-### Fixed claim lease
-
-Agents from v0.4.3 and earlier ignore `leaseDurationMs`. They assume a 120 s lease and renew it every 40 s. Keep `RUN_CLAIM_LEASE_DURATION_MS` at 120 s until they age out.
-
-### Order reports without an outcome
-
-Released agents call `payments:reportOrder` without `outcome`, which means `ordered`. Make `outcome` required once those agents age out. Stored `report_order` jobs without it stay readable, see the permanent list.
 
 ### Saved GitHub tokens
 
@@ -135,6 +77,10 @@ Released v0.5.x clients attach files through Convex storage. `imageUploads:gener
 ### Stored conversation sharing preferences
 
 Older `uiPreferences` rows carry `shareConversationContent`, so the schema keeps it optional. `migrations:dropShareConversationContent` unsets it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production and the "Retired conversation content sharing" shim is gone, drop the field and the migration.
+
+### Stored subagent provider restrictions
+
+Older `uiPreferences` rows carry `restrictSubagentsToProvider`, so the schema keeps it optional. `migrations:dropRestrictSubagentsToProvider` unsets it, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, drop the field and the migration.
 
 ### Migration records
 
@@ -168,6 +114,7 @@ Each of these Convex variants goes once a full production scan confirms no retai
 - `hidden` on executor jobs. Sectionless jobs keep their terminal-write fallback during reconciliation until they're reconciled.
 - `headSha` and non-`true` `conflicting` on `poll_pr` results.
 - The `pending` executor job status, from before jobs were inserted as `claimed`.
+- `ask_question` and `poll_question` results with `pending`, `timedOut` and `skipped` booleans in place of `status`, with `answer.optionLabel`, and with `question` and `options` on ask results, in `vStoredExecutorJobResult`. `migrations:stripTerminalJobPayloads` clears them on reconciled runs.
 
 ## Local data directory shims
 

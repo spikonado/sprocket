@@ -100,7 +100,6 @@ describe('native run lifecycle', () => {
 			executionSecret,
 			expectedStatus: 'running',
 			expectedClaimId: 'live',
-			text: 'done',
 			status: 'completed'
 		});
 		expect(

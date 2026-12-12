@@ -212,7 +212,7 @@ test('run backfills root inbox states from settlement and current work', async (
 	vi.useRealTimers();
 });
 
-test('run removes the retired conversation sharing preference', async () => {
+test('run removes retired preferences', async () => {
 	vi.useFakeTimers();
 	const t = initConvexTest();
 
@@ -220,7 +220,8 @@ test('run removes the retired conversation sharing preference', async () => {
 		ctx.db.insert('uiPreferences', {
 			userId: 'user-1',
 			theme: 'dark',
-			shareConversationContent: true
+			shareConversationContent: true,
+			restrictSubagentsToProvider: true
 		})
 	);
 
@@ -229,6 +230,7 @@ test('run removes the retired conversation sharing preference', async () => {
 
 	const preferences = await t.run((ctx) => ctx.db.get('uiPreferences', preferencesId));
 	expect(preferences).not.toHaveProperty('shareConversationContent');
+	expect(preferences).not.toHaveProperty('restrictSubagentsToProvider');
 	expect(preferences?.theme).toBe('dark');
 	vi.useRealTimers();
 });

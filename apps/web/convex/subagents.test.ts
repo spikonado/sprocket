@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import type { FunctionArgs } from 'convex/server';
 import { api, internal } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
@@ -11,13 +10,15 @@ import { RUN_CLAIM_LEASE_DURATION_MS } from '@convex/lib/runLease';
 import { getRunExecutionState } from '@convex/lib/runExecution';
 import {
 	abandonRun,
+	type ConvexTestInstance,
 	createQueuedRun,
 	finishDueScheduledFunctions,
 	initConvexTest,
 	insertQueuedRun,
+	knownProviders,
 	seedOwnedThread,
 	toolTranscriptAssignment,
-	type ConvexTestInstance
+	startRun
 } from './test.setup';
 
 const machine = {
@@ -68,7 +69,7 @@ async function startCallerRun(t: ConvexTestInstance, subject = 'user_alice'): Pr
 		await ctx.db.patch('runs', created.runId, { machineId: machine.machineId });
 	});
 
-	await t.mutation(api.agentRuntime.start, {
+	await startRun(t, {
 		runId: created.runId,
 		claimId: caller.claimId,
 		executionSecret: caller.executionSecret
@@ -127,11 +128,7 @@ async function claimChildRun(
 	childExecutionSecret: string,
 	claimId = 'child-claim'
 ) {
-	await t.mutation(api.agentRuntime.start, {
-		runId: child.runId,
-		claimId,
-		executionSecret: childExecutionSecret
-	});
+	await startRun(t, { runId: child.runId, claimId, executionSecret: childExecutionSecret });
 
 	return {
 		runId: child.runId,
@@ -169,7 +166,6 @@ describe('subagents.createOrSend', () => {
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
 			executionSecret: args.childExecutionSecret,
-			text: '',
 			status: 'failed'
 		});
 
@@ -188,7 +184,7 @@ describe('subagents.createOrSend', () => {
 
 		expect(await prepare()).toBe(false);
 		await expect(t.mutation(api.subagents.createOrSend, followUpArgs)).rejects.toMatchObject({
-			data: agentErrorMessages.SUBMISSION_WAITING
+			data: { code: 'SUBMISSION_WAITING' }
 		});
 		expect(
 			await t.run((ctx) =>
@@ -217,19 +213,18 @@ describe('subagents.createOrSend', () => {
 
 		expect(recovered).toMatchObject({
 			runId: next.runId,
-			prompt: 'Use the results',
 			settings: next.settings
 		});
 		const auth = { runId: next.runId, executionSecret: followUpArgs.childExecutionSecret };
-		expect(
-			await t.mutation(api.agentRuntime.start, { ...auth, claimId: 'queued-claim' })
-		).toMatchObject({ claimed: true });
-		expect(await t.query(api.agentRuntime.getContext, auth)).toMatchObject({
+		expect(await startRun(t, { ...auth, claimId: 'queued-claim' })).toMatchObject({
+			claimed: true
+		});
+		expect(await t.query(api.agentRuntime.getContext, { ...auth, knownProviders })).toMatchObject({
 			prompt: 'Use the results'
 		});
 	});
 
-	it('recovers committed settings and prompt independently of later saved settings', async () => {
+	it('recovers committed settings independently of later saved settings', async () => {
 		const t = initConvexTest();
 		const caller = await startCallerRun(t);
 		const args = createArgs(caller);
@@ -255,7 +250,6 @@ describe('subagents.createOrSend', () => {
 		expect(await t.mutation(api.subagents.recoverSubmission, recoveryArgs)).toMatchObject({
 			threadId: created.threadId,
 			runId: created.runId,
-			prompt: args.prompt,
 			settings: created.settings
 		});
 		await expect(
@@ -323,7 +317,7 @@ describe('subagents.createOrSend', () => {
 		).rejects.toThrow(/different executor/);
 
 		await expect(
-			t.mutation(api.agentRuntime.start, {
+			startRun(t, {
 				runId: created.runId,
 				claimId: 'wrong-claim',
 				executionSecret: caller.executionSecret
@@ -383,6 +377,7 @@ describe('subagents.createOrSend', () => {
 		});
 
 		const context = await t.query(api.agentRuntime.getContext, {
+			knownProviders,
 			runId: caller.runId,
 			executionSecret: caller.executionSecret
 		});
@@ -397,7 +392,9 @@ describe('subagents.createOrSend', () => {
 	it('rejects a busy follow-up without recording a prompt or mutating settings', async () => {
 		const t = initConvexTest();
 		const caller = await startCallerRun(t);
-		const child = await createChild(t, caller);
+		const childArgs = createArgs(caller);
+		const child = await t.mutation(api.subagents.createOrSend, childArgs);
+		await claimChildRun(t, child, childArgs.childExecutionSecret);
 
 		const before = await t.run((ctx) => ctx.db.get('threadRecords', child.threadId));
 
@@ -435,7 +432,7 @@ describe('subagents.createOrSend', () => {
 		const child = await t.mutation(api.subagents.createOrSend, childArgs);
 		const childRun = await claimChildRun(t, child, childArgs.childExecutionSecret);
 
-		await t.mutation(api.agentRuntime.beginToolJob, {
+		const { jobId } = await t.mutation(api.agentRuntime.beginToolJob, {
 			runId: child.runId,
 			claimId: childRun.claimId,
 			...toolTranscriptAssignment(child.runId, childRun.claimId),
@@ -445,6 +442,7 @@ describe('subagents.createOrSend', () => {
 		});
 
 		await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId: child.runId,
 			claimId: childRun.claimId,
 			question: 'Need an answer?',
@@ -455,7 +453,6 @@ describe('subagents.createOrSend', () => {
 
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
-			text: 'done',
 			status: 'completed',
 			executionSecret: childRun.executionSecret
 		});
@@ -482,7 +479,6 @@ describe('subagents.createOrSend', () => {
 		const childRun = await claimChildRun(t, child, childArgs.childExecutionSecret);
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
-			text: 'done',
 			status: 'completed',
 			executionSecret: childRun.executionSecret
 		});
@@ -518,7 +514,6 @@ describe('subagents.createOrSend', () => {
 
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
-			text: 'failed',
 			status: 'failed',
 			lastError: 'boom',
 			executionSecret: childRun.executionSecret
@@ -792,7 +787,9 @@ describe('subagent monitor info', () => {
 describe('subagents transcript pages', () => {
 	async function seedChildParts(t: ConvexTestInstance, count: number, text = '') {
 		const caller = await startCallerRun(t);
-		const child = await createChild(t, caller);
+		const childArgs = createArgs(caller);
+		const child = await t.mutation(api.subagents.createOrSend, childArgs);
+		await claimChildRun(t, child, childArgs.childExecutionSecret);
 		await t.run(async (ctx) => {
 			for (let number = 1; number < count; number++) {
 				await appendTranscriptPart(ctx, {
@@ -910,7 +907,9 @@ describe('subagents transcript pages', () => {
 		const childArgs = createArgs(caller);
 		const child = await t.mutation(api.subagents.createOrSend, childArgs);
 		const childCaller = await claimChildRun(t, child, childArgs.childExecutionSecret);
-		const grandchild = await t.mutation(api.subagents.createOrSend, createArgs(childCaller));
+		const grandchildArgs = createArgs(childCaller);
+		const grandchild = await t.mutation(api.subagents.createOrSend, grandchildArgs);
+		await claimChildRun(t, grandchild, grandchildArgs.childExecutionSecret, 'grandchild-claim');
 		const sibling = await createChild(t, caller);
 		const unrelated = await seedOwnedThread(t);
 		const foreign = await seedOwnedThread(t, 'user_bob');
@@ -954,7 +953,7 @@ describe('subagents transcript pages', () => {
 		).rejects.toThrow('Run not found.');
 		await expect(
 			t.mutation(api.subagents.transcriptPartsPage, { ...args, claimId: 'stale' })
-		).rejects.toMatchObject({ data: agentErrorMessages.RUN_NO_LONGER_ACTIVE });
+		).rejects.toMatchObject({ data: { code: 'RUN_NO_LONGER_ACTIVE' } });
 		await expect(
 			t.mutation(api.subagents.transcriptPartsPage, { ...args, start: -1 })
 		).rejects.toThrow('Invalid transcript range.');
@@ -968,13 +967,13 @@ describe('subagents transcript pages', () => {
 			await ctx.db.patch('runExecutionStates', execution._id, { claimExpiresAt: Date.now() - 1 });
 		});
 		await expect(t.mutation(api.subagents.transcriptPartsPage, args)).rejects.toMatchObject({
-			data: agentErrorMessages.RUN_NO_LONGER_ACTIVE
+			data: { code: 'RUN_NO_LONGER_ACTIVE' }
 		});
 		await t.run((ctx) =>
 			ctx.db.patch('runs', caller.runId, { cancellationRequestedAt: Date.now() })
 		);
 		await expect(t.mutation(api.subagents.transcriptPartsPage, args)).rejects.toMatchObject({
-			data: agentErrorMessages.RUN_CANCELLED
+			data: { code: 'RUN_CANCELLED' }
 		});
 	});
 });
@@ -1169,7 +1168,7 @@ describe('subagents.control', () => {
 		const child = await t.mutation(api.subagents.createOrSend, childArgs);
 		const childRun = await claimChildRun(t, child, childArgs.childExecutionSecret);
 
-		await t.mutation(api.agentRuntime.beginToolJob, {
+		const { jobId } = await t.mutation(api.agentRuntime.beginToolJob, {
 			runId: child.runId,
 			claimId: childRun.claimId,
 			...toolTranscriptAssignment(child.runId, childRun.claimId),
@@ -1179,6 +1178,7 @@ describe('subagents.control', () => {
 		});
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId: child.runId,
 			claimId: childRun.claimId,
 			question: 'Pick one?',
@@ -1202,7 +1202,6 @@ describe('subagents.control', () => {
 
 			await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId: child.runId,
-				text: 'Waiting for your answer',
 				status: 'completed',
 				executionSecret: childRun.executionSecret
 			});
@@ -1301,7 +1300,6 @@ describe('subagents.control', () => {
 		const { caller, child, childRun, questionId } = await childWithPendingQuestion(t);
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
-			text: 'Waiting',
 			status: 'completed',
 			executionSecret: childRun.executionSecret
 		});
@@ -1467,8 +1465,7 @@ describe('subagents.control', () => {
 					runId: child.runId,
 					expectedClaimId: childRun.claimId,
 					executionSecret: childRun.executionSecret,
-					status: 'cancelled',
-					text: ''
+					status: 'cancelled'
 				});
 			}
 
@@ -1507,7 +1504,8 @@ describe('subagents.control', () => {
 			const grandchildArgs = createArgs(childRun);
 			const grandchild = await t.mutation(api.subagents.createOrSend, grandchildArgs);
 			const grandchildRun = await claimChildRun(t, grandchild, grandchildArgs.childExecutionSecret);
-			await t.mutation(api.agentRuntime.beginToolJob, {
+
+			const { jobId } = await t.mutation(api.agentRuntime.beginToolJob, {
 				runId: grandchild.runId,
 				claimId: grandchildRun.claimId,
 				executionSecret: grandchildRun.executionSecret,
@@ -1517,6 +1515,7 @@ describe('subagents.control', () => {
 			});
 
 			const descendantQuestion = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+				jobId,
 				runId: grandchild.runId,
 				claimId: grandchildRun.claimId,
 				executionSecret: grandchildRun.executionSecret,
@@ -1533,8 +1532,7 @@ describe('subagents.control', () => {
 				await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 					runId: run.runId,
 					executionSecret: run.executionSecret,
-					status: 'completed',
-					text: ''
+					status: 'completed'
 				});
 			}
 
@@ -1574,8 +1572,7 @@ describe('subagents.control', () => {
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
 			executionSecret: childArgs.childExecutionSecret,
-			status: 'completed',
-			text: ''
+			status: 'completed'
 		});
 		const replacementArgs = createArgs(caller, { threadId: child.threadId });
 		const replacement = await t.mutation(api.subagents.createOrSend, replacementArgs);
@@ -1601,7 +1598,9 @@ describe('subagents.control', () => {
 	it('stopping an abandoned child also stops its recovery descendants', async () => {
 		const t = initConvexTest();
 		const caller = await startCallerRun(t);
-		const child = await createChild(t, caller);
+		const childArgs = createArgs(caller);
+		const child = await t.mutation(api.subagents.createOrSend, childArgs);
+		await claimChildRun(t, child, childArgs.childExecutionSecret);
 		await abandonRun(t, child.runId);
 
 		const recovery = await insertQueuedRun(t, caller.asUser, {
@@ -1632,6 +1631,7 @@ describe('subagents.control', () => {
 		const caller = await startCallerRun(t);
 		const args = createArgs(caller);
 		const child = await t.mutation(api.subagents.createOrSend, args);
+		await claimChildRun(t, child, args.childExecutionSecret);
 		await abandonRun(t, child.runId);
 		const queryArgs = { submissionId: args.submissionId, machineId: machine.machineId };
 		expect(await caller.asUser.query(api.runRecovery.state, queryArgs)).toMatchObject({
@@ -1752,7 +1752,7 @@ describe('subagents.control delegated answer retries', () => {
 		const child = await t.mutation(api.subagents.createOrSend, childArgs);
 		const childRun = await claimChildRun(t, child, childArgs.childExecutionSecret);
 
-		await t.mutation(api.agentRuntime.beginToolJob, {
+		const { jobId } = await t.mutation(api.agentRuntime.beginToolJob, {
 			runId: child.runId,
 			claimId: childRun.claimId,
 			...toolTranscriptAssignment(child.runId, childRun.claimId),
@@ -1762,6 +1762,7 @@ describe('subagents.control delegated answer retries', () => {
 		});
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
 			runId: child.runId,
 			claimId: childRun.claimId,
 			question: 'Which region?',
@@ -1775,7 +1776,6 @@ describe('subagents.control delegated answer retries', () => {
 
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: child.runId,
-			text: 'done',
 			status: 'completed',
 			executionSecret: childRun.executionSecret
 		});
@@ -1941,7 +1941,10 @@ describe('subagents.control delegated answer retries', () => {
 			});
 
 			if (queued) {
-				expect(recovered).toMatchObject({ runId: queued.runId, prompt: 'East' });
+				expect(recovered).toMatchObject({ runId: queued.runId });
+				expect(await t.run((ctx) => ctx.db.get('runs', queued.runId))).toMatchObject({
+					pendingPrompt: { text: 'East' }
+				});
 
 				const duplicate = await t.mutation(api.subagents.createOrSend, {
 					...continuationArgs,
@@ -2040,7 +2043,8 @@ describe('subagents.control delegated answer retries', () => {
 
 		const active = await t.mutation(api.subagents.createOrSend, activeArgs);
 		const activeRun = await claimChildRun(t, active, activeArgs.childExecutionSecret);
-		await t.mutation(api.agentRuntime.beginToolJob, {
+
+		const { jobId: questionJobId } = await t.mutation(api.agentRuntime.beginToolJob, {
 			runId: active.runId,
 			claimId: activeRun.claimId,
 			...toolTranscriptAssignment(active.runId, activeRun.claimId),
@@ -2050,6 +2054,7 @@ describe('subagents.control delegated answer retries', () => {
 		});
 
 		const activeQuestion = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId: questionJobId,
 			runId: active.runId,
 			claimId: activeRun.claimId,
 			question: 'Still running?',
@@ -2169,16 +2174,15 @@ describe('subagents.control delegated answer retries', () => {
 		expect(retried.runId).toBe(queued.runId);
 		expect(retried.threadId).toBe(child.threadId);
 
-		const parts = await t.run(async (ctx) =>
+		const runs = await t.run((ctx) =>
 			ctx.db
-				.query('threadTranscriptParts')
-				.withIndex('by_threadId_and_number', (q) => q.eq('threadId', child.threadId))
+				.query('runs')
+				.withIndex('by_threadId', (q) => q.eq('threadId', child.threadId))
 				.collect()
 		);
 
-		const prompts = parts.filter((part) => part.prompt);
-		expect(prompts).toHaveLength(2);
-		expect(prompts[1].prompt?.text).toBe('West: Use the west cluster');
+		expect(runs.map((run) => run._id)).toEqual([child.runId, queued.runId]);
+		expect(runs[1].pendingPrompt?.text).toBe('West: Use the west cluster');
 
 		await caller.asUser.mutation(api.agentRuntime.requestCancellation, { runId: queued.runId });
 		const stoppedRetry = await t.mutation(api.subagents.createOrSend, continuationArgs);
@@ -2194,7 +2198,7 @@ describe('subagents.control delegated answer retries', () => {
 
 		expect(recovered).toMatchObject({ runId: queued.runId });
 		expect(
-			await t.mutation(api.agentRuntime.start, {
+			await startRun(t, {
 				runId: queued.runId,
 				claimId: 'stopped-child-claim',
 				executionSecret: continuationArgs.childExecutionSecret
@@ -2333,7 +2337,6 @@ describe('subagents task deadline', () => {
 		const runA = await claimChildRun(t, taskA, taskAArgs.childExecutionSecret);
 		await t.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: taskA.runId,
-			text: 'done',
 			status: 'completed',
 			executionSecret: runA.executionSecret
 		});
@@ -2358,10 +2361,9 @@ describe('subagents task deadline', () => {
 		const t = initConvexTest();
 		const caller = await startCallerRun(t);
 
-		const child = await t.mutation(
-			api.subagents.createOrSend,
-			createArgs(caller, { timeoutMs: 30_000 })
-		);
+		const childArgs = createArgs(caller, { timeoutMs: 30_000 });
+		const child = await t.mutation(api.subagents.createOrSend, childArgs);
+		await claimChildRun(t, child, childArgs.childExecutionSecret);
 
 		await abandonRun(t, child.runId);
 

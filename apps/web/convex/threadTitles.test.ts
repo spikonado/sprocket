@@ -4,12 +4,18 @@ import type { Id } from '@convex/_generated/dataModel';
 import { appendTranscriptPart } from '@convex/lib/transcriptParts';
 import { verifyGatewayToken } from '@convex/lib/gatewayToken';
 import { z } from 'zod';
-import { initConvexTest, type ConvexTestInstance } from './test.setup';
+import { initConvexTest, startRun, type ConvexTestInstance } from './test.setup';
 
 const secret = 'test-title-secret';
 
-function createRun(t: ConvexTestInstance, submissionId: string, threadId?: Id<'threadRecords'>) {
-	return t.mutation(internal.agentRuntime.insertGatewayRun, {
+async function createRun(
+	t: ConvexTestInstance,
+	submissionId: string,
+	threadId?: Id<'threadRecords'>
+) {
+	const executionSecret = `secret-${submissionId}`;
+
+	const run = await t.mutation(internal.agentRuntime.insertGatewayRun, {
 		userId: 'alice',
 		submissionId,
 		...(threadId ? { threadId } : { repositoryKey: 'alpha' }),
@@ -19,12 +25,16 @@ function createRun(t: ConvexTestInstance, submissionId: string, threadId?: Id<'t
 		completionProvider: 'chatgpt',
 		reasoningEffort: 'high',
 		fastMode: true,
-		executionSecret: `secret-${submissionId}`
+		executionSecret
 	});
+
+	await startRun(t, { runId: run.runId, claimId: `claim-${submissionId}`, executionSecret });
+
+	return run;
 }
 
 async function finishTitle(t: ConvexTestInstance) {
-	await vi.advanceTimersByTimeAsync(0);
+	await vi.advanceTimersByTimeAsync(1_000);
 	await t.finishInProgressScheduledFunctions();
 }
 
@@ -328,7 +338,7 @@ describe('automatic thread titles', () => {
 		await finishTitle(t);
 		expect(await t.run((ctx) => ctx.db.get('threadRecords', first.threadId))).toMatchObject({
 			title: 'Build a robot',
-			status: 'queued'
+			status: 'running'
 		});
 		expect(errorLog).toHaveBeenCalledOnce();
 	});

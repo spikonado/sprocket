@@ -176,6 +176,7 @@ describe('Agentcard payments', () => {
 			t.action(api.payments.reportOrder, {
 				...auth,
 				purchaseId: created.purchaseId,
+				outcome: 'ordered',
 				orderNumber: '112-7',
 				orderLink: 'javascript:alert(1)'
 			})
@@ -184,6 +185,7 @@ describe('Agentcard payments', () => {
 		await t.action(api.payments.reportOrder, {
 			...auth,
 			purchaseId: created.purchaseId,
+			outcome: 'ordered',
 			orderNumber: '112-7',
 			orderLink: 'https://shop.example.com/orders/112-7',
 			trackingLink: 'https://track.example.com/1Z'

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import {
 	getRunExecutionState,
 	getRunWithExecution,
@@ -11,6 +10,7 @@ import {
 	initConvexTest,
 	insertDraftFile,
 	insertQueuedRun,
+	knownProviders,
 	readThread,
 	seedOwnedThread
 } from './test.setup';
@@ -139,32 +139,19 @@ describe('agentRuntime.insertGatewayRun', () => {
 			created: false,
 			runId: created.runId,
 			threadId: created.threadId,
-			userId: created.userId,
-			promptPart: created.promptPart
-		});
-		expect(created.promptPart).toMatchObject({
-			number: 0,
-			sourceKey: `prompt:${created.runId}`,
-			kind: 'prompt',
-			runId: created.runId,
-			prompt: {
-				text: 'Hello',
-				imageUploads: [
-					{
-						name: 'robot.png',
-						mediaType: 'image/png',
-						size: 5,
-						fileId,
-						storageId: fileId
-					}
-				]
-			}
+			userId: created.userId
 		});
 
 		const run = await t.run(async (ctx) => ctx.db.get('runs', created.runId));
 		expect(run).toMatchObject({
 			status: 'queued',
-			submissionId: 'sub-1'
+			submissionId: 'sub-1',
+			pendingPrompt: {
+				text: 'Hello',
+				imageUploads: [
+					{ name: 'robot.png', mediaType: 'image/png', size: 5, fileId, storageId: fileId }
+				]
+			}
 		});
 		expect(await t.run(async (ctx) => ctx.db.get('files', fileId))).toMatchObject({ threadId });
 	});
@@ -266,11 +253,8 @@ describe('agentRuntime.insertGatewayRun', () => {
 		});
 
 		await expect(
-			insertQueuedRun(t, asUser, {
-				...args,
-				executionSecret: 'replacement-secret'
-			})
-		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR });
+			insertQueuedRun(t, asUser, { ...args, executionSecret: 'replacement-secret' })
+		).rejects.toMatchObject({ data: { code: 'SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR' } });
 		await expect(
 			t.mutation(api.agentRuntime.start, {
 				runId: created.runId,
@@ -288,7 +272,6 @@ describe('agentRuntime.insertGatewayRun', () => {
 		const args = {
 			submissionId: 'sub-capability-cleanup',
 			threadId,
-			prompt: 'Reconcile me',
 			selectedModel: 'gpt-5.6-sol' as const,
 			completionProvider: 'spikonado' as const,
 			reasoningEffort: 'medium' as const,
@@ -297,15 +280,14 @@ describe('agentRuntime.insertGatewayRun', () => {
 
 		const created = await insertQueuedRun(t, asUser, {
 			...args,
+			prompt: 'Reconcile me',
 			executionSecret
 		});
 
 		await expect(
 			t.mutation(api.agentRuntime.finalizeFailedStart, {
 				...args,
-				storageIds: [],
 				executionSecret,
-				text: 'Run failed before the model started.',
 				lastError: 'startup timed out'
 			})
 		).resolves.toBe('finalized');
@@ -321,21 +303,21 @@ describe('agentRuntime.insertGatewayRun', () => {
 		const args = {
 			threadId,
 			submissionId: 'tier-retry',
-			prompt: 'Run',
 			selectedModel: 'model',
 			completionProvider: 'spikonado' as const,
 			reasoningEffort: 'medium' as const,
 			executionSecret: 'secret'
 		};
 
-		const created = await insertQueuedRun(t, asUser, { ...args, fastMode: true });
-		expect(await insertQueuedRun(t, asUser, { ...args, serviceTier: 'fast' })).toMatchObject({
-			created: false,
-			runId: created.runId
-		});
+		const prompt = 'Run';
+
+		const created = await insertQueuedRun(t, asUser, { ...args, prompt, fastMode: true });
+		expect(
+			await insertQueuedRun(t, asUser, { ...args, prompt, serviceTier: 'fast' })
+		).toMatchObject({ created: false, runId: created.runId });
 		await expect(
-			insertQueuedRun(t, asUser, { ...args, serviceTier: 'priority' })
-		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_OWNED_BY_ANOTHER_RUN });
+			insertQueuedRun(t, asUser, { ...args, prompt, serviceTier: 'priority' })
+		).rejects.toMatchObject({ data: { code: 'SUBMISSION_OWNED_BY_ANOTHER_RUN' } });
 		await expect(
 			t.mutation(api.agentRuntime.finalizeFailedStart, {
 				...args,
@@ -359,6 +341,7 @@ describe('agentRuntime.insertGatewayRun', () => {
 		});
 
 		const context = await asUser.query(api.agentRuntime.getContext, {
+			knownProviders,
 			runId: created.runId,
 			executionSecret: 'secret'
 		});
@@ -389,14 +372,11 @@ describe('agentRuntime.insertGatewayRun', () => {
 			asUser.mutation(api.agentRuntime.finalizeFailedStart, {
 				submissionId: 'sub-not-created-yet',
 				threadId,
-				prompt: 'Reconcile me',
-				storageIds: [],
 				selectedModel: 'gpt-5.6-sol',
 				completionProvider: 'spikonado',
 				reasoningEffort: 'medium',
 				fastMode: false,
 				executionSecret: 'some-secret',
-				text: 'Run failed before the model started.',
 				lastError: 'startup timed out'
 			})
 		).resolves.toBe('pending');
@@ -409,26 +389,22 @@ describe('agentRuntime.insertGatewayRun', () => {
 		const args = {
 			submissionId: 'sub-rebound-anonymous',
 			threadId,
-			prompt: 'Two launches, one submission',
 			selectedModel: 'gpt-5.6-sol' as const,
 			completionProvider: 'spikonado' as const,
 			reasoningEffort: 'medium' as const,
 			fastMode: false
 		};
 
-		await insertQueuedRun(t, asUser, {
-			...args,
-			executionSecret: 'loser-secret'
-		});
+		const prompt = 'Two launches, one submission';
+
+		await insertQueuedRun(t, asUser, { ...args, prompt, executionSecret: 'loser-secret' });
 		await expect(
-			insertQueuedRun(t, asUser, { ...args, executionSecret: 'winner-secret' })
-		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR });
+			insertQueuedRun(t, asUser, { ...args, prompt, executionSecret: 'winner-secret' })
+		).rejects.toMatchObject({ data: { code: 'SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR' } });
 		await expect(
 			t.mutation(api.agentRuntime.finalizeFailedStart, {
 				...args,
-				storageIds: [],
 				executionSecret: 'loser-secret',
-				text: 'Run failed before the model started.',
 				lastError: 'original launch failed'
 			})
 		).resolves.toBe('finalized');
@@ -441,28 +417,28 @@ describe('agentRuntime.insertGatewayRun', () => {
 		const args = {
 			submissionId: 'sub-raced',
 			threadId,
-			prompt: 'Two launches, one submission',
 			selectedModel: 'gpt-5.6-sol' as const,
 			completionProvider: 'spikonado' as const,
 			reasoningEffort: 'medium' as const,
 			fastMode: false
 		};
 
+		const prompt = 'Two launches, one submission';
+
 		const created = await insertQueuedRun(t, asUser, {
 			...args,
+			prompt,
 			executionSecret: 'loser-secret'
 		});
 
 		await expect(
-			insertQueuedRun(t, asUser, { ...args, executionSecret: 'winner-secret' })
-		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR });
+			insertQueuedRun(t, asUser, { ...args, prompt, executionSecret: 'winner-secret' })
+		).rejects.toMatchObject({ data: { code: 'SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR' } });
 
 		await expect(
 			asUser.mutation(api.agentRuntime.finalizeFailedStart, {
 				...args,
-				storageIds: [],
 				executionSecret: 'winner-secret',
-				text: 'Run failed before the model started.',
 				lastError: 'lost the launch race'
 			})
 		).resolves.toBe('standDown');
@@ -479,7 +455,6 @@ describe('agentRuntime.insertGatewayRun', () => {
 		const args = {
 			submissionId: 'sub-claimed',
 			threadId,
-			prompt: 'Already running',
 			selectedModel: 'gpt-5.6-sol' as const,
 			completionProvider: 'spikonado' as const,
 			reasoningEffort: 'medium' as const,
@@ -488,6 +463,7 @@ describe('agentRuntime.insertGatewayRun', () => {
 
 		const created = await insertQueuedRun(t, asUser, {
 			...args,
+			prompt: 'Already running',
 			executionSecret
 		});
 
@@ -500,9 +476,7 @@ describe('agentRuntime.insertGatewayRun', () => {
 		await expect(
 			asUser.mutation(api.agentRuntime.finalizeFailedStart, {
 				...args,
-				storageIds: [],
 				executionSecret,
-				text: 'Run failed before the model started.',
 				lastError: 'late cleanup'
 			})
 		).resolves.toBe('standDown');
@@ -532,7 +506,7 @@ describe('agentRuntime.insertGatewayRun', () => {
 				fastMode: false,
 				executionSecret: 'intruder-secret'
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR });
+		).rejects.toMatchObject({ data: { code: 'SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR' } });
 	});
 
 	it('rejects a second run while the thread has an active run', async () => {
@@ -727,7 +701,8 @@ describe('agentRuntime.createGatewayRun attachment identity', () => {
 			executionSecret: 'file-ids-secret'
 		});
 
-		expect(created.promptPart?.prompt?.imageUploads).toEqual([
+		const run = await t.run((ctx) => ctx.db.get('runs', created.runId));
+		expect(run?.pendingPrompt?.imageUploads).toEqual([
 			{ name: 'robot.png', mediaType: 'image/png', size: 5, fileId, storageId: fileId }
 		]);
 	}, 15_000);

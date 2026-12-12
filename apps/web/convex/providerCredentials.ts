@@ -235,18 +235,6 @@ export const removeApiKey = action({
 	handler: (ctx, args) => removeCredential(ctx, args.provider)
 });
 
-export const saveOpenAiKey = action({
-	args: { apiKey: v.string() },
-	returns: v.null(),
-	handler: (ctx, args) => saveApiKeyHandler(ctx, 'openai', args.apiKey)
-});
-
-export const removeOpenAiKey = action({
-	args: {},
-	returns: v.null(),
-	handler: (ctx) => removeCredential(ctx, 'openai')
-});
-
 export const saveClaudeToken = action({
 	args: { token: v.string() },
 	returns: v.null(),
@@ -334,19 +322,6 @@ export const issueApiKey = action({
 				message: apiKeyNotConfiguredMessage(provider)
 			});
 		}
-
-		return { apiKey };
-	}
-});
-
-export const issueOpenAiCredential = action({
-	args: runCredentialArgs,
-	returns: v.object({ apiKey: v.string() }),
-	handler: async (ctx, args) => {
-		const apiKey = await readRunCredential(ctx, args, 'openai');
-
-		// Released v0.4 agents read only string error data.
-		if (apiKey === null) throw new ConvexError(apiKeyNotConfiguredMessage('openai'));
 
 		return { apiKey };
 	}

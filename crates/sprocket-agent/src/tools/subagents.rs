@@ -453,7 +453,6 @@ async fn submit_child(
     child_execution_secret: &str,
 ) -> Result<CreateSubagentRunResponse, ToolExecutionError> {
     fields.extend(submission_fields(submission_id, child_execution_secret));
-    fields.insert("deferPrompt".to_string(), Value::Boolean(true));
     loop {
         let result = tokio::select! {
             biased;

@@ -71,8 +71,7 @@ export const vGetContextResult = v.object({
 			repositoryKey: v.string()
 		}),
 	providerPreferences: v.object({
-		enabledProviders: v.array(vCompletionProvider),
-		restrictSubagentsToProvider: v.boolean()
+		enabledProviders: v.array(vCompletionProvider)
 	}),
 	prompt: v.string(),
 	/** Set until the run begins; the agent sends it to the model as the run's prompt. */

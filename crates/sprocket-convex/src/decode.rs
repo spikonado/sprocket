@@ -1,9 +1,9 @@
 use anyhow::Context;
 use convex::{ConvexError, FunctionResult, Value};
 use serde::{Deserialize, de::Deserializer};
-use std::sync::LazyLock;
 
-/// Codes from `apps/web/convex/lib/agentErrorCodes.json`.
+/// The `code` of a `ConvexError({ code, message })`, including those in
+/// `apps/web/convex/lib/agentErrorCodes.json`.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ConvexErrorCode {
@@ -18,27 +18,6 @@ pub enum ConvexErrorCode {
     ProviderNotConfigured,
     FileTooLarge,
     StorageLimitReached,
-}
-
-static CODE_MESSAGES: LazyLock<Vec<(ConvexErrorCode, String)>> = LazyLock::new(|| {
-    let messages: serde_json::Map<String, serde_json::Value> = serde_json::from_str(include_str!(
-        "../../../apps/web/convex/lib/agentErrorCodes.json"
-    ))
-    .expect("agentErrorCodes.json is a JSON object");
-    messages
-        .into_iter()
-        .filter_map(|(code, message)| {
-            let code = serde_json::from_value(serde_json::Value::String(code)).ok()?;
-            Some((code, message.as_str()?.to_string()))
-        })
-        .collect()
-});
-
-fn code_for_message(message: &str) -> Option<ConvexErrorCode> {
-    CODE_MESSAGES
-        .iter()
-        .find(|(_, text)| text == message)
-        .map(|(code, _)| *code)
 }
 
 /// A Convex function failure. Its `Display` is the cleaned message, prefixed with the function
@@ -107,17 +86,11 @@ fn decode<T: for<'de> Deserialize<'de>>(
                 format!("failed to decode response from {function}; payload: {json_value}")
             });
         }
-        FunctionResult::ErrorMessage(message) => {
-            let message = clean_function_error_message(&message);
-            (message.as_deref().and_then(code_for_message), message)
-        }
-        FunctionResult::ConvexError(error) => {
-            let message = clean_function_error_message(convex_error_text(&error));
-            (
-                error_code(&error).or_else(|| message.as_deref().and_then(code_for_message)),
-                message,
-            )
-        }
+        FunctionResult::ErrorMessage(message) => (None, clean_function_error_message(&message)),
+        FunctionResult::ConvexError(error) => (
+            error_code(&error),
+            clean_function_error_message(convex_error_text(&error)),
+        ),
     };
     let (function, message) = match message {
         Some(message) => (labeled.then(|| function.to_string()), message),

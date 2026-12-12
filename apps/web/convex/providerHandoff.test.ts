@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { api, internal } from '@convex/_generated/api';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { appendTranscriptPart, getOrCreateTranscriptState } from '@convex/lib/transcriptParts';
 import { patchRunExecution } from '@convex/lib/runExecution';
 import {
+	type ConvexTestInstance,
 	initConvexTest,
 	insertQueuedRun,
+	knownProviders,
 	seedOwnedThread,
-	seedTiers,
-	type ConvexTestInstance
+	seedTiers
 } from './test.setup';
 
 type Provider = Doc<'runs'>['completionProvider'];
@@ -104,7 +104,7 @@ describe('provider handoff provenance', () => {
 			await historicalRun(t, threadId, target, 'none');
 			await historicalRun(t, threadId, target, 'empty');
 			const run = await currentRun(t, threadId, target);
-			const context = await t.query(api.agentRuntime.getContext, run);
+			const context = await t.query(api.agentRuntime.getContext, { ...run, knownProviders });
 
 			expect(context.providerHandoff).toEqual({
 				completionProvider: source,
@@ -134,7 +134,7 @@ describe('provider handoff provenance', () => {
 			await ctx.db.patch('runs', sourceRunId, { serviceTier: sourceTier, fastMode: undefined });
 		});
 		const run = await currentRun(t, threadId, 'chatgpt', { serviceTier: targetTier });
-		const context = await t.query(api.agentRuntime.getContext, run);
+		const context = await t.query(api.agentRuntime.getContext, { ...run, knownProviders });
 
 		expect(context.providerHandoff).toMatchObject({ serviceTier: 'standard', fastMode: false });
 		expect(context.run).toMatchObject({ serviceTier: targetTier, fastMode: targetTier === 'fast' });
@@ -149,7 +149,9 @@ describe('provider handoff provenance', () => {
 			await historicalRun(t, threadId, provider);
 			const run = await currentRun(t, threadId, provider);
 
-			expect((await t.query(api.agentRuntime.getContext, run)).providerHandoff).toEqual({
+			expect(
+				(await t.query(api.agentRuntime.getContext, { ...run, knownProviders })).providerHandoff
+			).toEqual({
 				completionProvider: provider,
 				selectedModel: 'old-model',
 				reasoningEffort: 'high',
@@ -159,7 +161,9 @@ describe('provider handoff provenance', () => {
 			await t.run(async (ctx) => {
 				await ctx.db.patch('runs', run.runId, { selectedModel: 'old-model' });
 			});
-			expect(await t.query(api.agentRuntime.getContext, run)).not.toHaveProperty('providerHandoff');
+			expect(
+				await t.query(api.agentRuntime.getContext, { ...run, knownProviders })
+			).not.toHaveProperty('providerHandoff');
 		}
 	);
 
@@ -170,7 +174,9 @@ describe('provider handoff provenance', () => {
 		await historicalRun(t, threadId, 'chatgpt', 'empty');
 		const run = await currentRun(t, threadId, 'spikonado');
 
-		expect(await t.query(api.agentRuntime.getContext, run)).not.toHaveProperty('providerHandoff');
+		expect(
+			await t.query(api.agentRuntime.getContext, { ...run, knownProviders })
+		).not.toHaveProperty('providerHandoff');
 	});
 
 	it('hands off only to callers that know the source provider', async () => {
@@ -179,7 +185,9 @@ describe('provider handoff provenance', () => {
 		await historicalRun(t, threadId, 'openrouter');
 		const run = await currentRun(t, threadId, 'spikonado');
 
-		expect(await t.query(api.agentRuntime.getContext, run)).not.toHaveProperty('providerHandoff');
+		expect(
+			await t.query(api.agentRuntime.getContext, { ...run, knownProviders })
+		).not.toHaveProperty('providerHandoff');
 		expect(
 			await t.query(api.agentRuntime.getContext, { ...run, knownProviders: ['spikonado'] })
 		).not.toHaveProperty('providerHandoff');
@@ -210,7 +218,8 @@ describe('provider handoff provenance', () => {
 		});
 
 		expect(
-			(await t.query(api.agentRuntime.getContext, run)).providerHandoff?.completionProvider
+			(await t.query(api.agentRuntime.getContext, { ...run, knownProviders })).providerHandoff
+				?.completionProvider
 		).toBe('openai');
 		await t.run(async (ctx) => {
 			const state = await getOrCreateTranscriptState(ctx, threadId);
@@ -219,7 +228,9 @@ describe('provider handoff provenance', () => {
 				contextSummaryPartCount: 1
 			});
 		});
-		expect(await t.query(api.agentRuntime.getContext, run)).not.toHaveProperty('providerHandoff');
+		expect(
+			await t.query(api.agentRuntime.getContext, { ...run, knownProviders })
+		).not.toHaveProperty('providerHandoff');
 	});
 });
 
@@ -253,7 +264,7 @@ describe('provider handoff credential authorization', () => {
 			await expect(authorize(source)).resolves.toBeDefined();
 			await expect(authorize(target)).resolves.toBeDefined();
 			await expect(authorize(source, { ...args, claimId: 'stale' })).rejects.toMatchObject({
-				data: agentErrorMessages.RUN_NO_LONGER_ACTIVE
+				data: { code: 'RUN_NO_LONGER_ACTIVE' }
 			});
 			await expect(authorize(source, { ...args, executionSecret: 'wrong' })).rejects.toThrow(
 				'Run not found.'
@@ -262,7 +273,7 @@ describe('provider handoff credential authorization', () => {
 				await ctx.db.patch('runs', run.runId, { cancellationRequestedAt: Date.now() });
 			});
 			await expect(authorize(source)).rejects.toMatchObject({
-				data: agentErrorMessages.RUN_NO_LONGER_ACTIVE
+				data: { code: 'RUN_NO_LONGER_ACTIVE' }
 			});
 			await t.run(async (ctx) => {
 				await ctx.db.patch('runs', run.runId, { cancellationRequestedAt: undefined });
@@ -272,18 +283,19 @@ describe('provider handoff credential authorization', () => {
 				t.mutation(api.agentRuntime.saveContextHandoff, {
 					...args,
 					completionAttemptSeq: 1,
-					beforePrompt: true,
 					summary: 'Old provider summary'
 				})
 			).resolves.toBe(true);
-			expect(await t.query(api.agentRuntime.getContext, run)).not.toHaveProperty('providerHandoff');
+			expect(
+				await t.query(api.agentRuntime.getContext, { ...run, knownProviders })
+			).not.toHaveProperty('providerHandoff');
 			await expect(authorize(source)).rejects.toThrow('Run is not configured');
 			await expect(authorize(target)).resolves.toBeDefined();
 			await t.run(async (ctx) => {
 				await patchRunExecution(ctx, run.runId, { claimExpiresAt: Date.now() - 1 });
 			});
 			await expect(authorize(target)).rejects.toMatchObject({
-				data: agentErrorMessages.RUN_NO_LONGER_ACTIVE
+				data: { code: 'RUN_NO_LONGER_ACTIVE' }
 			});
 		}
 	);

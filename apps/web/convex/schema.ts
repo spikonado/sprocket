@@ -14,7 +14,7 @@ import {
 	vCompletionProvider,
 	vStoredExecutorJobKind,
 	vExecutorJobPayload,
-	vExecutorJobResult,
+	vStoredExecutorJobResult,
 	vExecutorJobStatus,
 	vLinkedPullRequest,
 	vMcpServerAuth,
@@ -420,7 +420,7 @@ export default defineSchema({
 		enqueuedAt: v.number(),
 		claimedAt: v.optional(v.number()),
 		completedAt: v.optional(v.number()),
-		result: v.optional(vExecutorJobResult),
+		result: v.optional(vStoredExecutorJobResult),
 		error: v.optional(v.string()),
 		sequence: v.number(),
 		cloudWorkId: v.optional(vWorkId)
