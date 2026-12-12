@@ -140,6 +140,10 @@ Released v0.5.x clients attach files through Convex storage. `imageUploads:gener
 
 `threadHierarchyStates` rows from before thread retention lack `lastActivityAt`, so the retention sweep would date those trees from the root's `lastMessageAt` alone. `migrations:backfillTreeActivity` sets it on each root from its subagents' `lastMessageAt`, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove the migration.
 
+### Waiting descendant counts
+
+Older `threadHierarchyStates` rows lack `waitingDescendantCount`, so the schema keeps it optional. Activity changes leave it unset on those rows, and readers treat it as 0, so a working root whose subagent waits on the user stays in Working until the row is counted. `migrations:backfillWaitingDescendants` counts each row and moves its root to Unsettled when needed, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, make the field required, drop the unset checks and remove the migration.
+
 ### Completion provider defaults
 
 Older `threadRecords` and `runs` rows lack `completionProvider`, so the schema keeps it optional. Convex readers, including provider handoffs and subagent settings, and the Rust agent's `RunSnapshot` treat a missing value as `spikonado`. `migrations:backfillThreadCompletionProviders` and `migrations:backfillRunCompletionProviders` set it, and the Convex Production workflow runs them after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports both done on production, make the field required, drop the `?? 'spikonado'` reads and the Rust default, and remove the migrations.
@@ -298,6 +302,7 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - `createdAt` on stored `list_artifacts` results.
 - `summary` on `scrape_url` results, from before `outline` replaced it, `images`, from before image references moved into the markdown, and `highlights`, from before the tool dropped `query`.
 - `query` on `scrape_url` payloads, which released agents still send. Scrapes ignore it.
+- `purchases` rows without `runId`, from before checkouts recorded their run. They never count as waiting for input.
 - `numResults` on `web_search` payloads, which released agents still send. Search ignores it.
 - Single-target `poll_cmd` (`sessionId`), `poll_subagent` (`threadId`, `cursor`) and `poll_pr` (`repository`, `number`, `cursor`) payloads and their single-object results, from before each poll took a list of targets. Released agents still send them.
 - The retired `list_subagent_models` tool kind, including `defaultModelId`, `defaultFast`, and model `label`, `vendor` and `supportsImages` on its results.

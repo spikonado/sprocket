@@ -28,7 +28,7 @@ type Thread = Doc<'threadRecords'>;
 
 export type RunState =
 	| { status: 'idle' }
-	| { status: 'unopened'; steps: Step[]; shows: 'working' | 'waiting' | 'idle' }
+	| { status: 'unopened'; steps: Step[]; shows: 'working' | 'paying' | 'waiting' | 'idle' }
 	| { status: 'running'; runId: string; abort: AbortController }
 	| { status: 'paying'; runId: string; abort: AbortController; purchase: Purchase }
 	| {
@@ -61,12 +61,16 @@ export function isWorking(run: RunState) {
 	return (
 		run.status === 'running' ||
 		run.status === 'paying' ||
-		(run.status === 'unopened' && run.shows === 'working')
+		(run.status === 'unopened' && (run.shows === 'working' || run.shows === 'paying'))
 	);
 }
 
 function isWaiting(run: RunState) {
-	return run.status === 'waiting' || (run.status === 'unopened' && run.shows === 'waiting');
+	return (
+		run.status === 'waiting' ||
+		run.status === 'paying' ||
+		(run.status === 'unopened' && (run.shows === 'waiting' || run.shows === 'paying'))
+	);
 }
 
 function reasoningEffort(effort: string): SupportedReasoningEffort {
@@ -100,7 +104,13 @@ function waitingRun({ questionId, question, options, continueWith }: DemoQuestio
 }
 
 function initialRun(thread: DemoThread): RunState {
-	const shows = thread.working ? 'working' : thread.question ? 'waiting' : 'idle';
+	const shows = thread.working
+		? thread.purchase
+			? 'paying'
+			: 'working'
+		: thread.question
+			? 'waiting'
+			: 'idle';
 
 	return { status: 'unopened', steps: thread.steps, shows };
 }
@@ -200,10 +210,9 @@ export class DemoState implements Store<number> {
 		// Fixture playback on open isn't a new run, so it doesn't wake a snoozed thread.
 		if (stored === 'snoozed') return stored;
 
-		const working =
-			thread.status === 'running' || this.treeSummary(thread._id).workingDescendantCount > 0;
+		const tree = [thread._id, ...this.#descendants(thread._id)].map((id) => this.run(id));
 
-		return working ? 'working' : stored;
+		return tree.some(isWorking) && !tree.some(isWaiting) ? 'working' : stored;
 	}
 
 	children(threadId: string): Thread[] {

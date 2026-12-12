@@ -14,6 +14,7 @@ import ArtifactScreenFullscreen, {
 import ConversationNotices from '$lib/components/home/conversation-notices';
 import CreateThreadHeading from '$lib/components/home/create-thread-heading';
 import InboxSidebar, { type SidebarChildrenResolver } from '$lib/components/home/inbox-sidebar';
+import { CLOSED_INBOX_SECTIONS } from '$lib/project/inbox';
 import PromptComposer from '$lib/components/home/prompt-composer';
 import PurchaseApprovals from '$lib/components/home/purchase-approvals';
 import RunUsageFooter from '$lib/components/home/run-usage-footer';
@@ -146,7 +147,7 @@ export default function DemoApp({
 
 	const currentThreadIdRef = useLatest(currentThreadId);
 	const [theme, setTheme] = useState(initialTheme);
-	const [settledOpen, setSettledOpen] = useState(false);
+	const [openSections, setOpenSections] = useState(CLOSED_INBOX_SECTIONS);
 	const [search, setSearch] = useState('');
 	const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
 	const [sidebarOpen, setSidebarOpen] = useState(!narrow);
@@ -291,8 +292,8 @@ export default function DemoApp({
 						models={modelCatalog?.models ?? []}
 						selectedProjects={selectedProjects}
 						currentThreadId={currentThreadId}
-						settledOpen={settledOpen}
-						onSettledOpenChange={setSettledOpen}
+						openSections={openSections}
+						onOpenSectionsChange={setOpenSections}
 						mutationsEnabled={true}
 						theme={theme}
 						onThemeChange={changeTheme}

@@ -298,6 +298,8 @@ export default defineSchema({
 		workingDescendantCount: v.number(),
 		descendantCount: v.number(),
 		activeDescendantCount: v.number(),
+		// Descendants with a question the user can answer. Unset until `migrations:backfillWaitingDescendants` counts them.
+		waitingDescendantCount: v.optional(v.number()),
 		// When this thread or a descendant last became active or idle. Retention reads it because replies and subagent prompts leave the root's `lastMessageAt` alone.
 		lastActivityAt: v.optional(v.number())
 	}).index('by_threadId', ['threadId']),
@@ -524,6 +526,8 @@ export default defineSchema({
 	purchases: defineTable({
 		userId: v.string(),
 		threadId: v.id('threadRecords'),
+		// Unset on purchases from before runs owned them.
+		runId: v.optional(v.id('runs')),
 		attemptId: v.string(),
 		authorizationId: v.string(),
 		merchant: v.string(),

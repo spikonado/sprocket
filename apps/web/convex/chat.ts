@@ -5,7 +5,7 @@ import { getUserId } from '@convex/lib/auth';
 import { getOwnedMachine, runMachineId } from '@convex/lib/machineRuns';
 import { vSelectedThreadLifecycle } from '@convex/lib/docs';
 import { projectSelectedThreadLifecycle } from '@convex/lib/runCancellation';
-import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
+import { waitingForInput } from '@convex/lib/threadHierarchy';
 
 const selectedThreadLifecycleArgs = {
 	threadId: v.id('threadRecords')
@@ -32,8 +32,6 @@ export async function selectedThreadLifecycleHandler(
 		});
 	}
 
-	const pendingQuestion = await headActionablePendingQuestion(ctx.db, args.threadId);
-
 	let executorFriendlyName: string | undefined;
 	const machineId = runMachineId(latestRun);
 
@@ -45,7 +43,7 @@ export async function selectedThreadLifecycleHandler(
 	return projectSelectedThreadLifecycle({
 		threadId: args.threadId,
 		run: latestRun,
-		waitingForInput: pendingQuestion !== null,
+		waitingForInput: await waitingForInput(ctx.db, args.threadId),
 		executorFriendlyName
 	});
 }

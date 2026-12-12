@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { api } from '@convex/_generated/api';
+import { api, internal } from '@convex/_generated/api';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { FunctionReturnType } from 'convex/server';
 import {
@@ -308,6 +308,96 @@ describe('thread hierarchy', () => {
 		await expect(asUser.mutation(api.threads.unsettle, { threadId: children[0] })).rejects.toThrow(
 			/root/
 		);
+	});
+
+	it('moves a working root to unsettled while any thread in its tree waits on the user', async () => {
+		const t = initConvexTest();
+		const { threadId } = await seedOwnedThread(t);
+		const subagent = await child(t, threadId, 'subagent', 'running');
+
+		const runIds = await t.run(async (ctx) => {
+			const rootRun = await ctx.db
+				.query('runs')
+				.withIndex('by_threadId', (q) => q.eq('threadId', threadId))
+				.first();
+
+			await setRunAndThreadStatus(ctx, rootRun!, 'running');
+			const thread = (await ctx.db.get('threadRecords', subagent))!;
+
+			const subagentRun = await changeThreadActivity(ctx, subagent, () =>
+				ctx.db.insert('runs', {
+					threadId: subagent,
+					userId: thread.userId,
+					submissionId: 'subagent-run',
+					status: 'running',
+					executionSecretHash: 'fixture',
+					selectedModel: thread.selectedModel,
+					reasoningEffort: thread.reasoningEffort,
+					fastMode: thread.fastMode
+				})
+			);
+
+			return { [threadId]: rootRun!._id, [subagent]: subagentRun };
+		});
+
+		const ask = (asker: Id<'threadRecords'>) =>
+			t.run((ctx) =>
+				changeThreadActivity(ctx, asker, async () => {
+					const question = { threadId: asker, runId: runIds[asker], sequence: 0 };
+
+					const jobId = await ctx.db.insert('executorJobs', {
+						...question,
+						kind: 'ask_question',
+						payload: { question: 'Continue?', options: [{ id: 'yes', label: 'Yes' }] },
+						status: 'completed',
+						enqueuedAt: Date.now(),
+						toolInvocationId: `question-${asker}`
+					});
+
+					return await ctx.db.insert('agentQuestions', {
+						...question,
+						jobId,
+						question: 'Continue?',
+						options: [{ id: 'yes', label: 'Yes' }],
+						status: 'pending'
+					});
+				})
+			);
+
+		const answer = (asker: Id<'threadRecords'>, questionId: Id<'agentQuestions'>) =>
+			t.run((ctx) =>
+				changeThreadActivity(ctx, asker, () =>
+					ctx.db.patch('agentQuestions', questionId, { status: 'answered' })
+				)
+			);
+
+		expect(await inbox(t, threadId)).toEqual({ state: 'working' });
+
+		for (const asker of [subagent, threadId]) {
+			const questionId = await ask(asker);
+			expect(await inbox(t, threadId)).toEqual({ state: 'unsettled' });
+			await answer(asker, questionId);
+			expect(await inbox(t, threadId)).toEqual({ state: 'working' });
+		}
+
+		await t.mutation(internal.payments.insertPurchase, {
+			userId: 'user_alice',
+			threadId: subagent,
+			runId: runIds[subagent],
+			attemptId: 'attempt',
+			authorizationId: 'authorization',
+			merchant: 'sparkfun.com',
+			amount: 7048,
+			currency: 'usd',
+			status: 'awaiting_approval',
+			approvalUrl: 'https://agentcard.example/approve'
+		});
+		expect(await inbox(t, threadId)).toEqual({ state: 'unsettled' });
+		await t.mutation(internal.payments.updatePurchase, {
+			authorizationId: 'authorization',
+			status: 'approved'
+		});
+		expect(await inbox(t, threadId)).toEqual({ state: 'working' });
 	});
 
 	it('distinguishes parent work from descendant work in expansion badges', async () => {

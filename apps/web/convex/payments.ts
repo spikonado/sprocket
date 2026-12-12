@@ -13,6 +13,7 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 import { getExecutionRun, getUserId } from '@convex/lib/auth';
 import { vCompletionActor } from '@convex/lib/docs';
 import { isRunClaimLeaseActive } from '@convex/lib/runLease';
+import { changeThreadActivity } from '@convex/lib/threadHierarchy';
 import { agentError, toAgentToolConvexError } from '@convex/lib/agentErrors';
 import {
 	purchaseStatuses,
@@ -172,6 +173,7 @@ export const insertPurchase = internalMutation({
 	args: {
 		userId: v.string(),
 		threadId: v.id('threadRecords'),
+		runId: v.id('runs'),
 		attemptId: v.string(),
 		authorizationId: v.string(),
 		merchant: v.string(),
@@ -181,7 +183,8 @@ export const insertPurchase = internalMutation({
 		approvalUrl: v.optional(v.string())
 	},
 	returns: v.id('purchases'),
-	handler: async (ctx, args) => await ctx.db.insert('purchases', args)
+	handler: async (ctx, args) =>
+		await changeThreadActivity(ctx, args.threadId, () => ctx.db.insert('purchases', args))
 });
 
 export const attemptPurchaseId = internalQuery({
@@ -246,7 +249,9 @@ export const updatePurchase = internalMutation({
 		if (approvalUrl && approvalUrl !== purchase.approvalUrl) changes.approvalUrl = approvalUrl;
 
 		if (Object.keys(changes).length > 0) {
-			await ctx.db.patch('purchases', purchase._id, changes);
+			await changeThreadActivity(ctx, purchase.threadId, () =>
+				ctx.db.patch('purchases', purchase._id, changes)
+			);
 		}
 
 		return null;
@@ -503,6 +508,7 @@ export const checkoutCreate = action({
 			const purchaseId: Id<'purchases'> = await ctx.runMutation(internal.payments.insertPurchase, {
 				userId: actor.userId,
 				threadId: actor.threadId,
+				runId: args.runId,
 				attemptId: args.attemptId,
 				authorizationId: authorization.id,
 				merchant,

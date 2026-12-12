@@ -6,7 +6,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
-import { storedInbox, type InboxState } from '@convex/lib/inboxState';
+import { INBOX_STATES, storedInbox, type InboxState } from '@convex/lib/inboxState';
 import { useRevealPaginatedThread } from '$lib/project/useThreadTree';
 
 const INBOX_PAGE_SIZE = 10;
@@ -17,6 +17,24 @@ export type InboxQueryOptions = UsePaginatedQueryOptions<typeof api.inbox.list>;
 export type InboxQueryResult = UsePaginatedQueryObjectReturnType<typeof api.inbox.list>;
 
 export type InboxQueryHook = (options: InboxQueryOptions) => InboxQueryResult;
+
+export type CollapsibleInboxState = Exclude<InboxState, 'unsettled'>;
+
+export const COLLAPSIBLE_INBOX_STATES = INBOX_STATES.filter(
+	(state): state is CollapsibleInboxState => state !== 'unsettled'
+);
+
+export type OpenInboxSections = Record<CollapsibleInboxState, boolean>;
+
+export const CLOSED_INBOX_SECTIONS: OpenInboxSections = {
+	working: false,
+	snoozed: false,
+	settled: false
+};
+
+export function inboxSectionOpen(open: OpenInboxSections, state: InboxState) {
+	return state === 'unsettled' || open[state];
+}
 
 function normalizeRepositoryKeys(repositoryKeys: string[]): string[] {
 	return [...new Set(repositoryKeys)].sort();
@@ -84,7 +102,7 @@ type InboxInput = {
 	userId: string | null;
 	visible: boolean;
 	repositoryKeys: string[];
-	settledOpen: boolean;
+	openSections: OpenInboxSections;
 	search?: string;
 };
 
@@ -113,22 +131,20 @@ export function useThreadInbox(
 			? JSON.stringify([input.userId, repositoryKeys, requestedSearch])
 			: null;
 
-	const sectionInput = {
+	const sectionInput = (state: InboxState): InboxSectionInput => ({
+		state,
+		scope: inboxSectionOpen(input.openSections, state) ? scope : null,
 		userId: input.userId,
 		visible: input.visible,
 		repositoryKeys,
 		search,
 		requestedSearch
-	};
+	});
 
-	const unsettled = useInboxSection({ state: 'unsettled', scope, ...sectionInput }, queryHook);
-	const working = useInboxSection({ state: 'working', scope, ...sectionInput }, queryHook);
-	const snoozed = useInboxSection({ state: 'snoozed', scope, ...sectionInput }, queryHook);
-
-	const settled = useInboxSection(
-		{ state: 'settled', scope: input.settledOpen ? scope : null, ...sectionInput },
-		queryHook
-	);
+	const unsettled = useInboxSection(sectionInput('unsettled'), queryHook);
+	const working = useInboxSection(sectionInput('working'), queryHook);
+	const snoozed = useInboxSection(sectionInput('snoozed'), queryHook);
+	const settled = useInboxSection(sectionInput('settled'), queryHook);
 
 	return {
 		sections: [unsettled.section, working.section, snoozed.section, settled.section],
