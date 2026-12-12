@@ -461,9 +461,21 @@ describe('cloud artifacts', () => {
 		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey: 'other' })).toBe(0);
 	});
 
-	it('transfers an artifact without changing its identity or content', async () => {
-		const { asUser, repositoryKey, auth } = await seedActiveRun();
-		const { artifactId } = await asUser.mutation(api.artifacts.addArtifact, { ...auth, ...fields });
+	it('transfers a legacy inline artifact without changing its identity or content', async () => {
+		const { t, asUser, repositoryKey, auth } = await seedActiveRun();
+
+		const artifactId = await t.run((ctx) =>
+			ctx.db.insert('artifacts', {
+				userId: 'user_alice',
+				repositoryKey,
+				registrationId: fields.registrationId,
+				title: fields.title,
+				content: fields.content,
+				revision: 1,
+				updatedAt: 1
+			})
+		);
+
 		const load = () => asUser.query(api.artifacts.getArtifactForRun, { ...auth, artifactId });
 
 		const transfer = (destination: string) =>
@@ -479,19 +491,18 @@ describe('cloud artifacts', () => {
 		expect(await transfer(' other ')).toEqual({});
 		expect(await load()).toMatchObject({
 			_id: original._id,
-			content: original.content,
+			content: fields.content,
 			registrationId: original.registrationId,
 			repositoryKey: 'other',
 			revision: original.revision
 		});
 		expect(await asUser.query(api.artifacts.listArtifactsForRun, auth)).toMatchObject({
 			page: [],
-			revision: 2
+			revision: 1
 		});
 		expect(
 			await asUser.query(api.artifacts.listArtifactsForRun, { ...auth, repositoryKey: 'other' })
 		).toMatchObject({ page: [{ artifactId, title: fields.title }], revision: 1 });
-		expect(await asUser.query(api.artifacts.getArtifactState, { repositoryKey })).toBe(2);
 	});
 
 	it('persists artifact tool jobs', async () => {

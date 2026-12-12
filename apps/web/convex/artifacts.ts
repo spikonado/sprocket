@@ -344,7 +344,6 @@ export const transferArtifactForRun = mutation({
 
 			if (artifact.repositoryKey !== repositoryKey) {
 				await ctx.db.patch('artifacts', artifact._id, {
-					...retiredArtifactFields,
 					repositoryKey,
 					updatedAt: Date.now()
 				});
