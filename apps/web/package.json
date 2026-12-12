@@ -53,6 +53,7 @@
 		"react": "catalog:",
 		"react-dom": "catalog:",
 		"shiki": "^4.5.0",
+		"simple-icons": "^16.39.0",
 		"tailwind-merge": "catalog:",
 		"three": "^0.187.0",
 		"uqr": "^0.1.3",

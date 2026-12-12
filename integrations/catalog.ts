@@ -123,12 +123,29 @@ export const bundledLogoIds = [
 	'aws',
 	'azure',
 	'blender',
+	'cloudflare',
+	'composio',
+	'digitalocean',
+	'elevenlabs',
+	'exa',
+	'fly',
 	'github',
 	'godot',
 	'google-cloud',
 	'kicad',
+	'monday',
+	'posthog',
+	'postman',
+	'railway',
+	'resend',
+	'sanity',
+	'sentry',
 	'solidcraft',
-	'vercel'
+	'supabase',
+	'vercel',
+	'webflow',
+	'x',
+	'zapier'
 ] as const;
 
 export type BundledLogoId = (typeof bundledLogoIds)[number];

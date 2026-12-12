@@ -3,6 +3,5 @@
 	"name": "PostHog",
 	"description": "Analyze usage, run experiments, and debug errors.",
 	"keywords": ["posthog", "analytics", "feature flags", "experiments", "errors", "debugging"],
-	"iconUrl": "https://brand.posthog.com/logo/posthog-logomark-square.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.posthog.com/mcp" }]
 }

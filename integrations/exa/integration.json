@@ -3,6 +3,5 @@
 	"name": "Exa",
 	"description": "Search the web and research topics with Exa.",
 	"keywords": ["exa", "web search", "content fetching", "multi-step research"],
-	"iconUrl": "https://exa.ai/images/logo/exa-logomark-blue.svg",
 	"components": [{ "type": "mcp", "url": "https://mcp.exa.ai/mcp" }]
 }

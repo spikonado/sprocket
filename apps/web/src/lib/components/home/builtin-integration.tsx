@@ -1,44 +1,22 @@
 import type { ReactNode } from 'react';
-import awsLogo from 'devicon/icons/amazonwebservices/amazonwebservices-original.svg';
-import azureLogo from 'devicon/icons/azure/azure-original.svg';
-import blenderLogo from 'devicon/icons/blender/blender-original.svg';
-import godotLogo from 'devicon/icons/godot/godot-original.svg';
-import googleCloudLogo from 'devicon/icons/googlecloud/googlecloud-original.svg';
 import {
 	builtInId,
-	hasBundledLogo,
 	hasLocalMcp,
-	type BundledLogoId,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import type { IntegrationBundleStatus } from '$lib/types/sprocket';
 import { ConnectorPanel, ConnectorRow, PanelSection, useOnConnected } from './connector-parts';
-import { GitHubHosts, GitHubMark, type GitHubApi } from './github-connector';
+import { GitHubHosts, type GitHubApi } from './github-connector';
+import { integrationLogo } from './integration-logo';
 import {
 	IntegrationSetupAction,
 	setupTarget,
 	useIntegrationSetup,
 	type IntegrationSetupApi
 } from './integration-setup';
-import { McpLogo, McpToolList, type McpApi } from './mcp-connectors';
+import { McpToolList, type McpApi } from './mcp-connectors';
 
 export type BuiltinIntegrationApi = IntegrationSetupApi & GitHubApi & McpApi;
-
-const bundledLogos: Record<BundledLogoId, () => ReactNode> = {
-	aws: () => <img src={awsLogo} alt="" />,
-	azure: () => <img src={azureLogo} alt="" />,
-	blender: () => <img src={blenderLogo} alt="" />,
-	github: () => <GitHubMark />,
-	godot: () => <img src={godotLogo} alt="" />,
-	'google-cloud': () => <img src={googleCloudLogo} alt="" />,
-	kicad: () => <img src={`${import.meta.env.BASE_URL}kicad.svg`} alt="" />,
-	solidcraft: () => <img src={`${import.meta.env.BASE_URL}solidcraft.svg`} alt="" />,
-	vercel: () => <VercelMark />
-};
-
-export function integrationLogo(entry: IntegrationPackage) {
-	return hasBundledLogo(entry.id) ? bundledLogos[entry.id]() : <McpLogo iconUrl={entry.iconUrl} />;
-}
 
 type Props = {
 	entry: IntegrationPackage;
@@ -108,13 +86,5 @@ export function BuiltinIntegration(
 				</PanelSection>
 			)}
 		</ConnectorPanel>
-	);
-}
-
-function VercelMark() {
-	return (
-		<svg viewBox="0 0 76 65" fill="currentColor" aria-hidden="true" className="p-[14%]">
-			<path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
-		</svg>
 	);
 }

@@ -10,6 +10,5 @@
 		"automations",
 		"triggers"
 	],
-	"iconUrl": "https://zapier.com/favicon.ico",
 	"components": [{ "type": "mcp", "url": "https://mcp.zapier.com/api/v1/connect" }]
 }
