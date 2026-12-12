@@ -22,7 +22,7 @@ async function seedRoot(t: ConvexTestInstance, lastMessageAt: number) {
 }
 
 async function sweepAt(t: ConvexTestInstance, now: number) {
-	vi.setSystemTime(now);
+	await vi.advanceTimersByTimeAsync(now - Date.now());
 	await t.mutation(internal.retention.sweep, {});
 	await finishDueScheduledFunctions(t);
 }

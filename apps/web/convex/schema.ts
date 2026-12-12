@@ -33,7 +33,8 @@ import {
 	vTranscriptCompletionBody,
 	vTranscriptPartKind,
 	vTranscriptPromptBody,
-	vTranscriptToolBody
+	vTranscriptToolBody,
+	vTranscriptBlob
 } from '@convex/lib/validators';
 
 const transcriptContextFields = {
@@ -393,6 +394,7 @@ export default defineSchema({
 		prompt: v.optional(vTranscriptPromptBody),
 		completion: v.optional(vTranscriptCompletionBody),
 		tool: v.optional(vTranscriptToolBody),
+		blob: v.optional(vTranscriptBlob),
 		work: workMembership
 	})
 		.index('by_threadId_and_number', ['threadId', 'number'])

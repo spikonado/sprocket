@@ -92,6 +92,7 @@ import {
 	vRunAnalyticsSummary,
 	vRunFinalStatus,
 	vRunStatus,
+	vTranscriptBlob,
 	vTranscriptCompletionItem,
 	type HiddenPrompt,
 	type TranscriptCompletionItem,
@@ -822,6 +823,8 @@ export const finalizeCompletionCall = mutation({
 		attemptSeq: v.number(),
 		streamId: v.string(),
 		items: v.array(vTranscriptCompletionItem),
+		/** The uploaded `{ items }`, stored in place of the inline items. */
+		blob: v.optional(vTranscriptBlob),
 		work: v.optional(workMembership),
 		toolInvocations: v.optional(
 			v.array(
@@ -963,7 +966,8 @@ export const finalizeCompletionCall = mutation({
 			streamId: args.streamId,
 			items: args.items,
 			work: args.work,
-			toolInvocations: args.toolInvocations
+			toolInvocations: args.toolInvocations,
+			blob: args.blob
 		});
 
 		const part = completionResult?.part ?? null;

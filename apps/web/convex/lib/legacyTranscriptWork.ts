@@ -10,17 +10,6 @@ type CompletionWork = {
 	toolInvocations: { callId: string; toolInvocationId: string; sectionKey?: string }[];
 };
 
-function legacySectionOrdinal(sectionKey: string): number {
-	const suffix = /:section:(\d+)$/u.exec(sectionKey)?.[1];
-	const ordinal = suffix === undefined ? NaN : Number(suffix);
-
-	if (!Number.isSafeInteger(ordinal) || ordinal < 0) {
-		throw new Error('Invalid legacy section key.');
-	}
-
-	return ordinal;
-}
-
 function hasText(items: TranscriptCompletionItem[]): boolean {
 	return items.some((item) => item.type === 'text' && item.text.trim().length > 0);
 }
@@ -75,21 +64,32 @@ export async function deriveLegacyCompletionWork(
 						.gte('number', firstPart.number)
 				)
 				.order('desc')) {
-				if (part.runId !== args.runId || !part.completion) continue;
+				// Released clients can't open threads with R2 bodies, so a blob part only needs to
+				// advance the section ordinal. It closes its section instead of reading its text.
+				const items = part.completion?.items;
+
+				if (part.runId !== args.runId || !(items || part.blob)) continue;
 				const range = part.work.ranges.at(-1);
 
 				if (!range) {
-					closed ||= hasText(part.completion.items);
+					closed ||= !items || hasText(items);
 					continue;
 				}
 
-				const sectionOrdinal = legacySectionOrdinal(range.sectionKey);
+				const sectionOrdinal = Number(/:section:(\d+)$/u.exec(range.sectionKey)?.[1]);
+
+				if (!Number.isSafeInteger(sectionOrdinal)) {
+					closed = true;
+					continue;
+				}
+
 				nextOrdinal = sectionOrdinal + 1;
 
 				if (
 					!closed &&
+					items &&
 					range.sectionKey.startsWith(`agent:${args.runId}:${args.claimId}:`) &&
-					!hasText(part.completion.items.slice(range.end))
+					!hasText(items.slice(range.end))
 				) {
 					openSection = range.sectionKey;
 				}
@@ -157,19 +157,31 @@ export async function legacyCallSectionKey(
 		)
 		.unique();
 
-	const items = completion?.completion?.items ?? [];
+	if (!completion) throw new Error('Tool invocation does not match a saved completion call.');
 
-	const index = items.findIndex(
-		(item) => item.type === 'tool-call' && item.toolInvocationId === args.toolInvocationId
+	const items = completion.completion?.items;
+
+	const assignment = completion.work.toolInvocations?.find(
+		({ toolInvocationId }) => toolInvocationId === args.toolInvocationId
 	);
 
-	const item = items[index];
-	const range = completion?.work.ranges.find(({ start, end }) => start <= index && index < end);
+	// R2-stored completions keep no inline items, so their calls are found by assignment alone.
+	const index =
+		assignment?.item ??
+		(items ?? []).findIndex(
+			(item) => item.type === 'tool-call' && item.toolInvocationId === args.toolInvocationId
+		);
+
+	const item = items?.[index];
+
+	const callId = item?.type === 'tool-call' ? item.callId : assignment?.callId;
+
+	const range = completion.work.ranges.find(({ start, end }) => start <= index && index < end);
 
 	if (
-		item?.type !== 'tool-call' ||
 		!range ||
-		(args.callId !== undefined && item.callId !== args.callId)
+		(items && (item?.type !== 'tool-call' || item.toolInvocationId !== args.toolInvocationId)) ||
+		(args.callId !== undefined && callId !== args.callId)
 	) {
 		throw new Error('Tool invocation does not match a saved completion call.');
 	}

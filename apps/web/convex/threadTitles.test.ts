@@ -277,7 +277,7 @@ describe('automatic thread titles', () => {
 			paginationOpts: { numItems: 10, cursor: null }
 		});
 
-		expect(transcript.messages).toEqual(['User:\nBuild a robot']);
+		expect(transcript.entries).toEqual([{ kind: 'message', text: 'User:\nBuild a robot' }]);
 		await finishTitle(t);
 	});
 

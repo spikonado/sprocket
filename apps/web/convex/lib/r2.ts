@@ -1,10 +1,22 @@
 import { AwsClient } from 'aws4fetch';
-import { ConvexError } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
+import type { z } from 'zod';
 import { env } from '@convex/_generated/server';
 
 export const UPLOAD_URL_TTL_SECONDS = 60 * 60;
 
+// The extra hour covers a PUT that R2 accepted just before its URL expired and clock skew.
+export const OBJECT_DELETE_DELAY_MS = (UPLOAD_URL_TTL_SECONDS + 60 * 60) * 1_000;
+
+export const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+export const vUpload = v.object({ url: v.string(), headers: v.record(v.string(), v.string()) });
+
 const DOWNLOAD_URL_TTL_SECONDS = 15 * 60;
+
+const DELETE_FIRST_RETRY_MS = 60 * 1_000;
+
+const DELETE_MAX_RETRY_MS = 60 * 60 * 1_000;
 
 function bucket() {
 	const accountId = env.R2_ACCOUNT_ID?.trim();
@@ -22,10 +34,27 @@ function bucket() {
 	};
 }
 
-export function fileKey(userId: string, blobId: string): string {
+function objectKey(...segments: string[]): string {
 	const deployment = new URL(env.CONVEX_CLOUD_URL).hostname.split('.')[0];
 
-	return [deployment, 'files', userId, blobId].map(encodeURIComponent).join('/');
+	return [deployment, ...segments].map(encodeURIComponent).join('/');
+}
+
+export function fileKey(userId: string, blobId: string): string {
+	return objectKey('files', userId, blobId);
+}
+
+/** Thread deletion removes everything under this prefix, including never-committed uploads. */
+export function transcriptBlobPrefix(threadId: string): string {
+	return `${objectKey('transcripts', threadId)}/`;
+}
+
+export function transcriptBlobKey(threadId: string, sha256: string): string {
+	return objectKey('transcripts', threadId, sha256);
+}
+
+export function deleteRetryDelayMs(attempt: number): number {
+	return Math.min(DELETE_FIRST_RETRY_MS * 2 ** attempt, DELETE_MAX_RETRY_MS);
 }
 
 async function presign(
@@ -89,4 +118,27 @@ export async function deleteObject(key: string): Promise<void> {
 	if (!response.ok && response.status !== 404) {
 		throw new Error(`R2 delete failed with ${response.status}.`);
 	}
+}
+
+/** Lists up to 1,000 keys. Only for prefixes whose keys need no URL or XML escaping. */
+export async function listObjectKeys(prefix: string): Promise<string[]> {
+	const { client, url } = bucket();
+	const target = new URL(url);
+	target.searchParams.set('list-type', '2');
+	target.searchParams.set('prefix', prefix);
+	const response = await client.fetch(target);
+
+	if (!response.ok) throw new Error(`R2 list failed with ${response.status}.`);
+	const xml = await response.text();
+
+	return [...xml.matchAll(/<Key>([^<]*)<\/Key>/gu)].map(([, key]) => key);
+}
+
+export async function getObjectJson<T>(key: string, schema: z.ZodType<T>): Promise<T> {
+	const { client, url } = bucket();
+	const response = await client.fetch(`${url}/${key}`);
+
+	if (!response.ok) throw new Error(`R2 read failed with ${response.status}.`);
+
+	return schema.parse(await response.json());
 }

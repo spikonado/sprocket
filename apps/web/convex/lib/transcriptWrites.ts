@@ -12,6 +12,7 @@ import { isCommandToolKind } from '@convex/lib/commandToolKinds';
 import { isJsonObject, isJsonString, type JsonObject, type JsonValue } from '@convex/lib/json';
 import type {
 	HiddenPrompt,
+	TranscriptBlob,
 	TranscriptCompletionItem,
 	TranscriptPromptBody,
 	TranscriptToolBody
@@ -117,6 +118,8 @@ export async function recordCompletionTranscript(
 		items: TranscriptCompletionItem[];
 		work: PersistedWork;
 		toolInvocations: { toolInvocationId: string }[];
+		/** The uploaded `{ items }`. The items still arrive inline so they can be validated. */
+		blob?: TranscriptBlob;
 	}
 ) {
 	if (args.items.length === 0) {
@@ -131,7 +134,7 @@ export async function recordCompletionTranscript(
 
 		if (!invocation) throw new Error('Missing tool invocation assignment.');
 
-		return [{ item: index, toolInvocationId: invocation.toolInvocationId }];
+		return [{ item: index, toolInvocationId: invocation.toolInvocationId, callId: item.callId }];
 	});
 
 	return await appendTranscriptPart(ctx, {
@@ -139,7 +142,7 @@ export async function recordCompletionTranscript(
 		sourceKey: completionSourceKey(args.runId, args.streamId),
 		kind: 'completion',
 		runId: args.runId,
-		completion: { items: args.items },
+		...(args.blob ? { blob: args.blob } : { completion: { items: args.items } }),
 		work: { ...args.work, toolInvocations }
 	});
 }
@@ -169,6 +172,8 @@ export async function recordToolTranscript(
 		runId: Id<'runs'>;
 		job: TranscriptToolJob;
 		preserveExistingDisplay?: boolean;
+		/** The uploaded `{ output }` of a completed job. */
+		blob?: TranscriptBlob;
 	}
 ): Promise<Doc<'threadTranscriptParts'> | null> {
 	if (!isSettledExecutorJobStatus(args.job.status) || args.job.payload === undefined) {
@@ -177,6 +182,7 @@ export async function recordToolTranscript(
 
 	const sourceKey = toolSourceKey(args.job.toolInvocationId, 'finished');
 	const tool = settledToolBody(args.job);
+	let blob = args.job.status === 'completed' ? args.blob : undefined;
 
 	let work: PersistedWork = args.job.sectionKey
 		? { ranges: [], sectionKey: args.job.sectionKey }
@@ -190,10 +196,15 @@ export async function recordToolTranscript(
 			)
 			.unique();
 
-		if (existing?.tool) tool.output = existing.tool.output;
+		if (existing?.tool) {
+			tool.output = existing.tool.output;
+			blob = existing.blob;
+		}
 
 		if (existing && args.job.sectionKey === undefined) work = existing.work;
 	}
+
+	if (blob || tool.output === undefined) delete tool.output;
 
 	const result = await appendTranscriptPart(ctx, {
 		threadId: args.threadId,
@@ -201,6 +212,7 @@ export async function recordToolTranscript(
 		kind: 'tool',
 		runId: args.runId,
 		tool,
+		blob,
 		work
 	});
 

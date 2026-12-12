@@ -115,6 +115,7 @@ import type * as subscriptions from "../subscriptions.js";
 import type * as threadTitles from "../threadTitles.js";
 import type * as threads from "../threads.js";
 import type * as transcript from "../transcript.js";
+import type * as transcriptBlobs from "../transcriptBlobs.js";
 import type * as uiPreferences from "../uiPreferences.js";
 import type * as usage from "../usage.js";
 import type * as usageRetention from "../usageRetention.js";
@@ -237,6 +238,7 @@ declare const fullApi: ApiFromModules<{
   threadTitles: typeof threadTitles;
   threads: typeof threads;
   transcript: typeof transcript;
+  transcriptBlobs: typeof transcriptBlobs;
   uiPreferences: typeof uiPreferences;
   usage: typeof usage;
   usageRetention: typeof usageRetention;

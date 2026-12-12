@@ -1,12 +1,10 @@
 use anyhow::Context;
 use convex::{FunctionResult, Value};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer};
 use sprocket_convex::{Client as ConvexRpcClient, RunStatus, Subscription, decode_function_result};
-use sprocket_transcript::{
-    LegacyWork, RemoteTranscriptState, TranscriptCompletionBody, TranscriptPart,
-    TranscriptPartKind, TranscriptPromptBody, TranscriptToolBody, parse_remote_page,
-};
+use sprocket_transcript::blobs::{self, EncodedBody, StoredPart};
+use sprocket_transcript::{RemoteTranscriptState, TranscriptPart, parse_remote_page};
 use std::collections::BTreeMap;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -22,70 +20,14 @@ const TRANSPORT_MAX_ATTEMPTS: usize = 3;
 const TRANSPORT_INITIAL_RETRY_DELAY: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PersistedTranscriptPart {
-    #[serde(deserialize_with = "sprocket_convex::deserialize_convex_u32")]
-    number: u32,
-    source_key: String,
-    kind: TranscriptPartKind,
-    run_id: String,
-    #[serde(default)]
-    work: LegacyWork,
-    #[serde(
-        rename = "_creationTime",
-        default,
-        deserialize_with = "deserialize_creation_time"
-    )]
-    created_at: Option<u64>,
-    #[serde(
-        default,
-        deserialize_with = "sprocket_transcript::deserialize_remote_prompt"
-    )]
-    prompt: Option<TranscriptPromptBody>,
-    completion: Option<TranscriptCompletionBody>,
-    tool: Option<TranscriptToolBody>,
-}
-
-#[derive(Debug, Deserialize)]
 pub(crate) struct PartsMutationResponse {
     pub(crate) accepted: bool,
-    pub(crate) parts: Vec<PersistedTranscriptPart>,
+    pub(crate) parts: Vec<StoredPart>,
 }
 
 #[derive(Deserialize)]
 struct CompletionMutationResponse {
-    parts: Vec<PersistedTranscriptPart>,
-}
-
-impl From<PersistedTranscriptPart> for TranscriptPart {
-    fn from(part: PersistedTranscriptPart) -> Self {
-        let mut local = Self {
-            number: part.number,
-            source_key: part.source_key,
-            kind: part.kind,
-            run_id: part.run_id,
-            created_at: part.created_at,
-            prompt: part.prompt,
-            completion: part.completion,
-            tool: part.tool,
-        };
-        part.work.move_tool_invocations(local.completion.as_mut());
-        local
-    }
-}
-
-fn deserialize_creation_time<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    Option::<f64>::deserialize(deserializer)?
-        .map(|value| {
-            if !value.is_finite() || value < 0.0 || value >= u64::MAX as f64 {
-                return Err(serde::de::Error::custom("invalid transcript creation time"));
-            }
-            Ok(value as u64)
-        })
-        .transpose()
+    parts: Vec<StoredPart>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
@@ -140,16 +82,57 @@ impl From<bool> for ClaimStatus {
 }
 
 impl RuntimeClient {
-    pub(crate) async fn record_parts(
+    pub(crate) async fn record_parts(&self, parts: impl IntoIterator<Item = StoredPart>) {
+        self.record_parts_with(parts, None).await;
+    }
+
+    /// Skips R2 parts other than `uploaded`. Those were recorded when written, and the host's
+    /// transcript sync downloads any that are missing.
+    pub(crate) async fn record_parts_with(
         &self,
-        parts: impl IntoIterator<Item = PersistedTranscriptPart>,
+        parts: impl IntoIterator<Item = StoredPart>,
+        uploaded: Option<&EncodedBody>,
     ) {
         let output = self
             .output
             .as_ref()
             .expect("run transcript writer is initialized");
-        let parts: Vec<_> = parts.into_iter().map(TranscriptPart::from).collect();
-        output.record_parts(&parts).await;
+        let mut recorded = Vec::new();
+        for stored in parts {
+            match blobs::with_known_body(stored, uploaded) {
+                Ok(Some(part)) => recorded.push(part),
+                Ok(None) => {}
+                Err(error) => tracing::warn!("could not record a transcript part: {error:#}"),
+            }
+        }
+        output.record_parts(&recorded).await;
+    }
+
+    /// Uploads a part body to R2. Returns `None` for a body that stays inline: a small one, or
+    /// one whose upload failed, so an R2 outage only costs Convex storage.
+    pub(crate) async fn upload_body(
+        &self,
+        run_id: &str,
+        body: serde_json::Map<String, serde_json::Value>,
+    ) -> Option<EncodedBody> {
+        let encoded = blobs::encode(body)?;
+        let mut args = self.run_args(run_id);
+        args.insert("blob".to_string(), blob_arg(&encoded.blob));
+        let uploaded = async {
+            let upload = self
+                .idempotent_mutation("transcriptBlobs:prepareUploadForRun", args)
+                .await?;
+            blobs::upload(upload, &encoded).await
+        };
+        match uploaded.await {
+            Ok(()) => Some(encoded),
+            Err(error) => {
+                tracing::warn!(
+                    "storing a transcript body inline after its upload failed: {error:#}"
+                );
+                None
+            }
+        }
     }
 
     pub(crate) fn with_execution_secret(&self, execution_secret: String) -> Self {
@@ -259,10 +242,19 @@ impl RuntimeClient {
         args.insert("start".into(), Value::Float64(f64::from(start)));
         args.insert("end".into(), Value::Float64(f64::from(end)));
         args.insert("order".into(), "desc".to_owned().into());
+        args.insert("blobs".into(), true.into());
         let value = self
             .query_json("transcript:getPartsPageForRun", args)
             .await?;
-        parse_remote_page(value, thread_id)
+        let parts = parse_remote_page(value, thread_id)?;
+        blobs::hydrate(parts, |sha256s| async move {
+            let mut args = self.run_args(run_id);
+            args.insert("threadId".into(), thread_id.to_owned().into());
+            args.insert("sha256s".into(), string_array(&sha256s));
+            self.mutation_json("transcriptBlobs:downloadUrlsForRun", args)
+                .await
+        })
+        .await
     }
 
     pub(crate) async fn file_url_for_run(
@@ -463,6 +455,12 @@ impl RuntimeClient {
     ) -> anyhow::Result<()> {
         let empty_completion = items.is_empty();
         items.iter_mut().for_each(redact_completion_item);
+        let uploaded = self
+            .upload_body(
+                run_id,
+                serde_json::Map::from_iter([("items".to_string(), items.clone().into())]),
+            )
+            .await;
         let mut args = self.run_args_with_claim(run_id, claim_id);
         args.insert("attemptSeq".to_string(), Value::Float64(attempt_seq as f64));
         args.insert(
@@ -474,6 +472,9 @@ impl RuntimeClient {
             "items".to_string(),
             Value::try_from(serde_json::Value::Array(items))?,
         );
+        if let Some(uploaded) = &uploaded {
+            args.insert("blob".to_string(), blob_arg(&uploaded.blob));
+        }
         if let Some(tokens) = context_tokens {
             args.insert(
                 "usage".to_string(),
@@ -486,7 +487,7 @@ impl RuntimeClient {
         if empty_completion && let Some(output) = &self.output {
             output.empty_completion();
         }
-        self.record_parts(parts).await;
+        self.record_parts_with(parts, uploaded.as_ref()).await;
         Ok(())
     }
 
@@ -792,6 +793,13 @@ impl RuntimeClient {
 
 fn string_array(ids: &[String]) -> Value {
     Value::Array(ids.iter().cloned().map(Value::from).collect())
+}
+
+pub(crate) fn blob_arg(blob: &blobs::TranscriptBlob) -> Value {
+    Value::Object(BTreeMap::from([
+        ("sha256".to_string(), blob.sha256.clone().into()),
+        ("size".to_string(), Value::Float64(blob.size as f64)),
+    ]))
 }
 
 #[cfg(test)]
