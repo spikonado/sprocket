@@ -176,12 +176,9 @@ jobs:
           # Cached build scripts embed Nix interpreter paths from flake.lock.
           prefix-key: v0-rust-${{ hashFiles('flake.lock') }}
 
-      # nextest runs test binaries in parallel but skips doctests.
       - name: Cargo test
         shell: 'nix develop ./sprocket-shell -c bash -e {0}'
-        run: |
-          cargo nextest run --locked --workspace
-          cargo test --locked --workspace --doc
+        run: cargo test --locked --workspace
 
   # The one check the ruleset requires. A skipped matrix job reports under its unexpanded name,
   # and jobs skipped because `changes` failed would pass on their own.
