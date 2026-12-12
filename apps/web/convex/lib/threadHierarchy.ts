@@ -76,6 +76,10 @@ export async function threadRoot(
 	return (await ancestorThreads(db, thread)).at(-1) ?? thread;
 }
 
+export async function treeSettled(db: DatabaseReader, thread: Doc<'threadRecords'>) {
+	return storedInbox(await threadRoot(db, thread)).state === 'settled';
+}
+
 export async function threadAncestryIds(
 	db: DatabaseReader,
 	thread: Doc<'threadRecords'>
