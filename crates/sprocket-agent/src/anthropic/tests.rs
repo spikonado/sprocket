@@ -45,6 +45,30 @@ fn requests_carry_instructions_summarized_thinking_and_claude_safe_tool_schemas(
 }
 
 #[test]
+fn effort_only_models_get_no_thinking_display() {
+    let wire = claude_messages(
+        AnthropicConfig::new("key"),
+        "claude-opus-4-5",
+        "Be brief.",
+        None,
+        None,
+    );
+    let mut request = CompletionRequest::new("next");
+    request.options = GenerationOptions::default().reasoning(Effort::High);
+    let Body::Bytes(bytes) = wire
+        .encode(request, Mode::Streaming)
+        .unwrap()
+        .request
+        .into_body()
+    else {
+        panic!("Messages uses JSON");
+    };
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body.get("thinking"), None);
+    assert_eq!(body["output_config"]["effort"], "high");
+}
+
+#[test]
 fn vertex_requests_name_the_model_and_version_where_vertex_reads_them() {
     let mut config = AnthropicConfig::new("").with_version(VERTEX_ANTHROPIC_VERSION);
     config.addressing = Addressing::Url;

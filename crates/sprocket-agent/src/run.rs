@@ -292,9 +292,8 @@ async fn finalize_provider_result(
             )
             .await
         }
+        // The caller logs the returned failure once, at a level chosen by `is_sprocket_run_fault`.
         AgentProviderResult::Failed { error } => {
-            tracing::warn!("model failed {run_id}: {error}");
-
             match finalize_run(
                 runtime,
                 run_id,

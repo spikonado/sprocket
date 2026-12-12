@@ -828,15 +828,19 @@ async fn refresh_rejects_a_different_returned_identity() {
             3600,
         ),
     );
+    // Saving the disconnect fails too, which must not hide it behind a storage error.
+    *fixture.service.persist_failure_after.lock().unwrap() = Some(1);
     let error = fixture
         .service
         .for_user("user-a".into())
         .credential()
         .await
         .err()
-        .unwrap()
-        .to_string();
-    assert!(error.contains("another identity"), "{error}");
+        .unwrap();
+    assert!(
+        error.is::<sprocket_agent::ChatGptSessionDisconnected>(),
+        "an unsafe refresh must be reported, not passed off as an expired session: {error:#}"
+    );
     let stored = stored_account(&fixture.service, "user-a", "connection-1").await;
     assert!(
         stored.tokens.is_none(),

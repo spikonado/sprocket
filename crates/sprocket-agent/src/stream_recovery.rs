@@ -114,6 +114,7 @@ fn is_provider_kind(kind: &ErrorKind) -> bool {
     matches!(
         kind,
         ErrorKind::Http
+            | ErrorKind::Json
             | ErrorKind::Request
             | ErrorKind::Response
             | ErrorKind::Provider

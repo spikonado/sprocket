@@ -49,7 +49,7 @@ describe('Conversation notices', () => {
 			expect(screen.queryByRole('status')).toBeNull();
 			act(() => vi.advanceTimersByTime(2_000));
 			expect(screen.getByRole('status').textContent).toContain(
-				'Conversation history is still loading. You can send a prompt while it loads.'
+				'Loading history. You can send a prompt meanwhile.'
 			);
 			view.rerender(composer(notices({ syncing: true, reconnecting: true })));
 			expect(screen.getAllByRole('status')).toHaveLength(1);
@@ -59,9 +59,7 @@ describe('Conversation notices', () => {
 			act(() => vi.advanceTimersByTime(1_999));
 			expect(screen.queryByRole('status')).toBeNull();
 			act(() => vi.advanceTimersByTime(1));
-			expect(screen.getByRole('status').textContent).toContain(
-				'Conversation history is still loading.'
-			);
+			expect(screen.getByRole('status').textContent).toContain('Loading history.');
 			view.rerender(composer(notices()));
 			expect(screen.queryByRole('status')).toBeNull();
 		} finally {
@@ -89,15 +87,11 @@ describe('Conversation notices', () => {
 			act(() => vi.advanceTimersByTime(1_999));
 			expect(screen.queryByRole('status')).toBeNull();
 			act(() => vi.advanceTimersByTime(1));
-			expect(screen.getByRole('status').textContent).toContain(
-				'Conversation history is still loading.'
-			);
+			expect(screen.getByRole('status').textContent).toContain('Loading history.');
 			view.rerender(composer(notices({ syncing: true }, 'other-thread')));
 			expect(screen.queryByRole('status')).toBeNull();
 			act(() => vi.advanceTimersByTime(2_000));
-			expect(screen.getByRole('status').textContent).toContain(
-				'Conversation history is still loading.'
-			);
+			expect(screen.getByRole('status').textContent).toContain('Loading history.');
 		} finally {
 			view.unmount();
 			vi.useRealTimers();
@@ -111,22 +105,36 @@ describe('Conversation notices', () => {
 			)
 		);
 
-		const group = screen.getByRole('group', { name: 'Message composer' });
-		expect(within(group).getAllByRole('alert')).toHaveLength(2);
-		expect(within(group).getByRole('status').textContent).toContain(
-			'Reconnecting to conversation history.'
+		const region = screen.getByRole('region', { name: 'Conversation notices' });
+		expect(within(region).getAllByRole('alert')).toHaveLength(2);
+		expect(within(region).getByRole('status').textContent).toContain(
+			'Reconnecting to conversation history'
 		);
-		expect(within(group).getByRole('combobox')).not.toBeNull();
+		expect(within(region).queryByRole('combobox')).toBeNull();
 
 		view.rerender(composer(notices()));
-		expect(within(group).queryByRole('alert')).toBeNull();
-		expect(within(group).queryByRole('status')).toBeNull();
+		expect(within(region).queryByRole('alert')).toBeNull();
+		expect(within(region).queryByRole('status')).toBeNull();
 	});
 
-	it('deduplicates a launch failure also reported by the run', () => {
-		render(composer(notices({ error: usageLimit, runError: usageLimit })));
+	it('deduplicates a launch failure and keeps it dismissed until it recurs', () => {
+		const view = render(composer(notices({ error: usageLimit, runError: usageLimit })));
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
 		expect(screen.getByRole('alert').textContent).toContain(usageLimit);
+
+		fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+		expect(screen.queryByRole('alert')).toBeNull();
+		view.rerender(composer(notices({ error: usageLimit, runError: usageLimit })));
+		expect(screen.queryByRole('alert')).toBeNull();
+		view.rerender(composer(notices({ runError: 'Agent stream ended without a final response.' })));
+		expect(screen.getByRole('alert').textContent).toContain(
+			'Agent stream ended without a final response.'
+		);
+
+		fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+		view.rerender(composer(notices()));
+		view.rerender(composer(notices({ runError: 'Agent stream ended without a final response.' })));
+		expect(screen.getAllByRole('alert')).toHaveLength(1);
 	});
 
 	it('keeps catalog recovery in the notice and disables retry while loading', () => {
@@ -141,21 +149,19 @@ describe('Conversation notices', () => {
 		expect(screen.getByRole('button', { name: 'Retrying…' })).toHaveProperty('disabled', true);
 	});
 
-	it('formats BYOK provider errors with specific titles, clickable links, and provider settings action', () => {
+	it('shows a provider failure as its message with a button to open provider settings', () => {
 		const openSettings = vi.fn();
 		render(
 			composer(
 				notices({
-					runError:
-						'OpenAI API: Incorrect API key provided. Update your credentials in Settings > Providers.',
+					runError: 'No enabled provider offers this model.',
 					onOpenProviderSettings: openSettings
 				})
 			)
 		);
 		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain('Authentication failed');
-		expect(within(alert).queryByRole('link', { name: 'Learn more' })).toBeNull();
-		fireEvent.click(within(alert).getByRole('button', { name: 'Open provider settings' }));
+		expect(alert.textContent).toContain('No enabled provider offers this model.');
+		fireEvent.click(within(alert).getByRole('button', { name: 'Open settings' }));
 		expect(openSettings).toHaveBeenCalledOnce();
 	});
 
@@ -169,7 +175,6 @@ describe('Conversation notices', () => {
 			)
 		);
 		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain('Every provider failed');
 		expect(within(alert).getAllByRole('listitem')).toHaveLength(2);
 
 		const link = within(alert).getByRole('link', {
@@ -177,8 +182,5 @@ describe('Conversation notices', () => {
 		});
 
 		expect(link.getAttribute('href')).toBe('https://platform.openai.com/account/billing');
-		expect(within(alert).getByRole('link', { name: 'Learn more' }).getAttribute('href')).toBe(
-			'https://usesprocket.dev/docs/use/models-and-providers#providers'
-		);
 	});
 });

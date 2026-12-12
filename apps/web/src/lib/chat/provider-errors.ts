@@ -22,12 +22,25 @@ export type ProviderFailureEntry = {
 
 export type FormattedRunError = {
 	category: RunErrorCategory;
-	title: string;
-	tone: 'error' | 'warning';
 	message: string;
 	entries?: ProviderFailureEntry[];
-	showProviderSettingsAction: boolean;
-	showDocsLink: boolean;
+	action: RunErrorAction | null;
+};
+
+/** What the user can do about a failure: fix their providers, or read about them. */
+export type RunErrorAction = 'provider_settings' | 'provider_docs';
+
+const CATEGORY_ACTIONS: Record<RunErrorCategory, RunErrorAction | null> = {
+	authentication: 'provider_settings',
+	billing: 'provider_settings',
+	rate_limit: 'provider_settings',
+	permission: 'provider_settings',
+	model_unavailable: 'provider_settings',
+	all_providers_failed: 'provider_settings',
+	unavailable: 'provider_docs',
+	context_length: null,
+	content_policy: null,
+	generic: null
 };
 
 export type MessageSegment =
@@ -144,7 +157,10 @@ function extractJsonErrorMessage(raw: string): ExtractedJsonError | null {
 			return codeCandidate ? { message: '', code: codeCandidate } : null;
 		}
 
-		return { message: redactKeys(messageCandidate.trim()), code: codeCandidate };
+		return {
+			message: redactKeys(messageCandidate.trim()),
+			code: codeCandidate
+		};
 	} catch {
 		return null;
 	}
@@ -213,7 +229,7 @@ function classifyMessage(
 
 	if (
 		status === 401 ||
-		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(not valid|invalid|rejected|expired|leaked)|invalid credentials|rejected your credentials|update your credentials in settings|rejected the subscription token|isn't signed in|not connected|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
+		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(not valid|invalid|rejected|expired|leaked)|invalid credentials|rejected your credentials|update your credentials in settings|rejected the subscription token|isn't signed in|not connected|reconnect|connection changed|cannot refresh yet|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
 			combined
 		)
 	) {
@@ -257,7 +273,7 @@ function classifyMessage(
 
 	if (
 		status === 404 ||
-		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve/i.test(
+		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve|no enabled provider offers/i.test(
 			combined
 		)
 	) {
@@ -329,101 +345,16 @@ export function formatRunError(raw: string): FormattedRunError {
 	if (multi) {
 		return {
 			category: 'all_providers_failed',
-			title: 'Every provider failed',
-			tone: 'error',
-			message: raw.trim(),
+			message: 'Every provider failed.',
 			entries: multi,
-			showProviderSettingsAction: true,
-			showDocsLink: true
+			action: CATEGORY_ACTIONS.all_providers_failed
 		};
 	}
 
 	const { message, status, code } = unwrapRawProviderError(raw);
 	const category = classifyMessage(message, status, code);
 
-	switch (category) {
-		case 'authentication':
-			return {
-				category,
-				title: 'Authentication failed',
-				tone: 'error',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: false
-			};
-		case 'billing':
-			return {
-				category,
-				title: 'Billing or credit limit reached',
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: true
-			};
-		case 'rate_limit':
-			return {
-				category,
-				title: /usage limit/i.test(message) ? 'Usage limit reached' : 'Rate limit reached',
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: true
-			};
-		case 'permission':
-			return {
-				category,
-				title: 'Access denied',
-				tone: 'error',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: false
-			};
-		case 'model_unavailable':
-			return {
-				category,
-				title: 'Model unavailable',
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: true,
-				showDocsLink: false
-			};
-		case 'context_length':
-			return {
-				category,
-				title: 'Context limit exceeded',
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: false
-			};
-		case 'content_policy':
-			return {
-				category,
-				title: 'Blocked by content filter',
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: false
-			};
-		case 'unavailable':
-			return {
-				category,
-				title: 'Provider temporarily unavailable',
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: true
-			};
-		case 'generic':
-			return {
-				category,
-				title: "Run couldn't continue",
-				tone: 'warning',
-				message,
-				showProviderSettingsAction: false,
-				showDocsLink: false
-			};
-	}
+	return { category, message, action: CATEGORY_ACTIONS[category] };
 }
 
 const URL_PATTERN = /https:\/\/[^\s<>()]+/g;
