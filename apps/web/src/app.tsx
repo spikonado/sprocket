@@ -2663,6 +2663,7 @@ export default function App({
 								artifactContents={artifactContents}
 								onDeleteArtifact={deleteArtifact}
 								browserApi={localApi}
+								browserSession={currentThreadId}
 								filesApi={localApi}
 								loading={artifactList.loading}
 								error={artifactList.error}
