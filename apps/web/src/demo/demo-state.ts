@@ -196,10 +196,15 @@ export class DemoState implements Store<number> {
 	}
 
 	#inboxState(thread: Thread): InboxState {
+		const stored = storedInbox(thread).state;
+
+		// Fixture playback on open isn't a new run, so it doesn't wake a snoozed thread.
+		if (stored === 'snoozed') return stored;
+
 		const working =
 			thread.status === 'running' || this.treeSummary(thread._id).workingDescendantCount > 0;
 
-		return working ? 'working' : storedInbox(thread).state;
+		return working ? 'working' : stored;
 	}
 
 	children(threadId: string): Thread[] {
