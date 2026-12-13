@@ -125,10 +125,23 @@ it('subscribes only to the requested continuation and keeps both pages for navig
 	);
 
 	const input = { ...openInbox, repositoryKeys: ['zeta', 'alpha', 'zeta'], search: ' rover ' };
+	let previewHasMore = true;
 
-	const { result, rerender } = renderHook((props) => useThreadInbox(props, overview, query), {
-		initialProps: { ...input, openSections: CLOSED_INBOX_SECTIONS }
-	});
+	const shrinkingOverview: InboxOverviewHook = (options) => {
+		const result = overview(options);
+
+		return result.status === 'success'
+			? {
+					...result,
+					data: result.data.map((page) => ({ ...page, canLoadMore: previewHasMore }))
+				}
+			: result;
+	};
+
+	const { result, rerender } = renderHook(
+		(props) => useThreadInbox(props, shrinkingOverview, query),
+		{ initialProps: { ...input, openSections: CLOSED_INBOX_SECTIONS } }
+	);
 
 	const requests = () =>
 		query.mock.calls.map(([call]) => call.args).filter((args) => args !== 'skip');
@@ -140,6 +153,9 @@ it('subscribes only to the requested continuation and keeps both pages for navig
 	expect(requests()).toEqual([
 		{ section: 'unsettled', repositoryKeys: ['alpha', 'zeta'], query: 'rover' }
 	]);
+	expect(result.current.sections[0].rows).toEqual([threadRecord(), next]);
+	previewHasMore = false;
+	rerender(input);
 	expect(result.current.sections[0].rows).toEqual([threadRecord(), next]);
 	act(() => result.current.sections[0].loadMore());
 	expect(loadMore).toHaveBeenCalledOnce();

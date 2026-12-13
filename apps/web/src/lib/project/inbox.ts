@@ -58,11 +58,11 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 		overview.status === 'success' ? overview.data.find((page) => page.state === state) : undefined;
 
 	const [moreScope, setMoreScope] = useState<string | null>(null);
-	const paginating = visible && !!scope && scope === moreScope && !!first?.canLoadMore;
+	const paginating = visible && !!scope && scope === moreScope;
 
 	useEffect(() => {
-		if (moreScope !== scope || !visible || !first?.canLoadMore) setMoreScope(null);
-	}, [moreScope, scope, visible, first?.canLoadMore]);
+		if (moreScope !== scope || !visible) setMoreScope(null);
+	}, [moreScope, scope, visible]);
 
 	// Let one paginated query own the whole section. A moving preview boundary must not
 	// reset loaded pages or splice two different live rankings together.
