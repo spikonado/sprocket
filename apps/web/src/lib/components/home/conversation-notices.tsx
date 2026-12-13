@@ -138,14 +138,14 @@ function RunErrorNotice({
 			<Button variant="outline" className={ACTION_CLASS} onclick={onOpenProviderSettings}>
 				Open settings
 			</Button>
-		) : formatted.action === 'provider_docs' ? (
+		) : formatted.action === 'troubleshooting' ? (
 			<Button
 				variant="outline"
 				className={ACTION_CLASS}
-				href="https://usesprocket.dev/docs/use/models-and-providers#providers"
+				href="https://usesprocket.dev/docs/troubleshooting#provider-errors"
 				newTab
 			>
-				Learn more
+				Troubleshoot
 			</Button>
 		) : undefined;
 

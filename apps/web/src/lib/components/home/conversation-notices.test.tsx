@@ -176,6 +176,9 @@ describe('Conversation notices', () => {
 		);
 		const alert = screen.getByRole('alert');
 		expect(within(alert).getAllByRole('listitem')).toHaveLength(2);
+		expect(within(alert).getByRole('link', { name: 'Troubleshoot' }).getAttribute('href')).toBe(
+			'https://usesprocket.dev/docs/troubleshooting#provider-errors'
+		);
 
 		const link = within(alert).getByRole('link', {
 			name: 'https://platform.openai.com/account/billing'

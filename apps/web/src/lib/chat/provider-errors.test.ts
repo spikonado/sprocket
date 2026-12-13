@@ -24,7 +24,7 @@ describe('formatRunError', () => {
 			],
 			['Google Vertex AI: Permission denied on resource project.', 'permission'],
 			['OpenRouter: No endpoints found for this model.', 'model_unavailable'],
-			['No enabled provider offers this model.', 'model_unavailable'],
+			['No enabled provider offers this model.', 'no_enabled_provider'],
 			['Anthropic API: prompt is too long: 210000 tokens > 200000 maximum', 'context_length'],
 			['The model response was blocked by a content filter.', 'content_policy'],
 			[

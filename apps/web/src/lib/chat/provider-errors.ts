@@ -7,6 +7,7 @@ export type RunErrorCategory =
 	| 'billing'
 	| 'rate_limit'
 	| 'permission'
+	| 'no_enabled_provider'
 	| 'model_unavailable'
 	| 'context_length'
 	| 'content_policy'
@@ -27,17 +28,17 @@ export type FormattedRunError = {
 	action: RunErrorAction | null;
 };
 
-/** What the user can do about a failure: fix their providers, or read about them. */
-export type RunErrorAction = 'provider_settings' | 'provider_docs';
+export type RunErrorAction = 'provider_settings' | 'troubleshooting';
 
 const CATEGORY_ACTIONS: Record<RunErrorCategory, RunErrorAction | null> = {
 	authentication: 'provider_settings',
-	billing: 'provider_settings',
-	rate_limit: 'provider_settings',
-	permission: 'provider_settings',
-	model_unavailable: 'provider_settings',
-	all_providers_failed: 'provider_settings',
-	unavailable: 'provider_docs',
+	no_enabled_provider: 'provider_settings',
+	billing: 'troubleshooting',
+	rate_limit: 'troubleshooting',
+	permission: 'troubleshooting',
+	model_unavailable: 'troubleshooting',
+	all_providers_failed: 'troubleshooting',
+	unavailable: 'troubleshooting',
 	context_length: null,
 	content_policy: null,
 	generic: null
@@ -271,9 +272,11 @@ function classifyMessage(
 		return 'context_length';
 	}
 
+	if (/no enabled provider offers/i.test(combined)) return 'no_enabled_provider';
+
 	if (
 		status === 404 ||
-		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve|no enabled provider offers/i.test(
+		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve/i.test(
 			combined
 		)
 	) {
