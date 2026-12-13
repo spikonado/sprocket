@@ -204,6 +204,7 @@ describe('cloud artifacts', () => {
 
 	it('uses revision CAS for explicit edits and automatic sync', async () => {
 		const { asUser, repositoryKey, auth } = await seedActiveRun();
+
 		const created = await asUser.mutation(api.artifacts.addArtifact, {
 			...auth,
 			...fields,
