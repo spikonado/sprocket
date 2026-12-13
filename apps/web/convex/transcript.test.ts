@@ -14,7 +14,8 @@ import {
 	readTranscriptState,
 	seedOwnedThread,
 	toolTranscriptAssignment,
-	type ConvexTestInstance
+	type ConvexTestInstance,
+	startRun
 } from './test.setup';
 
 describe('numbered transcript parts', () => {
@@ -26,7 +27,7 @@ describe('numbered transcript parts', () => {
 		const { runId } = await createQueuedRun(t, asUser, threadId, 'canonical', executionSecret);
 		const base = { runId, claimId, executionSecret };
 
-		await asUser.mutation(api.agentRuntime.start, base);
+		await startRun(t, base);
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, { ...base, attemptSeq: 1 });
 
 		const call = {
@@ -145,7 +146,7 @@ describe('numbered transcript parts', () => {
 		const { runId } = await createQueuedRun(t, asUser, threadId, 'legacy', executionSecret);
 		const base = { runId, claimId: 'legacy-claim', executionSecret };
 
-		await asUser.mutation(api.agentRuntime.start, base);
+		await startRun(t, base);
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, { ...base, attemptSeq: 1 });
 
 		const legacyCall = { type: 'tool-call' as const, callId: 'call', name: 'exec_cmd', input: {} };
@@ -183,7 +184,7 @@ describe('numbered transcript parts', () => {
 		const completionBlob = { sha256: 'a'.repeat(64), size: 4096 };
 		const resultBlob = { sha256: 'b'.repeat(64), size: 8192 };
 
-		await asUser.mutation(api.agentRuntime.start, base);
+		await startRun(t, base);
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, { ...base, attemptSeq: 1 });
 
 		const call = {
@@ -294,6 +295,11 @@ describe('numbered transcript parts', () => {
 		);
 
 		expect(retry.runId).toBe(first.runId);
+		await startRun(t, {
+			runId: first.runId,
+			claimId: 'claim-prompt',
+			executionSecret: 'transcript-prompt-secret'
+		});
 
 		const state = await readTranscriptState(asUser, threadId);
 		expect(state.totalParts).toBe(1);
@@ -320,11 +326,7 @@ describe('numbered transcript parts', () => {
 			'Write code'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-complete',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-complete', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-complete',
@@ -404,11 +406,7 @@ describe('numbered transcript parts', () => {
 			'Design enclosure'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-deep',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-deep', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-deep',
@@ -481,11 +479,7 @@ describe('numbered transcript parts', () => {
 			'Write code'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-empty-reasoning',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-empty-reasoning', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-empty-reasoning',
@@ -556,11 +550,7 @@ describe('numbered transcript parts', () => {
 			'Hello'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-no-begin',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-no-begin', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-no-begin',
@@ -617,11 +607,7 @@ describe('numbered transcript parts', () => {
 			'Use a tool'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-tool-order',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-tool-order', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-tool-order',
@@ -756,7 +742,7 @@ describe('numbered transcript parts', () => {
 			'Use a tool'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, { claimId, runId, executionSecret });
+		await startRun(t, { claimId, runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId,
@@ -821,11 +807,7 @@ describe('numbered transcript parts', () => {
 			'Use a tool'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-tool-cancel',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-tool-cancel', runId, executionSecret });
 
 		const { jobId } = await asUser.mutation(api.agentRuntime.beginToolJob, {
 			claimId: 'claim-tool-cancel',
@@ -843,7 +825,6 @@ describe('numbered transcript parts', () => {
 			runId,
 			expectedStatus: 'running',
 			expectedClaimId: 'claim-tool-cancel',
-			text: '',
 			status: 'cancelled',
 			executionSecret
 		});
@@ -899,11 +880,7 @@ describe('numbered transcript parts', () => {
 				'List artifacts'
 			);
 
-			await asUser.mutation(api.agentRuntime.start, {
-				claimId: 'claim-artifact',
-				runId,
-				executionSecret
-			});
+			await startRun(t, { claimId: 'claim-artifact', runId, executionSecret });
 			const assignment = toolTranscriptAssignment(runId, 'claim-artifact');
 
 			const { jobId } = await asUser.mutation(api.agentRuntime.beginToolJob, {
@@ -990,7 +967,7 @@ describe('numbered transcript parts', () => {
 		);
 
 		const auth = { runId, claimId: 'legacy-artifact', executionSecret };
-		await asUser.mutation(api.agentRuntime.start, auth);
+		await startRun(t, auth);
 
 		const { jobId } = await t.run(async (ctx) => {
 			const run = await ctx.db.get('runs', runId);
@@ -1037,11 +1014,7 @@ describe('numbered transcript parts', () => {
 			'Use one tool'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-exact-tool',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-exact-tool', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-exact-tool',
@@ -1101,14 +1074,9 @@ describe('numbered transcript parts', () => {
 			'Fail please'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-fail',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-fail', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: 'partial',
 			status: 'failed',
 			lastError: 'boom',
 			executionSecret
@@ -1133,11 +1101,7 @@ describe('numbered transcript parts', () => {
 			'Keep going'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-continue',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-continue', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-continue',
@@ -1162,7 +1126,6 @@ describe('numbered transcript parts', () => {
 		});
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId,
-			text: '',
 			status: 'failed',
 			lastError: 'boom',
 			executionSecret
@@ -1204,11 +1167,7 @@ describe('numbered transcript parts', () => {
 			'Keep this prompt visible'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
-			claimId: 'claim-keep-history',
-			runId,
-			executionSecret
-		});
+		await startRun(t, { claimId: 'claim-keep-history', runId, executionSecret });
 		await asUser.mutation(api.agentRuntime.registerCompletionAttempt, {
 			runId,
 			claimId: 'claim-keep-history',
@@ -1235,8 +1194,7 @@ describe('numbered transcript parts', () => {
 			claimId: 'claim-keep-history',
 			executionSecret,
 			summary: 'Covered work is done.',
-			completionAttemptSeq: 2,
-			beforePrompt: false
+			completionAttemptSeq: 2
 		});
 		expect(await asUser.query(api.transcript.getState, { threadId })).toMatchObject({
 			totalParts: 2,
@@ -1479,6 +1437,8 @@ describe('transcript attachment identity', () => {
 			fileIds: [fileId],
 			executionSecret
 		});
+
+		await startRun(t, { runId, claimId: 'claim-attachment', executionSecret });
 
 		const page = await readTranscriptRange(asUser, threadId, 0, 1);
 		expect(page.parts[0]?.prompt?.imageUploads).toEqual([

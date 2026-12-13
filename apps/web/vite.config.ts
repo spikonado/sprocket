@@ -83,7 +83,6 @@ export default defineConfig({
 		server: {
 			deps: {
 				inline: [
-					'@convex-dev/rate-limiter',
 					'@exalabs/convex-exa',
 					'@convex-dev/migrations',
 					'@convex-dev/aggregate',

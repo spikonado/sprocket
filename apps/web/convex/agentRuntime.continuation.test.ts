@@ -7,8 +7,10 @@ import {
 	createQueuedRun,
 	initConvexTest,
 	insertQueuedRun,
+	knownProviders,
 	readTranscriptRange,
-	seedOwnedThread
+	seedOwnedThread,
+	startRun
 } from './test.setup';
 
 describe('new-run continuation', { timeout: 30_000 }, () => {
@@ -16,9 +18,9 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const parent = await createQueuedRun(t, asUser, threadId, 'sub-parent', 'parent-secret');
+		await startRun(t, { runId: parent.runId, claimId: 'parent', executionSecret: 'parent-secret' });
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: parent.runId,
-			text: '',
 			status: 'failed',
 			lastError: 'boom',
 			executionSecret: 'parent-secret'
@@ -40,7 +42,6 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 
 		const created = await insertQueuedRun(t, asUser, args);
 		expect(created).toMatchObject({ created: true, runId: expect.any(String) });
-		expect(created.promptPart).toBeUndefined();
 		expect(created.runId).not.toBe(parent.runId);
 
 		const again = await insertQueuedRun(t, asUser, args);
@@ -66,6 +67,7 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 		]);
 
 		const context = await asUser.query(api.agentRuntime.getContext, {
+			knownProviders,
 			runId: created.runId,
 			executionSecret: 'continue-secret'
 		});
@@ -86,9 +88,10 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 			'parent-secret'
 		);
 
+		await startRun(t, { runId: parent.runId, claimId: 'parent', executionSecret: 'parent-secret' });
+
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: parent.runId,
-			text: '',
 			status: 'completed',
 			executionSecret: 'parent-secret'
 		});
@@ -111,29 +114,29 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 		};
 
 		const created = await insertQueuedRun(t, asUser, args);
-		expect(created).toMatchObject({
-			created: true,
-			promptPart: {
-				kind: 'prompt',
-				prompt: { text: args.prompt }
-			}
-		});
+		expect(created.created).toBe(true);
 		expect(await t.run(async (ctx) => ctx.db.get('runs', created.runId))).toMatchObject({
-			continuationOfRunId: parent.runId
+			continuationOfRunId: parent.runId,
+			pendingPrompt: { text: args.prompt }
 		});
 		expect(
 			await asUser.query(api.agentRuntime.getContext, {
+				knownProviders,
 				runId: created.runId,
 				executionSecret: args.executionSecret
 			})
-		).toMatchObject({ prompt: args.prompt });
+		).toMatchObject({ pendingPrompt: { text: args.prompt } });
 
 		await expect(insertQueuedRun(t, asUser, args)).resolves.toMatchObject({
 			created: false,
-			runId: created.runId,
-			promptPart: { prompt: { text: args.prompt } }
+			runId: created.runId
 		});
 
+		await startRun(t, {
+			runId: created.runId,
+			claimId: 'continuation',
+			executionSecret: args.executionSecret
+		});
 		const parts = await readTranscriptRange(asUser, threadId, 0, 2);
 		expect(parts.parts.map((part) => [part.runId, part.prompt?.text])).toEqual([
 			[parent.runId, 'Do the thing'],
@@ -159,15 +162,14 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: active.runId,
-			text: '',
 			status: 'completed',
 			executionSecret: 'active-secret'
 		});
 
 		const failed = await createQueuedRun(t, asUser, threadId, 'sub-failed', 'failed-secret');
+		await startRun(t, { runId: failed.runId, claimId: 'failed', executionSecret: 'failed-secret' });
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: failed.runId,
-			text: '',
 			status: 'failed',
 			lastError: 'boom',
 			executionSecret: 'failed-secret'
@@ -183,7 +185,6 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: first.runId,
-			text: '',
 			status: 'cancelled',
 			executionSecret: 'continue-first-secret'
 		});
@@ -202,9 +203,9 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t);
 		const parent = await createQueuedRun(t, asUser, threadId, 'sub-race-parent', 'race-parent');
+		await startRun(t, { runId: parent.runId, claimId: 'parent', executionSecret: 'race-parent' });
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: parent.runId,
-			text: '',
 			status: 'cancelled',
 			executionSecret: 'race-parent'
 		});
@@ -240,7 +241,7 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 			'abandoned-continue'
 		);
 
-		await asUser.mutation(api.agentRuntime.start, {
+		await startRun(t, {
 			claimId: 'claim-abandoned-continue',
 			runId: abandoned.runId,
 			executionSecret: 'abandoned-continue'
@@ -282,9 +283,14 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 			'cleanup-parent'
 		);
 
+		await startRun(t, {
+			runId: parent.runId,
+			claimId: 'parent',
+			executionSecret: 'cleanup-parent'
+		});
+
 		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 			runId: parent.runId,
-			text: '',
 			status: 'failed',
 			lastError: 'boom',
 			executionSecret: 'cleanup-parent'
@@ -293,7 +299,6 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 		const args = {
 			submissionId: 'sub-cleanup-continue',
 			threadId,
-			prompt: '',
 			selectedModel: 'gpt-5.6-sol' as const,
 			completionProvider: 'spikonado' as const,
 			reasoningEffort: 'medium' as const,
@@ -302,6 +307,7 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 
 		const created = await insertQueuedRun(t, asUser, {
 			...args,
+			prompt: '',
 			executionSecret: 'cleanup-continue',
 			continuationOfRunId: parent.runId
 		});
@@ -309,9 +315,7 @@ describe('new-run continuation', { timeout: 30_000 }, () => {
 		await expect(
 			t.mutation(api.agentRuntime.finalizeFailedStart, {
 				...args,
-				storageIds: [],
 				executionSecret: 'cleanup-continue',
-				text: 'Run failed before the model started.',
 				lastError: 'startup timed out'
 			})
 		).resolves.toBe('finalized');

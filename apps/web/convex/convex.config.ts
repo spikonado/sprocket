@@ -1,6 +1,5 @@
 import { defineApp } from 'convex/server';
 import { v } from 'convex/values';
-import rateLimiter from '@convex-dev/rate-limiter/convex.config';
 import migrations from '@convex-dev/migrations/convex.config';
 import exa from '@exalabs/convex-exa/convex.config';
 import workpool from '@convex-dev/workpool/convex.config';
@@ -38,8 +37,6 @@ app.use(posthog, {
 		POSTHOG_HOST: 'https://eu.i.posthog.com'
 	}
 });
-
-app.use(rateLimiter);
 
 app.use(migrations);
 

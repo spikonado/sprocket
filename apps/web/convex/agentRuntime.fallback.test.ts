@@ -4,7 +4,9 @@ import {
 	emptyCompletionAssignments,
 	initConvexTest,
 	insertQueuedRun,
-	seedOwnedThread
+	knownProviders,
+	seedOwnedThread,
+	startRun
 } from './test.setup';
 
 describe('provider fallback', () => {
@@ -26,7 +28,7 @@ describe('provider fallback', () => {
 
 		const { runId } = await insertQueuedRun(t, asUser, request);
 
-		await asUser.mutation(api.agentRuntime.start, { runId, claimId: 'claim', executionSecret });
+		await startRun(t, { runId, claimId: 'claim', executionSecret });
 
 		await expect(
 			asUser.mutation(api.agentRuntime.fallBackToProvider, {
@@ -56,7 +58,12 @@ describe('provider fallback', () => {
 			})
 		).resolves.toBe(true);
 
-		const context = await asUser.query(api.agentRuntime.getContext, { runId, executionSecret });
+		const context = await asUser.query(api.agentRuntime.getContext, {
+			knownProviders,
+			runId,
+			executionSecret
+		});
+
 		const thread = await t.run(async (ctx) => ctx.db.get('threadRecords', threadId));
 
 		const settings = {
@@ -177,14 +184,14 @@ describe('provider fallback', () => {
 		});
 
 		expect(
-			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
+			await asUser.query(api.agentRuntime.getContext, {
+				knownProviders,
+				runId: nextRunId,
+				executionSecret
+			})
 		).not.toHaveProperty('providerHandoff');
 
-		await asUser.mutation(api.agentRuntime.start, {
-			runId: nextRunId,
-			claimId: 'next-claim',
-			executionSecret
-		});
+		await startRun(t, { runId: nextRunId, claimId: 'next-claim', executionSecret });
 		await asUser.mutation(api.agentRuntime.fallBackToProvider, {
 			runId: nextRunId,
 			claimId: 'next-claim',
@@ -192,7 +199,11 @@ describe('provider fallback', () => {
 			completionProvider: 'spikonado'
 		});
 		expect(
-			await asUser.query(api.agentRuntime.getContext, { runId: nextRunId, executionSecret })
+			await asUser.query(api.agentRuntime.getContext, {
+				knownProviders,
+				runId: nextRunId,
+				executionSecret
+			})
 		).toMatchObject({
 			providerHandoff: {
 				completionProvider: 'openai',
@@ -226,12 +237,13 @@ describe('provider fallback', () => {
 			prompt: 'Delegate'
 		});
 
-		const context = await asUser.query(api.agentRuntime.getContext, { runId, executionSecret });
-
-		expect(context.providerPreferences).toEqual({
-			enabledProviders: ['chatgpt', 'openai'],
-			restrictSubagentsToProvider: false
+		const context = await asUser.query(api.agentRuntime.getContext, {
+			knownProviders,
+			runId,
+			executionSecret
 		});
+
+		expect(context.providerPreferences).toEqual({ enabledProviders: ['chatgpt', 'openai'] });
 		expect(
 			(
 				await asUser.query(api.agentRuntime.getContext, {

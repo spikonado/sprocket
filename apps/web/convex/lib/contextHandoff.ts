@@ -2,42 +2,15 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import type { Infer } from 'convex/values';
 import type { vProviderHandoff } from '@convex/lib/docs';
-import {
-	getOrCreateTranscriptState,
-	getPromptPart,
-	getTranscriptState
-} from '@convex/lib/transcriptParts';
+import { getOrCreateTranscriptState, getTranscriptState } from '@convex/lib/transcriptParts';
 
-export const EMPTY_CONTEXT_PREFIX_THROUGH_PART_NUMBER = -1;
-
-type TranscriptContext = Pick<
-	Doc<'threadTranscriptStates'>,
-	| 'contextSummary'
-	| 'contextSummaryPartCount'
-	| 'contextSummaryHandoffKey'
-	| 'reasoningStrippedThroughPartNumber'
->;
-
-export function transcriptContext(
-	state: Doc<'threadTranscriptStates'> | null,
-	thread: Doc<'threadRecords'> | null
-): TranscriptContext {
-	return {
-		contextSummary: state?.contextSummary ?? thread?.contextSummary,
-		contextSummaryPartCount: state?.contextSummaryPartCount ?? thread?.contextSummaryPartCount,
-		contextSummaryHandoffKey: state?.contextSummaryHandoffKey ?? thread?.contextSummaryHandoffKey,
-		reasoningStrippedThroughPartNumber:
-			state?.reasoningStrippedThroughPartNumber ?? thread?.reasoningStrippedThroughPartNumber
-	};
-}
-
-export async function stripReasoningThrough(
+export async function stripRunReasoning(
 	ctx: MutationCtx,
-	thread: Doc<'threadRecords'>,
-	throughPartNumber: number
+	run: Pick<Doc<'runs'>, '_id' | 'threadId'>
 ): Promise<void> {
-	const state = await getOrCreateTranscriptState(ctx, thread._id);
-	const stripped = transcriptContext(state, thread).reasoningStrippedThroughPartNumber ?? -1;
+	const state = await getOrCreateTranscriptState(ctx, run.threadId);
+	const throughPartNumber = (await handoffPartCount(ctx, state, run._id)) - 1;
+	const stripped = state.reasoningStrippedThroughPartNumber ?? -1;
 
 	if (throughPartNumber <= stripped) return;
 
@@ -50,74 +23,35 @@ export function contextHandoffKey(runId: Id<'runs'>, claimId: string, attemptSeq
 	return `${runId}:${claimId}:${attemptSeq}`;
 }
 
-async function partNumberForRun(
-	ctx: QueryCtx | MutationCtx,
-	threadId: Id<'threadRecords'>,
-	runId: Id<'runs'>,
-	order: 'asc' | 'desc'
-): Promise<number | undefined> {
+export async function handoffPartCount(
+	ctx: QueryCtx,
+	state: Doc<'threadTranscriptStates'>,
+	runId: Id<'runs'>
+): Promise<number> {
 	const part = await ctx.db
 		.query('threadTranscriptParts')
 		.withIndex('by_threadId_and_runId_and_number', (query) =>
-			query.eq('threadId', threadId).eq('runId', runId)
+			query.eq('threadId', state.threadId).eq('runId', runId)
 		)
-		.order(order)
+		.order('desc')
 		.first();
 
-	return part?.number;
+	return part ? part.number + 1 : state.totalParts;
 }
 
-async function lastTranscriptPartNumber(
-	ctx: QueryCtx | MutationCtx,
-	threadId: Id<'threadRecords'>
-): Promise<number> {
-	const state = await getTranscriptState(ctx, threadId);
-
-	if (!state || state.totalParts <= 0) return EMPTY_CONTEXT_PREFIX_THROUGH_PART_NUMBER;
-
-	return state.totalParts - 1;
-}
-
-export async function throughPartNumberForHandoff(
-	ctx: QueryCtx | MutationCtx,
-	args: { threadId: Id<'threadRecords'>; runId: Id<'runs'>; beforePrompt: boolean }
-): Promise<number> {
-	if (args.beforePrompt) {
-		const promptPart = await getPromptPart(ctx, args.threadId, args.runId);
-
-		if (promptPart) return promptPart.number - 1;
-		const firstRunPart = await partNumberForRun(ctx, args.threadId, args.runId, 'asc');
-
-		if (firstRunPart !== undefined) return firstRunPart - 1;
-	} else {
-		const lastRunPart = await partNumberForRun(ctx, args.threadId, args.runId, 'desc');
-
-		if (lastRunPart !== undefined) return lastRunPart;
-	}
-
-	return await lastTranscriptPartNumber(ctx, args.threadId);
-}
-
-export function existingContextSummaryPartCount(context: TranscriptContext): number | undefined {
-	if (context.contextSummary !== undefined && context.contextSummaryPartCount === undefined) {
+export function transcriptHistoryFromNumber(state: Doc<'threadTranscriptStates'> | null): number {
+	if (state?.contextSummary !== undefined && state.contextSummaryPartCount === undefined) {
 		throw new Error('Conversation context is missing its history cutoff.');
 	}
 
-	return context.contextSummaryPartCount;
-}
-
-export function transcriptHistoryFromNumber(context: TranscriptContext): number {
-	return existingContextSummaryPartCount(context) ?? 0;
+	return state?.contextSummaryPartCount ?? 0;
 }
 
 export async function getProviderHandoff(
 	ctx: QueryCtx | MutationCtx,
 	run: Doc<'runs'>
 ): Promise<Infer<typeof vProviderHandoff> | undefined> {
-	const context = transcriptContext(
-		await getTranscriptState(ctx, run.threadId),
-		await ctx.db.get('threadRecords', run.threadId)
-	);
+	const state = await getTranscriptState(ctx, run.threadId);
 
 	const completions = ctx.db
 		.query('threadTranscriptParts')
@@ -125,7 +59,7 @@ export async function getProviderHandoff(
 			query
 				.eq('threadId', run.threadId)
 				.eq('kind', 'completion')
-				.gte('number', transcriptHistoryFromNumber(context))
+				.gte('number', transcriptHistoryFromNumber(state))
 		)
 		.order('desc');
 
@@ -135,13 +69,9 @@ export async function getProviderHandoff(
 
 		if (!source) throw new Error('Conversation completion run not found.');
 
-		const completionProvider =
-			source.lastCompletionProvider ?? source.completionProvider ?? 'spikonado';
+		const completionProvider = source.lastCompletionProvider ?? source.completionProvider;
 
-		if (
-			completionProvider === (run.completionProvider ?? 'spikonado') &&
-			source.selectedModel === run.selectedModel
-		)
+		if (completionProvider === run.completionProvider && source.selectedModel === run.selectedModel)
 			return undefined;
 
 		return {

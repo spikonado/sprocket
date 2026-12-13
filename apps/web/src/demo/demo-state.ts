@@ -141,6 +141,7 @@ export class DemoState implements Store<number> {
 			const record: Thread = {
 				_id: fixtureId<'threadRecords'>(thread.id),
 				_creationTime: lastMessageAt,
+				completionProvider: 'spikonado',
 				userId: USER_ID,
 				status: isWorking(run) ? 'running' : 'completed',
 				repositoryKey,
@@ -430,6 +431,7 @@ export class DemoState implements Store<number> {
 			record: {
 				_id: id,
 				_creationTime: now,
+				completionProvider: 'spikonado',
 				userId: USER_ID,
 				status: 'queued',
 				repositoryKey,

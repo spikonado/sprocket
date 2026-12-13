@@ -58,7 +58,6 @@ import type * as lib_imageUploads from "../lib/imageUploads.js";
 import type * as lib_inboxState from "../lib/inboxState.js";
 import type * as lib_json from "../lib/json.js";
 import type * as lib_legacyTranscriptWork from "../lib/legacyTranscriptWork.js";
-import type * as lib_legacyUsage from "../lib/legacyUsage.js";
 import type * as lib_machineRuns from "../lib/machineRuns.js";
 import type * as lib_mcpOAuth from "../lib/mcpOAuth.js";
 import type * as lib_models from "../lib/models.js";
@@ -181,7 +180,6 @@ declare const fullApi: ApiFromModules<{
   "lib/inboxState": typeof lib_inboxState;
   "lib/json": typeof lib_json;
   "lib/legacyTranscriptWork": typeof lib_legacyTranscriptWork;
-  "lib/legacyUsage": typeof lib_legacyUsage;
   "lib/machineRuns": typeof lib_machineRuns;
   "lib/mcpOAuth": typeof lib_mcpOAuth;
   "lib/models": typeof lib_models;
@@ -277,7 +275,6 @@ export declare const internal: FilterApi<
 export declare const components: {
   exa: import("@exalabs/convex-exa/_generated/component.js").ComponentApi<"exa">;
   posthog: import("@posthog/convex/_generated/component.js").ComponentApi<"posthog">;
-  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
   migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
   webSearchWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"webSearchWorkpool">;
 };

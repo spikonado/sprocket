@@ -8,13 +8,6 @@ export const vProviderOrderEntry = v.object({
 
 export type ProviderOrderEntry = Infer<typeof vProviderOrderEntry>;
 
-/** Released clients omit `knownProviders` and reject any provider outside this list. */
-export const releasedClientProviders: readonly CompletionProvider[] = [
-	'spikonado',
-	'openai',
-	'chatgpt'
-];
-
 export const builtInProvider: CompletionProvider = 'spikonado';
 
 export const defaultProviderOrder: readonly ProviderOrderEntry[] = [

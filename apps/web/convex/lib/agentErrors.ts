@@ -6,16 +6,11 @@ import type { Infer } from 'convex/values';
 
 export type AgentErrorCode = keyof typeof agentErrorMessages;
 
-export function agentError(code: AgentErrorCode): ConvexError<string> {
-	return new ConvexError(agentErrorMessages[code]);
+export function agentError(code: AgentErrorCode): ConvexError<{ code: string; message: string }> {
+	return new ConvexError({ code, message: agentErrorMessages[code] });
 }
 
 export const RUN_NO_LONGER_ACTIVE = agentErrorMessages.RUN_NO_LONGER_ACTIVE;
-
-export const TOOL_NO_LONGER_SUPPORTED = 'This tool is no longer supported.';
-
-export const PAYMENTS_MOVED_TO_AGENTCARD =
-	'Payments moved to Agentcard. Update Sprocket to buy things.';
 
 export function retiredCloudRequest(): never {
 	throw new ConvexError('Update Sprocket to scrape pages and parse documents in the cloud.');

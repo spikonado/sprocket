@@ -15,6 +15,7 @@ function threadRecord(): Doc<'threadRecords'> & { serviceTier: string; fastMode:
 	return {
 		_id: fixtureId<'threadRecords'>('thread-1'),
 		_creationTime: 1,
+		completionProvider: 'spikonado',
 		userId: 'user-a',
 		repositoryKey: 'alpha',
 		selectedModel: 'model',

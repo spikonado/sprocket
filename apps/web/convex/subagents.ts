@@ -40,11 +40,7 @@ import { getRunWithExecution, latestRunForThread } from '@convex/lib/runExecutio
 import { transcriptStateResult } from '@convex/transcript';
 import { assertDescendantThreadAccess, listDirectChildrenPage } from '@convex/lib/threadHierarchy';
 import { threadSettings } from '@convex/lib/threadListing';
-import {
-	getPromptPart,
-	loadTranscriptPartsPage,
-	withInlineBodies
-} from '@convex/lib/transcriptParts';
+import { loadTranscriptPartsPage, withInlineBodies } from '@convex/lib/transcriptParts';
 import {
 	isRunFinalStatus,
 	vCompletionProvider,
@@ -86,7 +82,7 @@ export const recoverSubmission = mutation({
 		submissionId: v.string(),
 		childExecutionSecret: v.string()
 	},
-	returns: v.union(v.null(), vCreatedSubagentRun.extend({ prompt: v.string() })),
+	returns: v.union(v.null(), vCreatedSubagentRun),
 	handler: async (ctx, args) => {
 		try {
 			const caller = await requireLiveCallerRun(ctx, args);
@@ -101,12 +97,7 @@ export const recoverSubmission = mutation({
 				throw agentError('SUBMISSION_OWNED_BY_ANOTHER_EXECUTOR');
 			}
 
-			const prompt = (await getPromptPart(ctx, run.threadId, run._id))?.prompt?.text ?? '';
-
-			return {
-				...createdSubagentRun(run),
-				prompt
-			};
+			return createdSubagentRun(run);
 		} catch (error) {
 			throw toAgentToolConvexError(error instanceof Error ? error : new Error(String(error)));
 		}
@@ -237,7 +228,6 @@ export const createOrSend = mutation({
 				machineId: callerRun.machineId,
 				continuationOfRunId,
 				executionSecret: args.childExecutionSecret,
-				deferPrompt: args.deferPrompt,
 				taskDeadlineAt: timeoutMs === undefined ? undefined : Date.now() + timeoutMs
 			});
 
@@ -544,7 +534,7 @@ export const threadMonitorInfo = mutation({
 			const thread = await assertDescendantThreadAccess(ctx.db, callerRun, args.threadId);
 			const pending = await actionablePendingQuestionsForThread(ctx.db, thread._id);
 			const latest = await monitoredRun(ctx.db, thread._id, args.targetRunId);
-			const transcript = await transcriptStateResult(ctx, thread._id, thread);
+			const transcript = await transcriptStateResult(ctx, thread._id);
 			const pendingQuestions = pending.map(toAgentQuestionSnapshot);
 
 			return {

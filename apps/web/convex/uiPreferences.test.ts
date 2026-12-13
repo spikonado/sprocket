@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { api } from '@convex/_generated/api';
-import { initConvexTest } from './test.setup';
+import { initConvexTest, knownProviders } from './test.setup';
 
 describe('theme preferences', () => {
 	it.each([
 		['automaticThreadTitles', api.uiPreferences.setAutomaticThreadTitles],
 		['automaticAgentContinuation', api.uiPreferences.setAutomaticAgentContinuation],
-		['restrictSubagentsToProvider', api.uiPreferences.setRestrictSubagentsToProvider],
 		['restrictSubagentsToParentModel', api.uiPreferences.setRestrictSubagentsToParentModel],
 		['coAuthorCommits', api.uiPreferences.setCoAuthorCommits],
 		['autoPullCheckouts', api.uiPreferences.setAutoPullCheckouts]
@@ -63,7 +62,9 @@ describe('theme preferences', () => {
 
 	it('enables only Spikonado until the user enables more providers', async () => {
 		const alice = initConvexTest().withIdentity({ subject: 'alice' });
-		expect(await alice.query(api.uiPreferences.getMyEnabledProviders, {})).toEqual(['spikonado']);
+		expect(await alice.query(api.uiPreferences.getMyEnabledProviders, { knownProviders })).toEqual([
+			'spikonado'
+		]);
 		expect(
 			await alice.query(api.uiPreferences.getMyEnabledProviders, {
 				knownProviders: ['spikonado', 'claude', 'anthropic', 'vercel', 'openrouter']
@@ -78,7 +79,7 @@ describe('theme preferences', () => {
 			]
 		});
 
-		expect(await alice.query(api.uiPreferences.getMyEnabledProviders, {})).toEqual([
+		expect(await alice.query(api.uiPreferences.getMyEnabledProviders, { knownProviders })).toEqual([
 			'chatgpt',
 			'openai'
 		]);

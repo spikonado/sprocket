@@ -2,7 +2,6 @@ import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import { posthog } from '@convex/lib/analytics';
 import { billingWindow } from '@convex/lib/billingWindows';
 import { drawCredits, remainingCredits, spendableGrants } from '@convex/lib/credits';
-import { legacyUsage } from '@convex/lib/legacyUsage';
 import { resolvePlan, type Plan, type SubscriptionTier } from '@convex/lib/tiers';
 
 const SECOND = 1_000;
@@ -20,7 +19,7 @@ export async function readUsage(ctx: QueryCtx, userId: string, plan: Plan, now: 
 		)
 		.unique();
 
-	const used = row?.used ?? (await legacyUsage(ctx, userId, window.start, plan.legacyQuotaResetAt));
+	const used = row?.used ?? 0;
 
 	return { window, row, used };
 }
