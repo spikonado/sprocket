@@ -24,7 +24,6 @@ export type Plan = {
 	label: string;
 	limits: Pick<Doc<'tiers'>, 'storageBytes'> & { modelUsage: number };
 	subscription: (PaidSubscription & PaidTerm) | null;
-	legacyQuotaResetAt: number | undefined;
 };
 
 export async function getTierRow(ctx: QueryCtx, tierId: string): Promise<Doc<'tiers'> | null> {
@@ -114,8 +113,7 @@ export async function resolvePlan(ctx: QueryCtx, userId: string, now: number): P
 	if (user?.grantedTier) {
 		return {
 			...(await planForTier(ctx, user.grantedTier)),
-			subscription: null,
-			legacyQuotaResetAt: undefined
+			subscription: null
 		};
 	}
 
@@ -138,18 +136,12 @@ export async function resolvePlan(ctx: QueryCtx, userId: string, now: number): P
 	if (best) {
 		return {
 			...(await planForTier(ctx, best.row.tierId, best.row)),
-			subscription: best.subscription,
-			legacyQuotaResetAt: best.subscription.quotaResetAt
+			subscription: best.subscription
 		};
 	}
 
-	const legacyResets = rows.flatMap((row) =>
-		row.quotaResetAt === undefined ? [] : [row.quotaResetAt]
-	);
-
 	return {
 		...(await planForTier(ctx, 'free')),
-		subscription: null,
-		legacyQuotaResetAt: legacyResets.length ? Math.max(...legacyResets) : undefined
+		subscription: null
 	};
 }

@@ -65,6 +65,7 @@ function thread(settled = false, status: ThreadStatus = 'completed') {
 	const record: Thread = {
 		_id: fixtureId<'threadRecords'>('thread'),
 		_creationTime: 1,
+		completionProvider: 'spikonado',
 		userId: 'alice',
 		repositoryKey: 'repo',
 		selectedModel: 'model',

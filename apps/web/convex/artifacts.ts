@@ -9,11 +9,10 @@ import {
 	artifactContent,
 	artifactContents,
 	artifactMetadata,
-	retiredArtifactFields,
 	vArtifactMetadata,
 	writeArtifactContent
 } from '@convex/lib/artifactContents';
-import { MAX_FILE_NAME_LENGTH, vLegacyArtifactType } from '@convex/lib/validators';
+import { MAX_FILE_NAME_LENGTH } from '@convex/lib/validators';
 import { registryState, bumpRegistry } from '@convex/lib/artifactRegistry';
 import { ownsActiveRunClaim } from '@convex/lib/runLease';
 import { agentError, toAgentToolConvexError } from '@convex/lib/agentErrors';
@@ -28,29 +27,10 @@ const MAX_METADATA_BATCH_SIZE = 8;
 
 const vArtifactMutationResult = v.object({ artifactId: v.id('artifacts') });
 
-// Released clients require `type` on stored artifacts and send `contentType`.
-const vProjectArtifact = vArtifactMetadata.extend({
-	content: v.string(),
-	scope: v.literal('project'),
-	type: vLegacyArtifactType
-});
+const vProjectArtifact = vArtifactMetadata.extend({ content: v.string() });
 
 async function withContent(ctx: QueryCtx, artifact: Doc<'artifacts'>) {
-	const extension = /\.([^.]+)$/.exec(artifact.title)?.[1]?.toLowerCase();
-
-	const type =
-		extension === 'html' || extension === 'htm'
-			? ('html' as const)
-			: extension === 'jsx'
-				? ('react' as const)
-				: ('markdown' as const);
-
-	return {
-		...artifactMetadata(artifact),
-		content: await artifactContent(ctx, artifact),
-		scope: 'project' as const,
-		type
-	};
+	return { ...artifactMetadata(artifact), content: await artifactContent(ctx, artifact) };
 }
 
 function utf8ByteLength(value: string): number {
@@ -209,7 +189,6 @@ async function writeArtifactFields(
 
 	await writeArtifactContent(ctx, artifact, fields.content);
 	await ctx.db.patch('artifacts', artifact._id, {
-		...retiredArtifactFields,
 		title: fields.title,
 		revision: artifact.revision + 1,
 		updatedAt: Date.now()
@@ -225,8 +204,7 @@ export const addArtifact = mutation({
 		registrationId: v.string(),
 		content: v.string(),
 		title: v.string(),
-		sourcePath: v.optional(v.string()),
-		contentType: v.optional(vLegacyArtifactType)
+		sourcePath: v.optional(v.string())
 	},
 	returns: vArtifactMutationResult,
 	handler: async (ctx, args) => {
@@ -294,8 +272,7 @@ export const editArtifact = mutation({
 		expectedRevision: v.number(),
 		content: v.string(),
 		title: v.string(),
-		sourcePath: v.optional(v.union(v.string(), v.null())),
-		contentType: v.optional(vLegacyArtifactType)
+		sourcePath: v.optional(v.union(v.string(), v.null()))
 	},
 	returns: vArtifactMutationResult,
 	handler: async (ctx, args) => {

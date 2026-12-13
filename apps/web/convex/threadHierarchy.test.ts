@@ -31,6 +31,7 @@ async function child(
 			title,
 			selectedModel: parent.selectedModel,
 			reasoningEffort: parent.reasoningEffort,
+			completionProvider: parent.completionProvider,
 			fastMode: parent.fastMode,
 			lastMessageAt: parent.lastMessageAt
 		});
@@ -79,6 +80,7 @@ describe('thread hierarchy', () => {
 					executionSecretHash: 'test-secret',
 					selectedModel: 'gpt-5.6-sol',
 					reasoningEffort: 'high',
+					completionProvider: 'spikonado',
 					fastMode: false
 				})
 			)
@@ -132,7 +134,8 @@ describe('thread hierarchy', () => {
 				threadId: root.threadId,
 				descendantCount: 1,
 				activeDescendantCount: 0,
-				workingDescendantCount: 0
+				workingDescendantCount: 0,
+				waitingDescendantCount: 0
 			});
 		});
 		await child(t, branch.threadId, 'running-child', 'running');
@@ -180,6 +183,7 @@ describe('thread hierarchy', () => {
 							executionSecretHash: 'fixture',
 							selectedModel: record.selectedModel,
 							reasoningEffort: record.reasoningEffort,
+							completionProvider: record.completionProvider,
 							fastMode: record.fastMode
 						};
 
@@ -333,6 +337,7 @@ describe('thread hierarchy', () => {
 					executionSecretHash: 'fixture',
 					selectedModel: thread.selectedModel,
 					reasoningEffort: thread.reasoningEffort,
+					completionProvider: thread.completionProvider,
 					fastMode: thread.fastMode
 				})
 			);
@@ -445,6 +450,7 @@ describe('thread hierarchy', () => {
 							executionSecretHash: 'fixture',
 							selectedModel: thread.selectedModel,
 							reasoningEffort: thread.reasoningEffort,
+							completionProvider: thread.completionProvider,
 							fastMode: thread.fastMode
 						})
 					)
@@ -516,6 +522,7 @@ describe('thread hierarchy', () => {
 					executionSecretHash: 'fixture',
 					selectedModel: 'gpt-5.6-sol',
 					reasoningEffort: 'high',
+					completionProvider: 'spikonado',
 					fastMode: false
 				})
 			);

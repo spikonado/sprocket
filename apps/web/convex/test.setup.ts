@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 
-import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import migrationsTest from '@convex-dev/migrations/test';
 import exaTest from '@exalabs/convex-exa/test';
 import workpoolTest from '@convex-dev/workpool/test';
@@ -258,9 +257,10 @@ export const emptyCompletionAssignments = {
 	sections: []
 };
 
+export const knownProviders: CompletionProvider[] = ['spikonado', 'openai', 'chatgpt'];
+
 export function initConvexTest(): ConvexTestInstance {
 	const t = convexTest({ schema, modules, transactionLimits: true });
-	rateLimiterTest.register(t);
 	migrationsTest.register(t);
 	exaTest.register(t);
 	workpoolTest.register(t, 'webSearchWorkpool');
@@ -331,6 +331,7 @@ export async function seedThreadRecord(
 			status: 'completed',
 			repositoryKey,
 			selectedModel: 'gpt-5.6-sol',
+			completionProvider: 'spikonado',
 			reasoningEffort: 'medium',
 			serviceTier: 'standard',
 			lastMessageAt: Date.now(),
@@ -344,6 +345,7 @@ export async function seedThreadRecord(
 			status: 'completed',
 			executionSecretHash: 'fixture',
 			selectedModel: 'gpt-5.6-sol',
+			completionProvider: 'spikonado',
 			reasoningEffort: 'medium',
 			serviceTier: 'standard',
 			completedAt: Date.now()
@@ -386,7 +388,6 @@ export async function insertQueuedRun(
 		machineId?: string;
 		continuationOfRunId?: Id<'runs'>;
 		automaticRecovery?: boolean;
-		deferPrompt?: boolean;
 	}
 ) {
 	const thread = await readThread(asUser, args.threadId);
@@ -410,8 +411,6 @@ export async function insertQueuedRun(
 
 	if (args.automaticRecovery) request.automaticRecovery = true;
 
-	if (args.deferPrompt) request.deferPrompt = true;
-
 	return await t.mutation(internal.agentRuntime.insertGatewayRun, request);
 }
 
@@ -423,12 +422,17 @@ export async function createQueuedRun(
 	executionSecret: string,
 	prompt = 'Do the thing'
 ) {
-	return await insertQueuedRun(t, asUser, {
-		threadId,
-		submissionId,
-		executionSecret,
-		prompt
-	});
+	return await insertQueuedRun(t, asUser, { threadId, submissionId, executionSecret, prompt });
+}
+
+export async function startRun(
+	t: ConvexTestInstance,
+	claim: { runId: Id<'runs'>; claimId: string; executionSecret: string }
+) {
+	const started = await t.mutation(api.agentRuntime.start, claim);
+	await t.mutation(api.agentRuntime.beginRun, { ...claim, workspaceContext: [] });
+
+	return started;
 }
 
 export async function seedStartedWebJob(
@@ -453,11 +457,7 @@ export async function seedStartedWebJob(
 		options.prompt ?? 'Search'
 	);
 
-	await asUser.mutation(api.agentRuntime.start, {
-		runId: created.runId,
-		claimId,
-		executionSecret: options.executionSecret
-	});
+	await startRun(t, { runId: created.runId, claimId, executionSecret: options.executionSecret });
 
 	const job = await asUser.mutation(api.agentRuntime.beginToolJob, {
 		runId: created.runId,

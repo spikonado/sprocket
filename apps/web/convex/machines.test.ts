@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { api } from '@convex/_generated/api';
 import { RUN_ABANDONED_BY_MACHINE } from '@convex/lib/agentErrors';
 import { MACHINE_ONLINE_THRESHOLD_MS } from '@convex/lib/machineRuns';
@@ -70,7 +69,7 @@ describe('machines', () => {
 		for (const mutation of [api.machines.heartbeatProcess, api.machines.endProcess]) {
 			await expect(
 				asUser.mutation(mutation, { machineId: machine.machineId, processId: 'process-a' })
-			).rejects.toMatchObject({ data: agentErrorMessages.MACHINE_NOT_ACTIVE });
+			).rejects.toMatchObject({ data: { code: 'MACHINE_NOT_ACTIVE' } });
 		}
 
 		await expect(
@@ -158,13 +157,13 @@ describe('machines', () => {
 				machineId: machine.machineId,
 				processId: 'process-a'
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.MACHINE_NOT_ACTIVE });
+		).rejects.toMatchObject({ data: { code: 'MACHINE_NOT_ACTIVE' } });
 		await expect(
 			asUser.mutation(api.machines.heartbeatProcess, {
 				machineId: machine.machineId,
 				processId: 'wrong'
 			})
-		).rejects.toMatchObject({ data: agentErrorMessages.MACHINE_NOT_ACTIVE });
+		).rejects.toMatchObject({ data: { code: 'MACHINE_NOT_ACTIVE' } });
 		await expect(
 			asUser.mutation(api.machines.heartbeatProcess, {
 				machineId: machine.machineId,
@@ -198,7 +197,7 @@ describe('machines', () => {
 			online: false
 		});
 		await expect(asUser.mutation(api.machines.heartbeatProcess, processArgs)).rejects.toMatchObject(
-			{ data: agentErrorMessages.MACHINE_NOT_ACTIVE }
+			{ data: { code: 'MACHINE_NOT_ACTIVE' } }
 		);
 	});
 

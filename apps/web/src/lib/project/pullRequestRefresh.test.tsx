@@ -25,6 +25,7 @@ function thread(id: string, pullRequests: LinkedPullRequest[]): Doc<'threadRecor
 	return {
 		_id: fixtureId<'threadRecords'>(id),
 		_creationTime: 1,
+		completionProvider: 'spikonado',
 		userId: 'user-a',
 		repositoryKey: 'github.com/acme/widgets',
 		selectedModel: 'model',

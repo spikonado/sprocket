@@ -9,7 +9,6 @@ import {
 	assertValidProviderOrder,
 	builtInProvider,
 	enabledProviders,
-	releasedClientProviders,
 	resolveProviderOrder,
 	vProviderOrderEntry,
 	withoutProvider,
@@ -139,16 +138,6 @@ export const removeProvider = mutation({
 	}
 });
 
-export const setRestrictSubagentsToProvider = mutation({
-	args: { enabled: v.boolean() },
-	returns: v.null(),
-	handler: async (ctx, args) => {
-		await savePreferences(ctx, { restrictSubagentsToProvider: args.enabled });
-
-		return null;
-	}
-});
-
 export const setRestrictSubagentsToParentModel = mutation({
 	args: { enabled: v.boolean() },
 	returns: v.null(),
@@ -180,15 +169,12 @@ export const getMyProviderOrder = query({
 });
 
 export const getMyEnabledProviders = query({
-	args: { knownProviders: v.optional(v.array(vCompletionProvider)) },
+	args: { knownProviders: v.array(vCompletionProvider) },
 	returns: v.array(vCompletionProvider),
 	handler: async (ctx, args) => {
 		const preferences = await getUiPreferences(ctx.db, await getUserId(ctx));
 
-		return enabledProviders(
-			preferences?.providerOrder,
-			args.knownProviders ?? releasedClientProviders
-		);
+		return enabledProviders(preferences?.providerOrder, args.knownProviders);
 	}
 });
 

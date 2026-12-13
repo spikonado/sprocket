@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import agentErrorMessages from '@convex/lib/agentErrorCodes.json';
 import { credentialName } from '@convex/lib/workosVault';
 import { api, internal } from './_generated/api';
 import {
@@ -383,7 +382,7 @@ describe('remote MCP servers', () => {
 			);
 
 			await expect(issue('process-b')).rejects.toMatchObject({
-				data: agentErrorMessages.MACHINE_NOT_ACTIVE
+				data: { code: 'MACHINE_NOT_ACTIVE' }
 			});
 			await expect(issue()).rejects.toMatchObject({ data: { code: 'needs_auth' } });
 			expect(await asUser.query(api.mcpServers.listMine, {})).toMatchObject([

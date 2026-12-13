@@ -8,12 +8,13 @@ import {
 	readTranscriptRange,
 	seedOwnedThread,
 	settledFields,
-	tickPastLastCommit
+	tickPastLastCommit,
+	startRun
 } from './test.setup';
 
 afterEach(() => vi.useRealTimers());
 
-async function setup() {
+async function setup({ start = true } = {}) {
 	const t = initConvexTest();
 	const { asUser, threadId } = await seedOwnedThread(t);
 	const machineId = 'recovery-machine';
@@ -36,6 +37,10 @@ async function setup() {
 		prompt: 'Build it',
 		machineId
 	});
+
+	if (start) {
+		await startRun(t, { runId, executionSecret: 'run-secret', claimId: 'interrupted-agent' });
+	}
 
 	const queryArgs = { submissionId, machineId };
 
@@ -132,20 +137,6 @@ describe('automatic run recovery', () => {
 		expect(manual.runId).not.toBe(runId);
 	});
 
-	it("treats a released host's prefixed submission ID as automatic recovery", async () => {
-		const { t, asUser, recoveryArgs, abandon } = await setup();
-		await abandon();
-		await asUser.mutation(api.uiPreferences.setAutomaticAgentContinuation, { enabled: false });
-
-		await expect(
-			insertQueuedRun(t, asUser, {
-				...recoveryArgs,
-				automaticRecovery: undefined,
-				submissionId: 'automatic-recovery:recovery-next'
-			})
-		).rejects.toThrow('This run cannot recover automatically.');
-	});
-
 	it('hands recovery ownership to a manual continuation on another machine', async () => {
 		const { t, asUser, threadId, runId, queryArgs, recoveryArgs, abandon } = await setup();
 		await abandon();
@@ -172,7 +163,6 @@ describe('automatic run recovery', () => {
 		});
 
 		expect(continuation.created).toBe(true);
-		expect(continuation.promptPart).toBeUndefined();
 		expect(await asUser.query(api.runRecovery.state, queryArgs)).toEqual({ state: 'discard' });
 		await expect(insertQueuedRun(t, asUser, recoveryArgs)).rejects.toThrow();
 
@@ -201,13 +191,9 @@ describe('automatic run recovery', () => {
 
 	it('recovers a lease-expired run once without replaying the prompt', async () => {
 		vi.useFakeTimers();
-		const { t, asUser, threadId, runId, queryArgs, recoveryArgs } = await setup();
+		const { t, asUser, threadId, runId, queryArgs, recoveryArgs } = await setup({ start: false });
 		tickPastLastCommit();
-		await asUser.mutation(api.agentRuntime.start, {
-			runId,
-			executionSecret: 'run-secret',
-			claimId: 'stalled-agent'
-		});
+		await startRun(t, { runId, executionSecret: 'run-secret', claimId: 'stalled-agent' });
 		expect(await asUser.query(api.runRecovery.state, queryArgs)).toEqual({ state: 'pending' });
 		await vi.advanceTimersByTimeAsync(RUN_CLAIM_LEASE_DURATION_MS);
 		await t.finishInProgressScheduledFunctions();
@@ -227,7 +213,9 @@ describe('automatic run recovery', () => {
 			appVersion: 'test'
 		});
 		const continuation = await insertQueuedRun(t, asUser, recoveryArgs);
-		expect(continuation.promptPart).toBeUndefined();
+		expect(
+			(await t.run((ctx) => ctx.db.get('runs', continuation.runId)))?.pendingPrompt
+		).toBeUndefined();
 		expect(await insertQueuedRun(t, asUser, recoveryArgs)).toMatchObject({
 			created: false,
 			runId: continuation.runId
@@ -270,7 +258,6 @@ describe('automatic run recovery', () => {
 			await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
 				runId,
 				executionSecret: 'run-secret',
-				text: '',
 				status,
 				lastError: 'provider failure'
 			});
