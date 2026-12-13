@@ -111,7 +111,7 @@ describe('thread inbox', () => {
 	});
 
 	it.each([undefined, 'rover'])(
-		'continues a section across projects without repeating the overview (query: %s)',
+		'previews a section in the same order as its full list across projects (query: %s)',
 		async (query) => {
 			const t = initConvexTest();
 			const { asUser, subject } = await seedOwnedThread(t);
@@ -145,27 +145,13 @@ describe('thread inbox', () => {
 			expect(first.rows).toEqual(all.page.slice(0, 10));
 			expect(first.canLoadMore).toBe(true);
 
-			const more = (cursor: string | null) =>
-				asUser.query(api.inbox.list, {
-					...args,
-					section,
-					after: first.continueCursor!,
-					paginationOpts: { numItems: 3, cursor }
-				});
-
-			const second = await more(null);
-			expect(second.page).toEqual(all.page.slice(10, 13));
-			const last = await more(second.continueCursor);
-			expect(last.page).toEqual(all.page.slice(13));
-			expect(last.isDone).toBe(true);
-
 			await t.run(async (ctx) => {
 				for (const row of all.page.slice(10)) {
 					await ctx.db.patch('threadRecords', row._id, settledFields(1));
 				}
 			});
 
-			expect(await preview()).toMatchObject({ canLoadMore: false, continueCursor: null });
+			expect(await preview()).toMatchObject({ canLoadMore: false });
 		}
 	);
 

@@ -997,17 +997,36 @@ function ThreadTreeRow({
 							{thread.title ?? 'New thread'}
 						</button>
 					)}
-					<span className="inbox-row-model">
-						{model ? (
-							<>
-								<ProviderLogo provider={model.provider} className="size-3.5 shrink-0" />
-								<span className="truncate">{model.label}</span>
-							</>
-						) : (
-							<span className="truncate">Unknown model</span>
+					<div className="inbox-row-footer">
+						{descendantCount > 0 && !renaming && (
+							<button
+								className="inbox-subagents"
+								type="button"
+								aria-expanded={expanded}
+								aria-label={`${expanded ? 'Collapse' : 'Expand'} subagents of ${thread.title ?? 'thread'}${subagentSummary ? `: ${subagentSummary}` : ''}`}
+								data-ph-capture-attribute-action="toggle_subagents"
+								onClick={() => {
+									if (expanded) expansion.collapse(thread._id);
+									else expansion.expand(thread._id);
+								}}
+							>
+								{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+								<span
+									className={cn('inbox-row-subagents truncate', {
+										'inbox-working': workingCount > 0
+									})}
+								>
+									{subagentSummary}
+								</span>
+							</button>
 						)}
 						<LinkedPullRequests pullRequests={thread.pullRequests ?? []} />
-					</span>
+						{model && (
+							<span role="img" aria-label={model.label} className="shrink-0">
+								<ProviderLogo provider={model.provider} className="size-3.5" />
+							</span>
+						)}
+					</div>
 				</div>
 				{!renaming && isRoot && (
 					<div className="inbox-row-actions">
@@ -1065,29 +1084,6 @@ function ThreadTreeRow({
 							</button>
 						)}
 					</div>
-				)}
-				{descendantCount > 0 && !renaming && (
-					<button
-						className="inbox-subagents"
-						type="button"
-						aria-expanded={expanded}
-						aria-label={`${expanded ? 'Collapse' : 'Expand'} subagents of ${thread.title ?? 'thread'}${subagentSummary ? `: ${subagentSummary}` : ''}`}
-						data-ph-capture-attribute-action="toggle_subagents"
-						onClick={() => {
-							if (expanded) {
-								expansion.collapse(thread._id);
-							} else {
-								expansion.expand(thread._id);
-							}
-						}}
-					>
-						{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-						{subagentSummary && (
-							<span className={cn('inbox-row-subagents', { 'inbox-working': workingCount > 0 })}>
-								{subagentSummary}
-							</span>
-						)}
-					</button>
 				)}
 			</div>
 			{expanded && (

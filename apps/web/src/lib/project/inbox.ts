@@ -58,16 +58,18 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 		overview.status === 'success' ? overview.data.find((page) => page.state === state) : undefined;
 
 	const [moreScope, setMoreScope] = useState<string | null>(null);
-	const after = visible && scope && scope === moreScope ? first?.continueCursor : null;
+	const paginating = visible && !!scope && scope === moreScope && !!first?.canLoadMore;
 
 	useEffect(() => {
 		if (moreScope !== scope || !visible || !first?.canLoadMore) setMoreScope(null);
 	}, [moreScope, scope, visible, first?.canLoadMore]);
 
+	// Let one paginated query own the whole section. A moving preview boundary must not
+	// reset loaded pages or splice two different live rankings together.
 	const query = queryHook({
 		query: api.inbox.list,
-		args: after ? { section: state, repositoryKeys, query: search || undefined, after } : 'skip',
-		initialNumItems: INBOX_PAGE_SIZE
+		args: paginating ? { section: state, repositoryKeys, query: search || undefined } : 'skip',
+		initialNumItems: (first?.rows.length ?? 0) + INBOX_PAGE_SIZE
 	});
 
 	const lastLoaded = useRef<{ scope: string | null; rows: Doc<'threadRecords'>[] }>({
@@ -75,7 +77,7 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 		rows: []
 	});
 
-	const rows = after && query.data ? [...(first?.rows ?? []), ...query.data] : (first?.rows ?? []);
+	const rows = paginating && query.data?.length ? query.data : (first?.rows ?? []);
 	// The live list can still show the previous search during debounce.
 	const loadedRows = visible && first && search === requestedSearch ? rows : undefined;
 
@@ -90,17 +92,17 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 	const section: InboxSectionData = {
 		state,
 		rows,
-		loading: after
+		loading: paginating
 			? query.isLoading
 			: state === 'unsettled' && visible && !!scope && overview.status === 'pending',
-		canLoadMore: !!scope && (after ? query.canLoadMore : !!first?.canLoadMore),
-		error: after
+		canLoadMore: !!scope && (paginating ? query.canLoadMore : !!first?.canLoadMore),
+		error: paginating
 			? query.error?.message
 			: state === 'unsettled' && overview.status === 'error'
 				? overview.error.message
 				: undefined,
 		loadMore: () => {
-			if (after) query.loadMore(INBOX_PAGE_SIZE);
+			if (paginating) query.loadMore(INBOX_PAGE_SIZE);
 			else setMoreScope(scope);
 		}
 	};

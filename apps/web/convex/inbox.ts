@@ -1,10 +1,5 @@
-import {
-	paginationOptsValidator,
-	paginationResultValidator,
-	type PaginationOptions
-} from 'convex/server';
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 import { v } from 'convex/values';
-import type { Doc } from './_generated/dataModel';
 import { query } from './_generated/server';
 import { getUserId } from './lib/auth';
 import {
@@ -15,7 +10,7 @@ import {
 	vInboxState,
 	vSettlement
 } from './lib/inboxState';
-import { rootThreadsPage, rootThreadsPreview, searchRootThreads } from './lib/threadListing';
+import { rootThreadsPage, searchRootThreads } from './lib/threadListing';
 import { vThreadRecord } from './lib/docs';
 import { withLegacyServiceTier } from './lib/serviceTier';
 
@@ -38,32 +33,13 @@ function inboxRepositories(keys: string[]) {
 	return repositoryKeys;
 }
 
-function searchPage(matches: Doc<'threadRecords'>[], opts?: PaginationOptions) {
-	// Existing clients expect all search results in a single page.
-	if (!opts) return { page: matches, isDone: true, continueCursor: '' };
-
-	// Search ranks are interleaved across projects. Anchor the page to the root, not its rank.
-	const boundary = (cursor: string) => {
-		const index = matches.findIndex((thread) => thread._id === cursor);
-
-		return index === -1 ? matches.length : index + 1;
-	};
-
-	const start = opts.cursor ? boundary(opts.cursor) : 0;
-	const end = opts.endCursor ? boundary(opts.endCursor) : start + opts.numItems;
-	const page = matches.slice(start, end);
-
-	return { page, isDone: end >= matches.length, continueCursor: page.at(-1)?._id ?? '' };
-}
-
 export const overview = query({
 	args: inboxArgs,
 	returns: v.array(
 		v.object({
 			state: vInboxState,
 			rows: v.array(vThreadRecord),
-			canLoadMore: v.boolean(),
-			continueCursor: v.union(v.string(), v.null())
+			canLoadMore: v.boolean()
 		})
 	),
 	handler: async (ctx, args) => {
@@ -77,18 +53,19 @@ export const overview = query({
 
 		return await Promise.all(
 			INBOX_STATES.map(async (state) => {
-				const result = matches
-					? searchPage(
-							matches.filter((root) => storedInbox(root).state === state),
-							{ numItems: OVERVIEW_SIZE, cursor: null }
-						)
-					: await rootThreadsPreview(ctx, userId, state, repositoryKeys, OVERVIEW_SIZE);
+				const rows = matches
+					? matches.filter((root) => storedInbox(root).state === state)
+					: (
+							await rootThreadsPage(ctx, userId, [state], repositoryKeys, {
+								numItems: OVERVIEW_SIZE + 1,
+								cursor: null
+							})
+						).page;
 
 				return {
 					state,
-					rows: result.page.map(withLegacyServiceTier),
-					canLoadMore: !result.isDone,
-					continueCursor: result.isDone ? null : result.continueCursor
+					rows: rows.slice(0, OVERVIEW_SIZE).map(withLegacyServiceTier),
+					canLoadMore: rows.length > OVERVIEW_SIZE
 				};
 			})
 		);
@@ -101,8 +78,6 @@ export const list = query({
 		section: v.optional(vInboxState),
 		/** Released clients list by settlement, so their unsettled list includes working threads. */
 		state: v.optional(vSettlement),
-		/** Seed the first page of a separate paginated subscription from overview. */
-		after: v.optional(v.string()),
 		paginationOpts: paginationOptsValidator
 	},
 	returns: paginationResultValidator(vThreadRecord),
@@ -115,18 +90,14 @@ export const list = query({
 
 		const search = args.query?.trim();
 
-		const opts = {
-			...args.paginationOpts,
-			cursor: args.paginationOpts.cursor ?? args.after ?? null
-		};
+		if (search) {
+			const page = await searchRootThreads(ctx, userId, search, repositoryKeys, states);
 
-		const result = search
-			? searchPage(
-					await searchRootThreads(ctx, userId, search, repositoryKeys, states),
-					args.after === undefined ? undefined : opts
-				)
-			: await rootThreadsPage(ctx, userId, states, repositoryKeys, opts);
+			return { page: page.map(withLegacyServiceTier), isDone: true, continueCursor: '' };
+		}
 
-		return { ...result, page: result.page.map(withLegacyServiceTier) };
+		const page = await rootThreadsPage(ctx, userId, states, repositoryKeys, args.paginationOpts);
+
+		return { ...page, page: page.page.map(withLegacyServiceTier) };
 	}
 });

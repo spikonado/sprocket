@@ -111,9 +111,7 @@ const overview: InboxOverviewHook = ({ args }) =>
 		? { status: 'pending' }
 		: {
 				status: 'success',
-				data: [
-					{ state: 'unsettled', rows: [threadRecord()], canLoadMore: true, continueCursor: 'next' }
-				]
+				data: [{ state: 'unsettled', rows: [threadRecord()], canLoadMore: true }]
 			};
 
 it('subscribes only to the requested continuation and keeps both pages for navigation', () => {
@@ -121,7 +119,9 @@ it('subscribes only to the requested continuation and keeps both pages for navig
 	const next = { ...threadRecord(), _id: fixtureId<'threadRecords'>('thread-2') };
 
 	const query = vi.fn<InboxQueryHook>(({ args }) =>
-		args === 'skip' ? inboxQuery() : inboxQuery({ data: [next], canLoadMore: true, loadMore })
+		args === 'skip'
+			? inboxQuery()
+			: inboxQuery({ data: [threadRecord(), next], canLoadMore: true, loadMore })
 	);
 
 	const input = { ...openInbox, repositoryKeys: ['zeta', 'alpha', 'zeta'], search: ' rover ' };
@@ -138,7 +138,7 @@ it('subscribes only to the requested continuation and keeps both pages for navig
 	expect(result.current.sections[0]).toMatchObject({ rows: [threadRecord()], canLoadMore: true });
 	act(() => result.current.sections[0].loadMore());
 	expect(requests()).toEqual([
-		{ section: 'unsettled', repositoryKeys: ['alpha', 'zeta'], query: 'rover', after: 'next' }
+		{ section: 'unsettled', repositoryKeys: ['alpha', 'zeta'], query: 'rover' }
 	]);
 	expect(result.current.sections[0].rows).toEqual([threadRecord(), next]);
 	act(() => result.current.sections[0].loadMore());

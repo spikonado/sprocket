@@ -280,7 +280,7 @@ const linkedPr = (
 it('opens a single linked PR in a new tab without opening the thread', async () => {
 	const input = await render([{ ...thread(), pullRequests: [linkedPr(12, 'open')] }]);
 	const user = userEvent.setup();
-	const link = document.querySelector<HTMLAnchorElement>('.inbox-row-model a.inbox-pr-button')!;
+	const link = document.querySelector<HTMLAnchorElement>('a.inbox-pr-button')!;
 
 	expect(link.textContent).toBe('#12');
 	expect(link.getAttribute('aria-label')).toBe('Open PR #12: Change 12');
@@ -325,9 +325,7 @@ it('lists several linked PRs, newest first, in a dashboard beside one button', a
 
 	const user = userEvent.setup();
 
-	const button = document.querySelector<HTMLButtonElement>(
-		'.inbox-row-model button.inbox-pr-button'
-	)!;
+	const button = document.querySelector<HTMLButtonElement>('button.inbox-pr-button')!;
 
 	expect(document.querySelectorAll('.inbox-pr-button')).toHaveLength(1);
 	expect(button.textContent).toBe('3');
@@ -406,7 +404,6 @@ it.each([
 
 		expect(badge?.textContent).toBe(label);
 		expect(document.querySelector('.inbox-row-meta')?.textContent).toBe(`Repository${label}`);
-		expect(document.querySelector('.inbox-row-model .truncate')?.textContent).toBe('Model Name');
 
 		await userEvent.setup().dblClick(document.querySelector('.inbox-row-open')!);
 		await flush();

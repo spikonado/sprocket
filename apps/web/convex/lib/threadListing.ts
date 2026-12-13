@@ -1,7 +1,7 @@
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import type { PaginationOptions } from 'convex/server';
-import { mergedStream, SingletonStream, stream } from 'convex-helpers/server/stream';
+import { mergedStream, stream } from 'convex-helpers/server/stream';
 import type { Infer } from 'convex/values';
 import { storedInbox, type InboxState } from '@convex/lib/inboxState';
 import { latestRunForThread } from '@convex/lib/runExecution';
@@ -31,11 +31,12 @@ export function threadSettings(
 	};
 }
 
-function rootThreads(
+export async function rootThreadsPage(
 	ctx: ReadCtx,
 	userId: string,
 	states: readonly InboxState[],
-	repositoryKeys: RepositoryScope
+	repositoryKeys: RepositoryScope,
+	paginationOpts: PaginationOptions
 ) {
 	const rows = stream(ctx.db, schema).query('threadRecords');
 	// The Snoozed section lists the soonest wake first.
@@ -64,53 +65,12 @@ function rootThreads(
 					)
 				);
 
-	return mergedStream(streams, [
+	return await mergedStream(streams, [
 		'inbox.wakeAt',
 		'inbox.settledAt',
 		'lastMessageAt',
 		'_creationTime'
-	]);
-}
-
-export async function rootThreadsPage(
-	ctx: ReadCtx,
-	userId: string,
-	states: readonly InboxState[],
-	repositoryKeys: RepositoryScope,
-	paginationOpts: PaginationOptions
-) {
-	return await rootThreads(ctx, userId, states, repositoryKeys).paginate(paginationOpts);
-}
-
-export async function rootThreadsPreview(
-	ctx: ReadCtx,
-	userId: string,
-	state: InboxState,
-	repositoryKeys: string[],
-	limit: number
-) {
-	const roots = rootThreads(ctx, userId, [state], repositoryKeys);
-	const page: Doc<'threadRecords'>[] = [];
-	let boundary: SingletonStream<Doc<'threadRecords'>> | undefined;
-
-	for await (const [root, key] of roots.iterWithKeys()) {
-		if (!root) continue;
-
-		if (boundary) {
-			const { continueCursor } = await boundary.paginate({ numItems: 1, cursor: null });
-
-			return { page, isDone: false, continueCursor };
-		}
-
-		page.push(root);
-
-		// Look ahead one row, but let the stream library encode the last visible key.
-		if (page.length === limit) {
-			boundary = new SingletonStream(root, roots.getOrder(), roots.getIndexFields(), key, []);
-		}
-	}
-
-	return { page, isDone: true, continueCursor: '' };
+	]).paginate(paginationOpts);
 }
 
 async function searchTitles(

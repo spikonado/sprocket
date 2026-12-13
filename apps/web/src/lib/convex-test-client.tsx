@@ -109,8 +109,7 @@ export class ConvexTestClient extends ConvexReactClient {
 				rows: rows.filter(
 					(row) => repositoryKeys.includes(row.repositoryKey) && storedInbox(row).state === state
 				),
-				canLoadMore: false,
-				continueCursor: null
+				canLoadMore: false
 			}))
 		);
 	}
