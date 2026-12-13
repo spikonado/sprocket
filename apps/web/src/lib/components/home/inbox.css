@@ -218,7 +218,7 @@
 .inbox-section {
 	display: flex;
 	flex-direction: column;
-	min-height: 36px;
+	min-height: 44px;
 }
 
 .inbox-section:has(.inbox-section-threads:not([hidden])) {
@@ -237,20 +237,15 @@
 .inbox-section-heading {
 	display: flex;
 	flex-shrink: 0;
-	margin-inline: 8px;
+	margin-inline: 10px;
 	align-items: center;
-	gap: 6px;
-	padding: 8px;
-	border-radius: 6px;
-	font-size: 12px;
-	font-weight: 550;
-	color: var(--muted-foreground);
+	justify-content: space-between;
+	padding: 12px 8px 8px;
 	text-align: left;
 }
 
-button.inbox-section-heading:hover {
-	background: var(--hover-fill);
-	color: var(--foreground);
+.inbox-section-heading svg {
+	transition: transform 120ms ease;
 }
 
 .inbox-primary-navigation,
@@ -267,7 +262,7 @@ button.inbox-section-heading:hover {
 }
 
 .inbox-section-heading[aria-expanded='true'] svg {
-	transform: rotate(90deg);
+	transform: rotate(180deg);
 }
 
 .inbox-row {

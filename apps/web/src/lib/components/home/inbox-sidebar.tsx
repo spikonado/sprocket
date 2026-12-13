@@ -656,18 +656,16 @@ export default function InboxSidebar({
 						className="inbox-section"
 						aria-label={labels[section.state]}
 					>
-						{section.state === 'unsettled' ? (
-							<h2 className="inbox-section-heading">{labels[section.state]}</h2>
-						) : (
+						{section.state !== 'unsettled' && (
 							<button
-								className="inbox-section-heading"
+								className="inbox-section-heading inbox-primary-navigation"
 								type="button"
 								aria-expanded={sectionOpen(section.state)}
 								aria-controls={`inbox-${section.state}-threads`}
 								onClick={() => toggleSection(section.state)}
 							>
-								<ChevronRight size={14} />
-								{labels[section.state]}
+								<span>{labels[section.state]}</span>
+								<ChevronDown size={14} />
 							</button>
 						)}
 						<div
