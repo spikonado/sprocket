@@ -1,6 +1,7 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
 	"bunVersion": "1.x",
+	"trailingSlash": false,
 	"buildCommand": "bash scripts/vercel-build.sh",
 	"ignoreCommand": "bash scripts/vercel-ignore.sh",
 	"git": {
@@ -17,7 +18,7 @@
 	"redirects": [
 		{
 			"source": "/docs/use/vercel.md",
-			"destination": "/docs/use/agent-tools.md#connectors",
+			"destination": "/docs/use/integrations.md",
 			"permanent": true
 		},
 		{
@@ -32,7 +33,7 @@
 		},
 		{
 			"source": "/docs/use/vercel",
-			"destination": "/docs/use/agent-tools#integrations",
+			"destination": "/docs/use/integrations",
 			"permanent": true
 		},
 		{

@@ -1,19 +1,6 @@
 # Home
 
-The home page at `/` pitches Sprocket, links the latest desktop release for the visitor's OS, copies the `npx usesprocket` command, and opens the product screenshot full size.
-
-## Sub-features
-
-- `home-hero` shows the heading `The best AI agent for hardware and software.` and the release badge.
-- `home-download` links the installer for the detected OS, with the other platforms below it.
-- `home-copy` copies `npx usesprocket` and flips the button to `Copied`.
-- `home-screenshot` opens and closes the full-size screenshot dialog.
-- `home-sections` renders the showcases, the capabilities grid, and `#download`.
-
-## How to get to it (user POV)
-
-- Open `/`, or choose `Home` or the `Sprocket` logo in the navbar or footer.
-- Reach `#download` from the navbar's `Download` button or the footer's `Download` link.
+Open `/` or choose the Sprocket logo. Start with the desktop viewport, then repeat on iPhone 14.
 
 ## Driving it with agent-browser
 
@@ -21,15 +8,16 @@ Preconditions:
 
 - Baseline from [README.md](./README.md), at `set viewport 1440 900`.
 
-- **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for hardware and software."` and `link "New Sprocket vX.Y.Z is out"` with a `url=https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`.
+- **Hero.** Run `agent-browser snapshot -i -u`. Check the one H1 and the version link to `https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`. Choose `Assembled` and `Exploded` in turn. Check the radio selection and the watch render in each screenshot.
 - **Download, desktop.** Wait for hydration with `agent-browser wait --text "Download for Linux"`, since the headless browser reports Linux. Its `url=` is the Linux asset of the release in the badge. Check the href; clicking downloads a large installer.
-- **Download, mobile.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The button reads `Download desktop app` and points at `releases/latest`, with a link per platform below it.
+- **Download, mobile.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. Choose `Desktop app & CLI` below the demo link. At `#download`, `Download desktop app` points at `releases/latest`, with a link per platform below it.
 - **Copy command.** Run `agent-browser click $($R 'button "Copy command"')`. The next `snapshot -i` shows `button "Copied"`, which turns back after about 2 seconds.
-- **Screenshot dialog.** Run `agent-browser click $($R 'button "View Sprocket screenshot full size"')`. Plain `snapshot` shows `dialog "Sprocket screenshot"`. Run `agent-browser click $($R 'button "Close full size image"')`, and the dialog leaves the snapshot.
-- **Sections.** Run `agent-browser screenshot --full $OUT/NN-home.png`. The snapshot has a region per `<h2>` in `apps/site/src/pages/index.astro`, the last being `Start building with Sprocket` with a `See pricing →` link to `/pricing`.
+- **Demo.** Choose `Try live demo` and `Fix a failing test`. On desktop the embedded app changes threads. On mobile the link opens the full app. Look for the `Leave them alone` option in the sample question.
+- **Projects.** Click `Projects` in the navigation, then each project link. Check the article, images, and source links. `More projects` returns to `/#projects`.
+- **FAQ.** Click `details > summary` on the home page and check that the answer appears. Close it again.
 
 ## Gotchas
 
-- The release comes from `api.github.com` on each request. When that call fails or is rate limited, the badge disappears and the download button falls back to `releases/latest`. Check the server log before calling that a regression.
+- The home page fetches the latest release from `api.github.com` at build time and on each dev request. A rate limit or missing assets can fail the render. Check the server log.
 - `navigator.clipboard.readText()` is denied in this headless browser, so `Copied` is the proof. The button only flips after `writeText` resolves.
-- The screenshot image loads lazily, so a full-page screenshot taken right after `open` can show its frame empty. Scroll to it or wait a second first.
+- The demo iframe loads near the viewport. Navigate to `#demo` before taking a full-page screenshot.

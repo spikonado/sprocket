@@ -14,7 +14,7 @@ Proof follows Evidence in `SKILL.md`. Report an unreachable path as a failure wi
 
 ## Features
 
-- [Home](./home.md): hero, release badge, download button and platform links, copy command, screenshot dialog, showcase sections, the closing install section.
+- [Home](./home.md): watch views, release and download links, copy command, sample threads, project pages and FAQ.
 - [Navigation](./navigation.md): desktop navbar, mobile menu, footer links, skip link.
 - [Pricing](./pricing.md): the live plan catalog from Convex, the billing interval, plan and credit pack CTAs, FAQ, sign-in and checkout.
 - [Share images](./share-images.md): `/og.png`, `/apple-touch-icon.png`, and the meta tags that point at them.

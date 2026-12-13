@@ -1,19 +1,43 @@
 ---
 import poster from '@/assets/live-preview.webp';
+import LineIcon from '@/components/line-icon.astro';
 
 const DEMO_PATH = '/demo/demo.html';
+
+const examples = [
+	{ thread: 'board-build', icon: 'chip', label: 'Design a PCB' },
+	{ thread: 'tidepool-flaky', icon: 'code', label: 'Fix a failing test' },
+	{ thread: 'firmware', icon: 'terminal', label: 'Write firmware' },
+	{ thread: 'greenhouse-wiring', icon: 'plug', label: 'Wire a controller' },
+	{ thread: 'greenhouse-order', icon: 'card', label: 'Order parts' }
+] as const;
 ---
 
-<figure class="relative mx-auto mt-16 max-w-6xl">
-	<div
-		class="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.7)]"
-	>
+<section id="demo" class="wrap-site py-16 md:py-20" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
+	<h2 class="section-title" id="demo-heading">Try Sprocket in your browser</h2>
+	<p class="mt-4 max-w-2xl text-lg text-muted-foreground">
+		Pick a sample thread to inspect a board, review a code change or answer the agent's questions.
+	</p>
+	<div class="mt-7 mb-4 flex flex-wrap items-center justify-between gap-4">
+		<nav aria-label="Sample threads" class="flex scroll-mt-4 flex-wrap gap-2">
+			{examples.map(({ thread, icon, label }) => (
+				<a
+					data-example
+					href={`${DEMO_PATH}?thread=${thread}`}
+					class="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors hover:border-blue-200 hover:bg-accent-soft hover:text-accent-strong"
+				>
+					<LineIcon name={icon} class="size-4" />{label}
+				</a>
+			))}
+		</nav>
+		<a data-full-demo class="hidden text-sm font-medium text-accent-strong hover:underline md:inline" href={DEMO_PATH}>Open full demo <span aria-hidden="true">↗</span></a>
+	</div>
+	<div class="overflow-hidden rounded-xl border bg-surface shadow-[0_16px_56px_-20px_#1d416633]">
 		<iframe
 			data-live-preview
-			data-src={DEMO_PATH}
 			title="Interactive preview of the Sprocket app"
 			allowfullscreen
-			class="hidden h-[min(78vh,760px)] w-full md:block"></iframe>
+			class="hidden h-[clamp(520px,65vh,720px)] w-full md:block"></iframe>
 		<a href={DEMO_PATH} class="relative block md:hidden">
 			<img
 				src={poster.src}
@@ -31,27 +55,41 @@ const DEMO_PATH = '/demo/demo.html';
 			</span>
 		</a>
 	</div>
-	<figcaption class="mt-4 text-sm text-muted-foreground">
-		This is the real app running in your browser with sample threads. Open a thread, expand the
-		work, or answer the question.
-	</figcaption>
-</figure>
+	<p class="mt-5 text-sm text-muted-foreground">
+		We built this demo with Sprocket using the same React components as the desktop app.{' '}
+		<a href="https://github.com/spikonado/sprocket/pull/1247" class="text-accent-strong hover:underline">
+			Read the pull request <span aria-hidden="true">↗</span>
+		</a>
+	</p>
+</section>
 
 <script>
 	const frame = document.querySelector<HTMLIFrameElement>('[data-live-preview]');
-
-	const src = frame?.dataset.src;
+	const fullDemo = document.querySelector<HTMLAnchorElement>('[data-full-demo]');
 
 	// The frame is display: none on phones, so it never intersects there.
-	if (frame && src) {
-		new IntersectionObserver(
-			([entry], observer) => {
+	if (frame && fullDemo) {
+		const observer = new IntersectionObserver(
+			([entry]) => {
 				if (!entry.isIntersecting) return;
 
-				frame.src = src;
+				frame.src = fullDemo.href;
 				observer.disconnect();
 			},
-			{ rootMargin: '400px' }
-		).observe(frame);
+			{ rootMargin: '100px' }
+		);
+
+		observer.observe(frame);
+
+		for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-example]')) {
+			link.addEventListener('click', (event) => {
+				if (!frame.clientWidth || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+				event.preventDefault();
+				observer.disconnect();
+				fullDemo.href = link.href;
+				frame.contentWindow?.location.replace(link.href);
+				link.closest('nav')?.scrollIntoView({ block: 'start' });
+			});
+		}
 	}
 </script>

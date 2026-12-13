@@ -81,7 +81,7 @@ export const pricingFaqs = [
 	{
 		question: 'How does using my own API keys or subscriptions work?',
 		answer:
-			"Add API keys from providers like OpenAI and Anthropic, or connect subscriptions like ChatGPT (Codex), Claude Code, GitHub Copilot, and OpenCode. Compatible models then run on your own plan and don't use your Sprocket AI usage."
+			"Add API keys from providers like OpenAI and Anthropic, or connect a supported subscription such as ChatGPT, Claude or Grok. Requests through that provider use its allowance and don't count against your Sprocket AI usage."
 	},
 	{
 		question: 'What are my payment options?',

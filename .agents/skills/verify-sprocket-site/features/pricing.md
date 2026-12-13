@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-- `Pricing` in the navbar, mobile menu or footer, the hero chip (accessible name `Pricing`), or `See pricing →` at the end of `/`.
+- `Pricing` in the navbar, mobile menu or footer, or the `Sprocket plan` link at `/#download`.
 
 ## Driving it with agent-browser
 
@@ -36,5 +36,5 @@ Preconditions:
 
 - Sign-in needs `WORKOS_API_KEY` and `WORKOS_COOKIE_PASSWORD` for the WorkOS environment of the dev deployment. Neither exists on this machine, so every page load shows the alert `Sign-in is not configured (missing WORKOS_API_KEY).`, and sign-in, `Manage billing`, checkout recovery and the `?sign_in=failed` and `?checkout=cancel` notices stay unreachable. Ask the user for the keys before claiming any of them.
 - Even with keys, dev tiers have no Dodo product IDs, so paid plans stay `Unavailable`, only the credit pack can reach checkout, and prod prices stay unverified.
-- Free's monthly usage on dev is `1e121` dollars, which prints as a 121-digit number that overflows into the next card. On `iPhone 14` it widens the page to about 1310 px, so `innerWidth` reads 1310 and the fixed header's `Menu` button sits off screen. That is dev data. Judge layout with a real value from the change's own data, and read the viewport from `visualViewport.width`.
+- Free's monthly usage on dev is `1e121` dollars. Check that it wraps inside its card without widening the page.
 - The FAQ questions also appear in the page's JSON-LD, so `find text "<question>"` can land on the hidden script and refuse to click. `snapshot -i` does not list the summaries either. Click them by CSS.

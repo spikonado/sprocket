@@ -1,0 +1,32 @@
+---
+import github from '@/assets/github_logo.svg';
+import blender from '../../../../../integrations/blender/logo.svg';
+import convex from '../../../../../integrations/convex/logo.svg';
+import godot from '../../../../../integrations/godot/logo.svg';
+import kicad from '../../../../../integrations/kicad/logo.svg';
+import solidcraft from '../../../../../integrations/solidcraft/logo.svg';
+import vercel from '../../../../../integrations/vercel/logo.svg';
+
+const tools = [
+	{ name: 'KiCad', icon: kicad },
+	{ name: 'SolidCraft', icon: solidcraft },
+	{ name: 'Blender', icon: blender },
+	{ name: 'GitHub', icon: github },
+	{ name: 'Vercel', icon: vercel },
+	{ name: 'Godot', icon: godot },
+	{ name: 'Convex', icon: convex }
+];
+---
+<div class="border-y bg-surface/60">
+	<div class="wrap-site flex flex-col items-center justify-between gap-6 py-9 xl:flex-row">
+		<a href="/docs/use/integrations" class="shrink-0 text-sm text-muted-foreground hover:text-accent-strong">Works with your tools <span aria-hidden="true">↗</span></a>
+		<ul class="flex max-w-xl flex-wrap items-center justify-center gap-x-6 gap-y-5 lg:max-w-none xl:gap-x-10">
+			{tools.map(({ name, icon }) => (
+				<li class="flex items-center gap-1.5 text-lg font-semibold tracking-[-.035em] text-foreground/85 sm:text-xl">
+					<img src={icon.src} alt="" width="28" height="28" />
+					{name}
+				</li>
+			))}
+		</ul>
+	</div>
+</div>

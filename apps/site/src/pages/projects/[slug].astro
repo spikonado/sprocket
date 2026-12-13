@@ -1,0 +1,81 @@
+---
+import Footer from '@/components/footer.astro';
+import BaseLayout from '@/layouts/base-layout.astro';
+import { projects } from '@/lib/projects';
+import { ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
+import { marketingButtonPrimaryClass, marketingTextLinkClass } from '@/styles/marketing';
+
+export function getStaticPaths() {
+	return projects.map((project) => ({ params: { slug: project.slug }, props: project }));
+}
+
+const { slug, name, title, description, image, alt, sections, links, detail } = Astro.props;
+
+const articleLd = {
+	'@type': 'Article',
+	headline: title,
+	description,
+	author: { '@id': ORGANIZATION_ID },
+	image: new URL(image.src, SITE_URL).href,
+	mainEntityOfPage: `${SITE_URL}/projects/${slug}`,
+	citation: links.map(({ href }) => new URL(href, SITE_URL).href)
+};
+---
+
+<BaseLayout title={`${name}: ${title} | Sprocket`} {description} jsonLd={[articleLd]} article>
+	<main id="main" class="wrap-site pt-28 pb-20 md:pt-36">
+		<article>
+			<header class="grid items-center gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-20">
+				<div>
+					<nav aria-label="Breadcrumb">
+						<a href="/#projects" class="text-accent-strong hover:underline">Projects</a>
+						<span aria-hidden="true" class="mx-2 text-muted-foreground">/</span>
+						<span aria-current="page">{name}</span>
+					</nav>
+					<h1 class="section-title mt-6 md:text-6xl">{title}</h1>
+					<p class="mt-6 max-w-xl text-xl leading-relaxed text-muted-foreground">{description}</p>
+				</div>
+				<img
+					src={image.src}
+					{alt}
+					width={image.width}
+					height={image.height}
+					class="mx-auto w-full max-w-lg rounded-2xl"
+				/>
+			</header>
+			<div class="mt-14 grid gap-10 border-y py-14 md:grid-cols-[1.6fr_1fr] md:gap-20 md:py-20">
+				<div class="space-y-10">
+					{sections.map(({ heading, body }) => (
+						<section>
+							<h2 class="text-2xl font-medium tracking-tight sm:text-3xl">{heading}</h2>
+							<p class="mt-3 text-lg leading-relaxed text-muted-foreground">{body}</p>
+						</section>
+					))}
+					<div class="flex flex-wrap gap-6">
+						{links.map(({ href, label }) => (
+							<a {href} class={marketingTextLinkClass}>{label}</a>
+						))}
+					</div>
+				</div>
+				<figure class="self-center text-center">
+					<img
+						src={detail.image.src}
+						alt={detail.alt}
+						width={detail.image.width}
+						height={detail.image.height}
+						loading="lazy"
+						class="mx-auto max-h-[540px] w-auto rounded-xl object-contain"
+					/>
+					<figcaption class="mx-auto mt-5 max-w-xs text-sm text-muted-foreground">
+						{detail.caption}
+					</figcaption>
+				</figure>
+			</div>
+		</article>
+		<div class="mt-12 flex flex-wrap items-center justify-between gap-6">
+			<a href="/#projects" class={marketingTextLinkClass}>More projects</a>
+			<a href="/#download" class={marketingButtonPrimaryClass}>Download Sprocket</a>
+		</div>
+	</main>
+	<Footer />
+</BaseLayout>

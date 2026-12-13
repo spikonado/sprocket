@@ -9,10 +9,23 @@ export const ORGANIZATION_ID = `${ORGANIZATION_URL}/#organization`;
 export const ORGANIZATION_DESCRIPTION =
 	'Spikonado helps anyone build apps, robots, devices, and the systems that glue them together.';
 
-export const DEFAULT_TITLE = 'Sprocket - The best AI agent for hardware and software';
+export const DEFAULT_TITLE = 'Sprocket | AI agent for hardware and software development';
 
 export const DEFAULT_DESCRIPTION =
-	'Sprocket designs 3D parts and electronics, writes and tests software, and helps you build and assemble your project.';
+	'Sprocket is an AI agent that designs circuit boards and 3D parts, writes firmware, and builds and tests apps in the same project.';
+
+export type FaqEntry = { question: string; answer: string };
+
+export function faqSchema(entries: readonly FaqEntry[]) {
+	return {
+		'@type': 'FAQPage',
+		mainEntity: entries.map(({ question, answer }) => ({
+			'@type': 'Question',
+			name: question,
+			acceptedAnswer: { '@type': 'Answer', text: answer }
+		}))
+	};
+}
 
 export const ORGANIZATION_SOCIALS = [
 	{ label: 'GitHub', href: 'https://github.com/spikonado' },

@@ -2,122 +2,77 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import satori from 'satori';
 import sharp from 'sharp';
-import { DEFAULT_DESCRIPTION, SITE_URL } from '@/lib/seo';
-
-declare module 'react' {
-	// Satori renders `corner-shape`, which csstype doesn't list yet.
-	interface CSSProperties {
-		// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names
-		cornerShape?: string;
-	}
-}
+import { SITE_URL } from '@/lib/seo';
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
-/** Hex approximations of the site's oklch tokens for Satori. */
-const colors = {
-	background: '#edf2e8',
-	foreground: '#0c121a',
-	accentStrong: '#006ac0',
-	accentSoft: '#cbeafb',
-	muted: '#575e69'
-} as const;
+export async function renderOgImagePng(project?: { slug: string; name: string; title: string }) {
+	const assets = join(process.cwd(), 'src/assets');
 
-async function loadFont(weight: 400 | 600) {
-	const path = `@fontsource/geist/files/geist-latin-${weight}-normal.woff`;
-
-	return {
-		name: 'Geist',
-		data: await readFile(join(process.cwd(), 'node_modules', path)),
-		weight,
-		style: 'normal'
-	} as const;
-}
-
-export async function renderOgImagePng(): Promise<Buffer> {
-	const [regular, semibold, lockup] = await Promise.all([
-		loadFont(400),
-		loadFont(600),
-		readFile(join(process.cwd(), 'src/assets/sprocket-lockup.svg'), 'utf8')
+	const [font, lockup, image] = await Promise.all([
+		readFile(
+			join(process.cwd(), 'node_modules/@fontsource/geist/files/geist-latin-600-normal.woff')
+		),
+		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
+		sharp(join(assets, `${project?.slug ?? 'field-exploded'}.webp`))
+			.resize(500, 500, { fit: 'inside' })
+			.png()
+			.toBuffer()
 	]);
 
-	const lockupSrc = `data:image/svg+xml;base64,${Buffer.from(
-		lockup.replace('currentColor', colors.foreground)
-	).toString('base64')}`;
+	const logo = Buffer.from(lockup.replace('currentColor', '#10141b')).toString('base64');
 
 	const svg = await satori(
 		<div
 			style={{
+				display: 'flex',
 				width: '100%',
 				height: '100%',
 				boxSizing: 'border-box',
-				display: 'flex',
-				flexDirection: 'column',
+				alignItems: 'center',
 				justifyContent: 'space-between',
-				padding: '72px 80px',
-				backgroundColor: colors.background,
-				backgroundImage:
-					'radial-gradient(ellipse 55% 70% at 88% 42%, rgba(203, 234, 251, 0.85) 0%, rgba(237, 242, 232, 0) 68%), radial-gradient(ellipse 40% 50% at 12% 88%, rgba(203, 234, 251, 0.35) 0%, rgba(237, 242, 232, 0) 70%)',
-				color: colors.foreground,
-				fontFamily: 'Geist'
+				padding: '64px',
+				backgroundImage: 'linear-gradient(105deg, #fff 25%, #eaf3ff 100%)',
+				color: '#10141b',
+				fontFamily: 'Geist',
+				fontWeight: 600
 			}}
 		>
-			<img src={lockupSrc} height={56} style={{ alignSelf: 'flex-start' }} />
-			<div style={{ display: 'flex', flexDirection: 'column', gap: '28px', maxWidth: 920 }}>
-				<div
-					style={{
-						display: 'flex',
-						flexWrap: 'wrap',
-						fontSize: 68,
-						fontWeight: 600,
-						letterSpacing: '-0.025em',
-						lineHeight: 1.12
-					}}
-				>
-					<span>The best AI agent for </span>
-					<span
-						style={{
-							color: colors.accentStrong,
-							backgroundColor: colors.accentSoft,
-							padding: '0 12px 6px',
-							borderRadius: '14px',
-							// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names
-							cornerShape: 'squircle',
-							display: 'flex'
-						}}
-					>
-						hardware and software
-					</span>
-				</div>
-				<div
-					style={{
-						fontSize: 28,
-						fontWeight: 400,
-						color: colors.muted,
-						lineHeight: 1.35,
-						maxWidth: 720
-					}}
-				>
-					{DEFAULT_DESCRIPTION}
-				</div>
-			</div>
 			<div
 				style={{
 					display: 'flex',
-					alignItems: 'center',
-					justifyContent: 'space-between',
-					fontSize: 22,
-					color: colors.muted
+					width: 550,
+					height: 502,
+					flexDirection: 'column',
+					justifyContent: 'space-between'
 				}}
 			>
-				<span>{new URL(SITE_URL).host}</span>
-				<span style={{ color: colors.accentStrong, fontWeight: 600 }}>
-					Build more tech, faster.
-				</span>
+				<img
+					src={`data:image/svg+xml;base64,${logo}`}
+					height={52}
+					style={{ alignSelf: 'flex-start' }}
+				/>
+				<div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+					{project && <div style={{ color: '#155fdd', fontSize: 28 }}>{project.name}</div>}
+					<div style={{ fontSize: project ? 58 : 74, letterSpacing: '-0.06em', lineHeight: 1.04 }}>
+						{project?.title ?? 'The AI agent for hardware and software.'}
+					</div>
+				</div>
+				<div style={{ fontSize: 24, color: '#155fdd' }}>{new URL(SITE_URL).host}</div>
 			</div>
+			<img
+				src={`data:image/png;base64,${image.toString('base64')}`}
+				width={480}
+				height={480}
+				style={{ borderRadius: 20, objectFit: 'contain' }}
+			/>
 		</div>,
-		{ width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT, fonts: [regular, semibold] }
+		{
+			width: OG_IMAGE_WIDTH,
+			height: OG_IMAGE_HEIGHT,
+			fonts: [{ name: 'Geist', data: font, weight: 600 }]
+		}
 	);
 
 	return sharp(Buffer.from(svg)).png().toBuffer();
