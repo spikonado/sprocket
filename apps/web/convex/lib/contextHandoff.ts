@@ -4,14 +4,12 @@ import type { Infer } from 'convex/values';
 import type { vProviderHandoff } from '@convex/lib/docs';
 import { getOrCreateTranscriptState, getTranscriptState } from '@convex/lib/transcriptParts';
 
-export const EMPTY_CONTEXT_PREFIX_THROUGH_PART_NUMBER = -1;
-
-export async function stripReasoningThrough(
+export async function stripRunReasoning(
 	ctx: MutationCtx,
-	thread: Doc<'threadRecords'>,
-	throughPartNumber: number
+	run: Pick<Doc<'runs'>, '_id' | 'threadId'>
 ): Promise<void> {
-	const state = await getOrCreateTranscriptState(ctx, thread._id);
+	const state = await getOrCreateTranscriptState(ctx, run.threadId);
+	const throughPartNumber = (await handoffPartCount(ctx, state, run._id)) - 1;
 	const stripped = state.reasoningStrippedThroughPartNumber ?? -1;
 
 	if (throughPartNumber <= stripped) return;
@@ -25,56 +23,28 @@ export function contextHandoffKey(runId: Id<'runs'>, claimId: string, attemptSeq
 	return `${runId}:${claimId}:${attemptSeq}`;
 }
 
-async function lastPartNumberForRun(
-	ctx: QueryCtx | MutationCtx,
-	threadId: Id<'threadRecords'>,
+export async function handoffPartCount(
+	ctx: QueryCtx,
+	state: Doc<'threadTranscriptStates'>,
 	runId: Id<'runs'>
-): Promise<number | undefined> {
+): Promise<number> {
 	const part = await ctx.db
 		.query('threadTranscriptParts')
 		.withIndex('by_threadId_and_runId_and_number', (query) =>
-			query.eq('threadId', threadId).eq('runId', runId)
+			query.eq('threadId', state.threadId).eq('runId', runId)
 		)
 		.order('desc')
 		.first();
 
-	return part?.number;
+	return part ? part.number + 1 : state.totalParts;
 }
 
-async function lastTranscriptPartNumber(
-	ctx: QueryCtx | MutationCtx,
-	threadId: Id<'threadRecords'>
-): Promise<number> {
-	const state = await getTranscriptState(ctx, threadId);
-
-	if (!state || state.totalParts <= 0) return EMPTY_CONTEXT_PREFIX_THROUGH_PART_NUMBER;
-
-	return state.totalParts - 1;
-}
-
-export async function throughPartNumberForHandoff(
-	ctx: QueryCtx | MutationCtx,
-	args: { threadId: Id<'threadRecords'>; runId: Id<'runs'> }
-): Promise<number> {
-	const lastRunPart = await lastPartNumberForRun(ctx, args.threadId, args.runId);
-
-	if (lastRunPart !== undefined) return lastRunPart;
-
-	return await lastTranscriptPartNumber(ctx, args.threadId);
-}
-
-export function existingContextSummaryPartCount(
-	state: Doc<'threadTranscriptStates'> | null
-): number | undefined {
+export function transcriptHistoryFromNumber(state: Doc<'threadTranscriptStates'> | null): number {
 	if (state?.contextSummary !== undefined && state.contextSummaryPartCount === undefined) {
 		throw new Error('Conversation context is missing its history cutoff.');
 	}
 
-	return state?.contextSummaryPartCount;
-}
-
-export function transcriptHistoryFromNumber(state: Doc<'threadTranscriptStates'> | null): number {
-	return existingContextSummaryPartCount(state) ?? 0;
+	return state?.contextSummaryPartCount ?? 0;
 }
 
 export async function getProviderHandoff(

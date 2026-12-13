@@ -21,10 +21,10 @@ import { gatewayQuotaStatus } from '@convex/lib/quota';
 import { vCompletionActor, vGetContextResult, vTranscriptMutationResult } from '@convex/lib/docs';
 import {
 	contextHandoffKey,
-	existingContextSummaryPartCount,
 	getProviderHandoff,
-	stripReasoningThrough,
-	throughPartNumberForHandoff
+	handoffPartCount,
+	stripRunReasoning,
+	transcriptHistoryFromNumber
 } from '@convex/lib/contextHandoff';
 import { getThreadContextTokens, setThreadContextTokens } from '@convex/lib/threadUsage';
 import { recordModelCallUsage } from '@convex/lib/tokenUsage';
@@ -495,13 +495,10 @@ async function recordContextHandoff(
 	const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 	const state = await getOrCreateTranscriptState(ctx, run.threadId);
 
-	const partCount =
-		(await throughPartNumberForHandoff(ctx, { threadId: run.threadId, runId: run._id })) + 1;
-
+	const partCount = await handoffPartCount(ctx, state, run._id);
 	const handoffKey = contextHandoffKey(run._id, args.claimId, args.completionAttemptSeq);
-	const existingPartCount = existingContextSummaryPartCount(state);
 
-	if (existingPartCount !== undefined && partCount < existingPartCount) {
+	if (partCount < transcriptHistoryFromNumber(state)) {
 		throw new Error('Invalid context handoff cutoff.');
 	}
 
@@ -664,14 +661,8 @@ export const omitReasoningReplay = mutation({
 
 		if (!ownsActiveRunClaim(run, args.claimId, Date.now())) return false;
 
-		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-
-		const throughPartNumber = await throughPartNumberForHandoff(ctx, {
-			threadId: run.threadId,
-			runId: run._id
-		});
-
-		await stripReasoningThrough(ctx, thread, throughPartNumber);
+		await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
+		await stripRunReasoning(ctx, run);
 
 		return true;
 	}
@@ -690,16 +681,11 @@ export const fallBackToProvider = mutation({
 
 		if (!runAcceptsNewWork(run, args.claimId, Date.now())) return false;
 
-		const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
+		await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
 
 		// The next provider cannot replay the failed provider's reasoning.
-		const throughPartNumber = await throughPartNumberForHandoff(ctx, {
-			threadId: run.threadId,
-			runId: run._id
-		});
-
+		await stripRunReasoning(ctx, run);
 		await ctx.db.patch('runs', run._id, { completionProvider: args.completionProvider });
-		await stripReasoningThrough(ctx, thread, throughPartNumber);
 
 		return true;
 	}

@@ -116,7 +116,7 @@ Each of these Convex variants goes once a full production scan confirms no retai
 - `hidden` on executor jobs. Sectionless jobs keep their terminal-write fallback during reconciliation until they're reconciled.
 - `headSha` and non-`true` `conflicting` on `poll_pr` results.
 - The `pending` executor job status, from before jobs were inserted as `claimed`.
-- `ask_question` and `poll_question` results with `pending`, `timedOut` and `skipped` booleans in place of `status`, with `answer.optionLabel`, and with `question` and `options` on ask results, in `vStoredExecutorJobResult`. `migrations:stripTerminalJobPayloads` clears them on reconciled runs.
+- `vStoredExecutorJobResult` accepts older `ask_question` and `poll_question` results with `pending`, `timedOut` and `skipped` instead of `status`, `answer.optionLabel`, and `question` and `options` on ask results.
 
 ## Local data directory shims
 

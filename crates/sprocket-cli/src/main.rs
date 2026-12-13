@@ -147,14 +147,9 @@ fn entry() -> anyhow::Result<u8> {
         Some(Commands::Update(_)) => {
             anyhow::bail!("`sprocket update` requires the usesprocket package launcher")
         }
-        None if cli.web => {
-            let server = ServerConfig::try_parse_from(["sprocket"])?;
-            serve_local(server, false, !restarted, workspace_path, false)?;
-            Ok(0)
-        }
         None => {
             let server = ServerConfig::try_parse_from(["sprocket"])?;
-            if !restarted {
+            if !cli.web && !restarted {
                 if launch_desktop(&server.resolve_data_dir(), workspace_path.as_deref())? {
                     return Ok(0);
                 }
