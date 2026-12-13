@@ -119,15 +119,20 @@ const overview: InboxOverviewHook = ({ args }) =>
 it('subscribes only to the requested continuation and keeps both pages for navigation', () => {
 	const loadMore = vi.fn();
 	const next = { ...threadRecord(), _id: fixtureId<'threadRecords'>('thread-2') };
+
 	const query = vi.fn<InboxQueryHook>(({ args }) =>
 		args === 'skip' ? inboxQuery() : inboxQuery({ data: [next], canLoadMore: true, loadMore })
 	);
+
 	const input = { ...openInbox, repositoryKeys: ['zeta', 'alpha', 'zeta'], search: ' rover ' };
+
 	const { result, rerender } = renderHook((props) => useThreadInbox(props, overview, query), {
 		initialProps: { ...input, openSections: CLOSED_INBOX_SECTIONS }
 	});
+
 	const requests = () =>
 		query.mock.calls.map(([call]) => call.args).filter((args) => args !== 'skip');
+
 	rerender(input);
 	expect(requests()).toEqual([]);
 	expect(result.current.sections[0]).toMatchObject({ rows: [threadRecord()], canLoadMore: true });
@@ -170,10 +175,12 @@ it('debounces trimmed searches on the normalized overview and clears immediately
 	vi.useFakeTimers();
 	const first = vi.fn(overview);
 	const input = { ...openInbox, repositoryKeys: ['zeta', 'alpha', 'zeta'] };
+
 	const { rerender } = renderHook(
 		(search) => useThreadInbox({ ...input, search }, first, () => inboxQuery()),
 		{ initialProps: '' }
 	);
+
 	const repositoryKeys = ['alpha', 'zeta'];
 	rerender('  rover ');
 	expect(first.mock.lastCall?.[0].args).toEqual({ repositoryKeys });
@@ -207,6 +214,7 @@ it.each([
 
 it('does not retain the previous search results when collapsed before debounce', () => {
 	vi.useFakeTimers();
+
 	const { result, rerender } = renderHook(
 		(input) => useThreadInbox(input, overview, () => inboxQuery()),
 		{ initialProps: openInbox }

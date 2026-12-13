@@ -67,17 +67,21 @@ function useSectionMoves(sections: InboxSectionData[]) {
 			for (const row of rows) {
 				next.set(row._id, state);
 				const from = previous.current.get(row._id);
+
 				if (!from || from === state) continue;
 
 				const target =
 					list.current?.querySelector<HTMLElement>(`[data-inbox-thread="${row._id}"]`) ??
 					list.current?.querySelector<HTMLElement>(`#inbox-${state} .inbox-section-heading`);
+
 				if (target) arrivals.add(target);
 			}
 		}
+
 		previous.current = next;
 
 		if (!arrivals.size || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
 		for (const target of arrivals) {
 			target.animate(
 				[
@@ -244,6 +248,7 @@ export default function InboxSidebar({
 	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
 	const list = useSectionMoves(sections);
+
 	const visibleSections = sections.filter(
 		(section) => section.rows.length || section.loading || section.error || section.canLoadMore
 	);

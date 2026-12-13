@@ -53,8 +53,10 @@ type InboxSectionInput = {
 function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 	const { state, overview, userId, visible, scope, repositoryKeys, search, requestedSearch } =
 		input;
+
 	const first =
 		overview.status === 'success' ? overview.data.find((page) => page.state === state) : undefined;
+
 	const [moreScope, setMoreScope] = useState<string | null>(null);
 	const after = visible && scope && scope === moreScope ? first?.continueCursor : null;
 
