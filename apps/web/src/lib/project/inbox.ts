@@ -1,12 +1,13 @@
 import {
 	usePaginatedQuery_experimental as usePaginatedQueryResult,
+	useQuery_experimental as useQueryResult,
 	type UsePaginatedQueryObjectReturnType,
 	type UsePaginatedQueryOptions
 } from 'convex/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
-import { INBOX_STATES, storedInbox, type InboxState } from '@convex/lib/inboxState';
+import { storedInbox, type InboxState } from '@convex/lib/inboxState';
 import { useRevealPaginatedThread } from '$lib/project/useThreadTree';
 
 const INBOX_PAGE_SIZE = 10;
@@ -18,11 +19,9 @@ export type InboxQueryResult = UsePaginatedQueryObjectReturnType<typeof api.inbo
 
 export type InboxQueryHook = (options: InboxQueryOptions) => InboxQueryResult;
 
-export type CollapsibleInboxState = Exclude<InboxState, 'unsettled'>;
+export type InboxOverviewHook = typeof useQueryResult<typeof api.inbox.overview>;
 
-export const COLLAPSIBLE_INBOX_STATES = INBOX_STATES.filter(
-	(state): state is CollapsibleInboxState => state !== 'unsettled'
-);
+export type CollapsibleInboxState = Exclude<InboxState, 'unsettled'>;
 
 export type OpenInboxSections = Record<CollapsibleInboxState, boolean>;
 
@@ -42,6 +41,7 @@ function normalizeRepositoryKeys(repositoryKeys: string[]): string[] {
 
 type InboxSectionInput = {
 	state: InboxState;
+	overview: ReturnType<InboxOverviewHook>;
 	userId: string | null;
 	visible: boolean;
 	scope: string | null;
@@ -51,18 +51,20 @@ type InboxSectionInput = {
 };
 
 function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
-	const { userId, visible, scope, repositoryKeys, search, requestedSearch } = input;
+	const { state, overview, userId, visible, scope, repositoryKeys, search, requestedSearch } =
+		input;
+	const first =
+		overview.status === 'success' ? overview.data.find((page) => page.state === state) : undefined;
+	const [moreScope, setMoreScope] = useState<string | null>(null);
+	const after = visible && scope && scope === moreScope ? first?.continueCursor : null;
+
+	useEffect(() => {
+		if (moreScope !== scope || !visible || !first?.canLoadMore) setMoreScope(null);
+	}, [moreScope, scope, visible, first?.canLoadMore]);
 
 	const query = queryHook({
 		query: api.inbox.list,
-		args:
-			visible && scope
-				? {
-						section: input.state,
-						repositoryKeys,
-						query: search || undefined
-					}
-				: 'skip',
+		args: after ? { section: state, repositoryKeys, query: search || undefined, after } : 'skip',
 		initialNumItems: INBOX_PAGE_SIZE
 	});
 
@@ -71,9 +73,9 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 		rows: []
 	});
 
+	const rows = after && query.data ? [...(first?.rows ?? []), ...query.data] : (first?.rows ?? []);
 	// The live list can still show the previous search during debounce.
-	const loadedRows =
-		visible && search === requestedSearch && query.status !== 'error' ? query.data : undefined;
+	const loadedRows = visible && first && search === requestedSearch ? rows : undefined;
 
 	useLayoutEffect(() => {
 		if (lastLoaded.current.scope !== scope) lastLoaded.current = { scope, rows: [] };
@@ -84,12 +86,21 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 	}, [scope, loadedRows, userId]);
 
 	const section: InboxSectionData = {
-		state: input.state,
-		rows: query.data ?? [],
-		loading: query.isLoading,
-		canLoadMore: query.canLoadMore,
-		error: query.error?.message,
-		loadMore: () => query.loadMore(INBOX_PAGE_SIZE)
+		state,
+		rows,
+		loading: after
+			? query.isLoading
+			: state === 'unsettled' && visible && !!scope && overview.status === 'pending',
+		canLoadMore: !!scope && (after ? query.canLoadMore : !!first?.canLoadMore),
+		error: after
+			? query.error?.message
+			: state === 'unsettled' && overview.status === 'error'
+				? overview.error.message
+				: undefined,
+		loadMore: () => {
+			if (after) query.loadMore(INBOX_PAGE_SIZE);
+			else setMoreScope(scope);
+		}
 	};
 
 	return {
@@ -120,6 +131,7 @@ function useDebouncedSearch(search: string): string {
 
 export function useThreadInbox(
 	input: InboxInput,
+	overviewHook: InboxOverviewHook = useQueryResult,
 	queryHook: InboxQueryHook = usePaginatedQueryResult
 ) {
 	const requestedSearch = input.search?.trim() ?? '';
@@ -131,8 +143,14 @@ export function useThreadInbox(
 			? JSON.stringify([input.userId, repositoryKeys, requestedSearch])
 			: null;
 
+	const overview = overviewHook({
+		query: api.inbox.overview,
+		args: input.visible && scope ? { repositoryKeys, query: search || undefined } : 'skip'
+	});
+
 	const sectionInput = (state: InboxState): InboxSectionInput => ({
 		state,
+		overview,
 		scope: inboxSectionOpen(input.openSections, state) ? scope : null,
 		userId: input.userId,
 		visible: input.visible,

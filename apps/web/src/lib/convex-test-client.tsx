@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Id, TableNames } from '@convex/_generated/dataModel';
-import { storedInbox } from '@convex/lib/inboxState';
+import { INBOX_STATES, storedInbox } from '@convex/lib/inboxState';
 import { convexId } from '$lib/convex-id';
 import {
 	ConvexProviderWithAuth,
@@ -103,8 +103,15 @@ export class ConvexTestClient extends ConvexReactClient {
 
 	/** Serves `rows` from the inbox section each one belongs to. */
 	registerInbox(rows: FunctionReturnType<typeof api.inbox.list>['page']): void {
-		this.handlePaginatedQuery(api.inbox.list, ({ section }) =>
-			rows.filter((row) => storedInbox(row).state === section)
+		this.handleQuery(api.inbox.overview, ({ repositoryKeys }) =>
+			INBOX_STATES.map((state) => ({
+				state,
+				rows: rows.filter(
+					(row) => repositoryKeys.includes(row.repositoryKey) && storedInbox(row).state === state
+				),
+				canLoadMore: false,
+				continueCursor: null
+			}))
 		);
 	}
 

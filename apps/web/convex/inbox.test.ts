@@ -52,6 +52,18 @@ describe('thread inbox', () => {
 			threadId
 		]);
 		expect(await list({ state: 'settled' })).toEqual([second]);
+
+		const overview = await asUser.query(api.inbox.overview, {
+			repositoryKeys: ['alpha', 'beta', 'alpha'],
+			query: '  '
+		});
+
+		expect(overview.map(({ state, rows }) => [state, rows.map((row) => row._id)])).toEqual([
+			['unsettled', [threadId]],
+			['working', [working]],
+			['snoozed', [wakesSooner, wakesLater]],
+			['settled', [second]]
+		]);
 	});
 
 	it('lists root threads whose own or subagent titles match a search', async () => {
@@ -84,7 +96,78 @@ describe('thread inbox', () => {
 
 		expect(await search('unsettled')).toEqual([threadId]);
 		expect(await search('settled')).toEqual([settled]);
+
+		const overview = await asUser.query(api.inbox.overview, {
+			repositoryKeys: ['alpha'],
+			query: ' sidebar '
+		});
+
+		expect(overview.map(({ rows }) => rows.map((row) => row._id))).toEqual([
+			[threadId],
+			[],
+			[],
+			[settled]
+		]);
 	});
+
+	it.each([undefined, 'rover'])(
+		'continues a section across projects without repeating the overview (query: %s)',
+		async (query) => {
+			const t = initConvexTest();
+			const { asUser, subject } = await seedOwnedThread(t);
+			const args = { repositoryKeys: ['alpha', 'beta'], query };
+			const section = 'snoozed';
+
+			for (let i = 0; i < 14; i++) {
+				const id = await seedThreadRecord(t, subject, i % 2 ? 'alpha' : 'beta');
+
+				await t.run((ctx) =>
+					ctx.db.patch('threadRecords', id, {
+						title: 'Rover',
+						inbox: { state: section, wakeAt: 100 + i }
+					})
+				);
+			}
+
+			const all = await asUser.query(api.inbox.list, {
+				...args,
+				section,
+				paginationOpts: { numItems: query ? 1 : 20, cursor: null }
+			});
+
+			expect(all.page).toHaveLength(14);
+			expect(all.isDone).toBe(true);
+
+			const preview = async () =>
+				(await asUser.query(api.inbox.overview, args)).find((page) => page.state === section)!;
+
+			const first = await preview();
+			expect(first.rows).toEqual(all.page.slice(0, 10));
+			expect(first.canLoadMore).toBe(true);
+
+			const more = (cursor: string | null) =>
+				asUser.query(api.inbox.list, {
+					...args,
+					section,
+					after: first.continueCursor!,
+					paginationOpts: { numItems: 3, cursor }
+				});
+
+			const second = await more(null);
+			expect(second.page).toEqual(all.page.slice(10, 13));
+			const last = await more(second.continueCursor);
+			expect(last.page).toEqual(all.page.slice(13));
+			expect(last.isDone).toBe(true);
+
+			await t.run(async (ctx) => {
+				for (const row of all.page.slice(10)) {
+					await ctx.db.patch('threadRecords', row._id, settledFields(1));
+				}
+			});
+
+			expect(await preview()).toMatchObject({ canLoadMore: false, continueCursor: null });
+		}
+	);
 
 	it('keeps another account out of the requested project stream', async () => {
 		const t = initConvexTest();
@@ -98,6 +181,12 @@ describe('thread inbox', () => {
 		});
 
 		expect(result.page.map((thread) => thread._id)).toEqual([threadId]);
+
+		const args = { repositoryKeys: ['alpha'] };
+		const overview = await asUser.query(api.inbox.overview, args);
+
+		expect(overview.flatMap(({ rows }) => rows.map((row) => row._id))).toEqual([threadId]);
+		await expect(t.query(api.inbox.overview, args)).rejects.toThrow('Authentication required.');
 	});
 
 	it('accepts 200 distinct projects after removing duplicates', async () => {
@@ -126,6 +215,9 @@ describe('thread inbox', () => {
 				paginationOpts: { numItems: 10, cursor: null }
 			})
 		).rejects.toThrow('Choose at most 200 projects.');
+		await expect(asUser.query(api.inbox.overview, { repositoryKeys })).rejects.toThrow(
+			'Choose at most 200 projects.'
+		);
 	});
 
 	it('settles and unsettles an idle thread', async () => {

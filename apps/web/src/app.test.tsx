@@ -360,8 +360,10 @@ it.each(['sidebar', 'heading'])(
 		const beta = projectAttachment('/work/beta', 'repo-beta', 'Beta');
 		let attachments = [alpha, beta];
 		const client = createConvexFixtures();
-		client.registerInbox([]);
-		const inboxQueries = vi.spyOn(client, 'watchPaginatedQuery');
+		client.registerInbox([
+			{ ...threadRecord('thread-1', 'repo-alpha', 'Alpha thread'), inbox: { state: 'working' } },
+			threadRecord('thread-2', 'repo-beta', 'Beta thread')
+		]);
 
 		const removeProject = vi.fn<LocalApi['removeProject']>(async ({ workspacePath }) => {
 			attachments = attachments.filter((attachment) => attachment.workspacePath !== workspacePath);
@@ -374,6 +376,8 @@ it.each(['sidebar', 'heading'])(
 			)
 		);
 		const trigger = await projectTrigger('Alpha');
+		const inbox = within(screen.getByRole('complementary', { name: 'Thread inbox' }));
+		expect(await inbox.findByRole('region', { name: 'Working' })).toBeTruthy();
 
 		if (picker === 'heading') {
 			fireEvent.click(trigger);
@@ -392,10 +396,8 @@ it.each(['sidebar', 'heading'])(
 		);
 		expect(await projectTrigger('Choose a project')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Remove Alpha from project list' })).toBeNull();
-		expect(inboxQueries.mock.calls.at(-1)?.[1]).toEqual({
-			section: 'unsettled',
-			repositoryKeys: ['repo-beta']
-		});
+		expect(inbox.queryByRole('region', { name: 'Working' })).toBeNull();
+		expect(inbox.getByText('Beta thread')).toBeTruthy();
 	}
 );
 
@@ -1635,7 +1637,7 @@ it('keeps keyboard navigation while the inbox is paused and refreshes on return'
 	expect(await screen.findByRole('button', { name: child.title })).toBeTruthy();
 
 	const inboxQueries = [
-		api.inbox.list,
+		api.inbox.overview,
 		api.threads.ancestorChain,
 		api.threads.subtreeSummaryForThread,
 		api.threads.listChildren
@@ -1643,6 +1645,7 @@ it('keeps keyboard navigation while the inbox is paused and refreshes on return'
 
 	const subscriptions = () => inboxQueries.map((query) => client.isSubscribed(query));
 	expect(subscriptions()).toEqual([true, true, true, true]);
+	expect(client.isSubscribed(api.inbox.list)).toBe(false);
 
 	closeInbox();
 	await waitFor(() => expect(subscriptions()).toEqual([false, false, false, false]));

@@ -248,10 +248,6 @@
 	text-align: left;
 }
 
-.inbox-section + .inbox-section {
-	border-top: 1px solid var(--hairline);
-}
-
 button.inbox-section-heading:hover {
 	background: var(--hover-fill);
 	color: var(--foreground);
