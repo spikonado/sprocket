@@ -50,13 +50,6 @@ export const dropShareConversationContent = migrations.define({
 	}
 });
 
-export const dropQuotaResetAt = migrations.define({
-	table: 'subscriptions',
-	migrateOne: (_ctx, subscription) => {
-		if (subscription.quotaResetAt !== undefined) return { quotaResetAt: undefined };
-	}
-});
-
 export const deleteToolImages = migrations.define({
 	table: 'imageUploads',
 	migrateOne: async (ctx, upload) => {
@@ -202,7 +195,6 @@ export const run = migrations.runner([
 	internal.migrations.backfillThreadServiceTier,
 	internal.migrations.backfillRunServiceTier,
 	internal.migrations.dropShareConversationContent,
-	internal.migrations.dropQuotaResetAt,
 	internal.migrations.prefixMcpServerIds,
 	internal.migrations.prefixIntegrationPreferences,
 	internal.migrations.backfillInbox

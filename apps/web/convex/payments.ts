@@ -298,25 +298,6 @@ export const linkVaultSession = internalAction({
 	}
 });
 
-export const deleteRetiredMandates = internalMutation({
-	args: {},
-	returns: v.null(),
-	handler: async (ctx) => {
-		const mandates = await ctx.db.query('mandates').take(100);
-		const charges = await ctx.db.query('mandateCharges').take(100);
-
-		for (const row of mandates) await ctx.db.delete('mandates', row._id);
-
-		for (const row of charges) await ctx.db.delete('mandateCharges', row._id);
-
-		if (mandates.length === 100 || charges.length === 100) {
-			await ctx.scheduler.runAfter(0, internal.payments.deleteRetiredMandates, {});
-		}
-
-		return null;
-	}
-});
-
 async function agentcardToken(ctx: ActionCtx): Promise<string> {
 	const credentials = agentcardCredentials();
 

@@ -136,8 +136,7 @@ export default defineSchema({
 		billingPeriodStart: v.optional(v.number()),
 		billingPeriodEnd: v.optional(v.number()),
 		cancelAtNextBillingDate: v.optional(v.boolean()),
-		syncedAt: v.number(),
-		quotaResetAt: v.optional(v.number())
+		syncedAt: v.number()
 	})
 		.index('by_userId', ['userId'])
 		.index('by_dodoSubscriptionId', ['dodoSubscriptionId'])
@@ -472,8 +471,6 @@ export default defineSchema({
 		artifactId: v.id('artifacts'),
 		content: v.string()
 	}).index('by_artifactId', ['artifactId']),
-	mandates: defineTable(v.any()),
-	mandateCharges: defineTable(v.any()),
 	agentcardUsers: defineTable({
 		userId: v.string(),
 		agentcardUserId: v.string()
