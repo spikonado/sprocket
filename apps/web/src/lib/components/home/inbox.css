@@ -568,7 +568,7 @@
 	line-height: 18px;
 }
 
-.inbox-subagents:hover {
+button.inbox-subagents:hover {
 	color: var(--foreground);
 }
 

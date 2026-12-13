@@ -1020,6 +1020,12 @@ function ThreadTreeRow({
 								</span>
 							</button>
 						)}
+						{descendantCount === 0 && !renaming && (
+							<span className="inbox-subagents">
+								<ChevronRight size={13} />
+								<span className="truncate">No subagents</span>
+							</span>
+						)}
 						<LinkedPullRequests pullRequests={thread.pullRequests ?? []} />
 						{model && (
 							<span role="img" aria-label={model.label} className="shrink-0">

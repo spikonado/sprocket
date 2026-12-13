@@ -810,7 +810,7 @@ it('shows active trees without working subagents as waiting', async () => {
 	]);
 });
 
-it('uses singular for one subagent and omits the row without descendants', async () => {
+it('uses singular for one subagent and a placeholder without descendants', async () => {
 	treeSummaries.set('thread', {
 		descendantCount: 1,
 		anyActive: false,
@@ -838,7 +838,8 @@ it('uses singular for one subagent and omits the row without descendants', async
 	await flush();
 
 	expect(document.querySelector('.inbox-row-subagents')).toBeNull();
-	expect(document.querySelector('.inbox-subagents')).toBeNull();
+	expect(document.querySelector('button.inbox-subagents')).toBeNull();
+	expect(document.querySelector('.inbox-subagents')?.textContent).toBe('No subagents');
 });
 
 it('renders and selects nested children with increasing indentation', async () => {
@@ -870,7 +871,7 @@ it('renders and selects nested children with increasing indentation', async () =
 	renderView(<NavigationHarness {...input} />);
 	await flush();
 
-	const expansionRows = [...document.querySelectorAll<HTMLButtonElement>('.inbox-subagents')];
+	const expansionRows = [...document.querySelectorAll<HTMLButtonElement>('button.inbox-subagents')];
 
 	expect(
 		expansionRows.map(
