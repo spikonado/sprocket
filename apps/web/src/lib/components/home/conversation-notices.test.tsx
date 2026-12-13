@@ -149,19 +149,23 @@ describe('Conversation notices', () => {
 		expect(screen.getByRole('button', { name: 'Retrying…' })).toHaveProperty('disabled', true);
 	});
 
-	it('shows a provider failure as its message with a button to open provider settings', () => {
+	it('distinguishes machine timeouts from provider outages when offering help', () => {
 		const openSettings = vi.fn();
 		render(
 			composer(
 				notices({
-					runError: 'No enabled provider offers this model.',
+					error: 'machine registration timed out',
+					runError: 'OpenRouter is temporarily unavailable.',
 					onOpenProviderSettings: openSettings
 				})
 			)
 		);
-		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain('No enabled provider offers this model.');
-		fireEvent.click(within(alert).getByRole('button', { name: 'Open settings' }));
+		const machine = screen.getByRole('link', { name: 'Troubleshoot' });
+		expect(machine.getAttribute('href')).toBe(
+			'https://usesprocket.dev/docs/troubleshooting#machine-connection-errors'
+		);
+		expect(machine.closest('[role="alert"]')?.textContent).toContain('machine registration timed out');
+		fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
 		expect(openSettings).toHaveBeenCalledOnce();
 	});
 
@@ -176,9 +180,6 @@ describe('Conversation notices', () => {
 		);
 		const alert = screen.getByRole('alert');
 		expect(within(alert).getAllByRole('listitem')).toHaveLength(2);
-		expect(within(alert).getByRole('link', { name: 'Troubleshoot' }).getAttribute('href')).toBe(
-			'https://usesprocket.dev/docs/troubleshooting#provider-errors'
-		);
 
 		const link = within(alert).getByRole('link', {
 			name: 'https://platform.openai.com/account/billing'

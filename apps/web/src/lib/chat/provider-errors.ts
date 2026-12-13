@@ -3,11 +3,11 @@ import type { CompletionProvider } from '@convex/lib/validators';
 import { completionProviderLabels } from './providers';
 
 export type RunErrorCategory =
+	| 'machine_connection'
 	| 'authentication'
 	| 'billing'
 	| 'rate_limit'
 	| 'permission'
-	| 'no_enabled_provider'
 	| 'model_unavailable'
 	| 'context_length'
 	| 'content_policy'
@@ -31,14 +31,14 @@ export type FormattedRunError = {
 export type RunErrorAction = 'provider_settings' | 'troubleshooting';
 
 const CATEGORY_ACTIONS: Record<RunErrorCategory, RunErrorAction | null> = {
+	machine_connection: 'troubleshooting',
 	authentication: 'provider_settings',
-	no_enabled_provider: 'provider_settings',
-	billing: 'troubleshooting',
-	rate_limit: 'troubleshooting',
-	permission: 'troubleshooting',
-	model_unavailable: 'troubleshooting',
-	all_providers_failed: 'troubleshooting',
-	unavailable: 'troubleshooting',
+	billing: 'provider_settings',
+	rate_limit: 'provider_settings',
+	permission: 'provider_settings',
+	model_unavailable: 'provider_settings',
+	all_providers_failed: 'provider_settings',
+	unavailable: 'provider_settings',
 	context_length: null,
 	content_policy: null,
 	generic: null
@@ -229,6 +229,14 @@ function classifyMessage(
 	const combined = code ? `${code} ${message}` : message;
 
 	if (
+		/machine registration|machine heartbeat|ending machine presence|machine is still active in another Sprocket process/i.test(
+			message
+		)
+	) {
+		return 'machine_connection';
+	}
+
+	if (
 		status === 401 ||
 		/invalid_api_key|authentication_error|unauthenticated|api_key_invalid|invalid api key|incorrect api key|api key.*(not valid|invalid|rejected|expired|leaked)|invalid credentials|rejected your credentials|update your credentials in settings|rejected the subscription token|isn't signed in|not connected|reconnect|connection changed|cannot refresh yet|no longer connected|no longer configured|add a(n)? (api )?key|add a token|add a service account|authentication failed|session has expired|token.*expired|ip not authorized/i.test(
 			combined
@@ -272,11 +280,9 @@ function classifyMessage(
 		return 'context_length';
 	}
 
-	if (/no enabled provider offers/i.test(combined)) return 'no_enabled_provider';
-
 	if (
 		status === 404 ||
-		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve/i.test(
+		/model_not_found|model.*(not found|does not exist|unavailable)|no endpoints found|does not serve|no enabled provider offers/i.test(
 			combined
 		)
 	) {

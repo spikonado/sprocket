@@ -142,7 +142,7 @@ function RunErrorNotice({
 			<Button
 				variant="outline"
 				className={ACTION_CLASS}
-				href="https://usesprocket.dev/docs/troubleshooting#provider-errors"
+				href="https://usesprocket.dev/docs/troubleshooting#machine-connection-errors"
 				newTab
 			>
 				Troubleshoot

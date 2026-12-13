@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fix provider errors, port conflicts, sign-in and keyring errors, desktop launch issues, missing CLI binaries, and failed updates.
+description: Fix Sprocket port conflicts, sign-in and keyring errors, desktop launch issues, missing CLI binaries, and failed updates.
 ---
 
 ## The port is already in use
@@ -45,17 +45,11 @@ npm install -g usesprocket
 
 Check the [supported platforms](/install) before reinstalling. The CLI doesn't support musl Linux or Windows on Arm.
 
-## Provider errors
+## Machine connection errors
 
-If you see **Every provider failed**, check each provider's message. You only need one enabled provider that supports the selected model and service tier.
+If machine registration or a heartbeat times out, check the internet connection on the machine running Sprocket and try again. If you're using a remote machine, check that Sprocket is still running there.
 
-- **Rate or usage limit:** Wait for the limit to reset. For Spikonado, check your [Sprocket usage](/account/plans-and-usage#track-usage). For a connected subscription, check usage with that provider.
-- **Insufficient credits or spend limit:** Check the balance and spending cap on the account that pays for the request. If you use your own API key, check the provider's billing dashboard.
-- **Access denied or model unavailable:** Check whether your account and region have access to the model. Try another model or service tier in the composer.
-- **Timeout or outage:** Wait a moment and retry. If the error persists, check the provider's status page.
-- **Invalid credentials:** Open **Settings → Providers** and replace the API key or sign in again.
-
-To use another provider, open **Settings → Providers** and [connect or enable it](/use/models-and-providers#provider-order-and-fallback).
+If Sprocket says the machine is active in another process, close the other Sprocket process and try again.
 
 ## Still stuck
 
