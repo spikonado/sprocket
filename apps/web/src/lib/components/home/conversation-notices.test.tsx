@@ -164,7 +164,9 @@ describe('Conversation notices', () => {
 		expect(machine.getAttribute('href')).toBe(
 			'https://usesprocket.dev/docs/troubleshooting#machine-connection-errors'
 		);
-		expect(machine.closest('[role="alert"]')?.textContent).toContain('machine registration timed out');
+		expect(machine.closest('[role="alert"]')?.textContent).toContain(
+			'machine registration timed out'
+		);
 		fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
 		expect(openSettings).toHaveBeenCalledOnce();
 	});
