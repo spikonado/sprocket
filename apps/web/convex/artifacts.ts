@@ -205,7 +205,8 @@ export const addArtifact = mutation({
 		executionSecret: v.string(),
 		registrationId: v.string(),
 		content: v.string(),
-		title: v.string()
+		title: v.string(),
+		sourcePath: v.optional(v.string())
 	},
 	returns: vArtifactMutationResult,
 	handler: async (ctx, args) => {
@@ -272,7 +273,8 @@ export const editArtifact = mutation({
 		artifactId: v.id('artifacts'),
 		expectedRevision: v.number(),
 		content: v.string(),
-		title: v.string()
+		title: v.string(),
+		sourcePath: v.optional(v.union(v.string(), v.null()))
 	},
 	returns: vArtifactMutationResult,
 	handler: async (ctx, args) => {
