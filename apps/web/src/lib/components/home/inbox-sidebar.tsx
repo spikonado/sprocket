@@ -1020,7 +1020,7 @@ function ThreadTreeRow({
 								</span>
 							</button>
 						)}
-						{descendantCount === 0 && !renaming && (
+						{summary?.descendantCount === 0 && !renaming && (
 							<span className="inbox-subagents">
 								<ChevronRight size={13} />
 								<span className="truncate">No subagents</span>
