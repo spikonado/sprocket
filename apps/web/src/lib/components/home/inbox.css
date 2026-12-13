@@ -26,20 +26,12 @@
 }
 
 .inbox-filter {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 8px 10px;
+	width: 36px;
 	cursor: pointer;
-	color: var(--muted-foreground);
 	list-style: none;
-	border-radius: 6px;
-	transition:
-		background 120ms ease,
-		color 120ms ease;
 }
 
-.inbox-filter:hover {
+.inbox-project-controls details[open] .inbox-filter {
 	background: var(--hover-fill);
 	color: var(--foreground);
 }
@@ -49,29 +41,44 @@
 }
 
 .inbox-project-controls {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	margin-top: 8px;
 }
 
-.inbox-project-controls details {
-	position: relative;
-	min-width: 0;
-	flex: 1;
+@media (pointer: coarse) {
+	.inbox-project-controls > .inbox-icon,
+	.inbox-filter {
+		width: 44px;
+		height: 44px;
+	}
 }
 
-.inbox-add-project-button {
-	flex: none;
+.inbox-active-filter {
+	display: flex;
+	align-items: center;
+	max-width: 100%;
+	gap: 6px;
+	margin-top: 4px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	background: var(--hover-fill);
+	font-size: 12px;
+}
+
+.inbox-active-filter:hover {
+	background: var(--hover-fill-strong);
 }
 
 .inbox-thread-search {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin-top: 2px;
+	min-width: 0;
+	flex: 1;
 	padding: 0 4px 0 9px;
-	height: 36px;
+	height: 32px;
 	border-radius: 5px;
 	color: var(--muted-foreground);
 	cursor: text;
@@ -199,23 +206,28 @@
 
 .inbox-scroll {
 	display: grid;
-	grid-auto-rows: minmax(0, max-content);
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-rows: minmax(auto, max-content);
 	align-content: start;
 	flex: 1;
 	min-height: 0;
-	overflow: auto;
+	overflow: hidden auto;
 	padding-bottom: 12px;
 }
 
 .inbox-section {
 	display: flex;
 	flex-direction: column;
-	min-height: 0;
+	min-height: 36px;
+}
+
+.inbox-section:has(.inbox-section-threads:not([hidden])) {
+	min-height: 80px;
 }
 
 .inbox-section-threads {
 	min-height: 0;
-	overflow-y: auto;
+	overflow: hidden auto;
 	overscroll-behavior: contain;
 	padding: 2px 10px;
 	scrollbar-width: thin;
@@ -225,16 +237,23 @@
 .inbox-section-heading {
 	display: flex;
 	flex-shrink: 0;
-	margin-inline: 10px;
+	margin-inline: 8px;
 	align-items: center;
-	justify-content: space-between;
-	padding: 12px 8px 8px;
-	font-size: 11px;
+	gap: 6px;
+	padding: 8px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 550;
 	color: var(--muted-foreground);
 	text-align: left;
 }
 
-.inbox-section-heading:hover {
+.inbox-section + .inbox-section {
+	border-top: 1px solid var(--hairline);
+}
+
+button.inbox-section-heading:hover {
+	background: var(--hover-fill);
 	color: var(--foreground);
 }
 
@@ -244,7 +263,6 @@
 	font-size: 14px;
 }
 
-/* app.css forces inputs to 16px on touch screens, so the rows beside the search match it. */
 @media (pointer: coarse) {
 	.inbox-primary-navigation,
 	.inbox-primary-navigation:hover {
@@ -252,12 +270,8 @@
 	}
 }
 
-.inbox-section-heading svg {
-	transition: transform 120ms ease;
-}
-
-.inbox-section-chevron-open {
-	transform: rotate(180deg);
+.inbox-section-heading[aria-expanded='true'] svg {
+	transform: rotate(90deg);
 }
 
 .inbox-row {
@@ -632,10 +646,11 @@
 	padding: 10px;
 	color: var(--muted-foreground);
 	font-size: 12px;
+	text-align: center;
 }
 
-.inbox-load-more {
-	text-align: center;
+.inbox-load-more:empty {
+	padding: 0;
 }
 
 .inbox-load-more button {

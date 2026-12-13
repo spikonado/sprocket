@@ -211,18 +211,8 @@ it('removes a project from the project filter without filtering by it', async ()
 it('renders simple navigation and a collapsible settled section', async () => {
 	const input = await render([thread(), thread(true)]);
 
-	const newThread = [...document.querySelectorAll<HTMLButtonElement>('.inbox-menu-item')].find(
-		(button) => button.textContent?.includes('New thread')
-	);
-
-	expect(newThread).toBeTruthy();
-	expect(newThread?.querySelector('.lucide-square-pen')).toBeTruthy();
-	act(() => {
-		newThread?.click();
-	});
+	fireEvent.click(document.querySelector('[aria-label="New thread"]')!);
 	expect(input.onNew).toHaveBeenCalledOnce();
-	expect(document.querySelector('.inbox-jumps')).toBeNull();
-	expect(document.querySelector('#inbox-unsettled .inbox-section-heading')).toBeNull();
 
 	const settledHeading = document.querySelector<HTMLButtonElement>(
 		'#inbox-settled .inbox-section-heading'
