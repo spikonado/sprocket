@@ -1,35 +1,35 @@
 {
-	"version": "3.5.0",
+	"version": "3.6.0",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_darwin_arm64.tar.gz",
-			"bytes": 51502287,
-			"sha256": "cb2a3640d496c20ad376b4a7bae709c228ef22d95bd6860c9c250f0dd35ba282"
+			"url": "https://github.com/supabase/cli/releases/download/v3.6.0/supabase_3.6.0_darwin_arm64.tar.gz",
+			"bytes": 52546940,
+			"sha256": "419ca2ac42fdac3eef5a3474a4c6d0c1786e6d533c2f60604ed68b3e9b9df9fc"
 		},
 		"darwin-x64": {
-			"url": "https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_darwin_amd64.tar.gz",
-			"bytes": 54135536,
-			"sha256": "1239c00fdbaab557e09d439806494c71344e42d0c1cca2664d0e75d9d9a7881b"
+			"url": "https://github.com/supabase/cli/releases/download/v3.6.0/supabase_3.6.0_darwin_amd64.tar.gz",
+			"bytes": 55709687,
+			"sha256": "a7bead32c02dfca7cbe29ed283e1b3ee594ae7f4f03795deaafe6ef504c8f1e0"
 		},
 		"linux-arm64": {
-			"url": "https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_linux_arm64.tar.gz",
-			"bytes": 64362326,
-			"sha256": "d2f9dff3c7f26f90f886df4ea5d9c3db49a9695a4df9a43c3582542c8c5187b8"
+			"url": "https://github.com/supabase/cli/releases/download/v3.6.0/supabase_3.6.0_linux_arm64.tar.gz",
+			"bytes": 65435320,
+			"sha256": "94741f3afa5c9329941173cf8f83861939a10b95712050dd50370118f05a54fd"
 		},
 		"linux-x64": {
-			"url": "https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_linux_amd64.tar.gz",
-			"bytes": 64646695,
-			"sha256": "bde26c74b368a8f564e931fd2094c1549405ed62e047e42238eb8e38a9fa869c"
+			"url": "https://github.com/supabase/cli/releases/download/v3.6.0/supabase_3.6.0_linux_amd64.tar.gz",
+			"bytes": 65809130,
+			"sha256": "cbba6a39960ff3b4ca8c8052c0ae41dd150d15f0fa50fe1d86e29e2e96890327"
 		},
 		"win32-arm64": {
-			"url": "https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_windows_arm64.zip",
-			"bytes": 60270315,
-			"sha256": "e77cf88b96f52b7a1559f70230bede524ed9964e4092ae3715a9cef56b27b4d8"
+			"url": "https://github.com/supabase/cli/releases/download/v3.6.0/supabase_3.6.0_windows_arm64.zip",
+			"bytes": 61444478,
+			"sha256": "1a2a53e686756cfeef71fa114d4920f8093bc1d50d627278c6304e88bb450786"
 		},
 		"win32-x64": {
-			"url": "https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_windows_amd64.zip",
-			"bytes": 65661572,
-			"sha256": "a02d6d50ebf7462fe6bf5b2e9c602e573ac4a3d98f7c86a2eb4177544b23f284"
+			"url": "https://github.com/supabase/cli/releases/download/v3.6.0/supabase_3.6.0_windows_amd64.zip",
+			"bytes": 66890347,
+			"sha256": "709cdf319a551d687df2f8c74621e6de2706d16b835a08f62f459b3d9516a072"
 		}
 	}
 }
