@@ -27,7 +27,7 @@ test('buildPlanCards prices plans and lists only what each tier adds', () => {
 			{
 				id: 'free',
 				label: 'Free',
-				monthlyUsageDollars: 5,
+				monthlyUsageDollars: 0,
 				description: null,
 				features: [],
 				storageBytes: 1024 ** 3,
@@ -64,7 +64,6 @@ test('buildPlanCards prices plans and lists only what each tier adds', () => {
 	expect(free.prices).toEqual({ monthly: '$0', annual: '$0' });
 	expect(free.previousPlanName).toBeNull();
 	expect(free.features.map(({ label }) => label)).toEqual([
-		'$5 of AI usage each month',
 		'1 GB of file storage',
 		'Bring your own API keys and subscriptions',
 		'Limited context from the web',

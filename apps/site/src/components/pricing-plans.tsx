@@ -596,8 +596,8 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 						Credit packs
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-						Packs add AI usage on top of any plan. Sprocket uses them after your monthly allowance
-						runs out, until each pack expires.
+						Packs add AI usage to any plan, including Free. Sprocket uses them after your monthly
+						allowance runs out, until each pack expires.
 					</p>
 					<ul
 						className="border-border/70 bg-surface/90 divide-border/70 mt-6 divide-y rounded-2xl border"

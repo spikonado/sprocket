@@ -2,7 +2,7 @@ import { useConvexAuth, useQuery_experimental as useConvexQueryResult } from 'co
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
 import { usageMeters } from '@convex/lib/usageMeters';
-import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/tiers';
+import { MODEL_USAGE_UNITS_PER_DOLLAR, PRICING_URL } from '@convex/lib/tiers';
 import { formatExpiresIn, formatRemainingDuration } from '$lib/format';
 import { useMinuteClock } from '$lib/use-minute-clock';
 
@@ -38,18 +38,30 @@ const toneClasses = {
 } as const;
 
 function MeterUsage({ meter, now }: { meter: UsageMeter; now: number }) {
-	const hasLimit = meter.limit > 0;
-	const used = hasLimit ? meter.used : 0;
-	const percent = hasLimit ? Math.round((used / meter.limit) * 100) : 0;
+	if (meter.limit === 0) {
+		return (
+			<div>
+				<SectionLabel>{meter.label}</SectionLabel>
+				<p className="text-foreground mt-3 text-[13px]">
+					Your plan doesn't include Sprocket AI usage.{' '}
+					<a
+						href={PRICING_URL}
+						target="_blank"
+						rel="noreferrer"
+						className="underline underline-offset-2"
+					>
+						See plans
+					</a>
+				</p>
+			</div>
+		);
+	}
+
+	const { used } = meter;
+	const percent = Math.round((used / meter.limit) * 100);
 
 	const tone =
-		toneClasses[
-			hasLimit && used >= meter.limit
-				? 'limit'
-				: hasLimit && used >= meter.limit * 0.9
-					? 'warning'
-					: 'normal'
-		];
+		toneClasses[used >= meter.limit ? 'limit' : used >= meter.limit * 0.9 ? 'warning' : 'normal'];
 
 	return (
 		<div>

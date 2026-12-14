@@ -7,7 +7,7 @@ import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/tiers';
 const TEST_CREDIT_PACK_PRODUCT_ID = 'pdt_0NrRZWomwpywav5q13T1k';
 
 const TIERS = [
-	{ tierId: 'free', label: 'Free', dollars: 5 },
+	{ tierId: 'free', label: 'Free', dollars: 0 },
 	{ tierId: 'lite', label: 'Lite', dollars: 20 },
 	{ tierId: 'pro', label: 'Pro', dollars: 100 },
 	{ tierId: 'ultra', label: 'Ultra', dollars: 300 }

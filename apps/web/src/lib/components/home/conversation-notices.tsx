@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import ComposerNotice from './composer-notice';
+import ComposerNotice, { COMPOSER_ACTION_CLASS as ACTION_CLASS } from './composer-notice';
 import Button from '$lib/components/ui/button/button';
 import ProviderLogo from '$lib/components/provider-logo';
 import { CATALOG_UNAVAILABLE_MESSAGE } from '$lib/chat/model-catalog';
@@ -12,8 +12,6 @@ import {
 const NOTICE_SLOTS = ['auth', 'error', 'run', 'catalog'] as const;
 
 type NoticeSlot = (typeof NOTICE_SLOTS)[number];
-
-const ACTION_CLASS = 'h-8 shrink-0 px-4 text-xs';
 
 type Props = {
 	error: string | null;

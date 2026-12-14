@@ -67,7 +67,7 @@ describe('subscription and usage backend', () => {
 		expect(usage.meters[0]).toMatchObject({ limit: 0, used: 0 });
 		expect(await t.run((ctx) => gatewayQuotaStatus(ctx, userId))).toMatchObject({
 			exhausted: true,
-			message: expect.stringMatching(/^Your Sprocket usage limit has been reached\. It resets in /)
+			message: expect.stringMatching(/^Your Free plan doesn't include Sprocket AI usage\./)
 		});
 
 		await setAllowance(MODEL_USAGE_UNITS_PER_DOLLAR);

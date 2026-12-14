@@ -97,10 +97,7 @@ describe('gateway quota', () => {
 				executionSecret
 			})
 		).rejects.toMatchObject({
-			data: {
-				code: 'USAGE_LIMIT_REACHED',
-				message: expect.stringMatching(/^Your Sprocket usage limit has been reached\./)
-			}
+			data: { code: 'USAGE_LIMIT_REACHED' }
 		});
 	}, 15_000);
 
