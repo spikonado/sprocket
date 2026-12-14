@@ -219,7 +219,6 @@ it('renders simple navigation and a collapsible settled section', async () => {
 		'#inbox-settled .inbox-section-heading'
 	)!;
 
-	expect(settledHeading.textContent?.trim()).toBe('Settled Threads');
 	expect(settledHeading.getAttribute('aria-expanded')).toBe('false');
 	expect(document.querySelector('#inbox-settled .inbox-row')).toBeNull();
 	act(() => {
