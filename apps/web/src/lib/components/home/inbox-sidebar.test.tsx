@@ -212,18 +212,8 @@ it('removes a project from the project filter without filtering by it', async ()
 it('renders simple navigation and a collapsible settled section', async () => {
 	const input = await render([thread(), thread(true)]);
 
-	const newThread = [...document.querySelectorAll<HTMLButtonElement>('.inbox-menu-item')].find(
-		(button) => button.textContent?.includes('New thread')
-	);
-
-	expect(newThread).toBeTruthy();
-	expect(newThread?.querySelector('.lucide-square-pen')).toBeTruthy();
-	act(() => {
-		newThread?.click();
-	});
+	fireEvent.click(document.querySelector('[aria-label="New thread"]')!);
 	expect(input.onNew).toHaveBeenCalledOnce();
-	expect(document.querySelector('.inbox-jumps')).toBeNull();
-	expect(document.querySelector('#inbox-unsettled .inbox-section-heading')).toBeNull();
 
 	const settledHeading = document.querySelector<HTMLButtonElement>(
 		'#inbox-settled .inbox-section-heading'
@@ -290,7 +280,7 @@ const linkedPr = (
 it('opens a single linked PR in a new tab without opening the thread', async () => {
 	const input = await render([{ ...thread(), pullRequests: [linkedPr(12, 'open')] }]);
 	const user = userEvent.setup();
-	const link = document.querySelector<HTMLAnchorElement>('.inbox-row-model a.inbox-pr-button')!;
+	const link = document.querySelector<HTMLAnchorElement>('a.inbox-pr-button')!;
 
 	expect(link.textContent).toBe('#12');
 	expect(link.getAttribute('aria-label')).toBe('Open PR #12: Change 12');
@@ -335,9 +325,7 @@ it('lists several linked PRs, newest first, in a dashboard beside one button', a
 
 	const user = userEvent.setup();
 
-	const button = document.querySelector<HTMLButtonElement>(
-		'.inbox-row-model button.inbox-pr-button'
-	)!;
+	const button = document.querySelector<HTMLButtonElement>('button.inbox-pr-button')!;
 
 	expect(document.querySelectorAll('.inbox-pr-button')).toHaveLength(1);
 	expect(button.textContent).toBe('3');
@@ -416,7 +404,6 @@ it.each([
 
 		expect(badge?.textContent).toBe(label);
 		expect(document.querySelector('.inbox-row-meta')?.textContent).toBe(`Repository${label}`);
-		expect(document.querySelector('.inbox-row-model .truncate')?.textContent).toBe('Model Name');
 
 		await userEvent.setup().dblClick(document.querySelector('.inbox-row-open')!);
 		await flush();
@@ -823,7 +810,7 @@ it('shows active trees without working subagents as waiting', async () => {
 	]);
 });
 
-it('uses singular for one subagent and omits the row without descendants', async () => {
+it('uses singular for one subagent and a placeholder without descendants', async () => {
 	treeSummaries.set('thread', {
 		descendantCount: 1,
 		anyActive: false,
@@ -851,7 +838,8 @@ it('uses singular for one subagent and omits the row without descendants', async
 	await flush();
 
 	expect(document.querySelector('.inbox-row-subagents')).toBeNull();
-	expect(document.querySelector('.inbox-subagents')).toBeNull();
+	expect(document.querySelector('button.inbox-subagents')).toBeNull();
+	expect(document.querySelector('.inbox-subagents')?.textContent).toBe('No subagents');
 });
 
 it('renders and selects nested children with increasing indentation', async () => {
@@ -883,7 +871,7 @@ it('renders and selects nested children with increasing indentation', async () =
 	renderView(<NavigationHarness {...input} />);
 	await flush();
 
-	const expansionRows = [...document.querySelectorAll<HTMLButtonElement>('.inbox-subagents')];
+	const expansionRows = [...document.querySelectorAll<HTMLButtonElement>('button.inbox-subagents')];
 
 	expect(
 		expansionRows.map(
@@ -1028,7 +1016,5 @@ it('clears the thread search with Escape or the clear button', async () => {
 it('explains when a search matches nothing', async () => {
 	const input = { ...props([]), search: ' rover ' };
 	const view = renderView(<Harness {...input} />);
-	expect(view.getByRole('status').textContent).toBe(
-		'No threads in open sections match your search.'
-	);
+	expect(view.getByRole('status').textContent).toBe('No threads match your search.');
 });

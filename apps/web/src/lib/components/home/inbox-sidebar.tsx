@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { findCatalogModel } from '$lib/chat/model-catalog';
 import {
 	AlarmClock,
@@ -8,6 +8,7 @@ import {
 	ChevronRight,
 	CircleQuestionMark,
 	Copy,
+	Folder,
 	FolderInput,
 	FolderPlus,
 	RotateCcw,
@@ -29,7 +30,6 @@ import { storedInbox, type InboxState, type Settlement } from '@convex/lib/inbox
 import type { Project } from '$lib/types/sprocket';
 import type { SprocketTheme } from '$lib/theme';
 import {
-	COLLAPSIBLE_INBOX_STATES,
 	inboxSectionOpen,
 	type CollapsibleInboxState,
 	type InboxSectionData,
@@ -54,6 +54,51 @@ import SidebarTopActions from './sidebar-top-actions';
 import ProjectSelectorMenu from './project-selector-menu';
 
 const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state}-open`;
+
+function useSectionMoves(sections: InboxSectionData[]) {
+	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
+	const list = useRef<HTMLDivElement>(null);
+
+	useLayoutEffect(() => {
+		const next = new Map<Id<'threadRecords'>, InboxState>();
+		const arrivals = new Set<HTMLElement>();
+
+		for (const { state, rows } of sections) {
+			for (const row of rows) {
+				next.set(row._id, state);
+				const from = previous.current.get(row._id);
+
+				if (!from || from === state) continue;
+
+				const target =
+					list.current?.querySelector<HTMLElement>(`[data-inbox-thread="${row._id}"]`) ??
+					list.current?.querySelector<HTMLElement>(`#inbox-${state} .inbox-section-heading`);
+
+				if (target) arrivals.add(target);
+			}
+		}
+
+		previous.current = next;
+
+		if (!arrivals.size || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+		for (const target of arrivals) {
+			target.animate(
+				[
+					{
+						opacity: 0.4,
+						transform: 'translateY(-6px)',
+						backgroundColor: 'var(--hover-fill-strong)'
+					},
+					{ opacity: 1, transform: 'translateY(0)' }
+				],
+				{ duration: 380, easing: 'ease-out' }
+			);
+		}
+	}, [sections]);
+
+	return list;
+}
 
 type Thread = Doc<'threadRecords'>;
 
@@ -202,13 +247,10 @@ export default function InboxSidebar({
 	const sectionOpen = (state: InboxState) => inboxSectionOpen(openSections, state);
 	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
+	const list = useSectionMoves(sections);
+
 	const visibleSections = sections.filter(
-		(section) =>
-			section.state !== 'unsettled' ||
-			section.rows.length ||
-			section.loading ||
-			section.error ||
-			section.canLoadMore
+		(section) => section.rows.length || section.loading || section.error || section.canLoadMore
 	);
 
 	const projectFilterLabel =
@@ -218,12 +260,6 @@ export default function InboxSidebar({
 				? (projects.find((project) => project.repositoryKey === selectedProjects[0])?.displayName ??
 					'All projects')
 				: `${selectedProjects.length} projects`;
-
-	const noSearchMatches =
-		search.trim() !== '' &&
-		sections
-			.filter((section) => sectionOpen(section.state))
-			.every((section) => !section.loading && !section.error && section.rows.length === 0);
 
 	const menuThread = menu?.thread ?? null;
 
@@ -516,21 +552,47 @@ export default function InboxSidebar({
 				<SidebarTopActions theme={theme} onThemeChange={onThemeChange} onClose={onClose} />
 			</header>
 
-			<div className="px-3 pb-3">
-				<button
-					className="inbox-menu-item inbox-primary-navigation"
-					type="button"
-					data-ph-capture-attribute-action="new_thread"
-					onClick={onNew}
-				>
-					<SquarePen size={15} />
-					New thread
-				</button>
+			<div className="px-3 pb-2">
 				<div className="inbox-project-controls">
+					<label className="inbox-thread-search">
+						<Search size={15} aria-hidden="true" />
+						<input
+							ref={searchInputRef}
+							type="search"
+							value={search}
+							onChange={(event) => onSearchChange(event.currentTarget.value)}
+							onKeyDown={(event) => {
+								if (event.key !== 'Escape' || !search) return;
+								event.preventDefault();
+								onSearchChange('');
+							}}
+							aria-label="Search threads"
+							placeholder="Search"
+							autoComplete="off"
+							spellCheck={false}
+						/>
+						{search && (
+							<button
+								className="inbox-icon inbox-thread-search-clear"
+								type="button"
+								aria-label="Clear search"
+								onClick={() => {
+									onSearchChange('');
+									searchInputRef.current?.focus();
+								}}
+							>
+								<X size={14} />
+							</button>
+						)}
+					</label>
 					<details ref={projectMenuRef}>
-						<summary className="inbox-filter inbox-primary-navigation">
-							<span className="truncate">{projectFilterLabel}</span>
-							<ChevronDown size={14} />
+						<summary
+							className="inbox-icon inbox-filter"
+							title={`Filter by project: ${projectFilterLabel}`}
+						>
+							<Folder size={16} />
+							<span className="sr-only">{projectFilterLabel}</span>
+							<ChevronDown size={11} />
 						</summary>
 						<ProjectSelectorMenu
 							projects={projects}
@@ -552,49 +614,41 @@ export default function InboxSidebar({
 						/>
 					</details>
 					<button
-						className="inbox-icon touch-target inbox-add-project-button"
+						className="inbox-icon"
 						type="button"
 						aria-label="Create or add project"
+						title="Create or add project"
 						data-ph-capture-attribute-action="add_project"
 						onClick={addProject}
 					>
 						<FolderPlus size={17} />
 					</button>
+					<button
+						className="inbox-icon"
+						type="button"
+						aria-label="New thread"
+						title="New thread (Alt+N)"
+						data-ph-capture-attribute-action="new_thread"
+						onClick={onNew}
+					>
+						<SquarePen size={16} />
+					</button>
 				</div>
-				<label className="inbox-thread-search">
-					<Search size={15} aria-hidden="true" />
-					<input
-						ref={searchInputRef}
-						type="search"
-						value={search}
-						onChange={(event) => onSearchChange(event.currentTarget.value)}
-						onKeyDown={(event) => {
-							if (event.key !== 'Escape' || !search) return;
-							event.preventDefault();
-							onSearchChange('');
-						}}
-						aria-label="Search threads"
-						placeholder="Search threads"
-						autoComplete="off"
-						spellCheck={false}
-					/>
-					{search && (
-						<button
-							className="inbox-icon inbox-thread-search-clear"
-							type="button"
-							aria-label="Clear search"
-							onClick={() => {
-								onSearchChange('');
-								searchInputRef.current?.focus();
-							}}
-						>
-							<X size={14} />
-						</button>
-					)}
-				</label>
+				{selectedProjects.length > 0 && (
+					<button
+						type="button"
+						className="inbox-active-filter"
+						onClick={() => filterProjects([])}
+						aria-label={`Clear filter: ${projectFilterLabel}`}
+						title={`Clear filter: ${projectFilterLabel}`}
+					>
+						<span className="truncate">{projectFilterLabel}</span>
+						<X size={13} className="shrink-0" />
+					</button>
+				)}
 			</div>
 
-			<div className="inbox-scroll">
+			<div className="inbox-scroll" ref={list}>
 				{visibleSections.map((section) => (
 					<section
 						key={section.state}
@@ -611,13 +665,14 @@ export default function InboxSidebar({
 								onClick={() => toggleSection(section.state)}
 							>
 								<span>{labels[section.state]}</span>
-								<ChevronDown
-									className={sectionOpen(section.state) ? 'inbox-section-chevron-open' : undefined}
-									size={14}
-								/>
+								<ChevronDown size={14} />
 							</button>
 						)}
-						<div id={`inbox-${section.state}-threads`} className="inbox-section-threads">
+						<div
+							id={`inbox-${section.state}-threads`}
+							className="inbox-section-threads"
+							hidden={!sectionOpen(section.state)}
+						>
 							{sectionOpen(section.state) && (
 								<>
 									{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}
@@ -627,11 +682,9 @@ export default function InboxSidebar({
 						</div>
 					</section>
 				))}
-				{noSearchMatches && (
+				{search.trim() && !visibleSections.length && (
 					<p className="inbox-search-empty" role="status">
-						{COLLAPSIBLE_INBOX_STATES.every((state) => openSections[state])
-							? 'No threads match your search.'
-							: 'No threads in open sections match your search.'}
+						No threads match your search.
 					</p>
 				)}
 			</div>
@@ -886,6 +939,7 @@ function ThreadTreeRow({
 		<div className="inbox-tree-node">
 			<div
 				className={cn('inbox-row', { 'inbox-row-selected': selected })}
+				data-inbox-thread={thread._id}
 				style={indentStyle}
 				onContextMenu={(event) => onOpenMenu(event, thread, sectionState)}
 				role="group"
@@ -943,17 +997,42 @@ function ThreadTreeRow({
 							{thread.title ?? 'New thread'}
 						</button>
 					)}
-					<span className="inbox-row-model">
-						{model ? (
-							<>
-								<ProviderLogo provider={model.provider} className="size-3.5 shrink-0" />
-								<span className="truncate">{model.label}</span>
-							</>
-						) : (
-							<span className="truncate">Unknown model</span>
+					<div className="inbox-row-footer">
+						{descendantCount > 0 && !renaming && (
+							<button
+								className="inbox-subagents"
+								type="button"
+								aria-expanded={expanded}
+								aria-label={`${expanded ? 'Collapse' : 'Expand'} subagents of ${thread.title ?? 'thread'}${subagentSummary ? `: ${subagentSummary}` : ''}`}
+								data-ph-capture-attribute-action="toggle_subagents"
+								onClick={() => {
+									if (expanded) expansion.collapse(thread._id);
+									else expansion.expand(thread._id);
+								}}
+							>
+								{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+								<span
+									className={cn('inbox-row-subagents truncate', {
+										'inbox-working': workingCount > 0
+									})}
+								>
+									{subagentSummary}
+								</span>
+							</button>
+						)}
+						{summary?.descendantCount === 0 && !renaming && (
+							<span className="inbox-subagents">
+								<ChevronRight size={13} />
+								<span className="truncate">No subagents</span>
+							</span>
 						)}
 						<LinkedPullRequests pullRequests={thread.pullRequests ?? []} />
-					</span>
+						{model && (
+							<span role="img" aria-label={model.label} className="shrink-0">
+								<ProviderLogo provider={model.provider} className="size-3.5" />
+							</span>
+						)}
+					</div>
 				</div>
 				{!renaming && isRoot && (
 					<div className="inbox-row-actions">
@@ -1011,29 +1090,6 @@ function ThreadTreeRow({
 							</button>
 						)}
 					</div>
-				)}
-				{descendantCount > 0 && !renaming && (
-					<button
-						className="inbox-subagents"
-						type="button"
-						aria-expanded={expanded}
-						aria-label={`${expanded ? 'Collapse' : 'Expand'} subagents of ${thread.title ?? 'thread'}${subagentSummary ? `: ${subagentSummary}` : ''}`}
-						data-ph-capture-attribute-action="toggle_subagents"
-						onClick={() => {
-							if (expanded) {
-								expansion.collapse(thread._id);
-							} else {
-								expansion.expand(thread._id);
-							}
-						}}
-					>
-						{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-						{subagentSummary && (
-							<span className={cn('inbox-row-subagents', { 'inbox-working': workingCount > 0 })}>
-								{subagentSummary}
-							</span>
-						)}
-					</button>
 				)}
 			</div>
 			{expanded && (

@@ -26,20 +26,12 @@
 }
 
 .inbox-filter {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 8px 10px;
+	width: 36px;
 	cursor: pointer;
-	color: var(--muted-foreground);
 	list-style: none;
-	border-radius: 6px;
-	transition:
-		background 120ms ease,
-		color 120ms ease;
 }
 
-.inbox-filter:hover {
+.inbox-project-controls details[open] .inbox-filter {
 	background: var(--hover-fill);
 	color: var(--foreground);
 }
@@ -49,29 +41,44 @@
 }
 
 .inbox-project-controls {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	margin-top: 8px;
 }
 
-.inbox-project-controls details {
-	position: relative;
-	min-width: 0;
-	flex: 1;
+@media (pointer: coarse) {
+	.inbox-project-controls > .inbox-icon,
+	.inbox-filter {
+		width: 44px;
+		height: 44px;
+	}
 }
 
-.inbox-add-project-button {
-	flex: none;
+.inbox-active-filter {
+	display: flex;
+	align-items: center;
+	max-width: 100%;
+	gap: 6px;
+	margin-top: 4px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	background: var(--hover-fill);
+	font-size: 12px;
+}
+
+.inbox-active-filter:hover {
+	background: var(--hover-fill-strong);
 }
 
 .inbox-thread-search {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin-top: 2px;
+	min-width: 0;
+	flex: 1;
 	padding: 0 4px 0 9px;
-	height: 36px;
+	height: 32px;
 	border-radius: 5px;
 	color: var(--muted-foreground);
 	cursor: text;
@@ -199,23 +206,28 @@
 
 .inbox-scroll {
 	display: grid;
-	grid-auto-rows: minmax(0, max-content);
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-rows: minmax(auto, max-content);
 	align-content: start;
 	flex: 1;
 	min-height: 0;
-	overflow: auto;
+	overflow: hidden auto;
 	padding-bottom: 12px;
 }
 
 .inbox-section {
 	display: flex;
 	flex-direction: column;
-	min-height: 0;
+	min-height: 44px;
+}
+
+.inbox-section:has(.inbox-section-threads:not([hidden])) {
+	min-height: 80px;
 }
 
 .inbox-section-threads {
 	min-height: 0;
-	overflow-y: auto;
+	overflow: hidden auto;
 	overscroll-behavior: contain;
 	padding: 2px 10px;
 	scrollbar-width: thin;
@@ -229,13 +241,11 @@
 	align-items: center;
 	justify-content: space-between;
 	padding: 12px 8px 8px;
-	font-size: 11px;
-	color: var(--muted-foreground);
 	text-align: left;
 }
 
-.inbox-section-heading:hover {
-	color: var(--foreground);
+.inbox-section-heading svg {
+	transition: transform 120ms ease;
 }
 
 .inbox-primary-navigation,
@@ -244,7 +254,6 @@
 	font-size: 14px;
 }
 
-/* app.css forces inputs to 16px on touch screens, so the rows beside the search match it. */
 @media (pointer: coarse) {
 	.inbox-primary-navigation,
 	.inbox-primary-navigation:hover {
@@ -252,11 +261,7 @@
 	}
 }
 
-.inbox-section-heading svg {
-	transition: transform 120ms ease;
-}
-
-.inbox-section-chevron-open {
+.inbox-section-heading[aria-expanded='true'] svg {
 	transform: rotate(180deg);
 }
 
@@ -338,11 +343,13 @@
 	font-size: 11px;
 }
 
-.inbox-row-model {
+.inbox-row-footer {
 	display: flex;
 	min-width: 0;
+	min-height: 18px;
 	align-items: center;
-	gap: 5px;
+	justify-content: flex-end;
+	gap: 8px;
 	color: var(--muted-foreground);
 	font-size: 11px;
 }
@@ -354,7 +361,6 @@
 	align-items: center;
 	gap: 3px;
 	height: 18px;
-	margin-left: auto;
 	padding: 0 6px 0 5px;
 	border: 1px solid var(--hairline);
 	border-radius: 999px;
@@ -552,35 +558,22 @@
 	visibility: visible;
 }
 
-.inbox-row:has(> .inbox-subagents) {
-	flex-direction: column;
-	align-items: stretch;
-}
-
-.inbox-row:has(> .inbox-subagents) .inbox-row-main {
-	padding-bottom: 4px;
-}
-
-.inbox-row-subagents {
-	color: var(--muted-foreground);
-	font-size: 11px;
-	line-height: 20px;
-}
-
 .inbox-subagents {
+	position: relative;
 	display: flex;
-	align-self: flex-start;
-	align-items: flex-start;
-	gap: 7px;
-	margin: 0 10px 8px;
-	background: transparent;
-	color: var(--muted-foreground);
-	cursor: pointer;
+	min-width: 0;
+	align-items: center;
+	gap: 4px;
+	margin-right: auto;
+	line-height: 18px;
+}
+
+button.inbox-subagents:hover {
+	color: var(--foreground);
 }
 
 .inbox-subagents svg {
 	flex-shrink: 0;
-	margin-top: 3.5px;
 }
 
 .inbox-children .inbox-load-more {
@@ -632,10 +625,11 @@
 	padding: 10px;
 	color: var(--muted-foreground);
 	font-size: 12px;
+	text-align: center;
 }
 
-.inbox-load-more {
-	text-align: center;
+.inbox-load-more:empty {
+	padding: 0;
 }
 
 .inbox-load-more button {
