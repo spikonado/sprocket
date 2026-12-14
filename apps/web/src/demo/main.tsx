@@ -18,15 +18,19 @@ if (!container) throw new Error('Missing application root.');
 const params = new URLSearchParams(window.location.search);
 const themeParam = params.get('theme');
 const theme = isSprocketTheme(themeParam) ? themeParam : DEFAULT_THEME;
-const state = new DemoState(projects);
+const threadParam = params.get('thread');
+const chapter = params.get('chapter');
+
+const state = new DemoState(
+	projects,
+	threadParam && chapter ? { threadId: threadParam, chapter } : null
+);
 
 serveWorkspaceModels(
 	projects.map(({ project, workspace }) => ({ path: project.workspacePath, workspace }))
 );
 
 void state.loadCatalog();
-
-const threadParam = params.get('thread');
 
 const initialThreadId = fixtureId<'threadRecords'>(
 	threadParam && state.record(threadParam) ? threadParam : DEFAULT_THREAD_ID

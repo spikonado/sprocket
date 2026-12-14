@@ -1,5 +1,5 @@
 import { prompt, say, think, tool, work } from '../rows';
-import type { DemoThread } from '../types';
+import type { DemoThread, DemoTurn } from '../types';
 
 const SCHEMATIC = 'hardware/rp2350-devboard.kicad_sch';
 const BOARD = 'hardware/rp2350-devboard.kicad_pcb';
@@ -20,31 +20,32 @@ const POWER_TASK =
 
 const radio: DemoThread = {
 	id: 'rp2350-radio',
-	parentId: 'rp2350-board',
+	parentId: 'rp2350',
 	title: 'RM2 or ESP32-C3 for Wi-Fi',
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
-	settled: true,
-	minutesAgo: 60 * 23,
-	steps: [
-		prompt(RADIO_TASK),
-		work(
-			tool('scrape_url', 'https://datasheets.raspberrypi.com/rm2/rm2-product-brief.pdf'),
-			tool(
-				'scrape_url',
-				'https://raw.githubusercontent.com/raspberrypi/pico-sdk/master/src/boards/include/boards/pico2_w.h'
-			),
-			tool(
-				'parse_file',
-				'https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf'
-			),
-			tool('lookup_parts', 'RMC20452T, ESP32-C3-WROOM-02-N4'),
-			think(
-				'Comparing the two',
-				'The RM2 is the radio on the Pico 2 W. Wired the same way on GPIO23, 24, 25 and 29, it works with `pico_cyw43_arch` and the stock MicroPython build, with no firmware on the radio itself. The ESP32-C3 needs its own firmware and a UART protocol, plus its own boot and strapping pins. Both are castellated and fit a one-sided build. The RM2 is 16.5 × 10 mm against 18 × 20 mm.'
-			)
-		),
-		say(`Use the RM2.
+	minutesAgo: 70,
+	turns: [
+		{
+			steps: [
+				prompt(RADIO_TASK),
+				work(
+					tool('scrape_url', 'https://datasheets.raspberrypi.com/rm2/rm2-product-brief.pdf'),
+					tool(
+						'scrape_url',
+						'https://raw.githubusercontent.com/raspberrypi/pico-sdk/master/src/boards/include/boards/pico2_w.h'
+					),
+					tool(
+						'parse_file',
+						'https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf'
+					),
+					tool('lookup_parts', 'RMC20452T, ESP32-C3-WROOM-02-N4'),
+					think(
+						'Comparing the two',
+						'The RM2 is the radio on the Pico 2 W. Wired the same way on GPIO23, 24, 25 and 29, it works with `pico_cyw43_arch` and the stock MicroPython build, with no firmware on the radio itself. The ESP32-C3 needs its own firmware and a UART protocol, plus its own boot and strapping pins. Both are castellated and fit a one-sided build. The RM2 is 16.5 × 10 mm against 18 × 20 mm.'
+					)
+				),
+				say(`Use the RM2.
 
 | | Raspberry Pi RM2 | ESP32-C3-WROOM-02-N4 |
 | --- | --- | --- |
@@ -56,57 +57,61 @@ const radio: DemoThread = {
 Wire it as the Pico 2 W does: WL_ON on GPIO23, data on GPIO24, CS on GPIO25, clock on GPIO29. Its 3 WL_GPIO pins are free for the board to use. Keep copper and parts out of the area beyond the antenna end, on every layer.
 
 The RM2 costs $4.24 more per board. In return the board needs no radio firmware.`)
+			]
+		}
 	]
 };
 
 const powerReview: DemoThread = {
 	id: 'rp2350-power-review',
-	parentId: 'rp2350-board',
+	parentId: 'rp2350',
 	title: 'Power block review',
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
-	settled: true,
-	minutesAgo: 60 * 22,
-	steps: [
-		prompt(POWER_TASK),
-		work(
-			tool('exec_cmd', 'grep -A12 -E \'ref="(U5|U6|Q1|Q2|R10|R11)"\' scratch/netlist.xml'),
-			tool('exec_cmd', "grep -B2 -A6 'CHG_TS' scratch/netlist.xml"),
-			tool(
-				'scrape_url',
-				'https://www.ti.com/lit/ds/symlink/bq24074.pdf (query "KILIM KISET EN1 EN2 input current limit")'
-			),
-			tool(
-				'scrape_url',
-				'https://www.ti.com/lit/ds/symlink/tps63001.pdf (query "minimum input voltage output current")'
-			),
-			think(
-				'Running the numbers',
-				"CHG_TS only reaches U5's TS pin. With TS floating, the BQ24074 sees the cell as out of its temperature range and never charges. ISET is R11 = 2 kΩ, so fast charge is 890 / 2000 = 445 mA. ILIM is R10 = 1.74 kΩ, so the input limit is 1550 / 1740 = 890 mA, and a USB 2.0 host port only promises 500 mA. U6 holds 3.3 V down to a 3.0 V cell. The cell current from U5 BAT to Q1 runs through a 0.15 mm neck."
-			)
-		),
-		say(`Three findings and two notes.
+	minutesAgo: 60,
+	turns: [
+		{
+			steps: [
+				prompt(POWER_TASK),
+				work(
+					tool('exec_cmd', 'grep -A12 -E \'ref="(U5|U6|Q1|Q2|R10|R11)"\' scratch/netlist.xml'),
+					tool('exec_cmd', "grep -B2 -A6 'CHG_TS' scratch/netlist.xml"),
+					tool(
+						'scrape_url',
+						'https://www.ti.com/lit/ds/symlink/bq24074.pdf (query "KILIM KISET EN1 EN2 input current limit")'
+					),
+					tool(
+						'scrape_url',
+						'https://www.ti.com/lit/ds/symlink/tps63001.pdf (query "minimum input voltage output current")'
+					),
+					think(
+						'Running the numbers',
+						"CHG_TS only reaches U5's TS pin. With TS floating, the BQ24074 sees the cell as out of its temperature range and never charges. ISET is R11 = 2 kΩ, so fast charge is 890 / 2000 = 445 mA. ILIM is R10 = 1.74 kΩ, so the input limit is 1550 / 1740 = 890 mA, and a USB 2.0 host port only promises 500 mA. U6 holds 3.3 V down to a 3.0 V cell. The cell current from U5 BAT to Q1 runs through a 0.15 mm neck."
+					)
+				),
+				say(`Three findings and two notes.
 
 1. **TS floats, must fix.** CHG_TS goes nowhere but U5. The BQ24074 reads a floating TS as a cell outside its temperature range and won't charge. Add 10 kΩ from TS to GND, or a 10 kΩ NTC on the cell.
 2. **Input limit, fix or document.** R10 (1.74 kΩ) sets the input limit to about 890 mA. A USB 2.0 host port only promises 500 mA. A USB-C charger is fine.
 3. **VBAT neck, fix before high loads.** The battery path from U5's BAT pins to Q1 narrows to 0.15 mm. That's too thin for the 1 A or so U6 can pull from a low cell at full load.
 4. Note: R11 (2 kΩ) sets fast charge to 445 mA. That stays under 1C only for cells of 450 mAh or more.
-5. Note: Q1 only blocks a reversed cell while USB is unplugged. With USB in, U5 drives BAT.`),
-		prompt('Re-check TS and R10 on the new scratch/netlist.xml after my patch. No edits.'),
-		work(tool('exec_cmd', "grep -B2 -A6 -E 'CHG_TS|CHG_ILIM' scratch/netlist.xml")),
-		say(
-			'TS now has 10 kΩ to GND, so U5 will charge. R10 is unchanged at 1.74 kΩ, so the 890 mA input limit stands. Nothing new in the power block.'
-		)
+5. Note: Q1 only blocks a reversed cell while USB is unplugged. With USB in, U5 drives BAT.`)
+			]
+		},
+		{
+			steps: [
+				prompt('Re-check TS and R10 on the new scratch/netlist.xml after my patch. No edits.'),
+				work(tool('exec_cmd', "grep -B2 -A6 -E 'CHG_TS|CHG_ILIM' scratch/netlist.xml")),
+				say(
+					'TS now has 10 kΩ to GND, so U5 will charge. R10 is unchanged at 1.74 kΩ, so the 890 mA input limit stands. Nothing new in the power block.'
+				)
+			]
+		}
 	]
 };
 
-const boardBuild: DemoThread = {
-	id: 'rp2350-board',
-	title: 'Design the RP2350 dev board',
-	model: 'gpt-6.1-sol',
-	effort: 'medium',
-	settled: true,
-	minutesAgo: 60 * 21,
+const design: DemoTurn = {
+	chapter: 'pcb',
 	steps: [
 		prompt(
 			"Design an RP2350 dev board with QSPI flash and PSRAM, USB-C, LiPo charging with power path, Wi-Fi and BLE, microSD, Qwiic and an RGB LED. Lay it out for PCBWay turnkey assembly with every part on top. Nobody's around to answer questions, so decide and write down why."
@@ -219,13 +224,52 @@ No board has been built. Everything above is ERC, DRC, the 3D model and datashee
 	]
 };
 
-const order: DemoThread = {
-	id: 'rp2350-order',
-	title: 'Order 5 assembled boards',
-	model: 'claude-sonnet-5-5',
-	effort: 'medium',
-	minutesAgo: 4,
-	working: true,
+const firmware: DemoTurn = {
+	chapter: 'firmware',
+	steps: [
+		prompt(
+			'Write bring-up firmware for rev A with pico-sdk. Blink the RGB LED, start the RM2 and print the battery voltage over USB.'
+		),
+		work(
+			think(
+				'Planning the firmware',
+				'The board wires the RM2 like a Pico 2 W, so a board header based on `pico2_w.h` covers the radio. Two differences: WL_GPIO0 is not connected, so there is no CYW43 LED, and GPIO29 is only the radio clock, so there is no VSYS sense. The WS2812B on GPIO22 needs PIO, and pico-examples has a ws2812 program for it. VBAT/2 reaches GPIO28 through R14 and R15 while Q2 is on.'
+			),
+			tool(
+				'scrape_url',
+				'https://raw.githubusercontent.com/raspberrypi/pico-sdk/master/src/boards/include/boards/pico2_w.h'
+			),
+			tool(
+				'scrape_url',
+				'https://raw.githubusercontent.com/raspberrypi/pico-examples/master/pio/ws2812/ws2812.pio'
+			),
+			tool(
+				'apply_patch',
+				'firmware/CMakeLists.txt\nfirmware/boards/rp2350_devboard.h\nfirmware/src/main.c\nfirmware/src/battery.c\nfirmware/src/battery.h\nfirmware/src/ws2812.pio'
+			),
+			tool('exec_cmd', 'cmake -S firmware -B firmware/build && cmake --build firmware/build -j8'),
+			think(
+				'Checking the battery reading',
+				'It builds. The divider on GPIO28 is high impedance, and RP2350 erratum E9 lets the pad leak through its digital input on a source like that. `adc_gpio_init` turns the digital input off, so the reading holds.'
+			),
+			tool('exec_cmd', 'picotool info -a firmware/build/devboard.uf2')
+		),
+		say(`\`firmware/build/devboard.uf2\` builds with no warnings.
+
+| Part | What the firmware does |
+| --- | --- |
+| WS2812B on GPIO22 | Blinks green once a second through PIO |
+| RM2 | Starts through \`pico_cyw43_arch\` and reads USB power on WL_GPIO2 |
+| Battery | Reads VBAT/2 on GPIO28 and prints \`VBAT <mV> mV, USB on\` every second, with \`low\` under 3.3 V |
+
+To flash a board, hold BOOTSEL while you plug it in and copy the .uf2 to the drive that appears. If the RM2 doesn't start, the serial console prints \`RM2 did not start\` and the LED stays off.
+
+No board exists yet, so this has only been compiled.`)
+	]
+};
+
+const order: DemoTurn = {
+	chapter: 'order',
 	steps: [
 		prompt(
 			'Order 5 assembled boards from PCBWay with the fab package. Cheapest shipping to my saved address. Go ahead if the total is under $450.'
@@ -258,9 +302,12 @@ const order: DemoThread = {
 			),
 			tool('exec_cmd', 'agent-browser find role button click --name "Submit order"'),
 			tool('exec_cmd', 'agent-browser wait --text "Audit passed" --timeout 3600000'),
-			tool('card_checkout', '$405.64 USD at PCBWay: awaiting_approval')
+			tool('card_checkout', '$405.64 USD at PCBWay'),
+			tool('poll_checkout', 'Approved'),
+			tool('exec_cmd', 'agent-browser wait --text "Order placed" && agent-browser snapshot -i'),
+			tool('report_order', 'ordered')
 		),
-		say(`PCBWay's engineers approved the files. The order comes to **$405.64**, under your $450 limit.
+		say(`Ordered. PCBWay's engineers approved the files, and the total came to **$405.64**, under your $450 limit.
 
 | Item | Cost |
 | --- | --- |
@@ -270,10 +317,17 @@ const order: DemoThread = {
 | DHL shipping | $31.52 |
 | **Total** | **$405.64** |
 
-These are first-article boards, so expect to find problems on them. Approve the charge below and I'll place the order and send you the tracking link.`),
-		work(tool('poll_checkout', 'Waiting for your approval', { status: 'running' }))
-	],
-	purchase: { merchant: 'PCBWay', amountCents: 40564, currency: 'usd' }
+The order is on your PCBWay account, and PCBWay emails the tracking link when the boards ship. These are first-article boards, so expect to find problems on them. The bring-up notes in \`docs/assembly.md\` list what to check first.`)
+	]
 };
 
-export const threads: DemoThread[] = [order, boardBuild, radio, powerReview];
+const devboard: DemoThread = {
+	id: 'rp2350',
+	title: 'RP2350 dev board from spec to order',
+	model: 'gpt-6.1-sol',
+	effort: 'medium',
+	minutesAgo: 8,
+	turns: [design, firmware, order]
+};
+
+export const threads: DemoThread[] = [devboard, radio, powerReview];

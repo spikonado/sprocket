@@ -16,7 +16,6 @@ import CreateThreadHeading from '$lib/components/home/create-thread-heading';
 import InboxSidebar, { type SidebarChildrenResolver } from '$lib/components/home/inbox-sidebar';
 import { CLOSED_INBOX_SECTIONS } from '$lib/project/inbox';
 import PromptComposer from '$lib/components/home/prompt-composer';
-import PurchaseApprovals from '$lib/components/home/purchase-approvals';
 import RunUsageFooter from '$lib/components/home/run-usage-footer';
 import SidePanel from '$lib/components/home/side-panel';
 import ThreadTranscript from '$lib/components/home/thread-transcript';
@@ -152,7 +151,6 @@ export default function DemoApp({
 	const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
 	const [sidebarOpen, setSidebarOpen] = useState(!narrow);
 	const [prompt, setPrompt] = useState('');
-	const [selectedQuestionOptionId, setSelectedQuestionOptionId] = useState<string | null>(null);
 	const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
 	const [newThreadProject, setNewThreadProject] = useState(projectList[0].repositoryKey);
 
@@ -165,7 +163,6 @@ export default function DemoApp({
 
 	const run = currentThreadId ? state.run(currentThreadId) : null;
 	const working = run !== null && isWorking(run);
-	const pendingQuestion = run?.status === 'waiting' ? run.question : null;
 	const catalog = state.catalog;
 	const modelCatalog = catalog.status === 'ready' ? catalog.catalog : undefined;
 
@@ -234,7 +231,6 @@ export default function DemoApp({
 	function selectThread(threadId: Id<'threadRecords'> | null) {
 		setCurrentThreadId(threadId);
 		setPrompt('');
-		setSelectedQuestionOptionId(null);
 
 		if (narrow) setSidebarOpen(false);
 	}
@@ -245,25 +241,18 @@ export default function DemoApp({
 	}
 
 	function submit() {
-		if (pendingQuestion && currentThreadId) {
-			if (!selectedQuestionOptionId && !prompt.trim()) return;
-			state.answer(currentThreadId, selectedQuestionOptionId, prompt);
-		} else if (prompt.trim() && selection.model && selection.effort) {
-			setCurrentThreadId(
-				state.submitPrompt(
-					currentThreadId,
-					project.repositoryKey,
-					prompt.trim(),
-					selection.model,
-					selection.effort
-				)
-			);
-		} else {
-			return;
-		}
+		if (!prompt.trim() || !selection.model || !selection.effort) return;
 
+		setCurrentThreadId(
+			state.submitPrompt(
+				currentThreadId,
+				project.repositoryKey,
+				prompt.trim(),
+				selection.model,
+				selection.effort
+			)
+		);
 		setPrompt('');
-		setSelectedQuestionOptionId(null);
 	}
 
 	return (
@@ -372,9 +361,7 @@ export default function DemoApp({
 										<ThreadTranscript
 											key={currentThreadId}
 											store={transcript}
-											activeRunId={
-												run?.status === 'running' || run?.status === 'paying' ? run.runId : null
-											}
+											activeRunId={run?.status === 'running' ? run.runId : null}
 											project={project}
 											artifacts={artifacts}
 											onOpenArtifact={(artifactId) => artifactPanel.openArtifact(artifactId)}
@@ -410,23 +397,16 @@ export default function DemoApp({
 										<div className={!currentThreadId ? 'create-thread-composer' : ''}>
 											<PromptComposer
 												notices={
-													<>
-														<PurchaseApprovals
-															purchases={
-																currentThreadId ? state.pendingPurchases(currentThreadId) : []
-															}
-														/>
-														<ConversationNotices
-															key={currentThreadId}
-															error={null}
-															runError={null}
-															reconnecting={false}
-															syncing={false}
-															catalogError={catalog.status === 'failed'}
-															catalogLoading={catalog.status === 'loading'}
-															onRetryCatalog={() => void state.loadCatalog()}
-														/>
-													</>
+													<ConversationNotices
+														key={currentThreadId}
+														error={null}
+														runError={null}
+														reconnecting={false}
+														syncing={false}
+														catalogError={catalog.status === 'failed'}
+														catalogLoading={catalog.status === 'loading'}
+														onRetryCatalog={() => void state.loadCatalog()}
+													/>
 												}
 												prompt={prompt}
 												onPromptChange={setPrompt}
@@ -442,19 +422,13 @@ export default function DemoApp({
 												onSelectedReasoningEffortChange={(effort) =>
 													setSelection((current) => ({ ...current, effort }))
 												}
-												pendingQuestion={pendingQuestion}
 												usageThreadId={currentThreadId}
-												selectedQuestionOptionId={selectedQuestionOptionId}
-												onSelectedQuestionOptionIdChange={setSelectedQuestionOptionId}
-												canSend={!working || pendingQuestion !== null}
+												canSend={!working}
 												submitting={null}
 												isRunning={working}
 												isWorking={working}
 												onSubmit={submit}
 												onCancel={() => currentThreadId && state.cancel(currentThreadId)}
-												onSkipQuestion={() =>
-													currentThreadId && state.skipQuestion(currentThreadId)
-												}
 											/>
 										</div>
 									</div>

@@ -23,7 +23,7 @@ const tools = integrationCatalog.map(({ id, name }) => {
 		<div class="marquee w-full min-w-0 overflow-hidden">
 			<div class="track flex w-max">
 				{[false, true].map((copy) => (
-					<ul class="flex shrink-0 items-center gap-10 pr-10" aria-label={copy ? undefined : 'Integrations'} aria-hidden={copy ? 'true' : undefined}>
+					<ul data-integrations class="flex shrink-0 items-center gap-10 pr-10" aria-label={copy ? undefined : 'Integrations'} aria-hidden={copy ? 'true' : undefined}>
 						{tools.map(({ name, logo }) => (
 							<li class="flex shrink-0 items-center gap-1.5 text-lg font-semibold tracking-[-.035em] text-foreground/85 sm:text-xl">
 								<img src={logo.src} alt="" width="28" height="28" loading="lazy" class="size-7 object-contain" />
@@ -43,7 +43,7 @@ const tools = integrationCatalog.map(({ id, name }) => {
 	}
 
 	.track {
-		animation: scroll 90s linear infinite;
+		animation: scroll 40s linear infinite;
 	}
 
 	.marquee:hover .track {
@@ -66,3 +66,14 @@ const tools = integrationCatalog.map(({ id, name }) => {
 		}
 	}
 </style>
+
+<script>
+	const lists = document.querySelectorAll<HTMLUListElement>('[data-integrations]');
+	const keys = [...lists[0].children].map(() => Math.random());
+	const order = keys.map((_, index) => index).sort((a, b) => keys[a] - keys[b]);
+
+	for (const list of lists) {
+		const items = [...list.children];
+		list.replaceChildren(...order.map((index) => items[index]));
+	}
+</script>

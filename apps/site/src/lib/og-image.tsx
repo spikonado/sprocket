@@ -8,7 +8,13 @@ export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
 const TILE = 243;
-const PHOTOS = ['navisteer', 'variobot', 'rp2350', 'field'];
+const GAP = 16;
+
+const PHOTOS = [
+	{ name: 'field', width: TILE, height: TILE * 2 + GAP },
+	{ name: 'variobot', width: TILE, height: TILE },
+	{ name: 'rp2350', width: TILE, height: TILE }
+];
 
 export async function renderOgImagePng() {
 	const assets = join(process.cwd(), 'src/assets');
@@ -18,9 +24,9 @@ export async function renderOgImagePng() {
 			join(process.cwd(), 'node_modules/@fontsource/geist/files/geist-latin-600-normal.woff')
 		),
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
-		...PHOTOS.map((name) =>
+		...PHOTOS.map(({ name, width, height }) =>
 			sharp(join(assets, `${name}.webp`))
-				.resize(TILE * 2, TILE * 2, { fit: 'cover' })
+				.resize(width * 2, height * 2, { fit: 'cover' })
 				.png()
 				.toBuffer()
 		)
@@ -60,17 +66,26 @@ export async function renderOgImagePng() {
 					style={{ alignSelf: 'flex-start' }}
 				/>
 				<div style={{ fontSize: 64, letterSpacing: '-0.045em', lineHeight: 1.05 }}>
-					The open-source AI agent for hardware and software.
+					The best AI agent for hardware and software.
 				</div>
 				<div style={{ fontSize: 26, color: '#2f5fc0' }}>{new URL(SITE_URL).host}</div>
 			</div>
-			<div style={{ display: 'flex', flexWrap: 'wrap', width: TILE * 2 + 16, gap: 16 }}>
+			<div
+				style={{
+					display: 'flex',
+					flexDirection: 'column',
+					flexWrap: 'wrap',
+					width: TILE * 2 + GAP,
+					height: TILE * 2 + GAP,
+					gap: GAP
+				}}
+			>
 				{photos.map((photo, index) => (
 					<img
-						key={PHOTOS[index]}
+						key={PHOTOS[index].name}
 						src={`data:image/png;base64,${photo.toString('base64')}`}
-						width={TILE}
-						height={TILE}
+						width={PHOTOS[index].width}
+						height={PHOTOS[index].height}
 						style={{ borderRadius: 14, backgroundColor: '#e3e8dd' }}
 					/>
 				))}

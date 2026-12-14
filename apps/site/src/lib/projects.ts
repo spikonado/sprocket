@@ -1,27 +1,13 @@
 import fieldBoard from '@/assets/field-board.webp';
 import field from '@/assets/field.webp';
-import navisteerModel from '@/assets/navisteer-model.webp';
-import navisteer from '@/assets/navisteer.webp';
 import rp2350Top from '@/assets/rp2350-top.webp';
 import rp2350 from '@/assets/rp2350.webp';
 import variobotExploded from '@/assets/variobot-exploded.webp';
 import variobot from '@/assets/variobot.webp';
 
-const aarav = { name: 'Aarav Gupta', href: 'https://github.com/Amronos' };
+const amronos = { name: '@amronos', href: 'https://github.com/Amronos' };
 
 export const projects = [
-	{
-		description:
-			'A wheeled cane that turns its front wheel to guide the person pushing it. LiDAR route planning runs in simulation so far.',
-		images: [
-			{
-				image: navisteer,
-				alt: 'Navisteer prototype with a handle, a LiDAR on top and a large front wheel'
-			},
-			{ image: navisteerModel, alt: 'Navisteer robot model in RViz' }
-		],
-		creator: aarav
-	},
 	{
 		description:
 			'Modular robotic platform with swappable mobility systems, sensors, and robotic arms.',
@@ -33,7 +19,7 @@ export const projects = [
 			{ image: variobotExploded, alt: 'Exploded view of the VarioBot trays and electronics' }
 		],
 		href: 'https://github.com/spikonado/variobot',
-		creator: { name: 'Spikonado', href: 'https://spikonado.com' }
+		creator: amronos
 	},
 	{
 		description:
@@ -47,11 +33,11 @@ export const projects = [
 	},
 	{
 		description:
-			'A traditional-looking watch whose display switches between an analog face and smart features. It has a camera facing your fingers, a microphone, a speaker and a neural band that reads hand gestures.',
+			'A classic-looking smartwatch with a finger-facing camera, a microphone, a speaker and a neural band that reads hand gestures.',
 		images: [
 			{ image: field, alt: 'Render of a graphite watch concept with a white dial and a knit band' },
 			{ image: fieldBoard, alt: 'Round test board for the watch with a camera connector' }
 		],
-		creator: aarav
+		creator: amronos
 	}
 ];

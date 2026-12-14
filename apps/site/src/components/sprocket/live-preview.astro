@@ -4,28 +4,29 @@ import LineIcon from '@/components/line-icon.astro';
 
 const DEMO_PATH = '/demo/demo.html';
 
-const demoHref = (thread: string) => `${DEMO_PATH}?thread=${thread}`;
+const demoHref = (thread: string, chapter: string) =>
+	`${DEMO_PATH}?thread=${thread}&chapter=${chapter}`;
 
 const examples = [
-	{ thread: 'watch-fit', icon: 'cube', label: 'Fit parts in a watch case' },
-	{ thread: 'rp2350-board', icon: 'chip', label: 'Design a PCB' },
-	{ thread: 'navisteer-flash', icon: 'terminal', label: 'Debug robot firmware' },
-	{ thread: 'navisteer-cues', icon: 'code', label: 'Make a phone page' },
-	{ thread: 'rp2350-order', icon: 'card', label: 'Order assembled boards' }
+	{ thread: 'watch', chapter: 'case', icon: 'cube', label: 'Model a watch case' },
+	{ thread: 'watch', chapter: 'render', icon: 'image', label: 'Render it' },
+	{ thread: 'rp2350', chapter: 'pcb', icon: 'chip', label: 'Design a PCB' },
+	{ thread: 'rp2350', chapter: 'firmware', icon: 'code', label: 'Write firmware' },
+	{ thread: 'rp2350', chapter: 'order', icon: 'card', label: 'Order boards' }
 ] as const;
 ---
 
 <section id="demo" class="wrap-site scroll-mt-4 py-16 md:py-20" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
 	<h2 class="section-title" id="demo-heading">Try Sprocket in your browser</h2>
 	<p class="mt-4 max-w-2xl text-lg text-muted-foreground">
-		Pick a sample thread to inspect a board, review a code change or answer the agent's questions.
+		Pick a step to replay how Sprocket did it, then look around the finished project.
 	</p>
 	<div class="mt-7 mb-4 flex flex-wrap items-center justify-between gap-4">
 		<nav aria-label="Sample threads" class="flex flex-wrap gap-2">
-			{examples.map(({ thread, icon, label }, index) => (
+			{examples.map(({ thread, chapter, icon, label }, index) => (
 				<a
 					data-example
-					href={demoHref(thread)}
+					href={demoHref(thread, chapter)}
 					aria-current={index === 0 ? 'true' : undefined}
 					class="inline-flex items-center gap-2 rounded-full bg-foreground/6 px-3.5 py-2 text-sm font-medium transition-colors hover:bg-foreground/10 aria-[current]:bg-foreground aria-[current]:text-background"
 				>
@@ -33,7 +34,7 @@ const examples = [
 				</a>
 			))}
 		</nav>
-		<a data-full-demo class="hidden text-sm font-medium text-muted-foreground hover:text-foreground md:inline" href={demoHref(examples[0].thread)}>Open full demo <span aria-hidden="true">↗</span></a>
+		<a data-full-demo class="hidden text-sm font-medium text-muted-foreground hover:text-foreground md:inline" href={demoHref(examples[0].thread, examples[0].chapter)}>Open full demo <span aria-hidden="true">↗</span></a>
 	</div>
 	<div class="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.7)]">
 		<iframe

@@ -1,6 +1,6 @@
 import { demoProject } from '../demo-project';
 import { image, prompt, say, think, tool, work } from '../rows';
-import type { DemoThread } from '../types';
+import type { DemoThread, DemoTurn } from '../types';
 import exploded from './assets/field-exploded.webp?url';
 import hero from './assets/field-hero.webp?url';
 import section from './assets/field-section.webp?url';
@@ -77,29 +77,22 @@ The 0.07 mm and 0.08 mm gaps are measured at one crown position. Together they a
 - The AMOLED panel, camera module, cell and speaker are not modelled.
 `;
 
-const fit: DemoThread = {
-	id: 'watch-fit',
-	title: 'Fit real parts into the FIELD case',
-	model: 'gpt-6.3-astra',
-	effort: 'high',
-	minutesAgo: 2,
+const caseTurn: DemoTurn = {
+	chapter: 'case',
 	steps: [
 		prompt(
-			'Swap the placeholder blocks in the FIELD case for real part models and check that everything fits. The crown has to turn freely around the camera barrel. Then render a studio shot I can share.'
+			"I want to make a new kind of consumer device. It should look like a traditional watch, but the band is a neural band like Meta's, built into the strap. It needs a camera on the front facing along the fingers, a microphone and a speaker, and a display that switches between an analog face and a smartwatch face. Focus on the hardware: model the case with real parts and check that everything fits. The crown has to turn freely around the camera barrel."
 		),
 		work(
 			think(
-				'Reading the assembly',
-				'`mechanical/fit.py` builds the case into `Meridian.sc`. Three parts are still boxes: the Hirose FH12 camera connector, the Omron B3U side switch and the camera barrel. The board outline comes from KiCad, so the case and the fit board have to agree on it. The fit board and the render can run beside the case work, so each goes to a subagent.'
+				'Planning the watch',
+				"A 44 mm case with the camera in the crown at 3 o'clock, so the lens looks along the fingers. The neural band is sEMG pads knitted into one endless band. The case is a SolidCraft model built by `mechanical/fit.py`, and the board outline comes from KiCad so the case and a fit board agree on it. The fit board can run beside the case work, so it goes to a subagent."
 			),
 			tool('read_skill', '$designing-cad'),
-			tool(
-				'exec_cmd',
-				`solidcraft-cli exec --in ${CASE} inspect.bodies '{"name":"*placeholder*"}'`
-			),
-			tool('lookup_parts', 'FH12-24S-0.5SH(55), B3U-3000P, ICS-43434'),
+			tool('lookup_parts', 'FH12-24S-0.5SH(55), B3U-3000P, ICS-43434, ADS1298IPAG'),
+			tool('apply_patch', 'electronics/outline/build.py'),
+			tool('exec_cmd', 'kicad-python electronics/outline/build.py'),
 			tool('spawn_subagent', FITBOARD_TASK),
-			tool('spawn_subagent', RENDER_TASK),
 			tool('parse_file', 'https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf'),
 			tool('scrape_url', 'https://www.hirose.com/en/product/series/FH12'),
 			tool('apply_patch', 'mechanical/fit.py'),
@@ -107,7 +100,7 @@ const fit: DemoThread = {
 			tool('exec_cmd', INTERFERENCE),
 			think(
 				'Reading the interference report',
-				"123 bodies, 1 clash, 0 pairs skipped. The real camera head is 8 mm across and sits at the placeholder's lens height, so it reaches 0.25 mm into the bezel's space above z = 12.1 mm. Separately, the barrel has nothing to stop it, so its depth depends on whoever presses it in. Lower the lens axis to z = 6.75 mm and add a shoulder at x = 22 mm."
+				"123 bodies, 1 clash, 0 pairs skipped. The real camera head is 8 mm across, so at the first lens height it reaches 0.25 mm into the bezel's space above z = 12.1 mm. Separately, the barrel has nothing to stop it, so its depth depends on whoever presses it in. Lower the lens axis to z = 6.75 mm and add a shoulder at x = 22 mm."
 			),
 			tool('apply_patch', 'mechanical/fit.py'),
 			tool('exec_cmd', BUILD),
@@ -126,7 +119,7 @@ const fit: DemoThread = {
 			)
 		),
 		say(
-			'The case builds with the real part models and has no interference. The crown clears its guards by 0.30 mm. Waiting on the fit board and the render before I check the board inside the case.'
+			'The case builds with the real part models and has no interference. The crown clears its guards by 0.30 mm. Waiting on the fit board before I check it inside the case.'
 		),
 		work(
 			tool('poll_subagent', 'watch-fitboard'),
@@ -138,8 +131,6 @@ const fit: DemoThread = {
 				'Checking the board in the case',
 				"The fit board's outline overlaps the case's outline body by 2175.79 mm², which is the full area of both, so the two outlines are identical. With the latch closed, the FH12 clears its notch in the hull by 0.15 mm. The B3U actuator sits only 0.009 mm past the board's curved edge. That fits, but it leaves no margin for the switch's own placement tolerance."
 			),
-			tool('poll_subagent', 'watch-render'),
-			tool('parse_file', 'mechanical/renders/field.png'),
 			tool('exec_cmd', `solidcraft-cli run mechanical/Meridian.step --out ${MODEL} --chord 0.15`),
 			tool('apply_patch', REPORT),
 			tool('bind_artifact', REPORT)
@@ -159,9 +150,7 @@ Two changes got it there:
 - **Camera height.** The real camera head sat 0.25 mm inside the bezel's space, so the lens axis moved down to z = 6.75 mm.
 - **Barrel stop.** The barrel had no stop, so its depth depended on assembly. It now seats on a 0.22 mm shoulder at x = 22 mm.
 
-${image('FIELD studio render: graphite case, ivory dial, teal seconds hand and the camera crown on the right', hero)}
-
-The render is \`mechanical/renders/field.png\`, 2100 × 2100 px. The dial is artwork on the crystal, not a display. You can turn the case itself here:
+You can turn the case here:
 
 ![FIELD case, 123 bodies](${MODEL})
 
@@ -178,57 +167,59 @@ The ICS-43434 microphone model uses a rational spline that SolidCraft couldn't m
 
 const fitboard: DemoThread = {
 	id: 'watch-fitboard',
-	parentId: 'watch-fit',
+	parentId: 'watch',
 	title: 'Round fit board in KiCad',
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
 	minutesAgo: 4,
-	steps: [
-		prompt(FITBOARD_TASK),
-		work(
-			tool('read_skill', '$designing-pcbs'),
-			tool(
-				'exec_cmd',
-				'kicad-cli pcb export dxf --layers Edge.Cuts -o /tmp/outline.dxf electronics/outline/outline.kicad_pcb'
-			),
-			tool('apply_patch', 'electronics/fitboard/build.py'),
-			tool('exec_cmd', 'kicad-python electronics/fitboard/build.py'),
-			tool(
-				'exec_cmd',
-				'kicad-cli sch erc --severity-all --format json -o /tmp/fitboard-erc.json electronics/fitboard/fitboard.kicad_sch'
-			),
-			tool(
-				'exec_cmd',
-				'kicad-cli pcb drc --refill-zones --schematic-parity --all-track-errors --severity-all --format json -o /tmp/fitboard-drc.json electronics/fitboard/fitboard.kicad_pcb'
-			),
-			tool(
-				'exec_cmd',
-				'kicad-cli pcb export step --subst-models --user-origin 100x100mm -o electronics/fitboard/fitboard.step electronics/fitboard/fitboard.kicad_pcb'
-			),
-			tool(
-				'exec_cmd',
-				'solidcraft-cli run /tmp/fh12_pads.py --in electronics/fitboard/fitboard.step --results'
-			),
-			think(
-				'Reading the 3D check',
-				"ERC, DRC and schematic parity are all 0, but the FH12's 3D model sits sideways across its pads. The footprint is right. The library model has the wrong rotation, and no 2D check can see that."
-			),
-			tool('scrape_url', 'https://www.hirose.com/en/product/p/CL0580-1255-6-55'),
-			tool('apply_patch', 'electronics/fitboard/fitboard.kicad_pcb'),
-			tool(
-				'exec_cmd',
-				'kicad-cli pcb export step --subst-models --user-origin 100x100mm -o electronics/fitboard/fitboard.step electronics/fitboard/fitboard.kicad_pcb'
-			),
-			tool(
-				'exec_cmd',
-				'solidcraft-cli run /tmp/fh12_pads.py --in electronics/fitboard/fitboard.step --results'
-			),
-			tool(
-				'exec_cmd',
-				'cmp electronics/outline/edge.gbr electronics/fitboard/gerbers/fitboard-Edge_Cuts.gbr'
-			)
-		),
-		say(`The fit board is in \`electronics/fitboard/\`. ERC, DRC and schematic parity all report 0, and \`fitboard.step\` has the part models.
+	turns: [
+		{
+			steps: [
+				prompt(FITBOARD_TASK),
+				work(
+					tool('read_skill', '$designing-pcbs'),
+					tool(
+						'exec_cmd',
+						'kicad-cli pcb export dxf --layers Edge.Cuts -o /tmp/outline.dxf electronics/outline/outline.kicad_pcb'
+					),
+					tool('apply_patch', 'electronics/fitboard/build.py'),
+					tool('exec_cmd', 'kicad-python electronics/fitboard/build.py'),
+					tool(
+						'exec_cmd',
+						'kicad-cli sch erc --severity-all --format json -o /tmp/fitboard-erc.json electronics/fitboard/fitboard.kicad_sch'
+					),
+					tool(
+						'exec_cmd',
+						'kicad-cli pcb drc --refill-zones --schematic-parity --all-track-errors --severity-all --format json -o /tmp/fitboard-drc.json electronics/fitboard/fitboard.kicad_pcb'
+					),
+					tool(
+						'exec_cmd',
+						'kicad-cli pcb export step --subst-models --user-origin 100x100mm -o electronics/fitboard/fitboard.step electronics/fitboard/fitboard.kicad_pcb'
+					),
+					tool(
+						'exec_cmd',
+						'solidcraft-cli run /tmp/fh12_pads.py --in electronics/fitboard/fitboard.step --results'
+					),
+					think(
+						'Reading the 3D check',
+						"ERC, DRC and schematic parity are all 0, but the FH12's 3D model sits sideways across its pads. The footprint is right. The library model has the wrong rotation, and no 2D check can see that."
+					),
+					tool('scrape_url', 'https://www.hirose.com/en/product/p/CL0580-1255-6-55'),
+					tool('apply_patch', 'electronics/fitboard/fitboard.kicad_pcb'),
+					tool(
+						'exec_cmd',
+						'kicad-cli pcb export step --subst-models --user-origin 100x100mm -o electronics/fitboard/fitboard.step electronics/fitboard/fitboard.kicad_pcb'
+					),
+					tool(
+						'exec_cmd',
+						'solidcraft-cli run /tmp/fh12_pads.py --in electronics/fitboard/fitboard.step --results'
+					),
+					tool(
+						'exec_cmd',
+						'cmp electronics/outline/edge.gbr electronics/fitboard/gerbers/fitboard-Edge_Cuts.gbr'
+					)
+				),
+				say(`The fit board is in \`electronics/fitboard/\`. ERC, DRC and schematic parity all report 0, and \`fitboard.step\` has the part models.
 
 - Edge.Cuts and the four Ø1.5 mm holes are byte-identical to \`electronics/outline\`.
 - The B3U-3000P is at (-17.25, 1.5) and the FH12-24S-0.5SH(55) at (7.75, 0), both at +90°.
@@ -237,52 +228,53 @@ const fitboard: DemoThread = {
 The 3D check caught one thing the 2D checks can't. The library's FH12 model sat sideways across its pads. I swapped in Hirose's model and checked that all 24 solder faces and both anchors land on their pads.
 
 The board is passive, so there is nothing to power up.`)
+			]
+		}
 	]
 };
 
 const render: DemoThread = {
 	id: 'watch-render',
-	parentId: 'watch-fit',
+	parentId: 'watch',
 	title: 'Studio render in Blender',
 	model: 'claude-opus-5-5',
 	effort: 'medium',
 	minutesAgo: 3,
-	steps: [
-		prompt(RENDER_TASK),
-		work(
-			tool('read_skill', '$creating-with-blender'),
-			tool('apply_patch', 'mechanical/studio.py'),
-			tool(
-				'exec_cmd',
-				'blender -b -t 6 --factory-startup -P mechanical/studio.py -- --samples 8 --out /tmp/field-preview.png'
-			),
-			tool('parse_file', '/tmp/field-preview.png'),
-			think(
-				'Reading the preview',
-				'The dial reads well, but the bezel and the case are both near black and merge into one shape. The teal ring on the crown is in shadow, so the camera window, the point of the design, is hard to find. Lift the case to a lighter graphite and add a rim light from the right.'
-			),
-			tool('apply_patch', 'mechanical/studio.py'),
-			tool(
-				'exec_cmd',
-				'blender -b -t 6 --factory-startup -P mechanical/studio.py -- --samples 24 --out mechanical/renders/field.png'
-			),
-			tool('parse_file', 'mechanical/renders/field.png')
-		),
-		say(`\`mechanical/renders/field.png\` is 2100 × 2100 px. Cycles at 24 samples, with a separate denoise pass on the reflections so the bezel indices stay sharp.
+	turns: [
+		{
+			steps: [
+				prompt(RENDER_TASK),
+				work(
+					tool('read_skill', '$creating-with-blender'),
+					tool('apply_patch', 'mechanical/studio.py'),
+					tool(
+						'exec_cmd',
+						'blender -b -t 6 --factory-startup -P mechanical/studio.py -- --samples 8 --out /tmp/field-preview.png'
+					),
+					tool('parse_file', '/tmp/field-preview.png'),
+					think(
+						'Reading the preview',
+						'The dial reads well, but the bezel and the case are both near black and merge into one shape. The teal ring on the crown is in shadow, so the camera window, the point of the design, is hard to find. Lift the case to a lighter graphite and add a rim light from the right.'
+					),
+					tool('apply_patch', 'mechanical/studio.py'),
+					tool(
+						'exec_cmd',
+						'blender -b -t 6 --factory-startup -P mechanical/studio.py -- --samples 24 --out mechanical/renders/field.png'
+					),
+					tool('parse_file', 'mechanical/renders/field.png')
+				),
+				say(`\`mechanical/renders/field.png\` is 2100 × 2100 px. Cycles at 24 samples, with a separate denoise pass on the reflections so the bezel indices stay sharp.
 
 ${image('FIELD studio render', hero)}
 
 The case is a lighter graphite than the CAD colours, and a rim light from the right picks out the camera crown. Rerun it with \`blender -b -P mechanical/studio.py\`. \`--samples 8\` gives a preview in about 20 seconds.`)
+			]
+		}
 	]
 };
 
-const band: DemoThread = {
-	id: 'watch-band',
-	title: 'Make the band one endless loop',
-	model: 'gpt-6.3-astra',
-	effort: 'medium',
-	settled: true,
-	minutesAgo: 60 * 30,
+const bandTurn: DemoTurn = {
+	chapter: 'band',
 	steps: [
 		prompt('Why is the band uneven? It looks like a strap folded over itself, not a band.'),
 		work(
@@ -321,7 +313,31 @@ The band has not been knitted or worn. Its stretch zone is 56 mm with no wires i
 	]
 };
 
-export const DEFAULT_THREAD_ID = fit.id;
+const renderTurn: DemoTurn = {
+	chapter: 'render',
+	steps: [
+		prompt('Render a studio shot of it I can share.'),
+		work(
+			tool('spawn_subagent', RENDER_TASK),
+			tool('poll_subagent', 'watch-render'),
+			tool('parse_file', 'mechanical/renders/field.png')
+		),
+		say(`${image('FIELD studio render: graphite case, ivory dial, teal seconds hand and the camera crown on the right', hero)}
+
+The render is \`mechanical/renders/field.png\`, 2100 × 2100 px. The dial is artwork on the crystal, not a display yet. Rerun it with \`blender -b -P mechanical/studio.py\`.`)
+	]
+};
+
+const watch: DemoThread = {
+	id: 'watch',
+	title: 'FIELD watch from idea to fit model',
+	model: 'gpt-6.3-astra',
+	effort: 'high',
+	minutesAgo: 2,
+	turns: [caseTurn, bandTurn, renderTurn]
+};
+
+export const DEFAULT_THREAD_ID = watch.id;
 
 export const fieldWatch = demoProject({
 	name: 'field-watch',
@@ -360,5 +376,5 @@ Development hardware only. No parts ordered. The bench boards do not fit inside 
 		{ path: MODEL, status: 'untracked' }
 	],
 	artifacts: [{ key: 'fit-report', title: 'fit-report.md', path: REPORT }],
-	threads: [fit, fitboard, render, band]
+	threads: [watch, fitboard, render]
 });
