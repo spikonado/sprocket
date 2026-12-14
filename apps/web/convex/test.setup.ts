@@ -168,7 +168,7 @@ export function stubDodoEnv() {
 	vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
 	vi.stubEnv(
 		'DODO_PAYMENTS_WEBHOOK_SECRET',
-		`whsec_${Buffer.from(DODO_WEBHOOK_SECRET).toString('base64url')}`
+		`whsec_${Buffer.from(DODO_WEBHOOK_SECRET).toString('base64')}`
 	);
 }
 
