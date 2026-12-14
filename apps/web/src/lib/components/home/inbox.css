@@ -47,6 +47,10 @@
 	gap: 2px;
 }
 
+.inbox-project-controls:has(.inbox-thread-search:focus-within) > :not(.inbox-thread-search) {
+	display: none;
+}
+
 @media (pointer: coarse) {
 	.inbox-project-controls > .inbox-icon,
 	.inbox-filter {
@@ -225,13 +229,23 @@
 	min-height: 80px;
 }
 
+.inbox-section + .inbox-section {
+	border-top: 1px solid var(--hairline);
+}
+
 .inbox-section-threads {
 	min-height: 0;
 	overflow: hidden auto;
 	overscroll-behavior: contain;
 	padding: 2px 10px;
+	scroll-snap-type: y proximity;
+	scroll-padding-top: 2px;
 	scrollbar-width: thin;
 	scrollbar-color: var(--hairline) transparent;
+}
+
+.inbox-section-threads > .inbox-tree-node {
+	scroll-snap-align: start;
 }
 
 .inbox-section-heading {
@@ -362,8 +376,7 @@
 	gap: 3px;
 	height: 18px;
 	padding: 0 6px 0 5px;
-	border: 1px solid var(--hairline);
-	border-radius: 999px;
+	border-radius: 6px;
 	color: var(--muted-foreground);
 	font-size: 11px;
 	font-variant-numeric: tabular-nums;

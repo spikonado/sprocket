@@ -114,7 +114,7 @@ const labels = {
 	unsettled: 'Unsettled',
 	working: 'Working',
 	snoozed: 'Snoozed',
-	settled: 'Settled Threads'
+	settled: 'Settled'
 } satisfies Record<InboxState, string>;
 
 export type SidebarChildrenResolver = (args: {
