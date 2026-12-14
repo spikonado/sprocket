@@ -234,6 +234,8 @@ async fn init_analytics() -> anyhow::Result<()> {
     };
     let error_tracking = posthog_rs::ErrorTrackingOptionsBuilder::default()
         .capture_panics(true)
+        // PostHog can't symbolicate Windows PDBs, so the frames only show misleading export names.
+        .capture_stacktrace(!cfg!(windows))
         .build()?;
     let options = posthog_rs::ClientOptionsBuilder::default()
         .api_key(api_key)
