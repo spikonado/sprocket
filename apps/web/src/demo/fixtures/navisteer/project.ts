@@ -369,7 +369,7 @@ const cues: DemoThread = {
 			tool('exec_cmd', "gh run view 19802213907 --log-failed | grep -E 'hook id|Failed|==>'"),
 			think(
 				'Reading the failures',
-				'`run_prek` failed on codespell: `navisteer_cues/web/index.html:212: occured ==> occurred`. My typo, in a comment. It passed locally because my prek run started before that edit.\n\nGreptile left 3 comments:\n\n1. The hidden status panel still takes up space, so the page is two screens tall at 390 × 760. Right, the page should never scroll.\n2. The page speaks "Connection lost" on every reconnect attempt. Right, it should say it once.\n3. Save the last cue in `localStorage` so a reload shows it at once. No. After a reload that cue may be stale, and a stale "Go forward" while the robot has stopped is the worst thing this page can say. It should show "Connecting" until the server sends a fresh cue.'
+				'`run_prek` failed on codespell: `navisteer_cues/web/index.html:212: occured ==> occurred`. My typo, in a comment. It passed locally because my prek run started before that edit.\n\nGreptile left 3 comments:\n\n1. The hidden status panel still takes up space, so the page is two screens tall at 390 × 760. Right, the page should never scroll.\n2. The page speaks "Connection lost" on every reconnect attempt. Right, it should say it once.\n3. Save the last cue in `localStorage` so a reload shows it at once. No. After a reload that cue may be stale, and a stale "Go forward" while the robot has stopped is the worst thing this page can say. It should show "Connecting" until the server sends a fresh cue.' // codespell:ignore occured
 			),
 			tool('apply_patch', CUE_PAGE),
 			tool(
