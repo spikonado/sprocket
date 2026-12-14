@@ -15,7 +15,7 @@
 		"lint:mermaid": "mermaid-lint --quiet"
 	},
 	"devDependencies": {
-		"@convex-dev/eslint-plugin": "5.0.1",
+		"@convex-dev/eslint-plugin": "6.0.0",
 		"@mermaid-lint/cli": "0.53.1",
 		"@oxlint/plugins": "1.94.0",
 		"@posthog/cli": "catalog:",
