@@ -2,21 +2,27 @@
 import CopyCommand from '@/components/copy-command';
 import SprocketDownload from '@/components/sprocket-download';
 import { SPROCKET_NPM_COMMAND, type SprocketRelease } from '@/lib/sprocket-releases';
+import { cn } from '@/utils';
 
 interface Props {
 	release: SprocketRelease;
+	showAlternates?: boolean;
+	class?: string;
 }
 
-const { release } = Astro.props;
-const controlClass = 'h-12 w-full rounded-[9px] text-[15px] sm:w-auto';
+const { release, showAlternates = true, class: className } = Astro.props;
+const controlClass = 'h-12 w-full rounded-xl text-left sm:w-auto';
 ---
 
 <!-- Islands render with `display: contents`, so the download button and its platform links join this row's flex flow. -->
-<div class="mx-auto mt-8 flex max-w-xl flex-wrap justify-center gap-3">
-	<SprocketDownload client:idle {release} showAlternates className={controlClass} />
+<div class={cn('mx-auto flex max-w-xl flex-wrap justify-center gap-3', className)}>
+	<SprocketDownload client:idle {release} {showAlternates} className={controlClass} />
 	<CopyCommand
 		client:idle
 		command={SPROCKET_NPM_COMMAND}
-		className={`${controlClass} bg-white py-0 pr-1.5`}
+		className={cn(
+			controlClass,
+			'border-foreground/12 bg-surface py-0 pr-1.5 shadow-[0_10px_28px_-16px_oklch(0.2_0.02_260/0.55)]'
+		)}
 	/>
 </div>

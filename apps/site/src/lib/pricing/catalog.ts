@@ -58,7 +58,7 @@ function planFeatures(plan: PublicPricingCatalog['plans'][number], isFree: boole
 		},
 		{ label: 'Bring your own API keys and subscriptions' },
 		{ label: `${isFree ? 'Limited' : 'Unlimited'} context from the web` },
-		{ label: 'Fair source', href: 'https://fsl.software/' },
+		{ label: 'Open source', href: 'https://github.com/spikonado/sprocket' },
 		{ label: 'Self-host anytime' },
 		...plan.features.map((feature) => ({ label: feature.trim() }))
 	].filter(

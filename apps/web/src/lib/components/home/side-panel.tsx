@@ -217,6 +217,19 @@ function hitTestTabDrop(
 	return null;
 }
 
+// scrollIntoView would also scroll every ancestor, including a page that embeds the app in an iframe.
+function revealInTabList(tab: HTMLElement) {
+	const list = tab.closest<HTMLElement>('[role="tablist"]');
+
+	if (!list) return;
+
+	const tabRect = tab.getBoundingClientRect();
+	const listRect = list.getBoundingClientRect();
+
+	if (tabRect.left < listRect.left) list.scrollLeft -= listRect.left - tabRect.left;
+	else if (tabRect.right > listRect.right) list.scrollLeft += tabRect.right - listRect.right;
+}
+
 function tabIndexForKey(key: string, index: number, count: number) {
 	switch (key) {
 		case 'ArrowLeft':
@@ -621,7 +634,8 @@ function Pane({
 
 	useEffect(() => {
 		const tab = document.getElementById(`side-panel-tab-${activeTabId}`);
-		tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+
+		if (tab) revealInTabList(tab);
 
 		if (focusActiveTab.current || takeNewPaneFocus()) {
 			focusActiveTab.current = false;

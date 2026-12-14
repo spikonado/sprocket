@@ -1,59 +1,89 @@
 ---
+import githubLogo from '@/assets/github_logo.svg';
 import Faq from '@/components/faq.astro';
 import Footer from '@/components/footer.astro';
-import LineIcon from '@/components/line-icon.astro';
+import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
 import SprocketDownload from '@/components/sprocket-download';
 import FieldWatch from '@/components/sprocket/field-watch.astro';
 import InstallRow from '@/components/sprocket/install-row.astro';
 import Integrations from '@/components/sprocket/integrations.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
+import ReleaseBadge from '@/components/sprocket/release-badge.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
 import { projects } from '@/lib/projects';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
-import { SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
-import { marketingSectionBodyClass, marketingTextLinkClass } from '@/styles/marketing';
+import { SPROCKET_GITHUB_URL, SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
+import {
+	marketingButtonPrimaryClass,
+	marketingSectionBodyClass,
+	marketingTextLinkClass
+} from '@/styles/marketing';
 
 const release = await fetchLatestSprocketRelease();
 
 const capabilities = [
 	{
 		icon: 'cube',
-		name: '3D parts and assemblies',
-		body: 'Model an enclosure around your board in SolidCraft. Check clearances, render the assembly in Blender or export a 3MF file for printing.',
-		href: '/docs/use/hardware#mechanical-design'
+		name: '3D parts and enclosures',
+		body: 'Design parametric 3D models for your hardware projects.'
 	},
 	{
 		icon: 'chip',
-		name: 'Electronics and PCBs',
-		body: 'Turn a spec into a KiCad schematic and routed board. Inspect layers in Sprocket, run electrical and design rule checks, then export Gerbers.',
-		href: '/docs/use/hardware#electronics-and-firmware'
-	},
-	{
-		icon: 'terminal',
-		name: 'Firmware and robotics',
-		body: 'Write drivers, build firmware and flash a connected board with local tools. Read serial logs to find out why a sensor stopped reporting.',
-		href: '/docs/use/hardware'
+		name: 'Circuit boards',
+		body: 'Create schematics and routed boards ready for manufacturing.'
 	},
 	{
 		icon: 'code',
 		name: 'Apps, websites and games',
-		body: 'Build an interface, connect a database and test the result in a browser. Use Convex for the backend, Vercel for deployment or Godot for a game.',
-		href: '/docs/use/integrations'
-	},
-	{
-		icon: 'branch',
-		name: 'Parallel agents and code review',
-		body: 'Split independent tasks among agents. Review their changes, open a GitHub pull request and ask Sprocket to fix failing checks.',
-		href: '/docs/use/agent-tools#subagents'
+		body: 'Create apps, websites, and 2D and 3D games.'
 	},
 	{
 		icon: 'wrench',
-		name: 'Parts and assembly',
-		body: 'Compare datasheets and check stock at LCSC and JLCPCB. Sprocket can order parts with your approval and draw a wiring diagram for assembly.',
-		href: '/docs/use/purchases'
+		name: 'Wiring and assembly',
+		body: 'Get step-by-step wiring diagrams, assembly guides and firmware for each hardware project.'
+	},
+	{
+		icon: 'card',
+		name: 'Purchasing',
+		body: 'Agents find the parts and services your project needs and buy them once you approve.'
+	},
+	{
+		icon: 'image',
+		name: 'Models, animation and renders',
+		body: 'Create 3D scenes, animations and renders.'
+	},
+	{
+		icon: 'globe',
+		name: 'Web research',
+		body: 'Agents search and read the web for current docs, datasheets and ways to build your project.'
+	},
+	{
+		icon: 'pointer',
+		name: 'Your browser and desktop',
+		body: 'Agents can use signed-in sites and work in native apps on your computer when you ask.'
+	},
+	{
+		icon: 'branch',
+		name: 'Parallel work and code review',
+		body: 'Agents hand tasks to subagents, work in Git branches and open pull requests with checks and reviews.'
 	}
-] as const;
+] as const satisfies readonly { icon: LineIconName; name: string; body: string }[];
+
+const openSource = [
+	{
+		name: 'Read and change every line',
+		body: 'The desktop app, CLI, agent and server are in one public repository. Open an issue or send a pull request.'
+	},
+	{
+		name: 'Runs on your computer',
+		body: 'The agent edits files in your project folder and runs KiCad, Blender, compilers and tests on your machine.'
+	},
+	{
+		name: 'Bring your own models',
+		body: 'Sign in with a subscription such as ChatGPT, Claude or Grok, or add an API key from OpenAI, Anthropic, Google, xAI, OpenRouter and others.'
+	}
+];
 
 const faqs = [
 	{
@@ -61,20 +91,24 @@ const faqs = [
 		answer: 'Sprocket is an AI agent that works in your project folder. It can edit files, run commands, use desktop apps and test websites in a browser.'
 	},
 	{
+		question: 'Is Sprocket open source?',
+		answer: 'Yes. The code for the desktop app, CLI, agent and server is on GitHub, and you can build Sprocket from source.'
+	},
+	{
 		question: 'Can I use Sprocket just for software?',
 		answer: 'Yes. Open a repository or start with an empty folder. Sprocket can add a feature, reproduce a bug, run your tests and open a pull request.'
 	},
 	{
 		question: 'Which hardware tools does Sprocket use?',
-		answer: 'In Settings → Integrations, install KiCad for circuit boards, SolidCraft for mechanical design or Blender for modeling and animation. You can research parts, draw wiring diagrams and view designs without installing a CAD tool.'
+		answer: 'Install KiCad for circuit boards, SolidCraft for mechanical design or Blender for modeling and animation from Settings, under Integrations. You can research parts, draw wiring diagrams and view designs without installing a CAD tool.'
 	},
 	{
 		question: 'Can I bring my own AI subscription or API key?',
-		answer: 'Yes. Connect a ChatGPT or Claude subscription, or add an API key from a provider like OpenAI or Anthropic. Requests through that provider count toward its limits instead of your Sprocket plan.'
+		answer: 'Yes. Connect a subscription such as ChatGPT, Claude or Grok, or add an API key from a provider like OpenAI or Anthropic. Requests through that provider count toward its limits instead of your Sprocket plan.'
 	},
 	{
 		question: 'Is Sprocket free to use?',
-		answer: 'Sprocket has a free plan with monthly AI usage. You can start without a credit card or API key. Paid plans and credit packs add more usage.'
+		answer: 'Yes. Sprocket is free to download, and the free plan includes monthly AI usage without a credit card. Paid plans and credit packs add more usage.'
 	}
 ];
 
@@ -87,36 +121,42 @@ const softwareLd = {
 	description: DEFAULT_DESCRIPTION,
 	downloadUrl: release.htmlUrl,
 	installUrl: SPROCKET_NPM_URL,
-	featureList: capabilities.map(({ name }) => name),
+	codeRepository: SPROCKET_GITHUB_URL,
+	featureList: capabilities.map(({ name, body }) => `${name}: ${body}`),
 	softwareVersion: release.version,
 	publisher: { '@id': ORGANIZATION_ID },
 	offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', url: `${SITE_URL}/pricing` }
 };
+
+const chipClass =
+	'inline-flex items-center justify-center gap-2 rounded-full bg-foreground/6 font-medium text-foreground transition-colors hover:bg-foreground/10';
+
+const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:text-foreground hover:decoration-foreground';
 ---
 
 <BaseLayout jsonLd={[softwareLd, faqSchema(faqs)]}>
-	<main id="main" class="pt-[72px]">
-		<section class="hero relative isolate" data-ph-capture-attribute-section="sprocket_hero">
-			<div class="drafting-grid pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+	<main id="main" class="atmosphere pt-[72px]">
+		<section class="relative isolate" data-ph-capture-attribute-section="sprocket_hero">
+			<div class="hero-mesh pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
 			<div class="wrap-site grid items-center gap-y-8 pt-8 pb-10 sm:pt-14 min-[900px]:grid-cols-[.97fr_1.03fr] min-[900px]:py-16">
 				<div class="text-center min-[900px]:text-left">
-					<a href={release.htmlUrl} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-full border border-blue-200/70 bg-blue-50/70 px-3 py-1.5 text-[13px] font-medium text-accent-strong hover:bg-accent-soft">
-						<span class="size-1.5 rounded-full bg-accent-strong"></span>
-						Sprocket v{release.version} is out
-						<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
-					</a>
-					<h1 class="mt-5 sm:mt-6">The AI agent for<br /> hardware and<br /> software.</h1>
-					<p class="mt-4 max-w-[29rem] text-[17px] leading-[1.5] tracking-[-.012em] text-pretty text-muted-foreground max-[899px]:mx-auto sm:mt-6 sm:text-lg xl:text-xl">
+					<ReleaseBadge {release} />
+					<h1 class="mt-5 sm:mt-6">The open-source<br /> AI agent for<br /> hardware and<br /> software.</h1>
+					<p class="mt-4 max-w-[29rem] text-[17px] leading-[1.5] text-pretty text-muted-foreground max-[899px]:mx-auto sm:mt-6 sm:text-lg xl:text-xl">
 						Design a circuit board, model its enclosure, write firmware and test the app that controls it, all in one project.
 					</p>
 					<div class="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8 min-[900px]:justify-start">
-						<SprocketDownload client:load {release} showAlternates={false} className="h-12 max-sm:hidden text-[15px]" />
-						<a class="inline-flex h-12 items-center justify-center gap-2 rounded-[9px] border bg-white px-5 text-[15px] font-medium shadow-xs hover:bg-surface max-sm:border-accent-strong max-sm:bg-accent-strong max-sm:text-white" href="#demo">
-							<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path stroke-linejoin="round" d="M5 3 17 10 5 17Z" /></svg>
+						<SprocketDownload client:load {release} showAlternates={false} className="h-12 px-6 text-[15px] max-sm:hidden" />
+						<a class:list={[chipClass, 'h-12 px-6 text-[15px]']} href="#demo">
+							<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linejoin="round" d="M5 3 17 10 5 17Z" /></svg>
 							Try live demo
 						</a>
 					</div>
-					<p class="mt-4 text-sm text-muted-foreground">Free to start. <a href="#download" class="underline decoration-border underline-offset-4 hover:text-foreground"><span class="sm:hidden">Desktop app</span><span class="hidden sm:inline">Other platforms</span> & CLI</a></p>
+					<p class="mt-4 text-sm text-muted-foreground">
+						<a href={SPROCKET_GITHUB_URL} class={linkClass}>Source on GitHub</a>
+						<span class="mx-2" aria-hidden="true">/</span>
+						<a href="#download" class={linkClass}><span class="sm:hidden">Desktop app</span><span class="hidden sm:inline">Other platforms</span> and CLI</a>
+					</p>
 				</div>
 				<FieldWatch />
 			</div>
@@ -125,51 +165,77 @@ const softwareLd = {
 		<Integrations />
 		<LivePreview />
 
-		<section id="features" class="wrap-site border-t py-16 md:py-24" aria-labelledby="features-heading" data-ph-capture-attribute-section="sprocket_capabilities">
-			<h2 id="features-heading" class="section-title">What can Sprocket do?</h2>
-			<div class="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
-				{capabilities.map(({ icon, name, body, href }) => (
-					<div>
-						<LineIcon name={icon} class="mb-4 size-7 text-accent-strong" />
-						<h3 class="text-xl font-medium tracking-tight"><a {href} class="hover:text-accent-strong">{name} <span aria-hidden="true" class="text-base text-muted-foreground">↗</span></a></h3>
-						<p class="mt-2 leading-relaxed text-muted-foreground">{body}</p>
+		<section id="features" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="features-heading" data-ph-capture-attribute-section="sprocket_capabilities">
+			<h2 id="features-heading" class="section-title">What will you build?</h2>
+			<p class:list={[marketingSectionBodyClass, 'mt-4']}>Work on the physical design, electronics and software in the same project.</p>
+			<dl class="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+				{capabilities.map(({ icon, name, body }) => (
+					<div class="flex gap-4">
+						<LineIcon name={icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground/80" />
+						<div>
+							<dt class="text-[1.0625rem] font-medium">{name}</dt>
+							<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
+						</div>
 					</div>
 				))}
-			</div>
+			</dl>
 		</section>
 
-		<section class="wrap-site border-t py-16 md:py-24" id="projects" aria-labelledby="projects-heading" data-ph-capture-attribute-section="sprocket_projects">
+		<section id="projects" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="projects-heading" data-ph-capture-attribute-section="sprocket_projects">
 			<h2 id="projects-heading" class="section-title">Designed with Sprocket</h2>
-			<div class="mt-10 grid gap-10 md:grid-cols-3 md:gap-6">
-				{projects.map(({ name, slug, description, image, alt }) => (
-					<a href={`/projects/${slug}`} class="group">
-						<div class="overflow-hidden rounded-xl bg-surface">
-							<img
-								src={image.src}
-								{alt}
-								loading="lazy"
-								class:list={[
-									'aspect-[6/5] w-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105',
-									slug === 'pcbbench' ? 'object-contain p-6' : 'object-cover'
-								]}
-							/>
+			<ul class="mt-10 grid grid-cols-2 gap-x-4 gap-y-10 md:gap-x-6 lg:grid-cols-4">
+				{projects.map(({ description, images, href, creator }, index) => (
+					<li class="project" style={`--delay: ${index * -2}s`}>
+						<div class="relative aspect-square overflow-hidden rounded-2xl">
+							{images.map(({ image, alt }) => (
+								<img src={image.src} {alt} width={image.width} height={image.height} loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover" />
+							))}
 						</div>
-						<h3 class="mt-5 flex justify-between text-2xl font-medium tracking-tight group-hover:text-accent-strong">{name} <span aria-hidden="true">↗</span></h3>
-						<p class="mt-2 leading-relaxed text-muted-foreground">{description}</p>
-					</a>
+						<p class="mt-4 text-sm leading-relaxed text-pretty sm:text-[0.9375rem]">
+							{href ? <a {href} class="hover:text-accent-strong">{description} <span aria-hidden="true" class="text-muted-foreground">↗</span></a> : description}
+						</p>
+						<p class="mt-2 text-sm text-muted-foreground">
+							By <a href={creator.href} class={linkClass}>{creator.name}</a>
+						</p>
+					</li>
 				))}
+			</ul>
+		</section>
+
+		<section id="open-source" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="open-source-heading" data-ph-capture-attribute-section="sprocket_open_source">
+			<div class="flex flex-wrap items-end justify-between gap-6">
+				<div>
+					<h2 id="open-source-heading" class="section-title">Open source, from the agent to the app</h2>
+					<p class:list={[marketingSectionBodyClass, 'mt-4']}>Read how Sprocket works, change it and build it yourself.</p>
+				</div>
+				<a href={SPROCKET_GITHUB_URL} class:list={[marketingButtonPrimaryClass, 'gap-2 px-6 py-3 text-[15px]']}>
+					<img src={githubLogo.src} alt="" class="size-5 invert" />
+					spikonado/sprocket
+				</a>
 			</div>
+			<dl class="mt-12 grid gap-x-10 gap-y-9 md:grid-cols-3">
+				{openSource.map(({ name, body }) => (
+					<div>
+						<dt class="text-[1.0625rem] font-medium">{name}</dt>
+						<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
+					</div>
+				))}
+			</dl>
 		</section>
 
 		<div class="wrap-site" data-ph-capture-attribute-section="sprocket_faq"><Faq entries={faqs} /></div>
-		<section id="download" class="border-t bg-surface px-5 py-16 text-center md:py-24" aria-labelledby="download-heading" data-ph-capture-attribute-section="sprocket_install">
+
+		<section id="download" class="border-t border-border/70 px-5 py-16 text-center md:py-24" aria-labelledby="download-heading" data-ph-capture-attribute-section="sprocket_install">
 			<h2 id="download-heading" class="section-title">Start building with Sprocket</h2>
 			<p class:list={[marketingSectionBodyClass, 'mx-auto mt-5']}>
-				Download the desktop app for macOS, Windows or Linux, or start the CLI in your terminal.
-				Use your own API keys or choose a <a class={marketingTextLinkClass} href="/pricing">Sprocket plan</a>.
+				Use the desktop app, browser or terminal. Bring your own AI API keys and subscriptions, or use a <a class={marketingTextLinkClass} href="/pricing">Sprocket plan</a>.
 			</p>
-			<InstallRow {release} />
-			<a href="/docs/install" class="mt-6 inline-block text-sm font-medium text-accent-strong hover:underline">Installation guide <span aria-hidden="true">↗</span></a>
+			<InstallRow {release} class="mt-8" />
+			<p class="mt-6 text-sm text-muted-foreground">
+				<a href="/docs/install" class={linkClass}>Installation guide</a>
+				<span class="mx-2" aria-hidden="true">/</span>
+				<a href={release.htmlUrl} class={linkClass}>Release notes</a>
+			</p>
 		</section>
 	</main>
 	<Footer />
@@ -180,17 +246,49 @@ const softwareLd = {
 		font-size: clamp(2.5rem, 5.45vw, 4.65rem);
 		font-weight: 570;
 		line-height: 1.035;
-		letter-spacing: -.063em;
+		letter-spacing: -0.063em;
 	}
-	.hero {
-		background: radial-gradient(ellipse 52% 77% at 77% 46%, #e7f2ff 0, transparent 90%);
+
+	.project div {
+		background: color-mix(in oklch, var(--foreground) 5%, var(--background));
 	}
-	.drafting-grid {
-		mask-image: radial-gradient(ellipse 48% 70% at 78% 47%, #000a, transparent 98%);
+
+	.project img + img {
+		animation: swap 9s var(--delay) ease-in-out infinite;
 	}
+
+	.project:hover img + img,
+	.project:focus-within img + img {
+		animation: none;
+		opacity: 1;
+	}
+
+	@keyframes swap {
+		0%,
+		45% {
+			opacity: 0;
+		}
+
+		50%,
+		95% {
+			opacity: 1;
+		}
+
+		100% {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.project img + img {
+			animation: none;
+			opacity: 0;
+		}
+	}
+
 	@media (max-width: 899px) {
-		h1 { font-size: clamp(2.2rem, 11.5vw, 4.4rem); }
-		.hero { background: radial-gradient(ellipse 75% 45% at 50% 75%, #e7f2ff, transparent); }
-		.drafting-grid { mask-image: radial-gradient(ellipse 80% 38% at 50% 75%, #000b, transparent); }
+		h1 {
+			font-size: clamp(2.2rem, 11.5vw, 4.4rem);
+		}
 	}
 </style>

@@ -8,6 +8,7 @@ import { cn } from '@/utils';
 const navLinks = [
 	{ label: 'Features', href: '/#features' },
 	{ label: 'Projects', href: '/#projects' },
+	{ label: 'Open source', href: '/#open-source' },
 	{ label: 'Pricing', href: '/pricing' },
 	{ label: 'Docs', href: '/docs' }
 ] as const;
@@ -23,7 +24,7 @@ const iconProps = {
 ---
 
 <header
-	class="group/header fixed top-0 z-50 w-full border-b border-border/70 bg-white/95 backdrop-blur-sm"
+	class="group/header fixed top-0 z-50 w-full border-b border-border/70 bg-background/90 backdrop-blur-md"
 	data-ph-capture-attribute-section="navbar"
 >
 	<div class="wrap-site flex h-[72px] items-center justify-between gap-3">
@@ -63,7 +64,7 @@ const iconProps = {
 			</a>
 			<a
 				href="/#download"
-				class={cn(marketingButtonPrimaryClass, 'bg-foreground px-4 hover:bg-slate-700 max-[380px]:hidden')}
+				class={cn(marketingButtonPrimaryClass, 'gap-2 px-4 max-[380px]:hidden')}
 			>
 				<svg {...iconProps} class="size-4"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>
 				Download

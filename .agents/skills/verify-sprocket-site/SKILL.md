@@ -50,7 +50,7 @@ Run `$S/doctor.sh` before the first drive, after any failed drive, and whenever 
 agent-browser network har start --content none
 agent-browser open http://localhost:4335/
 agent-browser set viewport 1440 900
-agent-browser wait --text "The AI agent for"
+agent-browser wait --text "The open-source AI agent"
 $S/hide-dev-toolbar.sh
 agent-browser snapshot -i -u
 ```

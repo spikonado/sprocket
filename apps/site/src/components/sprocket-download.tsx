@@ -9,7 +9,7 @@ import {
 	type SprocketOsFamily,
 	type SprocketRelease
 } from '@/lib/sprocket-releases';
-import { marketingButtonPrimaryClass, marketingTextLinkClass } from '@/styles/marketing';
+import { marketingButtonSecondaryClass, marketingTextLinkClass } from '@/styles/marketing';
 import { cn } from '@/utils';
 
 interface Props {
@@ -43,7 +43,7 @@ export default function SprocketDownload({ release, showAlternates, className }:
 		<>
 			<a
 				href={primaryAsset?.url ?? SPROCKET_RELEASES_LATEST_URL}
-				className={cn(marketingButtonPrimaryClass, className)}
+				className={cn(marketingButtonSecondaryClass, 'gap-3', className)}
 				download={primaryAsset?.filename}
 				onClick={(event) =>
 					trackDownload(event, { variant: 'primary', platform: primaryAsset?.platform })

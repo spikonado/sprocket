@@ -56,9 +56,9 @@ const linkClass =
 	'font-medium text-accent-strong underline decoration-accent-strong/30 underline-offset-4 disabled:opacity-60';
 
 const ctaClass =
-	'inline-flex min-h-11 items-center justify-center rounded-[9px] px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
+	'inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 
-const secondaryCtaClass = 'border-border hover:bg-accent-soft border bg-white';
+const secondaryCtaClass = 'bg-foreground/6 hover:bg-foreground/10';
 
 function purchaseId(purchase: Purchase): string {
 	return 'pack' in purchase ? purchase.pack : purchase.tier;
@@ -379,7 +379,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		<>
 			<section aria-label="Plans" data-ph-capture-attribute-section="pricing_plans">
 				<div className="flex flex-col items-center text-center">
-					<fieldset className="border-border inline-flex min-w-0 rounded-xl border p-1">
+					<fieldset className="border-border/70 bg-surface inline-flex min-w-0 rounded-full border p-1">
 						<legend className="sr-only">Billing interval</legend>
 						{INTERVALS.map((value) => (
 							<label key={value} className="cursor-pointer">
@@ -391,10 +391,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 									checked={interval === value}
 									onChange={() => selectInterval(value)}
 								/>
-								<span className="text-muted-foreground peer-checked:bg-accent-soft peer-checked:text-accent-strong peer-focus-visible:ring-accent-strong flex flex-wrap items-center justify-center gap-x-2 rounded-[9px] px-3 py-2 text-sm font-medium transition-colors peer-focus-visible:ring-2 sm:px-5">
+								<span className="text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-accent-strong flex flex-wrap items-center justify-center gap-x-2 rounded-full px-4 py-2 text-sm font-medium transition-colors peer-focus-visible:ring-2 sm:px-5">
 									{value === 'monthly' ? 'Monthly' : 'Yearly'}
 									{value === 'annual' && largestDiscount > 0 && (
-										<span className="text-accent-strong text-xs">Up to {largestDiscount}% off</span>
+										<span className="text-xs opacity-75">Up to {largestDiscount}% off</span>
 									)}
 								</span>
 							</label>
@@ -500,8 +500,8 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 								<article
 									key={card.id}
 									className={cn(
-										'border-border row-span-4 grid min-w-0 grid-rows-subgrid gap-y-5 rounded-2xl border p-6',
-										card.highlighted && 'border-accent-strong ring-accent-strong ring-1'
+										'border-border/70 bg-surface/90 row-span-4 grid min-w-0 grid-rows-subgrid gap-y-5 rounded-2xl border p-6',
+										card.highlighted && 'border-accent/40 ring-accent/30 ring-2'
 									)}
 								>
 									<div className="flex flex-wrap items-center justify-between gap-2 self-start">
@@ -533,7 +533,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 										className={cn(
 											ctaClass,
 											card.primaryCta
-												? 'bg-accent-strong hover:bg-accent-strong/90 text-white'
+												? 'bg-foreground text-background hover:bg-foreground/90'
 												: secondaryCtaClass
 										)}
 										disabled={buttonDisabled(card)}

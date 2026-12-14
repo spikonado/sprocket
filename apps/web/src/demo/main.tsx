@@ -8,6 +8,7 @@ import DemoApp from './demo-app';
 import { DemoState } from './demo-state';
 import { DOWNLOAD_URL } from './fixtures/preview-reply';
 import { DEFAULT_THREAD_ID, projects } from './fixtures/projects';
+import { serveWorkspaceModels } from './workspace-api';
 import '../app.css';
 
 const container = document.getElementById('root');
@@ -18,6 +19,10 @@ const params = new URLSearchParams(window.location.search);
 const themeParam = params.get('theme');
 const theme = isSprocketTheme(themeParam) ? themeParam : DEFAULT_THEME;
 const state = new DemoState(projects);
+
+serveWorkspaceModels(
+	projects.map(({ project, workspace }) => ({ path: project.workspacePath, workspace }))
+);
 
 void state.loadCatalog();
 

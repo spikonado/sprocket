@@ -1,32 +1,68 @@
 ---
-import github from '@/assets/github_logo.svg';
-import blender from '../../../../../integrations/blender/logo.svg';
-import convex from '../../../../../integrations/convex/logo.svg';
-import godot from '../../../../../integrations/godot/logo.svg';
-import kicad from '../../../../../integrations/kicad/logo.svg';
-import solidcraft from '../../../../../integrations/solidcraft/logo.svg';
-import vercel from '../../../../../integrations/vercel/logo.svg';
+import { integrationCatalog } from '../../../../../integrations/catalog';
 
-const tools = [
-	{ name: 'KiCad', icon: kicad },
-	{ name: 'SolidCraft', icon: solidcraft },
-	{ name: 'Blender', icon: blender },
-	{ name: 'GitHub', icon: github },
-	{ name: 'Vercel', icon: vercel },
-	{ name: 'Godot', icon: godot },
-	{ name: 'Convex', icon: convex }
-];
+const logos = import.meta.glob<ImageMetadata>('../../../../../integrations/*/logo.{svg,png}', {
+	eager: true,
+	import: 'default'
+});
+
+const tools = integrationCatalog.map(({ id, name }) => {
+	const logo = Object.entries(logos).find(([path]) => path.includes(`/integrations/${id}/`));
+
+	if (!logo) throw new Error(`Integration ${id} has no logo.`);
+
+	return { name, logo: logo[1] };
+});
 ---
-<div class="border-y bg-surface/60">
-	<div class="wrap-site flex flex-col items-center justify-between gap-6 py-9 xl:flex-row">
-		<a href="/docs/use/integrations" class="shrink-0 text-sm text-muted-foreground hover:text-accent-strong">Works with your tools <span aria-hidden="true">↗</span></a>
-		<ul class="flex max-w-xl flex-wrap items-center justify-center gap-x-6 gap-y-5 lg:max-w-none xl:gap-x-10">
-			{tools.map(({ name, icon }) => (
-				<li class="flex items-center gap-1.5 text-lg font-semibold tracking-[-.035em] text-foreground/85 sm:text-xl">
-					<img src={icon.src} alt="" width="28" height="28" />
-					{name}
-				</li>
-			))}
-		</ul>
+
+<div class="border-y border-border/70">
+	<div class="wrap-site flex flex-col items-center gap-6 py-9 xl:flex-row xl:gap-10">
+		<a href="/docs/use/integrations" class="shrink-0 text-sm text-muted-foreground hover:text-accent-strong">
+			Works with your tools <span aria-hidden="true">↗</span>
+		</a>
+		<div class="marquee w-full min-w-0 overflow-hidden">
+			<div class="track flex w-max">
+				{[false, true].map((copy) => (
+					<ul class="flex shrink-0 items-center gap-10 pr-10" aria-label={copy ? undefined : 'Integrations'} aria-hidden={copy ? 'true' : undefined}>
+						{tools.map(({ name, logo }) => (
+							<li class="flex shrink-0 items-center gap-1.5 text-lg font-semibold tracking-[-.035em] text-foreground/85 sm:text-xl">
+								<img src={logo.src} alt="" width="28" height="28" loading="lazy" class="size-7 object-contain" />
+								{name}
+							</li>
+						))}
+					</ul>
+				))}
+			</div>
+		</div>
 	</div>
 </div>
+
+<style>
+	.marquee {
+		mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+	}
+
+	.track {
+		animation: scroll 90s linear infinite;
+	}
+
+	.marquee:hover .track {
+		animation-play-state: paused;
+	}
+
+	@keyframes scroll {
+		to {
+			transform: translateX(-50%);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.marquee {
+			overflow-x: auto;
+		}
+
+		.track {
+			animation: none;
+		}
+	}
+</style>

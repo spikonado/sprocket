@@ -5,7 +5,6 @@ import instagramLogo from '@/assets/instagram_logo.svg';
 import SprocketLockup from '@/assets/sprocket-lockup.svg';
 import xLogo from '@/assets/x_logo.svg';
 import youtubeLogo from '@/assets/youtube_logo.svg';
-import { projects } from '@/lib/projects';
 import { ORGANIZATION_NAME, ORGANIZATION_SOCIALS, ORGANIZATION_URL } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 
@@ -15,15 +14,20 @@ const linkColumns = [
 		links: [
 			{ label: 'Live demo', href: '/#demo' },
 			{ label: 'Features', href: '/#features' },
+			{ label: 'Projects', href: '/#projects' },
+			{ label: 'Open source', href: '/#open-source' },
 			{ label: 'Docs', href: '/docs' },
 			{ label: 'Pricing', href: '/pricing' },
-			{ label: 'Download', href: '/#download' },
-			{ label: 'GitHub', href: SPROCKET_GITHUB_URL }
+			{ label: 'Download', href: '/#download' }
 		]
 	},
 	{
-		heading: 'Projects',
-		links: projects.map(({ slug, name }) => ({ label: name, href: `/projects/${slug}` }))
+		heading: 'Source',
+		links: [
+			{ label: 'GitHub', href: SPROCKET_GITHUB_URL },
+			{ label: 'Releases', href: `${SPROCKET_GITHUB_URL}/releases` },
+			{ label: 'Issues', href: `${SPROCKET_GITHUB_URL}/issues` }
+		]
 	},
 	{
 		heading: 'Company',
@@ -56,7 +60,7 @@ const socialIcons = {
 			<a href="/" aria-label="Sprocket">
 				<SprocketLockup class="h-9 w-auto" aria-hidden="true" />
 			</a>
-			<p class="max-w-60 text-muted-foreground">The AI agent for hardware and software.</p>
+			<p class="max-w-60 text-muted-foreground">The open-source AI agent for hardware and software.</p>
 		</div>
 
 		{

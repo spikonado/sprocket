@@ -29,13 +29,13 @@ const views = [
 		<img src={assembled.src} alt="Assembled FIELD watch concept with a continuous knit strap" class="assembled" loading="lazy" />
 	</div>
 	<figcaption class="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-		<a class="text-sm text-muted-foreground hover:text-accent-strong" href="/projects/field">FIELD concept <span aria-hidden="true">↗</span></a>
-		<fieldset class="inline-flex rounded-[10px] border bg-white p-1 text-sm shadow-xs">
+		<span class="text-sm text-muted-foreground">Watch concept designed with Sprocket</span>
+		<fieldset class="inline-flex rounded-full bg-foreground/6 p-1 text-sm">
 			<legend class="sr-only">Watch view</legend>
 			{views.map(({ value, label, icon }) => (
 				<label class="cursor-pointer">
 					<input type="radio" class="peer sr-only" name="watch-view" {value} checked={value === 'exploded'} />
-					<span class="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium text-muted-foreground peer-checked:bg-accent-soft peer-checked:text-accent-strong peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:text-foreground">
+					<span class="flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-muted-foreground peer-checked:bg-surface peer-checked:text-foreground peer-checked:shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-accent-strong hover:text-foreground">
 						<LineIcon name={icon} class="size-4" />{label}
 					</span>
 				</label>
@@ -59,11 +59,25 @@ const views = [
 		visibility: hidden;
 	}
 
-	path { stroke: var(--accent-strong); fill: none; }
-	circle { fill: var(--accent-strong); stroke: white; stroke-width: 2; }
-	text { font: 14px var(--font-geist-mono); fill: #23456e; }
+	path {
+		stroke: var(--accent-strong);
+		fill: none;
+	}
+
+	circle {
+		fill: var(--accent-strong);
+		stroke: var(--background);
+		stroke-width: 2;
+	}
+
+	text {
+		font: 14px var(--font-geist-mono);
+		fill: var(--foreground);
+	}
 
 	@media (max-width: 600px) {
-		text { font-size: 19px; }
+		text {
+			font-size: 19px;
+		}
 	}
 </style>

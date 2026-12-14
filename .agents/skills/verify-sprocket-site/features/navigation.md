@@ -11,9 +11,9 @@ Every page shares one navbar and one footer. Desktop shows inline links, and at 
 
 ## How to get to it (user POV)
 
-- The bar at the top of `/`, `/pricing` and `/projects/*`.
+- The bar at the top of `/` and `/pricing`.
 - The `Menu` button at a phone width.
-- The footer at the bottom of each page.
+- The footer at the bottom of either page.
 
 ## Driving it with agent-browser
 

@@ -7,21 +7,27 @@ import { SITE_URL } from '@/lib/seo';
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
-export async function renderOgImagePng(project?: { slug: string; name: string; title: string }) {
+const TILE = 243;
+const PHOTOS = ['navisteer', 'variobot', 'rp2350', 'field'];
+
+export async function renderOgImagePng() {
 	const assets = join(process.cwd(), 'src/assets');
 
-	const [font, lockup, image] = await Promise.all([
+	const [font, lockup, ...photos] = await Promise.all([
 		readFile(
 			join(process.cwd(), 'node_modules/@fontsource/geist/files/geist-latin-600-normal.woff')
 		),
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
-		sharp(join(assets, `${project?.slug ?? 'field-exploded'}.webp`))
-			.resize(500, 500, { fit: 'inside' })
-			.png()
-			.toBuffer()
+		...PHOTOS.map((name) =>
+			sharp(join(assets, `${name}.webp`))
+				.resize(TILE * 2, TILE * 2, { fit: 'cover' })
+				.png()
+				.toBuffer()
+		)
 	]);
 
-	const logo = Buffer.from(lockup.replace('currentColor', '#10141b')).toString('base64');
+	const ink = '#171b26';
+	const logo = Buffer.from(lockup.replace('currentColor', ink)).toString('base64');
 
 	const svg = await satori(
 		<div
@@ -32,9 +38,9 @@ export async function renderOgImagePng(project?: { slug: string; name: string; t
 				boxSizing: 'border-box',
 				alignItems: 'center',
 				justifyContent: 'space-between',
-				padding: '64px',
-				backgroundImage: 'linear-gradient(105deg, #fff 25%, #eaf3ff 100%)',
-				color: '#10141b',
+				padding: 64,
+				backgroundColor: '#f0f4eb',
+				color: ink,
 				fontFamily: 'Geist',
 				fontWeight: 600
 			}}
@@ -42,7 +48,7 @@ export async function renderOgImagePng(project?: { slug: string; name: string; t
 			<div
 				style={{
 					display: 'flex',
-					width: 550,
+					width: 560,
 					height: 502,
 					flexDirection: 'column',
 					justifyContent: 'space-between'
@@ -53,20 +59,22 @@ export async function renderOgImagePng(project?: { slug: string; name: string; t
 					height={52}
 					style={{ alignSelf: 'flex-start' }}
 				/>
-				<div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-					{project && <div style={{ color: '#155fdd', fontSize: 28 }}>{project.name}</div>}
-					<div style={{ fontSize: project ? 58 : 74, letterSpacing: '-0.06em', lineHeight: 1.04 }}>
-						{project?.title ?? 'The AI agent for hardware and software.'}
-					</div>
+				<div style={{ fontSize: 64, letterSpacing: '-0.045em', lineHeight: 1.05 }}>
+					The open-source AI agent for hardware and software.
 				</div>
-				<div style={{ fontSize: 24, color: '#155fdd' }}>{new URL(SITE_URL).host}</div>
+				<div style={{ fontSize: 26, color: '#2f5fc0' }}>{new URL(SITE_URL).host}</div>
 			</div>
-			<img
-				src={`data:image/png;base64,${image.toString('base64')}`}
-				width={480}
-				height={480}
-				style={{ borderRadius: 20, objectFit: 'contain' }}
-			/>
+			<div style={{ display: 'flex', flexWrap: 'wrap', width: TILE * 2 + 16, gap: 16 }}>
+				{photos.map((photo, index) => (
+					<img
+						key={PHOTOS[index]}
+						src={`data:image/png;base64,${photo.toString('base64')}`}
+						width={TILE}
+						height={TILE}
+						style={{ borderRadius: 14, backgroundColor: '#e3e8dd' }}
+					/>
+				))}
+			</div>
 		</div>,
 		{
 			width: OG_IMAGE_WIDTH,

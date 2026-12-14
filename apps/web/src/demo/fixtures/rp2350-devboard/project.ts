@@ -118,6 +118,7 @@ Check PCBWay's rotation preview against the pin 1 marks, especially U1, U5, U6, 
 ## Known issues
 
 - **VBAT neck**: the battery current from U5's BAT pins passes through 0.15 mm of track, then 0.4 mm on In2. That is too narrow for 1.5 A.
+- **USB input limit**: R10 sets U5's input limit to about 890 mA. A USB 2.0 host port only promises 500 mA, so run heavy loads from a USB-C charger.
 - **Long QSPI and SD routes**: QSPI_SD3 is 65.5 mm with 8 vias against 9.3 mm direct. SD_CLK is 87 mm and SD_D3 98 mm. Check signal quality before raising the QSPI or SD clock.
 - **USB D+ stub**: D+ from J1 A6 loops 18 mm under the receptacle, which leaves an 18 mm stub in one plug orientation.
 - **No WL_GPIO0 LED**: \`Pin("LED")\` on stock \`pico2_w\` firmware lights nothing. Use the WS2812B on GPIO22.
@@ -153,7 +154,7 @@ A 28 × 78.54 mm, 4-layer RP2350A board with Wi-Fi and Bluetooth, a LiPo charger
 - \`firmware/\`: pico-sdk bring-up firmware
 - \`docs/\`: assembly and bring-up notes
 
-One assembled board costs $282.37 from PCBWay, or $73.36 each for five.
+Rev A has not been built. ERC and DRC are clean, and the known issues are in \`docs/assembly.md\`.
 `,
 	'hardware/bom.md': BOM,
 	'docs/assembly.md': ASSEMBLY,
