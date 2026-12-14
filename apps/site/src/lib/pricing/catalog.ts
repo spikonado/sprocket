@@ -48,7 +48,9 @@ function storageSize(bytes: number): string {
 
 function planFeatures(plan: PublicPricingCatalog['plans'][number], isFree: boolean): PlanFeature[] {
 	return [
-		{ label: `${usd(plan.monthlyUsageDollars)} of AI usage each month` },
+		...(plan.monthlyUsageDollars > 0
+			? [{ label: `${usd(plan.monthlyUsageDollars)} of AI usage each month` }]
+			: []),
 		{
 			label: plan.storageBytes
 				? `${storageSize(plan.storageBytes)} of file storage`
@@ -69,7 +71,7 @@ export const pricingFaqs = [
 	{
 		question: 'Are there other limits on AI usage?',
 		answer:
-			"No. Your plan's monthly AI usage is the only limit, with no session, daily, or weekly caps on top of it. To keep responses reliable, Sprocket switches to backup providers when one goes down. You can also bring your own API keys and subscriptions on every plan."
+			"No. Your plan's monthly AI usage is the only limit, with no session, daily, or weekly caps on top of it. To keep responses reliable, Sprocket switches to backup providers when one goes down. The Free plan doesn't include AI usage, so bring your own API keys and subscriptions or buy a credit pack."
 	},
 	{
 		question: 'Which AI models can I use?',

@@ -2,7 +2,7 @@ import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import { posthog } from '@convex/lib/analytics';
 import { billingWindow } from '@convex/lib/billingWindows';
 import { drawCredits, remainingCredits, spendableGrants } from '@convex/lib/credits';
-import { resolvePlan, type Plan, type SubscriptionTier } from '@convex/lib/tiers';
+import { PRICING_URL, resolvePlan, type Plan, type SubscriptionTier } from '@convex/lib/tiers';
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -65,7 +65,10 @@ export async function gatewayQuotaStatus(
 	return {
 		tier,
 		exhausted: true,
-		message: `Your Sprocket usage limit has been reached. It resets in ${formatRetryAfter(window.end - now)}. Upgrade your plan, or switch to another provider.`
+		message:
+			plan.limits.modelUsage === 0
+				? `Your ${plan.label} plan doesn't include Sprocket AI usage. Connect your own provider, or upgrade or purchase credits at ${PRICING_URL}.`
+				: `Your Sprocket usage limit has been reached. It resets in ${formatRetryAfter(window.end - now)}. Upgrade your plan, or switch to another provider.`
 	};
 }
 

@@ -42,6 +42,9 @@ import BrowserSignInOverlay from '$lib/components/home/browser-signin-overlay';
 import CalmCentered from '$lib/components/home/calm-centered';
 import PromptComposer from '$lib/components/home/prompt-composer';
 import ConversationNotices from '$lib/components/home/conversation-notices';
+import SpikonadoUnavailableNotice, {
+	useSpikonadoUnavailableMessage
+} from '$lib/components/home/spikonado-unavailable-notice';
 import PurchaseApprovals from '$lib/components/home/purchase-approvals';
 import CreateThreadHeading from '$lib/components/home/create-thread-heading';
 import '$lib/components/home/create-thread.css';
@@ -585,6 +588,11 @@ export default function App({
 
 	const uiPreferencesQuery = usePageQuery(api.uiPreferences.getMine, authenticatedQueryArgs);
 
+	const spikonadoUnavailableMessage = useSpikonadoUnavailableMessage(
+		uiPreferencesQuery.data?.providerOrder,
+		uiPreferencesQuery.data !== undefined
+	);
+
 	const authenticatedThreadQueryArgs =
 		currentThreadId && authenticatedQueryArgs !== 'skip' ? { threadId: currentThreadId } : 'skip';
 
@@ -926,6 +934,7 @@ export default function App({
 
 	const canSend = Boolean(
 		currentProjectPath &&
+		!spikonadoUnavailableMessage &&
 		(pendingAgentQuestion || (selectedModel && selectedReasoningEffort)) &&
 		currentProject?.localAttachmentAvailability === 'available' &&
 		!isSubmittingPrompt &&
@@ -2765,6 +2774,12 @@ export default function App({
 													notices={
 														<>
 															<PurchaseApprovals purchases={pendingApprovals} />
+															{spikonadoUnavailableMessage ? (
+																<SpikonadoUnavailableNotice
+																	message={spikonadoUnavailableMessage}
+																	onOpenProviderSettings={() => openSettings('providers')}
+																/>
+															) : null}
 															<ConversationNotices
 																key={currentThreadId}
 																error={conversationError}

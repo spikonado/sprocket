@@ -3,7 +3,7 @@ title: AI models and providers
 description: Choose AI models, reasoning levels, and service tiers. Connect API keys or subscriptions and set provider fallback order.
 ---
 
-Sprocket includes AI usage through its Spikonado provider, so you don't need an API key to start. You can also connect your own provider keys or subscriptions. A model determines which AI handles the task. A provider handles requests and billing.
+Paid Sprocket plans include AI usage through the Spikonado provider, so you don't need an API key. On the Free plan, connect your own provider keys or subscriptions, or buy a credit pack. A model determines which AI handles the task. A provider handles requests and billing.
 
 ## Choose a model
 
@@ -24,7 +24,7 @@ sprocket run --list-models
 
 ## Providers
 
-Spikonado is on by default and uses your plan's [AI usage](/account/plans-and-usage). Other providers use your keys or subscriptions and don't count against your Sprocket AI usage.
+Spikonado is on by default and uses your plan's [AI usage](/account/plans-and-usage) and credit packs. Other providers use your keys or subscriptions and don't count against your Sprocket AI usage. If Spikonado has no usage left, runs fall back to the next enabled provider.
 
 | Provider               | How to connect                                                                                      |
 | ---------------------- | --------------------------------------------------------------------------------------------------- |

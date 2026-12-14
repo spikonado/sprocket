@@ -1,6 +1,8 @@
 import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+export const COMPOSER_ACTION_CLASS = 'h-8 shrink-0 px-4 text-xs';
+
 type Props = {
 	children: ReactNode;
 	tone?: 'error' | 'status';

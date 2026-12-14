@@ -1135,6 +1135,35 @@ it('restores the prompt and shows the usage limit when the run ends before sendi
 	expect(within(conversationNotices()).getByRole('alert').textContent).toContain(usageLimit);
 });
 
+it('blocks sending while Spikonado is the only provider and has no usage left', async () => {
+	const { client } = await renderThreadLaunch();
+
+	await act(async () => {
+		client.registerQuery(api.usage.getMyUsage, {
+			tier: 'free',
+			tierLabel: 'Free',
+			exhausted: true,
+			resetsAt: Date.now() + 60_000,
+			meters: [{ id: 'modelUsage', label: 'Usage', used: 0, limit: 0, resetsAt: Date.now() }]
+		});
+	});
+
+	fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Fix the robot' } });
+	const send = screen.getByRole('button', { name: 'Send message' });
+	expect(await screen.findByText("Your plan doesn't include Sprocket AI usage.")).toBeTruthy();
+	expect(send).toHaveProperty('disabled', true);
+
+	await act(async () => {
+		client.registerQuery(api.uiPreferences.getMine, {
+			providerOrder: [
+				{ provider: 'spikonado', enabled: true },
+				{ provider: 'openai', enabled: true }
+			]
+		});
+	});
+	await waitFor(() => expect(send).toHaveProperty('disabled', false));
+});
+
 it('leaves the open thread once it is deleted', async () => {
 	const { client } = await renderThreadLaunch();
 	expect(document.querySelector('[aria-current="page"]')?.textContent).toContain('Robot work');
