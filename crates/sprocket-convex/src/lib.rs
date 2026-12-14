@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::Context;
 use convex::{AuthenticationToken, ConvexClient, FunctionResult, QuerySubscription, Value};
 use futures::{Stream, StreamExt};
-use rustls::crypto::ring::default_provider;
+use rustls::crypto::aws_lc_rs::default_provider;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 
