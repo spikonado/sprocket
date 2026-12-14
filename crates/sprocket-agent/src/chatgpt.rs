@@ -148,7 +148,6 @@ fn lock_connection(connection: &SharedConnection) -> MutexGuard<'_, PinnedConnec
     connection.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[expect(clippy::result_large_err, reason = "rig's http_client::Error")]
 fn check_connection(connection: &SharedConnection) -> http_client::Result<()> {
     lock_connection(connection)
         .check()
@@ -315,7 +314,6 @@ impl HttpClientExt for SiwcHttpClient {
     }
 }
 
-#[expect(clippy::result_large_err, reason = "rig's http_client::Error")]
 fn streaming_response(
     response: reqwest::Response,
     connection: SharedConnection,
@@ -526,7 +524,6 @@ where
     }
 }
 
-#[expect(clippy::result_large_err, reason = "rig's http_client::Error")]
 fn rewrite_request_body(body: &Bytes) -> http_client::Result<Bytes> {
     let mut body: serde_json::Value = serde_json::from_slice(body).map_err(|error| {
         http_client::Error::permanent(format!("invalid Responses request body: {error}"))
@@ -537,7 +534,6 @@ fn rewrite_request_body(body: &Bytes) -> http_client::Result<Bytes> {
         .map_err(http_client::Error::permanent)
 }
 
-#[expect(clippy::result_large_err, reason = "rig's http_client::Error")]
 fn shape_siwc_body(body: &mut serde_json::Value) -> http_client::Result<()> {
     let object = body.as_object_mut().ok_or_else(|| {
         http_client::Error::permanent("Responses request body is not a JSON object")
@@ -562,7 +558,6 @@ fn shape_siwc_body(body: &mut serde_json::Value) -> http_client::Result<()> {
     namespace_function_tools(object)
 }
 
-#[expect(clippy::result_large_err, reason = "rig's http_client::Error")]
 fn namespace_function_tools(
     object: &mut serde_json::Map<String, serde_json::Value>,
 ) -> http_client::Result<()> {
