@@ -123,8 +123,10 @@ async fn shows_the_latest_qr_code() {
     );
     wait_for(&sign_ins, "setup", |status| {
         *status
-            == SignInStatus::Scanning {
-                qr: "https://wa.me/2".into(),
+            == SignInStatus::Waiting {
+                prompt: SignInPrompt::Qr {
+                    qr: "https://wa.me/2".into(),
+                },
             }
     })
     .await;

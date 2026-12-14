@@ -498,10 +498,12 @@ it.each(['notInstalled', 'failed'] as const)(
 		const installIntegration = vi.fn<ConnectorsApi['installIntegration']>(async () => {
 			bundle = vercel({
 				state: 'signingIn',
-				url: 'https://vercel.com/oauth/device?user_code=ABCD-EFGH',
-				code: 'ABCD-EFGH',
-				acceptsCode: false,
-				qr: null
+				prompt: {
+					kind: 'link',
+					url: 'https://vercel.com/oauth/device?user_code=ABCD-EFGH',
+					code: 'ABCD-EFGH',
+					acceptsCode: false
+				}
 			});
 
 			return vercel({ state: 'installing' });

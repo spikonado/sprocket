@@ -4,6 +4,7 @@ use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
 use crate::Host;
+use crate::device_sign_in::SignInPrompt;
 use crate::mcp_store::{McpConnector, McpServer, McpTransport};
 use crate::tool_install::SoftwareState;
 
@@ -205,17 +206,9 @@ pub fn built_in_with_server(server_id: &str) -> Option<&'static Bundle> {
 pub enum SetupState {
     NotInstalled,
     Installing,
-    #[serde(rename_all = "camelCase")]
-    SigningIn {
-        url: Option<String>,
-        code: Option<String>,
-        accepts_code: bool,
-        qr: Option<String>,
-    },
+    SigningIn { prompt: Option<SignInPrompt> },
     Installed,
-    Failed {
-        error: String,
-    },
+    Failed { error: String },
 }
 
 #[derive(Serialize)]

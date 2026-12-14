@@ -23,26 +23,33 @@ const FINAL_OUTPUT_WAIT: Duration = Duration::from_millis(500);
 pub enum SignInStatus {
     Idle,
     Starting,
-    #[serde(rename_all = "camelCase")]
     Waiting {
-        url: String,
-        code: Option<String>,
-        accepts_code: bool,
-    },
-    Scanning {
-        qr: String,
+        #[serde(flatten)]
+        prompt: SignInPrompt,
     },
     Failed {
         error: String,
     },
 }
 
+/// What the user acts on to finish signing in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SignInPrompt {
+    #[serde(rename_all = "camelCase")]
+    Link {
+        url: String,
+        code: Option<String>,
+        accepts_code: bool,
+    },
+    Qr {
+        qr: String,
+    },
+}
+
 impl SignInStatus {
     pub(crate) fn is_running(&self) -> bool {
-        matches!(
-            self,
-            Self::Starting | Self::Waiting { .. } | Self::Scanning { .. }
-        )
+        matches!(self, Self::Starting | Self::Waiting { .. })
     }
 }
 
@@ -146,8 +153,10 @@ impl DeviceSignIns {
                 matches!(
                     session.status,
                     SignInStatus::Waiting {
-                        accepts_code: true,
-                        ..
+                        prompt: SignInPrompt::Link {
+                            accepts_code: true,
+                            ..
+                        }
                     }
                 )
             })
@@ -222,8 +231,8 @@ impl DeviceSignIns {
         }
         let mut last_line = None;
         let mut read = |line: String| {
-            if let Some(status) = prompt.read(watch.prompt, &line) {
-                self.update(&watch.key, watch.id, status);
+            if let Some(prompt) = prompt.read(watch.prompt, &line) {
+                self.update(&watch.key, watch.id, SignInStatus::Waiting { prompt });
             }
             keep_last_line(&mut last_line, &line);
         };
@@ -305,18 +314,18 @@ struct Prompt {
 }
 
 impl Prompt {
-    /// Returns the status to show when `line` changes what the user should do.
-    fn read(&mut self, kind: LoginPrompt, line: &str) -> Option<SignInStatus> {
+    /// Returns the prompt to show when `line` changes what the user should do.
+    fn read(&mut self, kind: LoginPrompt, line: &str) -> Option<SignInPrompt> {
         if kind == LoginPrompt::Qr {
             let qr = line.trim();
             return qr
                 .starts_with("https://")
-                .then(|| SignInStatus::Scanning { qr: qr.to_string() });
+                .then(|| SignInPrompt::Qr { qr: qr.to_string() });
         }
         if !self.read_link(line) {
             return None;
         }
-        Some(SignInStatus::Waiting {
+        Some(SignInPrompt::Link {
             url: self.url.clone()?,
             code: self.code.clone(),
             accepts_code: kind == LoginPrompt::PastedCode,

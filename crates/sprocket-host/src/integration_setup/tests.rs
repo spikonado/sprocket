@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use super::*;
+use crate::device_sign_in::SignInPrompt;
 
 fn host(data_dir: &Path) -> Host {
     Host::load(crate::HostConfig {
@@ -113,7 +114,7 @@ async fn signed_out_output_starts_a_qr_sign_in() {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !matches!(
             host.integration_bundle_status("whatsapp").await.unwrap().state,
-            SetupState::SigningIn { qr: Some(ref qr), .. } if qr == "https://wa.me/settings/linked_devices#ref"
+            SetupState::SigningIn { prompt: Some(SignInPrompt::Qr { ref qr }) } if qr == "https://wa.me/settings/linked_devices#ref"
         ) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

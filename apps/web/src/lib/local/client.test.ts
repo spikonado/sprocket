@@ -679,10 +679,12 @@ describe('integration setup status', () => {
 			name: 'Google Cloud',
 			description: 'Manage Google Cloud.',
 			state: 'signingIn',
-			url: 'https://accounts.google.com/o/oauth2/auth',
-			code: null,
-			acceptsCode: true,
-			qr: null,
+			prompt: {
+				kind: 'link',
+				url: 'https://accounts.google.com/o/oauth2/auth',
+				code: null,
+				acceptsCode: true
+			},
 			updateAvailable: false,
 			version: '550.0.0'
 		};

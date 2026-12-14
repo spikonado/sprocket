@@ -216,10 +216,12 @@ it('signs in right after installing, with a pasted code, and reports a failed si
 
 	const waiting = googleCloud({
 		state: 'signingIn',
-		url: 'https://accounts.google.com/o/oauth2/auth',
-		code: null,
-		acceptsCode: true,
-		qr: null
+		prompt: {
+			kind: 'link',
+			url: 'https://accounts.google.com/o/oauth2/auth',
+			code: null,
+			acceptsCode: true
+		}
 	});
 
 	let status = googleCloud({ state: 'notInstalled' });

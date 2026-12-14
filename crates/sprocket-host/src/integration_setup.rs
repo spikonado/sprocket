@@ -370,11 +370,6 @@ impl Host {
         };
         command
             .stdin(Stdio::null())
-            .stdout(if login.signed_in_output.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
             .stderr(Stdio::null())
             .kill_on_drop(true);
         let expected = login.signed_in_output.clone();
@@ -412,30 +407,11 @@ impl Host {
             || matches!(setup, Some(Setup::Failed { updating: true, .. }));
         let state = match (setup, installed) {
             (Some(Setup::SigningIn), _) => {
-                match self.integration_setups.sign_ins.status(&bundle.id) {
-                    SignInStatus::Waiting {
-                        url,
-                        code,
-                        accepts_code,
-                    } => SetupState::SigningIn {
-                        url: Some(url),
-                        code,
-                        accepts_code,
-                        qr: None,
-                    },
-                    SignInStatus::Scanning { qr } => SetupState::SigningIn {
-                        url: None,
-                        code: None,
-                        accepts_code: false,
-                        qr: Some(qr),
-                    },
-                    _ => SetupState::SigningIn {
-                        url: None,
-                        code: None,
-                        accepts_code: false,
-                        qr: None,
-                    },
-                }
+                let prompt = match self.integration_setups.sign_ins.status(&bundle.id) {
+                    SignInStatus::Waiting { prompt } => Some(prompt),
+                    _ => None,
+                };
+                SetupState::SigningIn { prompt }
             }
             (Some(Setup::Installing), _) | (_, SoftwareState::Installing) => SetupState::Installing,
             (Some(Setup::Failed { error, .. }), _) | (_, SoftwareState::Retry { error }) => {
