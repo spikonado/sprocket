@@ -209,39 +209,53 @@
 }
 
 .inbox-scroll {
-	--inbox-heading-height: 40px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-rows: minmax(auto, max-content);
+	align-content: start;
 	flex: 1;
 	min-height: 0;
 	overflow: hidden auto;
+	padding-bottom: 12px;
+}
+
+.inbox-section {
+	display: flex;
+	flex-direction: column;
+	min-height: 44px;
+}
+
+.inbox-section:has(.inbox-section-threads:not([hidden])) {
+	min-height: 80px;
+}
+
+.inbox-section + .inbox-section {
+	border-top: 1px solid var(--hairline);
+}
+
+.inbox-section-threads {
+	min-height: 0;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	padding: 2px 10px;
+	scroll-snap-type: y proximity;
+	scroll-padding-top: 2px;
 	scrollbar-width: thin;
 	scrollbar-color: var(--hairline) transparent;
 }
 
-/* Flattened so every heading sticks against the shared scrollport, stacked by its inline offsets. */
-.inbox-section {
-	display: contents;
-}
-
-.inbox-section-threads {
-	padding: 2px 10px 12px;
+.inbox-section-threads > .inbox-tree-node {
+	scroll-snap-align: start;
 }
 
 .inbox-section-heading {
-	position: sticky;
-	z-index: 1;
 	display: flex;
-	width: calc(100% - 20px);
-	height: var(--inbox-heading-height);
+	flex-shrink: 0;
 	margin-inline: 10px;
 	align-items: center;
 	justify-content: space-between;
-	padding: 4px 8px 0;
-	background: var(--sidebar-bg) fixed;
+	padding: 12px 8px 8px;
 	text-align: left;
-}
-
-.inbox-sidebar .inbox-section-heading:focus-visible {
-	outline-offset: -2px;
 }
 
 .inbox-section-heading svg {

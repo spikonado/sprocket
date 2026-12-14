@@ -253,8 +253,6 @@ export default function InboxSidebar({
 		(section) => section.rows.length || section.loading || section.error || section.canLoadMore
 	);
 
-	const headedSections = visibleSections.filter((section) => section.state !== 'unsettled');
-
 	const projectFilterLabel =
 		selectedProjects.length === 0
 			? 'All projects'
@@ -650,54 +648,40 @@ export default function InboxSidebar({
 				)}
 			</div>
 
-			<div
-				className="inbox-scroll"
-				ref={list}
-				style={{
-					scrollPaddingBlock: `calc(${headedSections.length} * var(--inbox-heading-height))`
-				}}
-			>
-				{visibleSections.map((section) => {
-					const headingIndex = headedSections.indexOf(section);
-
-					return (
-						<section
-							key={section.state}
-							id={`inbox-${section.state}`}
-							className="inbox-section"
-							aria-label={labels[section.state]}
-						>
-							{headingIndex !== -1 && (
-								<button
-									className="inbox-section-heading inbox-primary-navigation"
-									type="button"
-									style={{
-										top: `calc(${headingIndex} * var(--inbox-heading-height))`,
-										bottom: `calc(${headedSections.length - 1 - headingIndex} * var(--inbox-heading-height))`
-									}}
-									aria-expanded={sectionOpen(section.state)}
-									aria-controls={`inbox-${section.state}-threads`}
-									onClick={() => toggleSection(section.state)}
-								>
-									<span>{labels[section.state]}</span>
-									<ChevronDown size={14} />
-								</button>
-							)}
-							<div
-								id={`inbox-${section.state}-threads`}
-								className="inbox-section-threads"
-								hidden={!sectionOpen(section.state)}
+			<div className="inbox-scroll" ref={list}>
+				{visibleSections.map((section) => (
+					<section
+						key={section.state}
+						id={`inbox-${section.state}`}
+						className="inbox-section"
+						aria-label={labels[section.state]}
+					>
+						{section.state !== 'unsettled' && (
+							<button
+								className="inbox-section-heading inbox-primary-navigation"
+								type="button"
+								aria-expanded={sectionOpen(section.state)}
+								aria-controls={`inbox-${section.state}-threads`}
+								onClick={() => toggleSection(section.state)}
 							>
-								{sectionOpen(section.state) && (
-									<>
-										{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}
-										<InboxLoadMore section={section} />
-									</>
-								)}
-							</div>
-						</section>
-					);
-				})}
+								<span>{labels[section.state]}</span>
+								<ChevronDown size={14} />
+							</button>
+						)}
+						<div
+							id={`inbox-${section.state}-threads`}
+							className="inbox-section-threads"
+							hidden={!sectionOpen(section.state)}
+						>
+							{sectionOpen(section.state) && (
+								<>
+									{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}
+									<InboxLoadMore section={section} />
+								</>
+							)}
+						</div>
+					</section>
+				))}
 				{search.trim() && !visibleSections.length && (
 					<p className="inbox-search-empty" role="status">
 						No threads match your search.
