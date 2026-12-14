@@ -99,30 +99,66 @@ async fn signed_in_cli_skips_sign_in_and_becomes_ready() {
 }
 
 #[tokio::test]
-async fn signed_out_output_starts_a_qr_sign_in() {
+async fn local_session_still_signs_in_and_cancel_signs_out() {
     let directory = tempfile::tempdir().unwrap();
+    let scanned = directory.path().join("scanned");
+    let logged_out = directory.path().join("logged-out");
     seed_cli(
         directory.path(),
         "whatsapp",
         "wacli",
-        "case \"$*\" in\n*'auth status') echo '{\"data\":{\"authenticated\":false}}';;\nauth*) echo https://wa.me/settings/linked_devices#ref; exec sleep 30;;\nesac",
+        &format!(
+            "case \"$*\" in\n*'auth status') echo '{{\"data\":{{\"authenticated\":true}}}}';;\n'auth logout') touch {logged_out:?};;\nauth*) echo https://wa.me/settings/linked_devices#ref; while [ ! -e {scanned:?} ]; do sleep 0.02; done; echo Connected. >&2; exec sleep 30;;\nesac"
+        ),
     );
     let host = host(directory.path());
 
     host.start_integration_setup("whatsapp").await.unwrap();
 
+    let qr = SignInPrompt::Qr {
+        qr: "https://wa.me/settings/linked_devices#ref".into(),
+    };
+    wait_for_prompt(&host, "whatsapp", &qr).await;
+    std::fs::write(&scanned, []).unwrap();
+    wait_for_prompt(&host, "whatsapp", &SignInPrompt::Finishing).await;
+    host.cancel_integration_sign_in("whatsapp");
+    assert_eq!(settled(&host, "whatsapp").await, SetupState::NotInstalled);
+    assert!(logged_out.exists());
+}
+
+#[tokio::test]
+async fn sign_in_that_exits_signed_out_fails_and_uninstalls() {
+    let directory = tempfile::tempdir().unwrap();
+    seed_cli(
+        directory.path(),
+        "whatsapp",
+        "wacli",
+        "case \"$*\" in\n*'auth status') echo '{\"data\":{\"authenticated\":false}}';;\n*) echo Authenticated.;;\nesac",
+    );
+    let host = host(directory.path());
+
+    host.start_integration_setup("whatsapp").await.unwrap();
+
+    assert_eq!(
+        settled(&host, "whatsapp").await,
+        SetupState::Failed {
+            error: "Signing in to WhatsApp didn't finish. Try again.".to_string()
+        }
+    );
+    assert!(!host.integration_setups.marker("whatsapp").exists());
+}
+
+async fn wait_for_prompt(host: &Host, id: &str, expected: &SignInPrompt) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !matches!(
-            host.integration_bundle_status("whatsapp").await.unwrap().state,
-            SetupState::SigningIn { prompt: Some(SignInPrompt::Qr { ref qr }) } if qr == "https://wa.me/settings/linked_devices#ref"
+            host.integration_bundle_status(id).await.unwrap().state,
+            SetupState::SigningIn { prompt: Some(ref prompt) } if prompt == expected
         ) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
     .unwrap();
-    host.cancel_integration_sign_in("whatsapp");
-    assert_eq!(settled(&host, "whatsapp").await, SetupState::NotInstalled);
 }
 
 #[tokio::test]

@@ -8,7 +8,10 @@
 	"login": {
 		"check": ["--read-only", "--json", "auth", "status"],
 		"signedInOutput": "\"authenticated\":true",
+		"checkIsLocal": true,
 		"steps": [["auth", "--qr-format", "text", "--idle-exit", "10s"]],
-		"prompt": "qr"
+		"prompt": "qr",
+		"finishingOutput": "Connected.",
+		"logout": ["auth", "logout"]
 	}
 }

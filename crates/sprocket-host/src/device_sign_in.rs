@@ -32,7 +32,7 @@ pub enum SignInStatus {
     },
 }
 
-/// What the user acts on to finish signing in.
+/// What the user acts on to finish signing in, or that nothing is left for them to do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SignInPrompt {
@@ -45,6 +45,8 @@ pub enum SignInPrompt {
     Qr {
         qr: String,
     },
+    /// The user's part is done and the CLI is still working, such as syncing after a scan.
+    Finishing,
 }
 
 impl SignInStatus {
@@ -84,6 +86,7 @@ impl DeviceSignIns {
         key: &str,
         steps: Vec<Command>,
         prompt: LoginPrompt,
+        finishing_output: Option<&'static str>,
         finished: impl FnOnce(Result<(), String>) -> F + Send + 'static,
     ) -> SignInStatus {
         let mut sessions = self.lock();
@@ -100,6 +103,7 @@ impl DeviceSignIns {
             key: key.to_string(),
             id,
             prompt,
+            finishing_output,
             stdin: Arc::clone(&stdin),
         };
         let task = tokio::spawn(async move {
@@ -231,7 +235,7 @@ impl DeviceSignIns {
         }
         let mut last_line = None;
         let mut read = |line: String| {
-            if let Some(prompt) = prompt.read(watch.prompt, &line) {
+            if let Some(prompt) = prompt.read(watch, &line) {
                 self.update(&watch.key, watch.id, SignInStatus::Waiting { prompt });
             }
             keep_last_line(&mut last_line, &line);
@@ -286,6 +290,7 @@ struct Watch {
     key: String,
     id: u64,
     prompt: LoginPrompt,
+    finishing_output: Option<&'static str>,
     stdin: SharedStdin,
 }
 
@@ -311,16 +316,24 @@ struct Prompt {
     code: Option<String>,
     /// The last word read was "code", so the next word may be the code itself.
     after_code_word: bool,
+    finishing: bool,
 }
 
 impl Prompt {
     /// Returns the prompt to show when `line` changes what the user should do.
-    fn read(&mut self, kind: LoginPrompt, line: &str) -> Option<SignInPrompt> {
-        if kind == LoginPrompt::Qr {
-            let qr = line.trim();
-            return qr
-                .starts_with("https://")
-                .then(|| SignInPrompt::Qr { qr: qr.to_string() });
+    fn read(&mut self, watch: &Watch, line: &str) -> Option<SignInPrompt> {
+        let line = line.trim();
+        if self.finishing {
+            return None;
+        }
+        if watch.finishing_output == Some(line) {
+            self.finishing = true;
+            return Some(SignInPrompt::Finishing);
+        }
+        if watch.prompt == LoginPrompt::Qr {
+            return line.starts_with("https://").then(|| SignInPrompt::Qr {
+                qr: line.to_string(),
+            });
         }
         if !self.read_link(line) {
             return None;
@@ -328,7 +341,7 @@ impl Prompt {
         Some(SignInPrompt::Link {
             url: self.url.clone()?,
             code: self.code.clone(),
-            accepts_code: kind == LoginPrompt::PastedCode,
+            accepts_code: watch.prompt == LoginPrompt::PastedCode,
         })
     }
 
