@@ -205,6 +205,8 @@ export function useIntegrationSetup({
 
 			if (status.state === 'signingIn' && status.prompt?.kind === 'link') {
 				browser.show(status.prompt.url);
+			} else if (status.state === 'signingIn' && status.prompt?.kind === 'qr') {
+				browser.closeUnused();
 			}
 
 			if (status.state !== 'installing' && status.state !== 'signingIn') break;
