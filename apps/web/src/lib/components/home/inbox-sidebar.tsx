@@ -661,7 +661,7 @@ export default function InboxSidebar({
 							className="inbox-section"
 							aria-label={labels[section.state]}
 						>
-							{section.state !== 'unsettled' && (
+							{headingIndex !== -1 && (
 								<button
 									className="inbox-section-heading inbox-primary-navigation"
 									type="button"
