@@ -3,7 +3,7 @@ use super::*;
 fn prompt(output: &str) -> Option<(String, Option<String>)> {
     let mut prompt = Prompt::default();
     for line in output.lines() {
-        prompt.read(line);
+        prompt.read_link(line);
     }
     Some((prompt.url?, prompt.code))
 }
@@ -90,7 +90,7 @@ async fn runs_steps_in_order_and_passes_a_pasted_code() {
             sh("echo https://example.com/login"),
             sh("read code; test \"$code\" = abc-123"),
         ],
-        true,
+        LoginPrompt::PastedCode,
         |result| async move { sender.send(result).unwrap() },
     );
     wait_for(&sign_ins, "setup", |status| {
@@ -111,6 +111,28 @@ async fn runs_steps_in_order_and_passes_a_pasted_code() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn shows_the_latest_qr_code() {
+    let sign_ins = Arc::new(DeviceSignIns::default());
+    sign_ins.start(
+        "setup",
+        vec![sh(
+            "echo https://wa.me/1; echo Scan it; echo https://wa.me/2; exec sleep 60",
+        )],
+        LoginPrompt::Qr,
+        |_| async {},
+    );
+    wait_for(&sign_ins, "setup", |status| {
+        *status
+            == SignInStatus::Scanning {
+                qr: "https://wa.me/2".into(),
+            }
+    })
+    .await;
+    sign_ins.cancel("setup");
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn cancel_finishes_cleanup_before_allowing_another_login() {
     let sign_ins = Arc::new(DeviceSignIns::default());
     let (entered, cleanup_started) = oneshot::channel();
@@ -118,7 +140,7 @@ async fn cancel_finishes_cleanup_before_allowing_another_login() {
     sign_ins.start(
         "setup",
         vec![sh("exec sleep 60")],
-        false,
+        LoginPrompt::Link,
         |result| async move {
             assert_eq!(result, Err(CANCELED.to_string()));
             entered.send(()).unwrap();
@@ -135,7 +157,7 @@ async fn cancel_finishes_cleanup_before_allowing_another_login() {
         sign_ins.start(
             "setup",
             vec![Command::new("not-a-tool")],
-            false,
+            LoginPrompt::Link,
             |_| async {}
         ),
         SignInStatus::Starting,

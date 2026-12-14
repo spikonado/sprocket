@@ -682,6 +682,7 @@ describe('integration setup status', () => {
 			url: 'https://accounts.google.com/o/oauth2/auth',
 			code: null,
 			acceptsCode: true,
+			qr: null,
 			updateAvailable: false,
 			version: '550.0.0'
 		};

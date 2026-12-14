@@ -29,6 +29,6 @@
 	"login": {
 		"check": ["auth", "print-access-token"],
 		"steps": [["auth", "login", "--update-adc", "--no-launch-browser"]],
-		"acceptsCode": true
+		"prompt": "pastedCode"
 	}
 }

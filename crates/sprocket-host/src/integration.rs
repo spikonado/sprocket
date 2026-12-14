@@ -40,11 +40,24 @@ pub struct Bundle {
 pub struct Login {
     /// Exits successfully when the CLI is already signed in.
     pub check: Vec<String>,
-    /// Run in order; each prints a URL, and often a code, for the user to approve.
+    /// What `check` prints when signed in, for a CLI whose check exits successfully either way.
+    pub signed_in_output: Option<String>,
     pub steps: Vec<Vec<String>>,
-    /// The CLI reads an authorization code that the user pastes from the provider's page.
     #[serde(default)]
-    pub accepts_code: bool,
+    pub prompt: LoginPrompt,
+}
+
+/// What the login steps print for the user to act on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoginPrompt {
+    /// A URL to approve, often with a code to enter there.
+    #[default]
+    Link,
+    /// A URL whose page shows a code that the user pastes back into the CLI.
+    PastedCode,
+    /// QR codes to scan with a phone, each one replacing the one before.
+    Qr,
 }
 
 impl Bundle {
@@ -197,6 +210,7 @@ pub enum SetupState {
         url: Option<String>,
         code: Option<String>,
         accepts_code: bool,
+        qr: Option<String>,
     },
     Installed,
     Failed {

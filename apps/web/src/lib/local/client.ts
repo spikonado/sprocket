@@ -308,7 +308,8 @@ const integrationBundleSchema = z
 				state: z.literal('signingIn'),
 				url: z.string().nullable(),
 				code: z.string().nullable(),
-				acceptsCode: z.boolean()
+				acceptsCode: z.boolean(),
+				qr: z.string().nullable()
 			}),
 			z.object({ state: z.literal('installed') }),
 			z.object({ state: z.literal('failed'), error: z.string() })

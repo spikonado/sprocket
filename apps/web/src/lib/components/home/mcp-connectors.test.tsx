@@ -500,7 +500,8 @@ it.each(['notInstalled', 'failed'] as const)(
 				state: 'signingIn',
 				url: 'https://vercel.com/oauth/device?user_code=ABCD-EFGH',
 				code: 'ABCD-EFGH',
-				acceptsCode: false
+				acceptsCode: false,
+				qr: null
 			});
 
 			return vercel({ state: 'installing' });

@@ -60,7 +60,7 @@ impl Software for CliIntegration {
 pub(crate) fn load_all(
     data_dir: &Path,
 ) -> anyhow::Result<BTreeMap<&'static str, Arc<CliIntegration>>> {
-    let entries: [(&'static str, &'static str, &str, Unpack); 5] = [
+    let entries: [(&'static str, &'static str, &str, Unpack); 6] = [
         (
             "supabase",
             "supabase",
@@ -90,6 +90,12 @@ pub(crate) fn load_all(
             "vercel",
             include_str!("../../../integrations/vercel/releases.json"),
             unpack_vercel,
+        ),
+        (
+            "whatsapp",
+            "wacli",
+            include_str!("../../../integrations/whatsapp/releases.json"),
+            unpack_wacli,
         ),
     ];
     let mut integrations = BTreeMap::new();
@@ -121,6 +127,10 @@ fn unpack_railway(archive: &Path, bin: &Path) -> anyhow::Result<()> {
 
 fn unpack_stripe(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     unpack_single_binary(archive, bin, "stripe", &[])
+}
+
+fn unpack_wacli(archive: &Path, bin: &Path) -> anyhow::Result<()> {
+    unpack_single_binary(archive, bin, "wacli", &[])
 }
 
 /// Extracts the binary from Vercel's per-platform npm package tarball.

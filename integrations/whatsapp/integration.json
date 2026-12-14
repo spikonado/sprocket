@@ -1,0 +1,14 @@
+{
+	"id": "whatsapp",
+	"name": "WhatsApp",
+	"description": "Search, sync, and send messages from your personal WhatsApp account.",
+	"keywords": ["whatsapp", "wacli", "messages", "chats", "groups", "contacts", "send"],
+	"components": [{ "type": "cli", "command": "wacli" }],
+	"installer": "whatsapp",
+	"login": {
+		"check": ["--read-only", "--json", "auth", "status"],
+		"signedInOutput": "\"authenticated\":true",
+		"steps": [["auth", "--qr-format", "text", "--idle-exit", "10s"]],
+		"prompt": "qr"
+	}
+}

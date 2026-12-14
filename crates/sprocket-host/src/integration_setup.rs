@@ -274,7 +274,7 @@ impl Host {
         let host = self.clone();
         setups
             .sign_ins
-            .start(id, steps, login.accepts_code, move |result| async move {
+            .start(id, steps, login.prompt, move |result| async move {
                 let setups = &host.integration_setups;
                 let id = &bundle.id;
                 match result {
@@ -370,16 +370,28 @@ impl Host {
         };
         command
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(if login.signed_in_output.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        let expected = login.signed_in_output.clone();
         let setups = self.integration_setups.clone();
         let id = bundle.id.clone();
         // Runs on its own task, so a caller with a shorter deadline still caches the result.
         tokio::spawn(async move {
-            let signed_in = tokio::time::timeout(ACCOUNT_CHECK_TIMEOUT, command.status())
+            let signed_in = tokio::time::timeout(ACCOUNT_CHECK_TIMEOUT, command.output())
                 .await
-                .is_ok_and(|status| status.is_ok_and(|status| status.success()));
+                .is_ok_and(|output| {
+                    output.is_ok_and(|output| {
+                        output.status.success()
+                            && expected.is_none_or(|expected| {
+                                String::from_utf8_lossy(&output.stdout).contains(&expected)
+                            })
+                    })
+                });
             if signed_in {
                 setups.remember_signed_in(&id);
             }
@@ -409,11 +421,19 @@ impl Host {
                         url: Some(url),
                         code,
                         accepts_code,
+                        qr: None,
+                    },
+                    SignInStatus::Scanning { qr } => SetupState::SigningIn {
+                        url: None,
+                        code: None,
+                        accepts_code: false,
+                        qr: Some(qr),
                     },
                     _ => SetupState::SigningIn {
                         url: None,
                         code: None,
                         accepts_code: false,
+                        qr: None,
                     },
                 }
             }

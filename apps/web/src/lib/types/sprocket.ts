@@ -237,7 +237,13 @@ export type IntegrationPreference = { id: string; enabled: boolean };
 export type IntegrationSetupState =
 	| { state: 'notInstalled' }
 	| { state: 'installing' }
-	| { state: 'signingIn'; url: string | null; code: string | null; acceptsCode: boolean }
+	| {
+			state: 'signingIn';
+			url: string | null;
+			code: string | null;
+			acceptsCode: boolean;
+			qr: string | null;
+	  }
 	| { state: 'installed' }
 	| { state: 'failed'; error: string };
 
