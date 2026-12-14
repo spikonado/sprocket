@@ -1,0 +1,35 @@
+{
+	"version": "0.28.0",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://github.com/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_darwin_arm64.tar.gz",
+			"bytes": 8452882,
+			"sha256": "98ecb5ac8dfd7c12cc62d4ced25e15f43feac60df3b4e654646bd23b94eadec3"
+		},
+		"darwin-x64": {
+			"url": "https://github.com/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_darwin_amd64.tar.gz",
+			"bytes": 9434769,
+			"sha256": "0baa5e997cf5beb301379ec4423eacdfa9a70d383d4bc76ffb06301028cef60a"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_linux_arm64.tar.gz",
+			"bytes": 8662799,
+			"sha256": "3cd1781b70980b78e0f1086b11fed28db6193311870ccf1118520a6d87ee1521"
+		},
+		"linux-x64": {
+			"url": "https://github.com/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_linux_amd64.tar.gz",
+			"bytes": 9484104,
+			"sha256": "cda688e7381c047c7cb2d4ad1dcedb8f52c91ad3086ea8a5f3a7a2ba77f01e1d"
+		},
+		"win32-arm64": {
+			"url": "https://github.com/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_windows_amd64.zip",
+			"bytes": 9638653,
+			"sha256": "497099cc5cf972380f3c9a919588635b83805ea685eda2d2b5a9f32bc207ebae"
+		},
+		"win32-x64": {
+			"url": "https://github.com/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_windows_amd64.zip",
+			"bytes": 9638653,
+			"sha256": "497099cc5cf972380f3c9a919588635b83805ea685eda2d2b5a9f32bc207ebae"
+		}
+	}
+}

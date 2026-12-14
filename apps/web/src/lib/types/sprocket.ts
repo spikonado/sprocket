@@ -234,10 +234,14 @@ export type GitHubSettingsUpdate = {
 
 export type IntegrationPreference = { id: string; enabled: boolean };
 
+export type SignInPrompt =
+	| { kind: 'link'; url: string; code: string | null; acceptsCode: boolean }
+	| { kind: 'qr'; qr: string };
+
 export type IntegrationSetupState =
 	| { state: 'notInstalled' }
 	| { state: 'installing' }
-	| { state: 'signingIn'; url: string | null; code: string | null; acceptsCode: boolean }
+	| { state: 'signingIn'; prompt: SignInPrompt | null }
 	| { state: 'installed' }
 	| { state: 'failed'; error: string };
 

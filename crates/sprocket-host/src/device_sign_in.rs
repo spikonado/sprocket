@@ -11,6 +11,8 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::integration::LoginPrompt;
+
 /// Device codes from every supported CLI expire well before this.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 /// The CLI's error can still be in the pipes when its exit is noticed.
@@ -21,14 +23,27 @@ const FINAL_OUTPUT_WAIT: Duration = Duration::from_millis(500);
 pub enum SignInStatus {
     Idle,
     Starting,
-    #[serde(rename_all = "camelCase")]
     Waiting {
+        #[serde(flatten)]
+        prompt: SignInPrompt,
+    },
+    Failed {
+        error: String,
+    },
+}
+
+/// What the user acts on to finish signing in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SignInPrompt {
+    #[serde(rename_all = "camelCase")]
+    Link {
         url: String,
         code: Option<String>,
         accepts_code: bool,
     },
-    Failed {
-        error: String,
+    Qr {
+        qr: String,
     },
 }
 
@@ -48,9 +63,9 @@ struct Session {
     task: tokio::task::JoinHandle<()>,
 }
 
-/// Runs CLI logins that print a URL and often a code, such as `gh auth login --web`, so the
-/// user can finish them from any device. A login can take several commands in sequence, and
-/// can read an authorization code the user pastes back.
+/// Runs CLI logins that print a URL and often a code, such as `gh auth login --web`, or QR
+/// codes to scan, so the user can finish them from any device. A login can take several
+/// commands in sequence, and can read an authorization code the user pastes back.
 #[derive(Default)]
 pub struct DeviceSignIns {
     sessions: Mutex<HashMap<String, Session>>,
@@ -68,7 +83,7 @@ impl DeviceSignIns {
         self: &Arc<Self>,
         key: &str,
         steps: Vec<Command>,
-        accepts_code: bool,
+        prompt: LoginPrompt,
         finished: impl FnOnce(Result<(), String>) -> F + Send + 'static,
     ) -> SignInStatus {
         let mut sessions = self.lock();
@@ -84,7 +99,7 @@ impl DeviceSignIns {
         let watch = Watch {
             key: key.to_string(),
             id,
-            accepts_code,
+            prompt,
             stdin: Arc::clone(&stdin),
         };
         let task = tokio::spawn(async move {
@@ -138,8 +153,10 @@ impl DeviceSignIns {
                 matches!(
                     session.status,
                     SignInStatus::Waiting {
-                        accepts_code: true,
-                        ..
+                        prompt: SignInPrompt::Link {
+                            accepts_code: true,
+                            ..
+                        }
                     }
                 )
             })
@@ -194,7 +211,7 @@ impl DeviceSignIns {
     ) -> Result<(), String> {
         let mut child = command
             .env("NO_COLOR", "1")
-            .stdin(if watch.accepts_code {
+            .stdin(if watch.prompt == LoginPrompt::PastedCode {
                 Stdio::piped()
             } else {
                 Stdio::null()
@@ -214,10 +231,8 @@ impl DeviceSignIns {
         }
         let mut last_line = None;
         let mut read = |line: String| {
-            if prompt.read(&line)
-                && let Some(status) = prompt.status(watch.accepts_code)
-            {
-                self.update(&watch.key, watch.id, status);
+            if let Some(prompt) = prompt.read(watch.prompt, &line) {
+                self.update(&watch.key, watch.id, SignInStatus::Waiting { prompt });
             }
             keep_last_line(&mut last_line, &line);
         };
@@ -270,7 +285,7 @@ pub const CANCELED: &str = "Signing in canceled.";
 struct Watch {
     key: String,
     id: u64,
-    accepts_code: bool,
+    prompt: LoginPrompt,
     stdin: SharedStdin,
 }
 
@@ -299,10 +314,28 @@ struct Prompt {
 }
 
 impl Prompt {
+    /// Returns the prompt to show when `line` changes what the user should do.
+    fn read(&mut self, kind: LoginPrompt, line: &str) -> Option<SignInPrompt> {
+        if kind == LoginPrompt::Qr {
+            let qr = line.trim();
+            return qr
+                .starts_with("https://")
+                .then(|| SignInPrompt::Qr { qr: qr.to_string() });
+        }
+        if !self.read_link(line) {
+            return None;
+        }
+        Some(SignInPrompt::Link {
+            url: self.url.clone()?,
+            code: self.code.clone(),
+            accepts_code: kind == LoginPrompt::PastedCode,
+        })
+    }
+
     /// Reads the first URL and a code that follows the word "code", as in gh's
     /// "one-time code: XXXX-XXXX" or Wrangler's "enter the code:" with the code on a later line.
     /// A URL's `user_code` parameter also counts. Returns whether anything changed.
-    fn read(&mut self, line: &str) -> bool {
+    fn read_link(&mut self, line: &str) -> bool {
         let mut changed = false;
         for word in line.split_whitespace() {
             let word = word.trim_matches(|character: char| "\"'`,.;()".contains(character));
@@ -329,14 +362,6 @@ impl Prompt {
             }
         }
         changed
-    }
-
-    fn status(&self, accepts_code: bool) -> Option<SignInStatus> {
-        Some(SignInStatus::Waiting {
-            url: self.url.clone()?,
-            code: self.code.clone(),
-            accepts_code,
-        })
     }
 }
 

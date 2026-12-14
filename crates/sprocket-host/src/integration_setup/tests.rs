@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use super::*;
+use crate::device_sign_in::SignInPrompt;
 
 fn host(data_dir: &Path) -> Host {
     Host::load(crate::HostConfig {
@@ -13,22 +14,28 @@ fn host(data_dir: &Path) -> Host {
     .unwrap()
 }
 
-/// Installs a fake Railway CLI at the pinned version, so setup skips the download.
-fn seed_railway(data_dir: &Path, script: &str) -> PathBuf {
+/// Installs a fake CLI at its pinned version, so setup skips the download.
+fn seed_cli(data_dir: &Path, id: &str, binary: &str, script: &str) -> PathBuf {
     #[derive(serde::Deserialize)]
     struct Release {
         version: String,
     }
-    let release: Release = serde_json::from_str(include_str!(
-        "../../../../integrations/railway/releases.json"
-    ))
+    let releases = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../integrations/{id}/releases.json")),
+    )
     .unwrap();
-    let tool_dir = data_dir.join("tools/railway");
+    let release: Release = serde_json::from_str(&releases).unwrap();
+    let tool_dir = data_dir.join("tools").join(binary);
     let bin = tool_dir.join(release.version).join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("railway"), format!("#!/bin/sh\n{script}\n")).unwrap();
-    crate::tool_install::set_executable(&bin.join("railway")).unwrap();
+    std::fs::write(bin.join(binary), format!("#!/bin/sh\n{script}\n")).unwrap();
+    crate::tool_install::set_executable(&bin.join(binary)).unwrap();
     tool_dir
+}
+
+fn seed_railway(data_dir: &Path, script: &str) -> PathBuf {
+    seed_cli(data_dir, "railway", "railway", script)
 }
 
 async fn settled(host: &Host, id: &str) -> SetupState {
@@ -89,6 +96,33 @@ async fn signed_in_cli_skips_sign_in_and_becomes_ready() {
 
     assert_eq!(settled(&host, "railway").await, SetupState::Installed);
     assert!(host.integration_ready(bundle("railway").unwrap()).await);
+}
+
+#[tokio::test]
+async fn signed_out_output_starts_a_qr_sign_in() {
+    let directory = tempfile::tempdir().unwrap();
+    seed_cli(
+        directory.path(),
+        "whatsapp",
+        "wacli",
+        "case \"$*\" in\n*'auth status') echo '{\"data\":{\"authenticated\":false}}';;\nauth*) echo https://wa.me/settings/linked_devices#ref; exec sleep 30;;\nesac",
+    );
+    let host = host(directory.path());
+
+    host.start_integration_setup("whatsapp").await.unwrap();
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !matches!(
+            host.integration_bundle_status("whatsapp").await.unwrap().state,
+            SetupState::SigningIn { prompt: Some(SignInPrompt::Qr { ref qr }) } if qr == "https://wa.me/settings/linked_devices#ref"
+        ) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    host.cancel_integration_sign_in("whatsapp");
+    assert_eq!(settled(&host, "whatsapp").await, SetupState::NotInstalled);
 }
 
 #[tokio::test]

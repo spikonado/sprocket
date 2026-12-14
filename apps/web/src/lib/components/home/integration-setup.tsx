@@ -18,6 +18,7 @@ import {
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
+import QrCode from '$lib/components/qr-code';
 import { inputClass, primaryButtonClass, secondaryButtonClass } from './connector-parts';
 import { CallbackUrl } from './callback-url';
 import { DeviceCodePrompt, ExternalTextLink } from './device-sign-in';
@@ -202,7 +203,11 @@ export function useIntegrationSetup({
 		for (;;) {
 			onBundle(status);
 
-			if (status.state === 'signingIn' && status.url) browser.show(status.url);
+			if (status.state === 'signingIn' && status.prompt?.kind === 'link') {
+				browser.show(status.prompt.url);
+			} else if (status.state === 'signingIn' && status.prompt?.kind === 'qr') {
+				browser.closeUnused();
+			}
 
 			if (status.state !== 'installing' && status.state !== 'signingIn') break;
 			await pause(POLL_MS, signal);
@@ -457,12 +462,16 @@ function IntegrationSetupStatus({ setup }: { setup: IntegrationSetup }) {
 	const cancel = () => void setup.cancel();
 
 	if (bundle?.state === 'signingIn') {
+		const { prompt } = bundle;
+
 		return (
 			<div className="bg-hover-fill/60 w-full max-w-80 rounded-lg p-3 text-left">
-				{bundle.url ? (
+				{prompt?.kind === 'qr' ? (
+					<QrPrompt name={setup.target.name} qr={prompt.qr} onCancel={cancel} />
+				) : prompt?.kind === 'link' ? (
 					<div className="space-y-3">
-						<DeviceCodePrompt url={bundle.url} code={bundle.code} onCancel={cancel} />
-						{bundle.acceptsCode && <CodeForm setup={setup} host={hostOf(bundle.url)} />}
+						<DeviceCodePrompt url={prompt.url} code={prompt.code} onCancel={cancel} />
+						{prompt.acceptsCode && <CodeForm setup={setup} host={hostOf(prompt.url)} />}
 					</div>
 				) : (
 					<p className="text-muted-foreground text-[12px]">Starting sign-in…</p>
@@ -500,6 +509,21 @@ function IntegrationSetupStatus({ setup }: { setup: IntegrationSetup }) {
 
 function hostOf(url: string) {
 	return URL.canParse(url) ? new URL(url).host : 'the sign-in page';
+}
+
+function QrPrompt({ name, qr, onCancel }: { name: string; qr: string; onCancel: () => void }) {
+	return (
+		<div className="space-y-3">
+			<p className="text-muted-foreground text-[12px] leading-5">
+				Scan with {name} on your phone under Linked devices, then keep this open until it finishes.
+			</p>
+			<QrCode value={qr} label={`QR code to sign in to ${name}`} className="size-44" />
+			<div className="flex items-center gap-3">
+				<span className="text-muted-foreground text-[12px]">Waiting for scan…</span>
+				<CancelLink onCancel={onCancel} />
+			</div>
+		</div>
+	);
 }
 
 function CancelLink({ onCancel }: { onCancel: () => void }) {

@@ -10,7 +10,7 @@ use sprocket_workspace::github::status::GitHubStatus;
 use sprocket_workspace::github::{self, GitHubSettings, PUBLIC_HOST, gh_command};
 
 use crate::device_sign_in::{DeviceSignIns, SignInStatus};
-use crate::integration::Software;
+use crate::integration::{LoginPrompt, Software};
 use crate::tool_install::{PinnedTool, SoftwareState, ToolInstall};
 
 const FILE_NAME: &str = "github-settings.json";
@@ -91,14 +91,18 @@ impl GitHubIntegration {
         ]);
         let github = Arc::clone(self);
         let signed_in_host = host.to_string();
-        self.sign_ins
-            .start(host, vec![command], false, move |result| async move {
+        self.sign_ins.start(
+            host,
+            vec![command],
+            LoginPrompt::Link,
+            move |result| async move {
                 if result.is_ok()
                     && let Err(error) = github.remember_host(&signed_in_host, true).await
                 {
                     tracing::warn!("Couldn't save the GitHub host {signed_in_host}: {error:#}");
                 }
-            })
+            },
+        )
     }
 
     pub fn cancel_sign_in(&self, host: &str) -> SignInStatus {

@@ -39,7 +39,8 @@ jobs:
             "supabase:Supabase CLI" \
             "fly:Fly CLI" \
             "railway:Railway CLI" \
-            "stripe:Stripe CLI"; do
+            "stripe:Stripe CLI" \
+            "whatsapp:wacli"; do
             id="${entry%%:*}"
             label="${entry#*:}"
             if bun "integrations/$id/update-release.mjs"; then

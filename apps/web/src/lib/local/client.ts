@@ -306,9 +306,17 @@ const integrationBundleSchema = z
 			z.object({ state: z.literal('installing') }),
 			z.object({
 				state: z.literal('signingIn'),
-				url: z.string().nullable(),
-				code: z.string().nullable(),
-				acceptsCode: z.boolean()
+				prompt: z
+					.discriminatedUnion('kind', [
+						z.object({
+							kind: z.literal('link'),
+							url: z.string(),
+							code: z.string().nullable(),
+							acceptsCode: z.boolean()
+						}),
+						z.object({ kind: z.literal('qr'), qr: z.string() })
+					])
+					.nullable()
 			}),
 			z.object({ state: z.literal('installed') }),
 			z.object({ state: z.literal('failed'), error: z.string() })
