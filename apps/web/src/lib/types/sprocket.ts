@@ -236,7 +236,8 @@ export type IntegrationPreference = { id: string; enabled: boolean };
 
 export type SignInPrompt =
 	| { kind: 'link'; url: string; code: string | null; acceptsCode: boolean }
-	| { kind: 'qr'; qr: string };
+	| { kind: 'qr'; qr: string }
+	| { kind: 'finishing' };
 
 export type IntegrationSetupState =
 	| { state: 'notInstalled' }

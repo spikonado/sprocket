@@ -15,7 +15,7 @@ use crate::integration::{Bundle, BundleStatus, Login, SetupState, Software, bund
 use crate::lifetime::HostLifetime;
 use crate::tool_install::SoftwareState;
 
-const ACCOUNT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+const ACCOUNT_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a passed account check is trusted, so a CLI that signs out elsewhere stops being
 /// offered to agents.
 const SIGNED_IN_TTL: Duration = Duration::from_secs(5 * 60);
@@ -257,7 +257,7 @@ impl Host {
             return Err(error);
         }
         // Skips the cache, which can predate a sign-out outside Sprocket.
-        if self.check_signed_in(bundle, login).await {
+        if !login.check_is_local && self.check_signed_in(bundle, login).await {
             return self.finish_sign_in(id).await;
         }
         let steps = match login
@@ -272,18 +272,31 @@ impl Host {
         // Set before the login starts, so its callback always comes after.
         setups.set(id, Some(Setup::SigningIn));
         let host = self.clone();
-        setups
-            .sign_ins
-            .start(id, steps, login.prompt, move |result| async move {
+        setups.sign_ins.start(
+            id,
+            steps,
+            login.prompt,
+            login.finishing_output.as_deref(),
+            move |result| async move {
                 let setups = &host.integration_setups;
                 let id = &bundle.id;
                 match result {
                     Ok(()) => {
-                        setups.remember_signed_in(id);
-                        if id == "github" {
-                            sprocket_workspace::github::forget_cached_credentials();
-                        }
-                        if let Err(error) = host.finish_sign_in(id).await {
+                        // A CLI can exit successfully without signing in, such as wacli after
+                        // WhatsApp rejects its session.
+                        let finished = if host.check_signed_in(bundle, login).await {
+                            if id == "github" {
+                                sprocket_workspace::github::forget_cached_credentials();
+                            }
+                            host.finish_sign_in(id).await
+                        } else {
+                            let error = anyhow::anyhow!(
+                                "Signing in to {} didn't finish. Try again.",
+                                bundle.name
+                            );
+                            Err(host.roll_back_after(id, error).await)
+                        };
+                        if let Err(error) = finished {
                             let error = format!("{error:#}");
                             setups.set(
                                 id,
@@ -309,7 +322,8 @@ impl Host {
                         );
                     }
                 }
-            });
+            },
+        );
         Ok(())
     }
 
@@ -354,9 +368,37 @@ impl Host {
         let (bundle, software) = software_bundle(self, id)?;
         let mut processes = self.local_mcp_processes.lock(&bundle.integration_id).await;
         processes.stop().await?;
+        if let Some(logout) = bundle
+            .login
+            .as_ref()
+            .and_then(|login| login.logout.as_ref())
+        {
+            self.sign_out_of_cli(bundle, logout).await;
+        }
         software.uninstall().await?;
         self.integration_setups.signed_in_cache().remove(id);
         Ok(())
+    }
+
+    /// Signs out before the CLI is removed. A failure doesn't block removal, since the account
+    /// can still be unlinked from the provider's side.
+    async fn sign_out_of_cli(&self, bundle: &Bundle, args: &[String]) {
+        let signed_out = async {
+            let mut command = cli_command(self, bundle, args)?;
+            command.stdin(Stdio::null()).kill_on_drop(true);
+            let output = tokio::time::timeout(ACCOUNT_COMMAND_TIMEOUT, command.output())
+                .await
+                .context("Signing out timed out")??;
+            anyhow::ensure!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            anyhow::Ok(())
+        };
+        if let Err(error) = signed_out.await {
+            tracing::warn!("Couldn't sign out of {}: {error:#}", bundle.name);
+        }
     }
 
     async fn signed_in(&self, bundle: &Bundle, login: &Login) -> bool {
@@ -377,7 +419,7 @@ impl Host {
         let id = bundle.id.clone();
         // Runs on its own task, so a caller with a shorter deadline still caches the result.
         tokio::spawn(async move {
-            let signed_in = tokio::time::timeout(ACCOUNT_CHECK_TIMEOUT, command.output())
+            let signed_in = tokio::time::timeout(ACCOUNT_COMMAND_TIMEOUT, command.output())
                 .await
                 .is_ok_and(|output| {
                     output.is_ok_and(|output| {

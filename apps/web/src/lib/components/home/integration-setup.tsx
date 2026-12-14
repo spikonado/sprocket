@@ -473,6 +473,11 @@ function IntegrationSetupStatus({ setup }: { setup: IntegrationSetup }) {
 						<DeviceCodePrompt url={prompt.url} code={prompt.code} onCancel={cancel} />
 						{prompt.acceptsCode && <CodeForm setup={setup} host={hostOf(prompt.url)} />}
 					</div>
+				) : prompt?.kind === 'finishing' ? (
+					<div className="flex items-center gap-3">
+						<span className="text-muted-foreground text-[12px]">Signed in. Finishing setup…</span>
+						<CancelLink onCancel={cancel} />
+					</div>
 				) : (
 					<p className="text-muted-foreground text-[12px]">Starting sign-in…</p>
 				)}

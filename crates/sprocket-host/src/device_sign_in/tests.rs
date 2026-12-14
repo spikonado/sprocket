@@ -91,6 +91,7 @@ async fn runs_steps_in_order_and_passes_a_pasted_code() {
             sh("read code; test \"$code\" = abc-123"),
         ],
         LoginPrompt::PastedCode,
+        None,
         |result| async move { sender.send(result).unwrap() },
     );
     wait_for(&sign_ins, "setup", |status| {
@@ -119,6 +120,7 @@ async fn shows_the_latest_qr_code() {
             "echo https://wa.me/1; echo Scan it; echo https://wa.me/2; exec sleep 60",
         )],
         LoginPrompt::Qr,
+        None,
         |_| async {},
     );
     wait_for(&sign_ins, "setup", |status| {
@@ -143,6 +145,7 @@ async fn cancel_finishes_cleanup_before_allowing_another_login() {
         "setup",
         vec![sh("exec sleep 60")],
         LoginPrompt::Link,
+        None,
         |result| async move {
             assert_eq!(result, Err(CANCELED.to_string()));
             entered.send(()).unwrap();
@@ -160,6 +163,7 @@ async fn cancel_finishes_cleanup_before_allowing_another_login() {
             "setup",
             vec![Command::new("not-a-tool")],
             LoginPrompt::Link,
+            None,
             |_| async {}
         ),
         SignInStatus::Starting,

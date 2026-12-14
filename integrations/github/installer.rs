@@ -95,6 +95,7 @@ impl GitHubIntegration {
             host,
             vec![command],
             LoginPrompt::Link,
+            None,
             move |result| async move {
                 if result.is_ok()
                     && let Err(error) = github.remember_host(&signed_in_host, true).await

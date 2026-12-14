@@ -314,7 +314,8 @@ const integrationBundleSchema = z
 							code: z.string().nullable(),
 							acceptsCode: z.boolean()
 						}),
-						z.object({ kind: z.literal('qr'), qr: z.string() })
+						z.object({ kind: z.literal('qr'), qr: z.string() }),
+						z.object({ kind: z.literal('finishing') })
 					])
 					.nullable()
 			}),

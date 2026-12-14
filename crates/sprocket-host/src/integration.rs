@@ -43,9 +43,17 @@ pub struct Login {
     pub check: Vec<String>,
     /// What `check` prints when signed in, for a CLI whose check exits successfully either way.
     pub signed_in_output: Option<String>,
+    /// `check` reads only local state, so it misses a sign-out made elsewhere. Install then runs
+    /// `steps` even when `check` passes, which signs in again without a prompt when still valid.
+    #[serde(default)]
+    pub check_is_local: bool,
     pub steps: Vec<Vec<String>>,
     #[serde(default)]
     pub prompt: LoginPrompt,
+    /// A line `steps` print once the user's part is done while they keep working.
+    pub finishing_output: Option<String>,
+    /// Signs out, so removing the integration leaves no account linked to this computer.
+    pub logout: Option<Vec<String>>,
 }
 
 /// What the login steps print for the user to act on.
