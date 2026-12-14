@@ -6795,9 +6795,9 @@ dependencies = [
 
 [[package]]
 name = "nsis"
-version = "0.6.1"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33694aa286becf1887816af144192bb29729a55bdb56d00ec57cbe1080a89941"
+checksum = "8a93b54ef2916cce9666d1977a1a9c81676f708287875c242b56db0fae0ce3ac"
 dependencies = [
  "flate2",
  "goblin",
