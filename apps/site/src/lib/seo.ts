@@ -9,10 +9,10 @@ export const ORGANIZATION_ID = `${ORGANIZATION_URL}/#organization`;
 export const ORGANIZATION_DESCRIPTION =
 	'Spikonado helps anyone build apps, robots, devices, and the systems that glue them together.';
 
-export const DEFAULT_TITLE = 'Sprocket | The best AI agent for hardware and software';
+export const DEFAULT_TITLE = 'Sprocket | The best AI agent for building real products';
 
 export const DEFAULT_DESCRIPTION =
-	'Sprocket is the best AI agent for hardware and software. It designs the circuit board, models the enclosure, writes the firmware and app, and orders the parts.';
+	'Sprocket is the best AI agent for building real products: circuit boards, 3D parts and enclosures, wiring, renders, apps, websites and games, all in one project.';
 
 export type FaqEntry = { question: string; answer: string };
 

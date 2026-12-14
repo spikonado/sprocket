@@ -66,7 +66,7 @@ export async function renderOgImagePng() {
 					style={{ alignSelf: 'flex-start' }}
 				/>
 				<div style={{ fontSize: 64, letterSpacing: '-0.045em', lineHeight: 1.05 }}>
-					The best AI agent for hardware and software.
+					The best AI agent for building real products.
 				</div>
 				<div style={{ fontSize: 26, color: '#2f5fc0' }}>{new URL(SITE_URL).host}</div>
 			</div>

@@ -1,10 +1,10 @@
 # Home
 
-The home page at `/` pitches Sprocket as the best AI agent for hardware and software, shows the FIELD watch render, scrolls the integrations, embeds the demo app on recorded threads, shows projects built with Sprocket, and links the latest desktop release for the visitor's OS.
+The home page at `/` pitches Sprocket as the best AI agent for building real products, shows the FIELD watch render, scrolls the integrations, embeds the demo app on recorded threads, shows projects built with Sprocket, and links the latest desktop release for the visitor's OS.
 
 ## Sub-features
 
-- `home-hero` shows the release badge, the heading `The best AI agent for hardware and software.`, the download button, `Try live demo`, and the watch render with its `Exploded` and `Assembled` views.
+- `home-hero` shows the release badge, the heading `The best AI agent for building real products.`, the download button, `Try live demo`, and the watch render with its `Exploded` and `Assembled` views.
 - `home-download` links the installer for the detected OS, with the other platforms below it.
 - `home-copy` copies `npx usesprocket` in `#download` and flips the button to `Copied`.
 - `home-demo` loads `/demo/demo.html` in an iframe at `#demo`. Each `Sample threads` link replays a thread live from one chapter with `?thread=<id>&chapter=<chapter>`. Every thread is completed until a replay starts.
@@ -22,7 +22,7 @@ Preconditions:
 
 - Baseline from [README.md](./README.md), at `set viewport 1440 900`.
 
-- **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for hardware and software."`, `link "Sprocket vX.Y.Z is out"` with `url=https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`, and `link "Source on GitHub"`. Choose `Assembled` and `Exploded` in turn and check the watch render in each screenshot.
+- **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for building real products."`, `link "Sprocket vX.Y.Z is out"` with `url=https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`, and `link "Source on GitHub"`. Choose `Assembled` and `Exploded` in turn and check the watch render in each screenshot.
 - **Download, desktop.** Wait for hydration with `agent-browser wait --text "Download for Linux"`, since the headless browser reports Linux. Its `url=` is the Linux asset of the release in the badge. Check the href; clicking downloads a large installer.
 - **Download, mobile.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The hero shows only `Try live demo`. Choose `Desktop app and CLI`; at `#download`, `Download desktop app` points at `releases/latest`, with a link per platform below it.
 - **Copy command.** Run `agent-browser click $($R 'button "Copy command"')`. The next `snapshot -i` shows `button "Copied"`, which turns back after about 2 seconds.
