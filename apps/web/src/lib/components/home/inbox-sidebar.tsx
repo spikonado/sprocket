@@ -650,7 +650,13 @@ export default function InboxSidebar({
 				)}
 			</div>
 
-			<div className="inbox-scroll" ref={list}>
+			<div
+				className="inbox-scroll"
+				ref={list}
+				style={{
+					scrollPaddingBlock: `calc(${headedSections.length} * var(--inbox-heading-height))`
+				}}
+			>
 				{visibleSections.map((section) => {
 					const headingIndex = headedSections.indexOf(section);
 
