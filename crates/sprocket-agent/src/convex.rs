@@ -62,6 +62,120 @@ pub(crate) struct RuntimeClient {
     execution_secret: String,
 }
 
+/// Authenticates calls for one thread title request from `threadTitles`.
+#[derive(Clone)]
+pub(crate) struct ThreadTitleGrant {
+    pub(crate) client: ConvexRpcClient,
+    pub(crate) request_id: String,
+    pub(crate) secret: String,
+}
+
+impl ThreadTitleGrant {
+    fn args<const N: usize>(&self, extra: [(&str, Value); N]) -> BTreeMap<String, Value> {
+        [
+            ("requestId", self.request_id.clone().into()),
+            ("secret", self.secret.clone().into()),
+        ]
+        .into_iter()
+        .chain(extra)
+        .map(|(key, value)| (key.to_string(), value))
+        .collect()
+    }
+
+    pub(crate) async fn action<T: DeserializeOwned, const N: usize>(
+        &self,
+        function: &str,
+        extra: [(&str, Value); N],
+    ) -> anyhow::Result<T> {
+        decode_function_result(
+            self.client.action(function, self.args(extra)).await?,
+            function,
+        )
+    }
+
+    pub(crate) async fn mutation<T: DeserializeOwned, const N: usize>(
+        &self,
+        function: &str,
+        extra: [(&str, Value); N],
+    ) -> anyhow::Result<T> {
+        decode_function_result(
+            self.client.mutation(function, self.args(extra)).await?,
+            function,
+        )
+    }
+
+    async fn credential<T: DeserializeOwned>(
+        &self,
+        provider: CompletionProvider,
+    ) -> anyhow::Result<T> {
+        self.action(
+            "threadTitles:issueCredential",
+            [("provider", provider.as_str().into())],
+        )
+        .await
+    }
+}
+
+/// Where provider credentials come from: an active run claim, or a thread title grant.
+#[derive(Clone)]
+pub(crate) enum CredentialSource {
+    Run {
+        runtime: RuntimeClient,
+        run_id: String,
+        claim_id: String,
+    },
+    ThreadTitle(ThreadTitleGrant),
+}
+
+impl CredentialSource {
+    pub(crate) async fn gateway(&self) -> anyhow::Result<BearerCredential> {
+        match self {
+            Self::Run {
+                runtime,
+                run_id,
+                claim_id,
+            } => runtime.issue_gateway_credential(run_id, claim_id).await,
+            Self::ThreadTitle(grant) => grant.credential(CompletionProvider::Spikonado).await,
+        }
+    }
+
+    pub(crate) async fn api_key(
+        &self,
+        provider: CompletionProvider,
+    ) -> anyhow::Result<ApiKeyCredential> {
+        match self {
+            Self::Run {
+                runtime,
+                run_id,
+                claim_id,
+            } => runtime.issue_api_key(run_id, claim_id, provider).await,
+            Self::ThreadTitle(grant) => grant.credential(provider).await,
+        }
+    }
+
+    pub(crate) async fn claude(&self) -> anyhow::Result<ClaudeCredential> {
+        match self {
+            Self::Run {
+                runtime,
+                run_id,
+                claim_id,
+            } => runtime.issue_claude_credential(run_id, claim_id).await,
+            Self::ThreadTitle(grant) => grant.credential(CompletionProvider::Claude).await,
+        }
+    }
+
+    pub(crate) async fn vertex(&self) -> anyhow::Result<VertexCredential> {
+        match self {
+            Self::Run {
+                runtime,
+                run_id,
+                claim_id,
+            } => runtime.issue_vertex_credential(run_id, claim_id).await,
+            Self::ThreadTitle(grant) => grant.credential(CompletionProvider::Vertex).await,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum MutationFailure {
     Transport(anyhow::Error),

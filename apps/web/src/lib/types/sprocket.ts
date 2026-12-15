@@ -484,6 +484,9 @@ export type LocalApi = {
 		handlers: SubscriptionHandlers<ArtifactSyncEvent>
 	) => Promise<void>;
 	requestRunCancellation: (request: LocalUserRequest & { runId: Id<'runs'> }) => Promise<void>;
+	regenerateThreadTitle: (
+		request: LocalUserRequest & { threadId: Id<'threadRecords'> }
+	) => Promise<void>;
 	fetchPullRequestStates: (
 		request: LocalUserRequest & {
 			pullRequests: Pick<LinkedPullRequest, 'repository' | 'number'>[];

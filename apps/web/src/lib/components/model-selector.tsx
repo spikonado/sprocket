@@ -38,7 +38,14 @@ export default function ModelSelector({
 	const [isOpen, setIsOpen] = useState(false);
 	const mobile = useMobileSelector();
 	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
-	const [position, setPosition] = useState({ left: 0, bottom: 0, maxHeight: 0 });
+
+	const [position, setPosition] = useState<{
+		left: number;
+		top?: number;
+		bottom?: number;
+		maxHeight: number;
+	}>({ left: 0, bottom: 0, maxHeight: 0 });
+
 	const panelId = useId();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
@@ -82,11 +89,19 @@ export default function ModelSelector({
 			const menu = menuRef.current?.getBoundingClientRect();
 
 			if (!trigger || !menu) return;
-			setPosition({
-				left: Math.max(8, Math.min(trigger.left, window.innerWidth - menu.width - 8)),
-				bottom: window.innerHeight - trigger.top + 12,
-				maxHeight: Math.max(0, trigger.top - 20)
-			});
+			const left = Math.max(8, Math.min(trigger.left, window.innerWidth - menu.width - 8));
+			const spaceAbove = trigger.top - 20;
+			const spaceBelow = window.innerHeight - trigger.bottom - 20;
+
+			setPosition(
+				spaceAbove >= spaceBelow
+					? {
+							left,
+							bottom: window.innerHeight - trigger.top + 12,
+							maxHeight: Math.max(0, spaceAbove)
+						}
+					: { left, top: trigger.bottom + 12, maxHeight: Math.max(0, spaceBelow) }
+			);
 		}
 
 		updatePosition();
@@ -177,7 +192,7 @@ export default function ModelSelector({
 					role="dialog"
 					aria-label="Model"
 					className="bg-popover/96 fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-[18px] border border-[var(--hairline)] shadow-[var(--composer-shadow)] backdrop-blur-xl"
-					style={{ left: position.left, bottom: position.bottom, maxHeight: position.maxHeight }}
+					style={position}
 				>
 					<div className="shrink-0 border-b border-[var(--hairline)] px-2 pt-2 pb-1.5">
 						<ProviderTabs

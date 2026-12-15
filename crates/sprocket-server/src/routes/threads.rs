@@ -52,6 +52,7 @@ pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/threads/lifecycle", post(lifecycle_handler))
         .route("/threads/cancel", post(cancel_handler))
+        .route("/threads/title/regenerate", post(regenerate_title_handler))
         .route(
             "/threads/account-session/start",
             post(start_account_session_handler),
@@ -97,6 +98,16 @@ async fn cancel_handler(
         .await
         .map_err(ApiError::bad_request)?;
     Ok(Json(result))
+}
+
+async fn regenerate_title_handler(
+    State(state): State<AppState>,
+    AuthorizedJson(payload): AuthorizedJson<LifecycleRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    sprocket_host::thread_titles::regenerate(&state.host, &payload.user_id, &payload.thread_id)
+        .await
+        .map_err(ApiError::bad_request)?;
+    Ok(Json(serde_json::Value::Null))
 }
 
 async fn start_account_session_handler(

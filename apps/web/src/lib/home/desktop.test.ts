@@ -68,6 +68,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		deleteArtifact: unusedDesktopCall,
 		watchArtifactSync: unusedDesktopCall,
 		requestRunCancellation: unusedDesktopCall,
+		regenerateThreadTitle: unusedDesktopCall,
 		fetchPullRequestStates: unusedDesktopCall,
 		startAccountSession: unusedDesktopCall,
 		endAccountSession: unusedDesktopCall,

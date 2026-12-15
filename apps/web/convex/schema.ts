@@ -5,6 +5,7 @@ import { vCreditPackExpiry, vPackPrice, vPrice } from '@convex/lib/pricingValida
 import { workMembership } from '@convex/lib/workSections';
 import { vProviderOrderEntry } from '@convex/lib/providerOrder';
 import { vInbox } from '@convex/lib/inboxState';
+import { vThreadTitleModel } from '@convex/lib/uiPreferences';
 import {
 	vAgentQuestionDetail,
 	vAgentQuestionStatus,
@@ -195,6 +196,7 @@ export default defineSchema({
 		userId: v.string(),
 		theme: v.union(v.literal('light'), v.literal('dark')),
 		automaticThreadTitles: v.optional(v.boolean()),
+		threadTitleModel: v.optional(vThreadTitleModel),
 		automaticAgentContinuation: v.optional(v.boolean()),
 		settleMergedThreads: v.optional(v.boolean()),
 		providerOrder: v.optional(v.array(vProviderOrderEntry)),
@@ -260,6 +262,17 @@ export default defineSchema({
 			searchField: 'title',
 			filterFields: ['userId', 'repositoryKey', 'parentThreadId']
 		}),
+	threadTitleRequests: defineTable({
+		userId: v.string(),
+		threadId: v.id('threadRecords'),
+		secretHash: v.string(),
+		renameKey: v.string(),
+		source: v.union(
+			v.object({ kind: v.literal('automatic') }),
+			v.object({ kind: v.literal('regeneration'), throughNumber: v.number() })
+		),
+		expiresAt: v.number()
+	}),
 	threadHierarchyStates: defineTable({
 		threadId: v.id('threadRecords'),
 		workingDescendantCount: v.number(),

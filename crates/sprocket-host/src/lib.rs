@@ -51,6 +51,7 @@ pub mod service_hub;
 #[path = "../../../integrations/solidcraft/installer.rs"]
 pub mod solidcraft_integration;
 mod subagent_launcher;
+pub mod thread_titles;
 mod tool_install;
 pub mod transcript_client;
 pub mod transcript_watch;

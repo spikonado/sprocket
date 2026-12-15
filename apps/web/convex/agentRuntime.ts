@@ -15,9 +15,8 @@ import { getOwnedRun, getOwnedThreadRecord } from '@convex/lib/access';
 import { getExecutionRun, getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { latestRunForThread, patchRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
 import { GATEWAY_PROTOCOL_VERSION } from '@convex/lib/gatewayProtocol';
-import { modelGatewayOrigin, modelGatewayTokenSecret } from '@convex/lib/gatewayFetch';
-import { gatewayTokenExpiresAt, mintGatewayToken } from '@convex/lib/gatewayToken';
-import { gatewayQuotaStatus } from '@convex/lib/quota';
+import { modelGatewayOrigin } from '@convex/lib/gatewayFetch';
+import { issueGatewayCredentialFor } from '@convex/lib/gatewayCredential';
 import { vCompletionActor, vGetContextResult, vTranscriptMutationResult } from '@convex/lib/docs';
 import {
 	contextHandoffKey,
@@ -46,7 +45,6 @@ import { setRunAndThreadStatus } from '@convex/lib/threadRunStatus';
 import {
 	createQueuedRunRecord,
 	finalizeFailedQueuedStart,
-	generateTitleAfterFirstPrompt,
 	submissionReadiness,
 	type ClientRunRequest
 } from '@convex/lib/runCreate';
@@ -257,21 +255,7 @@ export const issueGatewayCredential = mutation({
 			throw new ConvexError('Run is not configured to use the Spikonado gateway.');
 		}
 
-		const quota = await gatewayQuotaStatus(ctx, run.userId);
-
-		if (quota.exhausted) {
-			throw new ConvexError({ code: 'USAGE_LIMIT_REACHED', message: quota.message });
-		}
-
-		const expiresAt = gatewayTokenExpiresAt();
-
-		const token = await mintGatewayToken(modelGatewayTokenSecret(), {
-			v: 1,
-			userId: run.userId,
-			exp: expiresAt
-		});
-
-		return { token, expiresAt };
+		return await issueGatewayCredentialFor(ctx, run.userId);
 	}
 });
 
@@ -636,8 +620,6 @@ export const beginRun = mutation({
 			});
 
 			await ctx.db.patch('runs', run._id, { pendingPrompt: undefined });
-			const thread = await getOwnedThreadRecord(ctx.db, run.userId, run.threadId);
-			await generateTitleAfterFirstPrompt(ctx, thread, promptPart);
 			parts.push(promptPart);
 		} else {
 			const prompt = await getPromptPart(ctx, run.threadId, run._id);

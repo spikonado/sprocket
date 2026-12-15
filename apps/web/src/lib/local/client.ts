@@ -791,6 +791,12 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				body: JSON.stringify(requestBody)
 			});
 		},
+		regenerateThreadTitle: async (requestBody) => {
+			await request('/api/threads/title/regenerate', z.null(), {
+				method: 'POST',
+				body: JSON.stringify(requestBody)
+			});
+		},
 		fetchPullRequestStates: async (requestBody) =>
 			await request('/api/pull-requests/states', pullRequestStatesSchema, {
 				method: 'POST',

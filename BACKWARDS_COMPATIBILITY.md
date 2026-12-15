@@ -54,6 +54,10 @@ Released agents require `prompt` from `agentRuntime.getContext`. Current agents 
 
 Released v0.5.x agents send `failureKind: 'usage_limit'` to `agentRuntime.finalizeExecutorRun` when `issueGatewayCredential` throws the `USAGE_LIMIT_REACHED` code, and prefer that failure when every provider fails. The mutation accepts and ignores the argument. Once those agents age out, remove the argument.
 
+### Retired Convex thread title regeneration
+
+Released UIs regenerate thread titles with the `threadTitles.regenerate` action. Titles are now generated on the user's machine through `/api/threads/title/regenerate`, so the action throws "Update Sprocket to regenerate thread titles." Remove it once UIs that call it age out.
+
 ### Retired transcript section summaries
 
 Released agents send `sections` to `agentRuntime.finalizeCompletionCall`. The mutation accepts and ignores it. Remove the argument and `sectionOrder` once agents that send it age out. Transcript parts still keep `work`, and tool jobs still accept their section assignments, because supported clients use those fields to display history.

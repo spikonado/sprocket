@@ -32,7 +32,7 @@ use crate::cli_session::{ResumePoint, resume_point};
 use crate::context_handoff::{
     ContextHandoffHook, HANDOFF_SUBMITTED, context_summary_text, handoff_prompt,
 };
-use crate::convex::{ClaimStatus, ContextHandoffWrite, RuntimeClient};
+use crate::convex::{ClaimStatus, ContextHandoffWrite, CredentialSource, RuntimeClient};
 use crate::gateway::GatewayClient;
 use crate::gemini::generate_content_model;
 use crate::history::without_reasoning_traces;
@@ -277,7 +277,44 @@ pub(crate) struct AgentProviderOutcome {
     pub(crate) analytics_summary: Option<RunAnalyticsSummary>,
 }
 
+fn run_credentials(runtime: &RuntimeClient, run_id: &str, claim_id: &str) -> CredentialSource {
+    CredentialSource::Run {
+        runtime: runtime.clone(),
+        run_id: run_id.to_string(),
+        claim_id: claim_id.to_string(),
+    }
+}
+
 impl AgentProvider {
+    pub(crate) fn for_thread_title(
+        provider: CompletionProvider,
+        model: &crate::catalog::CatalogModel,
+        gateway_url: String,
+        session_id: String,
+        providers: crate::ThreadTitleProviders,
+    ) -> Self {
+        Self {
+            completion_provider: provider,
+            fallback_providers: VecDeque::new(),
+            gateway_url,
+            thread_id: session_id,
+            model: model.id.clone(),
+            model_route: model.route.clone(),
+            tier_supported: true,
+            cache_write_ttl: None,
+            chatgpt_client: None,
+            chatgpt_credentials: providers.chatgpt_credentials,
+            grok_credentials: providers.grok_credentials,
+            clis: LocalClis {
+                claude_code: providers.claude_code,
+                muse: providers.muse,
+            },
+            cli_resume: None,
+            cwd: providers.cwd,
+            failures: Vec::new(),
+        }
+    }
+
     pub(crate) fn default_for_run(
         context: &RunContextResponse,
         capabilities: &CatalogModelCapabilities,
@@ -434,11 +471,12 @@ impl AgentProvider {
             cwd: self.cwd.clone(),
             failures: Vec::new(),
         };
+        let credentials = run_credentials(runtime, run_id, claim_id);
         let model = source
-            .completion_model(runtime, run_id, claim_id, &switch.base_instructions)
+            .completion_model(&credentials, &switch.base_instructions)
             .await?;
         if self.completion_provider.serves(&self.model_route) {
-            self.completion_model(runtime, run_id, claim_id, base_instructions)
+            self.completion_model(&credentials, base_instructions)
                 .await?;
         }
         Ok(model)
@@ -451,13 +489,11 @@ impl AgentProvider {
         claim_id: &str,
         base_instructions: &str,
     ) -> anyhow::Result<DynModel<Completion>> {
+        let credentials = run_credentials(runtime, run_id, claim_id);
         loop {
             let error = if self.tier_supported && self.completion_provider.serves(&self.model_route)
             {
-                match self
-                    .completion_model(runtime, run_id, claim_id, base_instructions)
-                    .await
-                {
+                match self.completion_model(&credentials, base_instructions).await {
                     Ok(model) => return Ok(model),
                     Err(error) => error,
                 }
@@ -539,11 +575,9 @@ impl AgentProvider {
         )
     }
 
-    async fn completion_model(
+    pub(crate) async fn completion_model(
         &mut self,
-        runtime: &RuntimeClient,
-        run_id: &str,
-        claim_id: &str,
+        credentials: &CredentialSource,
         base_instructions: &str,
     ) -> anyhow::Result<DynModel<Completion>> {
         let provider = self.completion_provider;
@@ -552,26 +586,19 @@ impl AgentProvider {
             .ok_or_else(|| anyhow!("{} does not serve {}", provider.as_str(), self.model))?;
         match provider {
             CompletionProvider::Spikonado => {
-                let credential = runtime.issue_gateway_credential(run_id, claim_id).await?;
-                let completion_client = GatewayClient::new(
-                    gateway_api_v1_url(&self.gateway_url),
-                    credential,
-                    {
-                        let runtime = runtime.clone();
-                        let run_id = run_id.to_string();
-                        let claim_id = claim_id.to_string();
+                let credential = credentials.gateway().await?;
+                let completion_client =
+                    GatewayClient::new(gateway_api_v1_url(&self.gateway_url), credential, {
+                        let credentials = credentials.clone();
                         move || {
-                            let runtime = runtime.clone();
-                            let run_id = run_id.clone();
-                            let claim_id = claim_id.clone();
-                            async move { runtime.issue_gateway_credential(&run_id, &claim_id).await }
+                            let credentials = credentials.clone();
+                            async move { credentials.gateway().await }
                         }
-                    },
-                );
+                    });
                 Ok(completion_client.completion_model(model, base_instructions))
             }
             CompletionProvider::Openai => {
-                let credential = runtime.issue_api_key(run_id, claim_id, provider).await?;
+                let credential = credentials.api_key(provider).await?;
                 Ok(stateless_responses_model(
                     openai::OpenAIConfig::new(credential.api_key)
                         .with_instructions(base_instructions)
@@ -580,7 +607,7 @@ impl AgentProvider {
                 ))
             }
             CompletionProvider::Anthropic => {
-                let credential = runtime.issue_api_key(run_id, claim_id, provider).await?;
+                let credential = credentials.api_key(provider).await?;
                 Ok(anthropic::messages_model(
                     credential.api_key,
                     model,
@@ -589,7 +616,7 @@ impl AgentProvider {
                 ))
             }
             CompletionProvider::Google => {
-                let credential = runtime.issue_api_key(run_id, claim_id, provider).await?;
+                let credential = credentials.api_key(provider).await?;
                 Ok(generate_content_model(
                     credential.api_key,
                     model,
@@ -597,22 +624,13 @@ impl AgentProvider {
                 ))
             }
             CompletionProvider::Vertex => {
-                let credential = runtime.issue_vertex_credential(run_id, claim_id).await?;
-                let runtime = runtime.clone();
-                let run_id = run_id.to_string();
-                let claim_id = claim_id.to_string();
+                let credential = credentials.vertex().await?;
+                let credentials = credentials.clone();
                 vertex_model(
                     credential,
                     move || {
-                        let runtime = runtime.clone();
-                        let run_id = run_id.clone();
-                        let claim_id = claim_id.clone();
-                        async move {
-                            Ok(runtime
-                                .issue_vertex_credential(&run_id, &claim_id)
-                                .await?
-                                .access)
-                        }
+                        let credentials = credentials.clone();
+                        async move { Ok(credentials.vertex().await?.access) }
                     },
                     &self.model_route.vendor,
                     model,
@@ -626,7 +644,7 @@ impl AgentProvider {
             | CompletionProvider::OpencodeGo
             | CompletionProvider::Morph
             | CompletionProvider::Xai => {
-                let credential = runtime.issue_api_key(run_id, claim_id, provider).await?;
+                let credential = credentials.api_key(provider).await?;
                 let gateway = match provider {
                     CompletionProvider::Vercel => ResponsesGateway::Vercel,
                     CompletionProvider::Opencode => ResponsesGateway::Opencode,
@@ -690,7 +708,7 @@ impl AgentProvider {
                 Ok(completion_client.completion_model(model, base_instructions, &self.thread_id))
             }
             CompletionProvider::Claude => {
-                let credential = runtime.issue_claude_credential(run_id, claim_id).await?;
+                let credential = credentials.claude().await?;
                 self.clis
                     .claude_code
                     .completion_model(
@@ -712,7 +730,7 @@ impl AgentProvider {
     }
 }
 
-fn generation_options(reasoning_effort: &str) -> anyhow::Result<GenerationOptions> {
+pub(crate) fn generation_options(reasoning_effort: &str) -> anyhow::Result<GenerationOptions> {
     let reasoning = if reasoning_effort == "none" {
         Reasoning::Off
     } else {
@@ -724,7 +742,7 @@ fn generation_options(reasoning_effort: &str) -> anyhow::Result<GenerationOption
 }
 
 // Tier names differ per provider, so they bypass Rig's portable tiers.
-fn service_tier_params(
+pub(crate) fn service_tier_params(
     provider: CompletionProvider,
     service_tier: &str,
 ) -> serde_json::Map<String, serde_json::Value> {
