@@ -554,8 +554,10 @@ impl RuntimeClient {
             "call".to_string(),
             Value::try_from(serde_json::to_value(call)?)?,
         );
-        self.mutation_unit("agentRuntime:recordModelCall", args)
-            .await
+        let _: serde_json::Value = self
+            .idempotent_mutation("agentRuntime:recordModelCall", args)
+            .await?;
+        Ok(())
     }
 
     pub(crate) async fn finalize_completion_call(
