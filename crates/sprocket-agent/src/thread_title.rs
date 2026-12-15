@@ -11,6 +11,7 @@ use crate::catalog::model_catalog;
 use crate::convex::{CredentialSource, ThreadTitleGrant};
 use crate::provider::{AgentProvider, generation_options, service_tier_params};
 use crate::run_settings::{SettingsOverrides, resolve_settings};
+use crate::secret_redaction::redact_secrets;
 use crate::types::{ChatGptCredentials, CompletionProvider, GrokCredentials};
 
 const TITLE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -84,7 +85,7 @@ async fn generate(
         secret: request.secret,
     };
     let conversation = match input {
-        ThreadTitleInput::FirstPrompt(prompt) => format!("User:\n{prompt}"),
+        ThreadTitleInput::FirstPrompt(prompt) => format!("User:\n{}", redact_secrets(&prompt)),
         ThreadTitleInput::Conversation => grant.action("threadTitles:conversation", []).await?,
     };
     let credentials = CredentialSource::ThreadTitle(grant.clone());

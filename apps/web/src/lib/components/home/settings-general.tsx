@@ -22,19 +22,29 @@ function ThreadTitleModelSetting({
 	const [pending, setPending] = useState<ThreadTitleModel | null>(null);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const latest = useRef<ThreadTitleModel | null>(null);
+	const saveQueued = useRef(false);
 	const current = pending ?? saved;
 
-	// Picking a model can also reset its tier, so changes merge into the newest pending value.
-	async function change(changes: Partial<ThreadTitleModel>) {
+	// Picking a model can also reset its tier in the same tick, so both changes go out as one save.
+	function change(changes: Partial<ThreadTitleModel>) {
 		const next = { ...(latest.current ?? saved), ...changes };
 		latest.current = next;
 		setPending(next);
 		setSaveError(null);
 
+		if (saveQueued.current) return;
+		saveQueued.current = true;
+		queueMicrotask(() => {
+			saveQueued.current = false;
+			void persist(latest.current ?? next);
+		});
+	}
+
+	async function persist(next: ThreadTitleModel) {
 		try {
 			await save({ threadTitleModel: next });
 		} catch {
-			setSaveError("Couldn't save the title model. Try again.");
+			if (latest.current === next) setSaveError("Couldn't save the title model. Try again.");
 		} finally {
 			if (latest.current === next) {
 				latest.current = null;
@@ -54,8 +64,8 @@ function ThreadTitleModelSetting({
 					reasoningEffort={current.reasoningEffort}
 					serviceTier={current.serviceTier}
 					disabled={disabled}
-					onSelect={(model, reasoningEffort) => void change({ model, reasoningEffort })}
-					onServiceTierChange={(serviceTier) => void change({ serviceTier })}
+					onSelect={(model, reasoningEffort) => change({ model, reasoningEffort })}
+					onServiceTierChange={(serviceTier) => change({ serviceTier })}
 				/>
 			</div>
 			{saveError && (
