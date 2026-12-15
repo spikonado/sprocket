@@ -211,12 +211,16 @@
 .inbox-scroll {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
 	grid-auto-rows: minmax(auto, max-content);
-	align-content: start;
 	flex: 1;
 	min-height: 0;
 	overflow: hidden auto;
 	padding-bottom: 12px;
+}
+
+.inbox-scroll:has(> #inbox-unsettled) {
+	grid-template-rows: minmax(auto, max-content) minmax(0, 1fr);
 }
 
 .inbox-section {
@@ -229,7 +233,7 @@
 	min-height: 80px;
 }
 
-.inbox-section + .inbox-section {
+.inbox-section:not(:first-child) {
 	border-top: 1px solid var(--hairline);
 }
 

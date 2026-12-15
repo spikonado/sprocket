@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { findCatalogModel } from '$lib/chat/model-catalog';
 import {
 	AlarmClock,
@@ -55,6 +56,8 @@ import ProjectSelectorMenu from './project-selector-menu';
 
 const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state}-open`;
 
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function useSectionMoves(sections: InboxSectionData[]) {
 	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
 	const list = useRef<HTMLDivElement>(null);
@@ -80,7 +83,7 @@ function useSectionMoves(sections: InboxSectionData[]) {
 
 		previous.current = next;
 
-		if (!arrivals.size || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (!arrivals.size || prefersReducedMotion()) return;
 
 		for (const target of arrivals) {
 			target.animate(
@@ -98,6 +101,88 @@ function useSectionMoves(sections: InboxSectionData[]) {
 	}, [sections]);
 
 	return list;
+}
+
+function resizeSection(section: HTMLElement, from: number, to: number) {
+	return section.animate(
+		[
+			{ height: `${from}px`, minHeight: 0 },
+			{ height: `${to}px`, minHeight: 0 }
+		],
+		{ duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+	);
+}
+
+/** Animates only the toggled section's height; the grid reflows the other sections every frame. */
+function useSectionToggle(
+	list: RefObject<HTMLDivElement | null>,
+	openSections: OpenInboxSections,
+	onOpenSectionsChange: (open: OpenInboxSections) => void
+) {
+	const latest = useLatest({ openSections, onOpenSectionsChange });
+	const opening = useRef<{ section: HTMLElement; from: number } | null>(null);
+	const closing = useRef(new Map<CollapsibleInboxState, Animation>());
+
+	useLayoutEffect(() => {
+		const pending = opening.current;
+
+		if (!pending) return;
+		opening.current = null;
+		resizeSection(pending.section, pending.from, pending.section.offsetHeight);
+	}, [openSections]);
+
+	return (state: InboxState) => {
+		if (state === 'unsettled') return;
+
+		const open = !latest.current.openSections[state];
+
+		const commit = () => {
+			latest.current.onOpenSectionsChange({ ...latest.current.openSections, [state]: open });
+			writeStorage(sectionOpenKey(state), String(open));
+		};
+
+		const section = list.current?.querySelector<HTMLElement>(`#inbox-${state}`);
+		const threads = section?.querySelector<HTMLElement>('.inbox-section-threads');
+
+		if (!section || !threads || prefersReducedMotion()) return commit();
+
+		const reopening = closing.current.get(state);
+
+		if (reopening) {
+			closing.current.delete(state);
+			reopening.reverse();
+
+			return;
+		}
+
+		const from = section.offsetHeight;
+
+		for (const animation of section.getAnimations()) animation.cancel();
+
+		if (open) {
+			opening.current = { section, from };
+
+			return commit();
+		}
+
+		// Rows stay mounted until the section finishes collapsing.
+		threads.hidden = true;
+		const to = section.offsetHeight;
+		threads.hidden = false;
+
+		const animation = resizeSection(section, from, to);
+		closing.current.set(state, animation);
+
+		void animation.finished.then(
+			() => {
+				if (closing.current.get(state) !== animation) return;
+				closing.current.delete(state);
+				// Commits before the next paint so the open layout doesn't flash back for a frame.
+				flushSync(commit);
+			},
+			() => {}
+		);
+	};
 }
 
 type Thread = Doc<'threadRecords'>;
@@ -248,10 +333,14 @@ export default function InboxSidebar({
 	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
 	const list = useSectionMoves(sections);
+	const toggleSection = useSectionToggle(list, openSections, onOpenSectionsChange);
 
 	const visibleSections = sections.filter(
 		(section) => section.rows.length || section.loading || section.error || section.canLoadMore
 	);
+
+	// Free space goes below the unsettled threads so collapsed sections sit at the bottom.
+	const spacerIndex = visibleSections[0]?.state === 'unsettled' ? 1 : 0;
 
 	const projectFilterLabel =
 		selectedProjects.length === 0
@@ -318,14 +407,6 @@ export default function InboxSidebar({
 	function addProject() {
 		closeProjectMenu();
 		onAddProject();
-	}
-
-	function toggleSection(state: InboxState) {
-		if (state === 'unsettled') return;
-
-		const open = !openSections[state];
-		onOpenSectionsChange({ ...openSections, [state]: open });
-		writeStorage(sectionOpenKey(state), String(open));
 	}
 
 	async function mutate(failureMessage: string, action: () => Promise<void> | void) {
@@ -649,38 +730,40 @@ export default function InboxSidebar({
 			</div>
 
 			<div className="inbox-scroll" ref={list}>
-				{visibleSections.map((section) => (
-					<section
-						key={section.state}
-						id={`inbox-${section.state}`}
-						className="inbox-section"
-						aria-label={labels[section.state]}
-					>
-						{section.state !== 'unsettled' && (
-							<button
-								className="inbox-section-heading inbox-primary-navigation"
-								type="button"
-								aria-expanded={sectionOpen(section.state)}
-								aria-controls={`inbox-${section.state}-threads`}
-								onClick={() => toggleSection(section.state)}
-							>
-								<span>{labels[section.state]}</span>
-								<ChevronDown size={14} />
-							</button>
-						)}
-						<div
-							id={`inbox-${section.state}-threads`}
-							className="inbox-section-threads"
-							hidden={!sectionOpen(section.state)}
+				{visibleSections.map((section, index) => (
+					<Fragment key={section.state}>
+						{index === spacerIndex && <div className="inbox-sections-spacer" />}
+						<section
+							id={`inbox-${section.state}`}
+							className="inbox-section"
+							aria-label={labels[section.state]}
 						>
-							{sectionOpen(section.state) && (
-								<>
-									{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}
-									<InboxLoadMore section={section} />
-								</>
+							{section.state !== 'unsettled' && (
+								<button
+									className="inbox-section-heading inbox-primary-navigation"
+									type="button"
+									aria-expanded={sectionOpen(section.state)}
+									aria-controls={`inbox-${section.state}-threads`}
+									onClick={() => toggleSection(section.state)}
+								>
+									<span>{labels[section.state]}</span>
+									<ChevronDown size={14} />
+								</button>
 							)}
-						</div>
-					</section>
+							<div
+								id={`inbox-${section.state}-threads`}
+								className="inbox-section-threads"
+								hidden={!sectionOpen(section.state)}
+							>
+								{sectionOpen(section.state) && (
+									<>
+										{section.rows.map((thread) => renderThreadRow(thread, section.state, 0))}
+										<InboxLoadMore section={section} />
+									</>
+								)}
+							</div>
+						</section>
+					</Fragment>
 				))}
 				{search.trim() && !visibleSections.length && (
 					<p className="inbox-search-empty" role="status">
