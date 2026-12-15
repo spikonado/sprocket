@@ -881,6 +881,11 @@ async fn inference_errors_distinguish_transient_failures_from_account_limits() {
         ),
         (http::StatusCode::UNAUTHORIZED, json!({}), false),
         (http::StatusCode::BAD_REQUEST, json!({}), false),
+        (
+            http::StatusCode::BAD_REQUEST,
+            json!({"error": {"message": "Bad Request"}}),
+            true,
+        ),
     ] {
         let error = first_stream_error(stub_model(status, body.to_string())).await;
         for error in [

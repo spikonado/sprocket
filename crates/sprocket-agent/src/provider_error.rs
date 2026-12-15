@@ -459,6 +459,16 @@ pub(crate) fn classify_response(
                     .filter(|k| *k == ProviderErrorKind::Billing);
                 Some(billing.unwrap_or(ProviderErrorKind::RateLimit))
             }
+            // An API names what it rejected. A 400 that only repeats its status line comes from
+            // the provider's edge during an outage, as ChatGPT's did in December 2026.
+            400 if primary_code.is_none()
+                && message
+                    .as_deref()
+                    .zip(status.canonical_reason())
+                    .is_some_and(|(message, reason)| message.eq_ignore_ascii_case(reason)) =>
+            {
+                Some(ProviderErrorKind::Unavailable)
+            }
             400 | 422 => Some(
                 message
                     .as_deref()
@@ -580,6 +590,7 @@ fn is_generic_server_message(message: &str) -> bool {
         "internal server error"
             | "server error"
             | "service unavailable"
+            | "bad request"
             | "bad gateway"
             | "gateway timeout"
             | "overloaded"
