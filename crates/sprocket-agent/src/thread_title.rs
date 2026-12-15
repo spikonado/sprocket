@@ -84,10 +84,10 @@ async fn generate(
         request_id: request.request_id.clone(),
         secret: request.secret,
     };
-    let conversation = match input {
-        ThreadTitleInput::FirstPrompt(prompt) => format!("User:\n{}", redact_secrets(&prompt)),
+    let conversation = redact_secrets(&match input {
+        ThreadTitleInput::FirstPrompt(prompt) => format!("User:\n{prompt}"),
         ThreadTitleInput::Conversation => grant.action("threadTitles:conversation", []).await?,
-    };
+    });
     let credentials = CredentialSource::ThreadTitle(grant.clone());
     let completion_model = AgentProvider::for_thread_title(
         settings.provider,
