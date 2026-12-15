@@ -47,6 +47,7 @@ pub struct Login {
     /// `steps` even when `check` passes, which signs in again without a prompt when still valid.
     #[serde(default)]
     pub check_is_local: bool,
+    /// Run in order. An argument of `{ticket}` or `{code}` is filled in as `prompt` describes.
     pub steps: Vec<Vec<String>>,
     #[serde(default)]
     pub prompt: LoginPrompt,
@@ -67,6 +68,9 @@ pub enum LoginPrompt {
     PastedCode,
     /// QR codes to scan with a phone, each one replacing the one before.
     Qr,
+    /// A slash command to send in a chat app, which replies with a code. Later steps get the
+    /// command's argument as `{ticket}` and the code the user pastes back as `{code}`.
+    SlashCommand,
 }
 
 impl Bundle {

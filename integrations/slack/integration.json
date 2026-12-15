@@ -1,7 +1,7 @@
 {
 	"id": "slack",
 	"name": "Slack",
-	"description": "Search, read, and send Slack messages, and manage canvases, lists, and to-dos.",
+	"description": "Search and send Slack messages, manage canvases, lists, and to-dos, and build and deploy Slack apps.",
 	"keywords": [
 		"slack",
 		"messages",
@@ -11,7 +11,27 @@
 		"canvases",
 		"lists",
 		"to-dos",
-		"search"
+		"search",
+		"slack cli",
+		"slack apps",
+		"bots",
+		"workflows",
+		"manifest",
+		"deploy"
 	],
-	"components": [{ "type": "mcp", "url": "https://mcp.slack.com/mcp" }]
+	"components": [
+		{ "type": "cli", "command": "slack" },
+		{ "type": "mcp", "url": "https://mcp.slack.com/mcp" }
+	],
+	"installer": "slack",
+	"login": {
+		"check": ["auth", "list"],
+		"signedInOutput": "Team ID:",
+		"steps": [
+			["login", "--no-prompt"],
+			["login", "--ticket", "{ticket}", "--challenge", "{code}"]
+		],
+		"prompt": "slashCommand",
+		"logout": ["logout", "--all"]
+	}
 }

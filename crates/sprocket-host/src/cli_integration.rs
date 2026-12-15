@@ -60,7 +60,7 @@ impl Software for CliIntegration {
 pub(crate) fn load_all(
     data_dir: &Path,
 ) -> anyhow::Result<BTreeMap<&'static str, Arc<CliIntegration>>> {
-    let entries: [(&'static str, &'static str, &str, Unpack); 7] = [
+    let entries: [(&'static str, &'static str, &str, Unpack); 8] = [
         (
             "supabase",
             "supabase",
@@ -84,6 +84,12 @@ pub(crate) fn load_all(
             "railway",
             include_str!("../../../integrations/railway/releases.json"),
             unpack_railway,
+        ),
+        (
+            "slack",
+            "slack",
+            include_str!("../../../integrations/slack/releases.json"),
+            unpack_slack,
         ),
         (
             "stripe",
@@ -133,6 +139,10 @@ fn unpack_pscale(archive: &Path, bin: &Path) -> anyhow::Result<()> {
 
 fn unpack_railway(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     unpack_single_binary(archive, bin, "railway", &[])
+}
+
+fn unpack_slack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
+    unpack_single_binary(archive, bin, "slack", &[])
 }
 
 fn unpack_stripe(archive: &Path, bin: &Path) -> anyhow::Result<()> {

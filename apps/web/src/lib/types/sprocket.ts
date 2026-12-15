@@ -237,6 +237,7 @@ export type IntegrationPreference = { id: string; enabled: boolean };
 export type SignInPrompt =
 	| { kind: 'link'; url: string; code: string | null; acceptsCode: boolean }
 	| { kind: 'qr'; qr: string }
+	| { kind: 'slashCommand'; command: string }
 	| { kind: 'finishing' };
 
 export type IntegrationSetupState =

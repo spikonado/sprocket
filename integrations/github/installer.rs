@@ -78,7 +78,7 @@ impl GitHubIntegration {
                 error: "The GitHub CLI isn't installed yet.".to_string(),
             };
         }
-        let command = gh_command(&[
+        let args = [
             "auth",
             "login",
             "--hostname",
@@ -88,12 +88,14 @@ impl GitHubIntegration {
             "https",
             "--skip-ssh-key",
             "--clipboard=false",
-        ]);
+        ]
+        .map(String::from);
         let github = Arc::clone(self);
         let signed_in_host = host.to_string();
         self.sign_ins.start(
             host,
-            vec![command],
+            vec![args.into()],
+            |args| Ok(gh_command(&args.iter().map(String::as_str).collect::<Vec<_>>())),
             LoginPrompt::Link,
             None,
             move |result| async move {

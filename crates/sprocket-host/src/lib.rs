@@ -320,6 +320,8 @@ impl Host {
         environment.extend(python_install::certificate_environment());
         environment.extend(self.blender.environment());
         environment.extend(self.google_cloud.environment());
+        // Sprocket pins and updates the Slack CLI.
+        environment.push(("SLACK_SKIP_UPDATE".into(), "1".into()));
         environment
     }
 

@@ -171,7 +171,7 @@ export function DeviceCodePrompt({
 			{code && (
 				<div className="flex items-center gap-2">
 					<p className="text-foreground font-mono text-[20px] tracking-[0.2em]">{code}</p>
-					<CopyCodeButton code={code} />
+					<CopyButton text={code} label="Copy code" />
 				</div>
 			)}
 			<div className="flex flex-wrap items-center gap-3">
@@ -209,7 +209,7 @@ function CancelButton({ onCancel }: { onCancel: () => void }) {
 	);
 }
 
-function CopyCodeButton({ code }: { code: string }) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
 	const [copied, setCopied] = useState(false);
 
 	useEffect(() => {
@@ -226,10 +226,10 @@ function CopyCodeButton({ code }: { code: string }) {
 		<button
 			type="button"
 			className="text-muted-foreground hover:text-foreground hover:bg-hover-fill flex size-7 items-center justify-center rounded-md transition"
-			aria-label={copied ? 'Copied' : 'Copy code'}
-			title={copied ? 'Copied' : 'Copy code'}
+			aria-label={copied ? 'Copied' : label}
+			title={copied ? 'Copied' : label}
 			onClick={() =>
-				void navigator.clipboard.writeText(code).then(
+				void navigator.clipboard.writeText(text).then(
 					() => setCopied(true),
 					() => {}
 				)

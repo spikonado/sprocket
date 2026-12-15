@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::Context;
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
-use tokio::process::{ChildStdin, Command};
+use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::integration::LoginPrompt;
@@ -45,8 +45,24 @@ pub enum SignInPrompt {
     Qr {
         qr: String,
     },
+    /// A slash command to send in a chat app, which replies with a code to paste back.
+    SlashCommand {
+        command: String,
+    },
     /// The user's part is done and the CLI is still working, such as syncing after a scan.
     Finishing,
+}
+
+impl SignInPrompt {
+    fn accepts_code(&self) -> bool {
+        matches!(
+            self,
+            Self::Link {
+                accepts_code: true,
+                ..
+            } | Self::SlashCommand { .. }
+        )
+    }
 }
 
 impl SignInStatus {
@@ -55,19 +71,17 @@ impl SignInStatus {
     }
 }
 
-type SharedStdin = Arc<tokio::sync::Mutex<Option<ChildStdin>>>;
-
 struct Session {
     id: u64,
     status: SignInStatus,
     cancel: Option<oneshot::Sender<()>>,
-    stdin: SharedStdin,
+    codes: mpsc::UnboundedSender<String>,
     task: tokio::task::JoinHandle<()>,
 }
 
 /// Runs CLI logins that print a URL and often a code, such as `gh auth login --web`, or QR
 /// codes to scan, so the user can finish them from any device. A login can take several
-/// commands in sequence, and can read an authorization code the user pastes back.
+/// commands in sequence, and can take an authorization code the user pastes back.
 #[derive(Default)]
 pub struct DeviceSignIns {
     sessions: Mutex<HashMap<String, Session>>,
@@ -84,7 +98,8 @@ impl DeviceSignIns {
     pub fn start<F: Future<Output = ()> + Send + 'static>(
         self: &Arc<Self>,
         key: &str,
-        steps: Vec<Command>,
+        steps: Vec<Vec<String>>,
+        command: impl Fn(&[String]) -> anyhow::Result<Command> + Send + Sync + 'static,
         prompt: LoginPrompt,
         finishing_output: Option<&'static str>,
         finished: impl FnOnce(Result<(), String>) -> F + Send + 'static,
@@ -97,17 +112,20 @@ impl DeviceSignIns {
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (cancel, canceled) = oneshot::channel();
-        let stdin = SharedStdin::default();
+        let (codes, submitted) = mpsc::unbounded_channel();
         let runner = Arc::clone(self);
         let watch = Watch {
             key: key.to_string(),
             id,
             prompt,
             finishing_output,
-            stdin: Arc::clone(&stdin),
+        };
+        let inputs = Inputs {
+            canceled,
+            codes: submitted,
         };
         let task = tokio::spawn(async move {
-            let result = runner.run(&watch, steps, canceled).await;
+            let result = runner.run(&watch, inputs, steps, command).await;
             finished(result.clone()).await;
             match result {
                 Ok(()) => runner.remove(&watch.key, id),
@@ -122,7 +140,7 @@ impl DeviceSignIns {
                 id,
                 status: status.clone(),
                 cancel: Some(cancel),
-                stdin,
+                codes,
                 task,
             },
         );
@@ -143,36 +161,20 @@ impl DeviceSignIns {
         SignInStatus::Idle
     }
 
-    /// Sends an authorization code the user copied from the provider's page.
-    pub async fn submit_code(&self, key: &str, code: &str) -> anyhow::Result<()> {
+    /// Passes on an authorization code the user copied from the provider.
+    pub fn submit_code(&self, key: &str, code: &str) -> anyhow::Result<()> {
         let code = code.trim();
         anyhow::ensure!(
             !code.is_empty() && !code.chars().any(char::is_control),
             "Enter the code from the sign-in page."
         );
-        let stdin = self
-            .lock()
+        self.lock()
             .get(key)
             .filter(|session| {
-                matches!(
-                    session.status,
-                    SignInStatus::Waiting {
-                        prompt: SignInPrompt::Link {
-                            accepts_code: true,
-                            ..
-                        }
-                    }
-                )
+                matches!(&session.status, SignInStatus::Waiting { prompt } if prompt.accepts_code())
             })
-            .map(|session| Arc::clone(&session.stdin))
-            .context("This sign-in isn't waiting for a code.")?;
-        let mut stdin = stdin.lock().await;
-        let pipe = stdin
-            .as_mut()
-            .context("This sign-in isn't waiting for a code.")?;
-        pipe.write_all(format!("{code}\n").as_bytes()).await?;
-        pipe.flush().await?;
-        Ok(())
+            .and_then(|session| session.codes.send(code.to_string()).ok())
+            .context("This sign-in isn't waiting for a code.")
     }
 
     pub(crate) async fn cancel_all(&self) {
@@ -190,14 +192,17 @@ impl DeviceSignIns {
     async fn run(
         &self,
         watch: &Watch,
-        steps: Vec<Command>,
-        mut canceled: oneshot::Receiver<()>,
+        mut inputs: Inputs,
+        steps: Vec<Vec<String>>,
+        command: impl Fn(&[String]) -> anyhow::Result<Command>,
     ) -> Result<(), String> {
         let mut prompt = Prompt::default();
         let all_steps = async {
-            for command in steps {
-                self.step(watch, command, &mut prompt, &mut canceled)
-                    .await?;
+            for args in steps {
+                let args = self.fill_in(watch, &mut inputs, &prompt, args).await?;
+                let command = command(&args)
+                    .map_err(|error| format!("Couldn't start signing in: {error:#}"))?;
+                self.step(watch, &mut inputs, command, &mut prompt).await?;
             }
             Ok(())
         };
@@ -206,12 +211,48 @@ impl DeviceSignIns {
             .unwrap_or_else(|_| Err("Signing in timed out. Try again.".to_string()))
     }
 
+    /// Replaces `{ticket}` with the slash command's argument and `{code}` with a code the user
+    /// submits, waiting for one.
+    async fn fill_in(
+        &self,
+        watch: &Watch,
+        inputs: &mut Inputs,
+        prompt: &Prompt,
+        mut args: Vec<String>,
+    ) -> Result<Vec<String>, String> {
+        for arg in &mut args {
+            match arg.as_str() {
+                "{ticket}" => {
+                    *arg = prompt
+                        .ticket()
+                        .ok_or_else(|| "Signing in didn't print a slash command.".to_string())?
+                        .to_string();
+                }
+                "{code}" => {
+                    *arg = tokio::select! {
+                        Some(code) = inputs.codes.recv() => code,
+                        _ = &mut inputs.canceled => return Err(CANCELED.to_string()),
+                    };
+                    self.update(
+                        &watch.key,
+                        watch.id,
+                        SignInStatus::Waiting {
+                            prompt: SignInPrompt::Finishing,
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
+        Ok(args)
+    }
+
     async fn step(
         &self,
         watch: &Watch,
+        inputs: &mut Inputs,
         mut command: Command,
         prompt: &mut Prompt,
-        canceled: &mut oneshot::Receiver<()>,
     ) -> Result<(), String> {
         let mut child = command
             .env("NO_COLOR", "1")
@@ -225,7 +266,7 @@ impl DeviceSignIns {
             .kill_on_drop(true)
             .spawn()
             .map_err(|error| format!("Couldn't start signing in: {error}"))?;
-        *watch.stdin.lock().await = child.stdin.take();
+        let mut stdin = child.stdin.take();
         let (lines, mut output) = mpsc::unbounded_channel();
         if let Some(stdout) = child.stdout.take() {
             tokio::spawn(forward_lines(stdout, lines.clone()));
@@ -243,14 +284,20 @@ impl DeviceSignIns {
         let exit = loop {
             tokio::select! {
                 Some(line) = output.recv() => read(line),
+                Some(code) = inputs.codes.recv(), if stdin.is_some() => {
+                    if let Some(pipe) = &mut stdin {
+                        // A CLI that stopped reading reports why when it exits.
+                        let _ = pipe.write_all(format!("{code}\n").as_bytes()).await;
+                    }
+                }
                 exit = child.wait() => break exit,
-                _ = &mut *canceled => {
+                _ = &mut inputs.canceled => {
                     let _ = child.kill().await;
                     return Err(CANCELED.to_string());
                 }
             }
         };
-        watch.stdin.lock().await.take();
+        drop(stdin);
         // A step can exit right after printing the URL that the next step waits on.
         while let Ok(Some(line)) = tokio::time::timeout(FINAL_OUTPUT_WAIT, output.recv()).await {
             read(line);
@@ -291,7 +338,12 @@ struct Watch {
     id: u64,
     prompt: LoginPrompt,
     finishing_output: Option<&'static str>,
-    stdin: SharedStdin,
+}
+
+/// What the user sends a running login.
+struct Inputs {
+    canceled: oneshot::Receiver<()>,
+    codes: mpsc::UnboundedReceiver<String>,
 }
 
 fn keep_last_line(last_line: &mut Option<String>, line: &str) {
@@ -316,6 +368,7 @@ struct Prompt {
     code: Option<String>,
     /// The last word read was "code", so the next word may be the code itself.
     after_code_word: bool,
+    slash_command: Option<String>,
     finishing: bool,
 }
 
@@ -333,6 +386,15 @@ impl Prompt {
         if watch.prompt == LoginPrompt::Qr {
             return line.starts_with("https://").then(|| SignInPrompt::Qr {
                 qr: line.to_string(),
+            });
+        }
+        if watch.prompt == LoginPrompt::SlashCommand {
+            if !is_slash_command(line) {
+                return None;
+            }
+            self.slash_command = Some(line.to_string());
+            return Some(SignInPrompt::SlashCommand {
+                command: line.to_string(),
             });
         }
         if !self.read_link(line) {
@@ -376,6 +438,26 @@ impl Prompt {
         }
         changed
     }
+
+    fn ticket(&self) -> Option<&str> {
+        self.slash_command
+            .as_deref()?
+            .split_once(' ')
+            .map(|(_, ticket)| ticket.trim())
+    }
+}
+
+/// Matches a command with an argument, such as `/slackauthticket abc123`, and not a file path.
+fn is_slash_command(line: &str) -> bool {
+    line.strip_prefix('/')
+        .and_then(|line| line.split_once(' '))
+        .is_some_and(|(name, argument)| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+                && !argument.trim().is_empty()
+        })
 }
 
 /// Device codes mix uppercase letters or digits, so prose such as "code provided" doesn't match.

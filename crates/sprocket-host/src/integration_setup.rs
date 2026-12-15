@@ -171,8 +171,8 @@ impl Host {
         self.integration_setups.sign_ins.cancel(id);
     }
 
-    pub async fn submit_integration_code(&self, id: &str, code: &str) -> anyhow::Result<()> {
-        self.integration_setups.sign_ins.submit_code(id, code).await
+    pub fn submit_integration_code(&self, id: &str, code: &str) -> anyhow::Result<()> {
+        self.integration_setups.sign_ins.submit_code(id, code)
     }
 
     /// Whether agents can use the integration: its software is ready and its CLI is signed in.
@@ -260,21 +260,14 @@ impl Host {
         if !login.check_is_local && self.check_signed_in(bundle, login).await {
             return self.finish_sign_in(id).await;
         }
-        let steps = match login
-            .steps
-            .iter()
-            .map(|args| cli_command(self, bundle, args))
-            .collect::<anyhow::Result<Vec<_>>>()
-        {
-            Ok(steps) => steps,
-            Err(error) => return Err(self.roll_back_after(id, error).await),
-        };
         // Set before the login starts, so its callback always comes after.
         setups.set(id, Some(Setup::SigningIn));
         let host = self.clone();
+        let command_host = self.clone();
         setups.sign_ins.start(
             id,
-            steps,
+            login.steps.clone(),
+            move |args| cli_command(&command_host, bundle, args),
             login.prompt,
             login.finishing_output.as_deref(),
             move |result| async move {
