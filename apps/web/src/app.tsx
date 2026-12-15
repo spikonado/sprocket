@@ -337,7 +337,6 @@ export default function App({
 
 	const getMyProviderConfiguration = useAction(api.providerCredentials.getMyConfiguration);
 	const renameThreadRecord = useMutation(api.threads.rename);
-	const regenerateThreadTitleRecord = useAction(api.threadTitles.regenerate);
 	const settleThreadRecord = useMutation(api.threads.settle);
 	const unsettleThreadRecord = useMutation(api.threads.unsettle);
 	const snoozeThreadRecord = useMutation(api.threads.snooze);
@@ -2576,7 +2575,14 @@ export default function App({
 								await renameThreadRecord({ threadId: thread._id, title });
 							}}
 							onRegenerateTitle={async (thread) => {
-								await regenerateThreadTitleRecord({ threadId: thread._id });
+								if (!localApi || !signedInUserId) {
+									throw new Error('Connect to Sprocket on your machine to regenerate titles.');
+								}
+
+								await localApi.regenerateThreadTitle({
+									userId: signedInUserId,
+									threadId: thread._id
+								});
 							}}
 							onMove={async (thread, project) => {
 								await moveThreadRecord({
@@ -2624,7 +2630,7 @@ export default function App({
 				>
 					{settingsOpen ? (
 						settingsPage === 'general' ? (
-							<SettingsGeneral />
+							<SettingsGeneral modelCatalog={modelCatalog} />
 						) : settingsPage === 'aiUsage' ? (
 							<SettingsAiUsage modelCatalog={modelCatalog} />
 						) : settingsPage === 'providers' ? (

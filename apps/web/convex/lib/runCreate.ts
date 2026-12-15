@@ -20,12 +20,10 @@ import {
 	isAutomaticallyRecoverableRun
 } from '@convex/lib/runRecovery';
 import { assertThreadCanStartRun } from '@convex/lib/runs';
-import { getUiPreferences } from '@convex/lib/uiPreferences';
 import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
 import { registerChildThread, treeSettled } from '@convex/lib/threadHierarchy';
 import { insertQueuedRun } from '@convex/lib/threadRunStatus';
 import { startRunLifecycle } from '@convex/runLifecycle';
-import { firstUserPromptPart } from '@convex/lib/transcriptParts';
 import { posthog } from '@convex/lib/analytics';
 import {
 	isRunFinalStatus,
@@ -319,26 +317,6 @@ export async function createQueuedRunRecord(
 	await startRunLifecycle(ctx, runId);
 
 	return { created: true, runId, threadId: threadRecord._id, userId: args.userId };
-}
-
-export async function generateTitleAfterFirstPrompt(
-	ctx: MutationCtx,
-	thread: Doc<'threadRecords'>,
-	promptPart: Doc<'threadTranscriptParts'>
-): Promise<void> {
-	if (
-		thread.titleRenameKey !== undefined ||
-		(await firstUserPromptPart(ctx, thread._id))?._id !== promptPart._id ||
-		(await getUiPreferences(ctx.db, thread.userId))?.automaticThreadTitles === false
-	) {
-		return;
-	}
-
-	await ctx.scheduler.runAfter(0, internal.threadTitles.generate, {
-		runId: promptPart.runId,
-		expectedTitle: thread.title ?? '',
-		expectedRenameKey: thread.titleRenameKey
-	});
 }
 
 async function reconcileExistingQueuedRun(

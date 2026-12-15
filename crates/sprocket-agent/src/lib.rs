@@ -26,6 +26,7 @@ pub mod services;
 mod stream_recovery;
 pub mod subagents;
 mod submission;
+mod thread_title;
 mod tools;
 mod types;
 mod usage;
@@ -39,6 +40,9 @@ pub use muse::Muse;
 pub use output::{RunOutcome, RunOutput};
 pub use run::{AgentRun, finalize_failed_start, run_agent, start_agent_run};
 pub use run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
+pub use thread_title::{
+    ThreadTitleInput, ThreadTitleProviders, ThreadTitleRequest, generate_thread_title,
+};
 pub use types::CompletionProvider;
 pub use types::RunAgentRequest;
 pub use types::{

@@ -44,7 +44,7 @@ async function mount(client: ConvexTestClient) {
 	await act(async () => {
 		render(
 			<ConvexTestProvider client={client}>
-				<SettingsGeneral />
+				<SettingsGeneral modelCatalog={undefined} />
 			</ConvexTestProvider>
 		);
 	});

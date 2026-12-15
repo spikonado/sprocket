@@ -1,8 +1,77 @@
+import { useRef, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import type { Doc } from '@convex/_generated/dataModel';
+import { defaultThreadTitleModel } from '@convex/lib/uiPreferences';
+import type { ModelCatalog } from '$lib/chat/model-catalog';
+import ModelSelector from '$lib/components/model-selector';
 import PreferenceToggle, { useMyPreferences } from '$lib/components/home/preference-toggle';
 
-export default function SettingsGeneral() {
+type ThreadTitleModel = NonNullable<Doc<'uiPreferences'>['threadTitleModel']>;
+
+function ThreadTitleModelSetting({
+	modelCatalog,
+	saved,
+	disabled
+}: {
+	modelCatalog: ModelCatalog;
+	saved: ThreadTitleModel;
+	disabled: boolean;
+}) {
+	const save = useMutation(api.uiPreferences.setThreadTitleModel);
+	const [pending, setPending] = useState<ThreadTitleModel | null>(null);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const latest = useRef<ThreadTitleModel | null>(null);
+	const current = pending ?? saved;
+
+	// Picking a model can also reset its tier, so changes merge into the newest pending value.
+	async function change(changes: Partial<ThreadTitleModel>) {
+		const next = { ...(latest.current ?? saved), ...changes };
+		latest.current = next;
+		setPending(next);
+		setSaveError(null);
+
+		try {
+			await save({ threadTitleModel: next });
+		} catch {
+			setSaveError("Couldn't save the title model. Try again.");
+		} finally {
+			if (latest.current === next) {
+				latest.current = null;
+				setPending(null);
+			}
+		}
+	}
+
+	return (
+		<div>
+			<div className="text-foreground flex items-center gap-3 rounded-xl px-3 py-1 text-sm">
+				<span className="flex-1">Thread title model</span>
+				<ModelSelector
+					models={modelCatalog.models}
+					featuredModelIds={modelCatalog.featuredModelIds}
+					modelId={current.model}
+					reasoningEffort={current.reasoningEffort}
+					serviceTier={current.serviceTier}
+					disabled={disabled}
+					onSelect={(model, reasoningEffort) => void change({ model, reasoningEffort })}
+					onServiceTierChange={(serviceTier) => void change({ serviceTier })}
+				/>
+			</div>
+			{saveError && (
+				<p role="alert" className="text-destructive px-3 text-sm">
+					{saveError}
+				</p>
+			)}
+		</div>
+	);
+}
+
+export default function SettingsGeneral({
+	modelCatalog
+}: {
+	modelCatalog: ModelCatalog | undefined;
+}) {
 	const { preferences, disabled, loadState } = useMyPreferences();
 
 	const setAutomaticThreadTitles = useMutation(api.uiPreferences.setAutomaticThreadTitles);
@@ -31,6 +100,13 @@ export default function SettingsGeneral() {
 						disabled={disabled}
 						save={setAutomaticThreadTitles}
 					/>
+					{modelCatalog && (
+						<ThreadTitleModelSetting
+							modelCatalog={modelCatalog}
+							saved={preferences?.threadTitleModel ?? defaultThreadTitleModel}
+							disabled={disabled}
+						/>
+					)}
 					<PreferenceToggle
 						title="Continue agents automatically after restarts and crashes"
 						savedEnabled={preferences?.automaticAgentContinuation ?? true}

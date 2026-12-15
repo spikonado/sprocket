@@ -50,6 +50,7 @@ import type * as lib_executorJobs from "../lib/executorJobs.js";
 import type * as lib_fileLimits from "../lib/fileLimits.js";
 import type * as lib_files from "../lib/files.js";
 import type * as lib_firecrawl from "../lib/firecrawl.js";
+import type * as lib_gatewayCredential from "../lib/gatewayCredential.js";
 import type * as lib_gatewayFetch from "../lib/gatewayFetch.js";
 import type * as lib_gatewayProtocol from "../lib/gatewayProtocol.js";
 import type * as lib_gatewayToken from "../lib/gatewayToken.js";
@@ -172,6 +173,7 @@ declare const fullApi: ApiFromModules<{
   "lib/fileLimits": typeof lib_fileLimits;
   "lib/files": typeof lib_files;
   "lib/firecrawl": typeof lib_firecrawl;
+  "lib/gatewayCredential": typeof lib_gatewayCredential;
   "lib/gatewayFetch": typeof lib_gatewayFetch;
   "lib/gatewayProtocol": typeof lib_gatewayProtocol;
   "lib/gatewayToken": typeof lib_gatewayToken;

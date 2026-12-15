@@ -3,10 +3,15 @@ import { api, internal } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
 import { appendTranscriptPart } from '@convex/lib/transcriptParts';
 import { verifyGatewayToken } from '@convex/lib/gatewayToken';
-import { z } from 'zod';
-import { initConvexTest, startRun, type ConvexTestInstance } from './test.setup';
+import {
+	initConvexTest,
+	knownProviders,
+	seedTiers,
+	startRun,
+	type ConvexTestInstance
+} from './test.setup';
 
-const secret = 'test-title-secret';
+const gatewaySecret = 'test-title-secret';
 
 async function createRun(
 	t: ConvexTestInstance,
@@ -33,11 +38,6 @@ async function createRun(
 	return run;
 }
 
-async function finishTitle(t: ConvexTestInstance) {
-	await vi.advanceTimersByTimeAsync(1_000);
-	await t.finishInProgressScheduledFunctions();
-}
-
 async function finishRun(t: ConvexTestInstance, runId: Id<'runs'>) {
 	await t.run(async (ctx) => {
 		await ctx.db.patch('runs', runId, { status: 'completed' });
@@ -51,46 +51,178 @@ async function finishRun(t: ConvexTestInstance, runId: Id<'runs'>) {
 	});
 }
 
-function titleResponse(title: string) {
-	return Response.json({
-		status: 'completed',
-		output: [{ type: 'message', content: [{ type: 'output_text', text: title }] }]
-	});
+async function threadTitle(t: ConvexTestInstance, threadId: Id<'threadRecords'>) {
+	return (await t.run((ctx) => ctx.db.get('threadRecords', threadId)))?.title;
 }
 
-describe('automatic thread titles', () => {
+describe('thread title requests', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		vi.stubEnv('MODEL_GATEWAY_URL', 'https://gateway.example');
-		vi.stubEnv('MODEL_GATEWAY_TOKEN_SECRET', secret);
+		vi.stubEnv('MODEL_GATEWAY_TOKEN_SECRET', gatewaySecret);
 	});
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllEnvs();
-		vi.unstubAllGlobals();
-		vi.restoreAllMocks();
 	});
 
-	it('names only the first prompt and regenerates from conversation text across pages', async () => {
+	it('grants an automatic title once, for the first prompt, with the title model', async () => {
 		const t = initConvexTest();
 		const alice = t.withIdentity({ subject: 'alice' });
-
-		const fetchMock = vi
-			.fn<typeof fetch>()
-			.mockResolvedValueOnce(titleResponse('Robot project'))
-			.mockResolvedValueOnce(titleResponse('Robot obstacle avoidance'));
-
-		vi.stubGlobal('fetch', fetchMock);
-		const first = await createRun(t, 'first');
-		await finishTitle(t);
-		expect(await t.run((ctx) => ctx.db.get('threadRecords', first.threadId))).toMatchObject({
-			title: 'Robot project'
+		await alice.mutation(api.uiPreferences.setThreadTitleModel, {
+			threadTitleModel: {
+				model: 'claude-haiku-5-5',
+				reasoningEffort: 'low',
+				serviceTier: 'standard'
+			}
 		});
+		const first = await createRun(t, 'first');
+
+		const request = await alice.mutation(api.threadTitles.requestAutomatic, {
+			runId: first.runId,
+			knownProviders
+		});
+
+		expect(request).toMatchObject({
+			model: 'claude-haiku-5-5',
+			reasoningEffort: 'low',
+			enabledProviders: expect.arrayContaining(['spikonado']),
+			gatewayUrl: 'https://gateway.example'
+		});
+		expect(
+			await alice.mutation(api.threadTitles.requestAutomatic, {
+				runId: first.runId,
+				knownProviders
+			})
+		).toBeNull();
+		await t.mutation(api.threadTitles.apply, { ...grant(request!), title: '  Robot\n project ' });
+		expect(await threadTitle(t, first.threadId)).toBe('Robot project');
+		await finishRun(t, first.runId);
+		const second = await createRun(t, 'second', first.threadId);
+		expect(
+			await alice.mutation(api.threadTitles.requestAutomatic, {
+				runId: second.runId,
+				knownProviders
+			})
+		).toBeNull();
+	});
+
+	it.each(['rename', 'regenerate', 'disable'] as const)(
+		'drops an automatic title after an in-flight %s',
+		async (choice) => {
+			const t = initConvexTest();
+			const alice = t.withIdentity({ subject: 'alice' });
+			const first = await createRun(t, 'first');
+
+			const request = await alice.mutation(api.threadTitles.requestAutomatic, {
+				runId: first.runId,
+				knownProviders
+			});
+
+			if (choice === 'rename') {
+				await alice.mutation(api.threads.rename, { threadId: first.threadId, title: 'My title' });
+			} else if (choice === 'regenerate') {
+				await alice.mutation(api.threadTitles.requestRegeneration, {
+					threadId: first.threadId,
+					knownProviders
+				});
+			} else {
+				await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: false });
+			}
+
+			await t.mutation(api.threadTitles.apply, { ...grant(request!), title: 'Generated title' });
+			expect(await threadTitle(t, first.threadId)).toBe(
+				choice === 'rename' ? 'My title' : 'Build a robot'
+			);
+		}
+	);
+
+	it('skips automatic titles when disabled but still regenerates', async () => {
+		const t = initConvexTest();
+		const alice = t.withIdentity({ subject: 'alice' });
+		await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: false });
+		const first = await createRun(t, 'first');
+		expect(
+			await alice.mutation(api.threadTitles.requestAutomatic, {
+				runId: first.runId,
+				knownProviders
+			})
+		).toBeNull();
+
+		const request = await alice.mutation(api.threadTitles.requestRegeneration, {
+			threadId: first.threadId,
+			knownProviders
+		});
+
+		await t.mutation(api.threadTitles.apply, { ...grant(request), title: 'Robot navigation' });
+		expect(await threadTitle(t, first.threadId)).toBe('Robot navigation');
+	});
+
+	it('requires ownership to request a title', async () => {
+		const t = initConvexTest();
+		const bob = t.withIdentity({ subject: 'bob' });
+		const first = await createRun(t, 'first');
+		await expect(
+			bob.mutation(api.threadTitles.requestRegeneration, {
+				threadId: first.threadId,
+				knownProviders
+			})
+		).rejects.toThrow();
+		await expect(
+			bob.mutation(api.threadTitles.requestAutomatic, { runId: first.runId, knownProviders })
+		).rejects.toThrow();
+	});
+
+	it('issues credentials only for a current grant', async () => {
+		const t = initConvexTest();
+		await seedTiers(t);
+		const alice = t.withIdentity({ subject: 'alice' });
+		const first = await createRun(t, 'first');
+
+		const request = await alice.mutation(api.threadTitles.requestRegeneration, {
+			threadId: first.threadId,
+			knownProviders
+		});
+
+		const credential = await t.action(api.threadTitles.issueCredential, {
+			...grant(request),
+			provider: 'spikonado'
+		});
+
+		expect(
+			'token' in credential && (await verifyGatewayToken(gatewaySecret, credential.token))
+		).toMatchObject({ userId: 'alice' });
+		await expect(
+			t.action(api.threadTitles.issueCredential, {
+				...grant(request),
+				secret: 'wrong',
+				provider: 'spikonado'
+			})
+		).rejects.toThrow('This title request expired.');
+		await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+		await expect(
+			t.mutation(api.threadTitles.apply, { ...grant(request), title: 'Late title' })
+		).rejects.toThrow('This title request expired.');
+		expect(await threadTitle(t, first.threadId)).toBe('Build a robot');
+	});
+
+	it('gives regeneration the visible conversation across pages', async () => {
+		const t = initConvexTest();
+		const alice = t.withIdentity({ subject: 'alice' });
+		const first = await createRun(t, 'first');
 		await t.run(async (ctx) => {
 			await appendTranscriptPart(ctx, {
 				threadId: first.threadId,
+				sourceKey: 'hiddenPrompt:test:instructions',
+				kind: 'prompt',
 				runId: first.runId,
-				sourceKey: 'previous-completion',
+				prompt: { text: '# Workspace instructions', imageUploads: [], hidden: 'instructions' },
+				work: { ranges: [] }
+			});
+			await appendTranscriptPart(ctx, {
+				threadId: first.threadId,
+				runId: first.runId,
+				sourceKey: 'completion',
 				kind: 'completion',
 				completion: {
 					items: [
@@ -120,281 +252,19 @@ describe('automatic thread titles', () => {
 			}
 		});
 		await finishRun(t, first.runId);
-		const second = await createRun(t, 'second', first.threadId);
-		await t.run((ctx) =>
-			appendTranscriptPart(ctx, {
-				threadId: first.threadId,
-				runId: second.runId,
-				sourceKey: 'after-second-prompt',
-				kind: 'completion',
-				completion: { items: [{ type: 'text', id: 'later', text: 'Later response' }] },
-				work: { ranges: [] }
-			})
-		);
-		await finishTitle(t);
-		expect(await t.run((ctx) => ctx.db.get('threadRecords', first.threadId))).toMatchObject({
-			title: 'Robot project'
-		});
-		expect(fetchMock).toHaveBeenCalledOnce();
-		await alice.action(api.threadTitles.regenerate, { threadId: first.threadId });
-		await finishTitle(t);
-		expect(await t.run((ctx) => ctx.db.get('threadRecords', first.threadId))).toMatchObject({
-			title: 'Robot obstacle avoidance',
-			selectedModel: 'gpt-6.1-sol',
-			completionProvider: 'chatgpt',
-			reasoningEffort: 'high'
-		});
-		const [url, options] = fetchMock.mock.calls[1];
-		expect(url).toBe('https://gateway.example/api/v1/responses');
-
-		const body = z
-			.object({
-				model: z.string(),
-				reasoning: z.object({ effort: z.string() }),
-				input: z.string()
-			})
-			.parse(JSON.parse(String(options?.body)));
-
-		expect(body).toEqual({
-			model: 'gpt-6-luna',
-			reasoning: { effort: 'high' },
-			input:
-				'User:\nBuild a robot\n\nAssistant:\nThe robot uses two motors.\n\nAssistant reasoning:\nChoosing motors\n\nUser:\nAdd obstacle avoidance\n\nAssistant:\nLater response'
-		});
-		const token = new Headers(options?.headers).get('Authorization')!.slice('Bearer '.length);
-		expect(await verifyGatewayToken(secret, token)).toMatchObject({ userId: 'alice' });
-	});
-
-	it('keeps manual names after re-enabling and allows regeneration while disabled', async () => {
-		const t = initConvexTest();
-		const alice = t.withIdentity({ subject: 'alice' });
-		await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: false });
-		const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(titleResponse('Robot navigation'));
-		vi.stubGlobal('fetch', fetchMock);
-		const first = await createRun(t, 'first');
-		await alice.mutation(api.threads.rename, { threadId: first.threadId, title: 'My robot' });
-		await finishTitle(t);
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({
-			title: 'My robot'
-		});
-		await finishRun(t, first.runId);
-		await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: true });
 		await createRun(t, 'second', first.threadId);
-		await finishTitle(t);
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({
-			title: 'My robot'
-		});
-		expect(fetchMock).not.toHaveBeenCalled();
-		await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: false });
-		await alice.action(api.threadTitles.regenerate, { threadId: first.threadId });
-		await finishTitle(t);
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({
-			title: 'Robot navigation'
-		});
-		expect(fetchMock).toHaveBeenCalledOnce();
-	});
 
-	it('applies first-prompt naming even when another prompt arrives before it finishes', async () => {
-		const t = initConvexTest();
-		const first = await createRun(t, 'first');
-		await finishRun(t, first.runId);
-		const second = await createRun(t, 'second', first.threadId);
-		const request = { expectedTitle: 'Build a robot' };
-		await t.mutation(internal.threadTitles.apply, {
-			...request,
-			runId: first.runId,
-			title: 'Robot project'
-		});
-		await t.mutation(internal.threadTitles.apply, {
-			...request,
-			runId: second.runId,
-			title: 'Ignored follow-up title'
-		});
-		expect(await t.run((ctx) => ctx.db.get('threadRecords', first.threadId))).toMatchObject({
-			title: 'Robot project'
-		});
-		await finishTitle(t);
-	});
-
-	it('only lets the newest regeneration request apply its title', async () => {
-		const t = initConvexTest();
-		const alice = t.withIdentity({ subject: 'alice' });
-		const first = await createRun(t, 'first');
-		vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(titleResponse('Robot project')));
-		await finishTitle(t);
-		await alice.mutation(internal.threadTitles.requestRegeneration, { threadId: first.threadId });
-		const previous = await t.run((ctx) => ctx.db.get('threadRecords', first.threadId));
-		await alice.mutation(internal.threadTitles.requestRegeneration, { threadId: first.threadId });
-		const newest = await t.run((ctx) => ctx.db.get('threadRecords', first.threadId));
-
-		const part = await t.run((ctx) =>
-			ctx.db
-				.query('threadTranscriptParts')
-				.withIndex('by_threadId_and_number', (query) => query.eq('threadId', first.threadId))
-				.first()
-		);
-
-		await t.mutation(internal.threadTitles.apply, {
-			runId: first.runId,
-			expectedTitle: 'Robot project',
-			expectedRenameKey: previous!.titleRenameKey,
-			throughNumber: part!.number,
-			title: 'Older title'
-		});
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({ title: 'Robot project' });
-		await t.mutation(internal.threadTitles.apply, {
-			runId: first.runId,
-			expectedTitle: 'Robot project',
-			expectedRenameKey: newest!.titleRenameKey,
-			throughNumber: part!.number,
-			title: 'Newest title'
-		});
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({
-			title: 'Newest title'
-		});
-		await finishTitle(t);
-	});
-
-	it('leaves hidden prompts out of the title transcript', async () => {
-		const t = initConvexTest();
-		vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(titleResponse('Robot project')));
-		const first = await createRun(t, 'first');
-
-		const hidden = await t.run((ctx) =>
-			appendTranscriptPart(ctx, {
-				threadId: first.threadId,
-				sourceKey: 'hiddenPrompt:test:instructions',
-				kind: 'prompt',
-				runId: first.runId,
-				prompt: { text: '# Workspace instructions', imageUploads: [], hidden: 'instructions' },
-				work: { ranges: [] }
-			})
-		);
-
-		const transcript = await t.query(internal.threadTitles.readTranscript, {
+		const request = await alice.mutation(api.threadTitles.requestRegeneration, {
 			threadId: first.threadId,
-			throughNumber: hidden.part.number,
-			paginationOpts: { numItems: 10, cursor: null }
+			knownProviders
 		});
 
-		expect(transcript.entries).toEqual([{ kind: 'message', text: 'User:\nBuild a robot' }]);
-		await finishTitle(t);
-	});
-
-	it('requires ownership to regenerate a title', async () => {
-		const t = initConvexTest();
-		vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(titleResponse('Robot project')));
-		const first = await createRun(t, 'first');
-		await expect(
-			t.withIdentity({ subject: 'bob' }).action(api.threadTitles.regenerate, {
-				threadId: first.threadId
-			})
-		).rejects.toThrow();
-		await finishTitle(t);
-	});
-
-	it.each(['rename', 'disable'] as const)('preserves an in-flight %s choice', async (choice) => {
-		const t = initConvexTest();
-		const alice = t.withIdentity({ subject: 'alice' });
-		const first = await createRun(t, 'first');
-		vi.stubGlobal(
-			'fetch',
-			vi.fn<typeof fetch>().mockImplementation(async () => {
-				if (choice === 'rename') {
-					await alice.mutation(api.threads.rename, { threadId: first.threadId, title: 'My title' });
-				} else {
-					await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: false });
-				}
-
-				return titleResponse('Generated title');
-			})
+		expect(await t.action(api.threadTitles.conversation, grant(request))).toBe(
+			'User:\nBuild a robot\n\nAssistant:\nThe robot uses two motors.\n\nAssistant reasoning:\nChoosing motors\n\nUser:\nAdd obstacle avoidance'
 		);
-		await finishTitle(t);
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({
-			title: choice === 'rename' ? 'My title' : 'Build a robot'
-		});
 	});
-
-	it('retains the current title and active run when the title provider fails', async () => {
-		const t = initConvexTest();
-		const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.stubGlobal(
-			'fetch',
-			vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 503 }))
-		);
-		const first = await createRun(t, 'first');
-		await finishTitle(t);
-		expect(await t.run((ctx) => ctx.db.get('threadRecords', first.threadId))).toMatchObject({
-			title: 'Build a robot',
-			status: 'running'
-		});
-		expect(errorLog).toHaveBeenCalledOnce();
-	});
-
-	it('preserves a manual name restored while generation is pending', async () => {
-		const t = initConvexTest();
-		const alice = t.withIdentity({ subject: 'alice' });
-		const first = await createRun(t, 'first');
-		await alice.mutation(api.threads.rename, { threadId: first.threadId, title: 'My title' });
-		await finishRun(t, first.runId);
-		await createRun(t, 'second', first.threadId);
-		vi.stubGlobal(
-			'fetch',
-			vi.fn<typeof fetch>().mockImplementation(async () => {
-				await alice.mutation(api.threads.rename, {
-					threadId: first.threadId,
-					title: 'Other title'
-				});
-				await alice.mutation(api.threads.rename, { threadId: first.threadId, title: 'My title' });
-
-				return titleResponse('Generated title');
-			})
-		);
-		await alice.action(api.threadTitles.regenerate, { threadId: first.threadId });
-		await finishTitle(t);
-		expect(
-			await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-		).toMatchObject({ title: 'My title' });
-	});
-
-	it.each(['gateway error', 'timeout', 'empty title'])(
-		'reports manual generation failure: %s',
-		async (failure) => {
-			const t = initConvexTest();
-			const alice = t.withIdentity({ subject: 'alice' });
-			await alice.mutation(api.uiPreferences.setAutomaticThreadTitles, { enabled: false });
-			const first = await createRun(t, 'first');
-			vi.spyOn(console, 'error').mockImplementation(() => {});
-			const fetchMock = vi.fn<typeof fetch>();
-
-			if (failure === 'timeout') {
-				fetchMock.mockRejectedValue(new DOMException('Timed out', 'TimeoutError'));
-			} else {
-				fetchMock.mockResolvedValue(
-					failure === 'empty title' ? titleResponse('') : new Response('', { status: 503 })
-				);
-			}
-
-			vi.stubGlobal('fetch', fetchMock);
-			await expect(
-				alice.action(api.threadTitles.regenerate, { threadId: first.threadId })
-			).rejects.toThrow('Could not regenerate thread title. Try again.');
-			expect(
-				await alice.query(api.threads.getByThreadId, { threadId: first.threadId })
-			).toMatchObject({ title: 'Build a robot' });
-			await finishTitle(t);
-		}
-	);
 });
+
+function grant(request: { requestId: Id<'threadTitleRequests'>; secret: string }) {
+	return { requestId: request.requestId, secret: request.secret };
+}

@@ -225,6 +225,7 @@ async fn launch_agent_inner(
     let (service_hub, integrations, ready_integrations) =
         crate::service_hub::for_run(&host, &payload.user_id).await;
     let available_clis = host.available_clis(&ready_integrations);
+    let title_prompt = payload.prompt.clone();
     let request = RunAgentRequest {
         chatgpt_credentials: Some(host.chatgpt_credentials.for_user(payload.user_id.clone())),
         grok_credentials: Some(host.grok_credentials.for_user(payload.user_id.clone())),
@@ -307,6 +308,12 @@ async fn launch_agent_inner(
                 let run_id = run.run_id().to_string();
                 let thread_id = run.thread_id().to_string();
                 let user_id = run.user_id().to_string();
+                crate::thread_titles::spawn_automatic(
+                    &host,
+                    user_id.clone(),
+                    run_id.clone(),
+                    title_prompt,
+                );
                 let transcript_run = transcript_watchers.open_run(&user_id, &thread_id).await;
                 let wakatime = crate::wakatime::WakaTimeSession::start(
                     &transcript,

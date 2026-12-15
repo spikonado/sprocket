@@ -1,7 +1,8 @@
 import { action, internalQuery, type ActionCtx } from '@convex/_generated/server';
 import { api, internal } from '@convex/_generated/api';
-import { ConvexError, v, type ObjectType } from 'convex/values';
+import { ConvexError, v, type Infer, type ObjectType } from 'convex/values';
 import { getExecutionRun } from '@convex/lib/auth';
+import type { CompletionProvider } from '@convex/lib/validators';
 import { runAcceptsNewWork } from '@convex/lib/runLease';
 import { agentError } from '@convex/lib/agentErrors';
 import { getProviderHandoff } from '@convex/lib/contextHandoff';
@@ -310,64 +311,97 @@ function apiKeyNotConfiguredMessage(provider: ApiKeyProvider) {
 	return `${apiKeyProviders[provider].label} is no longer configured. Add an API key in Settings.`;
 }
 
+function apiKeyCredential(provider: ApiKeyProvider, apiKey: string | null) {
+	if (apiKey === null) {
+		throw new ConvexError({
+			code: 'PROVIDER_NOT_CONFIGURED',
+			message: apiKeyNotConfiguredMessage(provider)
+		});
+	}
+
+	return { apiKey };
+}
+
+function claudeCredential(token: string | null) {
+	if (token === null) {
+		throw new ConvexError({
+			code: 'PROVIDER_NOT_CONFIGURED',
+			message: 'Claude is no longer connected. Add a token in Settings.'
+		});
+	}
+
+	return { token };
+}
+
+async function vertexCredential(saved: string | null) {
+	const account = saved === null ? null : parseServiceAccount(saved);
+
+	if (!account) {
+		throw new ConvexError({
+			code: 'PROVIDER_NOT_CONFIGURED',
+			message: 'Google Vertex AI is no longer configured. Add a service account key in Settings.'
+		});
+	}
+
+	const token = await mintAccessToken(account);
+
+	if (!token) {
+		throw new ConvexError({
+			code: 'PROVIDER_NOT_CONFIGURED',
+			message: 'Google rejected the saved Vertex AI service account key. Add a new one in Settings.'
+		});
+	}
+
+	return { ...token, projectId: account.project_id };
+}
+
+const vApiKeyCredential = v.object({ apiKey: v.string() });
+
+const vClaudeCredential = v.object({ token: v.string() });
+
+const vVertexCredential = v.object({
+	token: v.string(),
+	expiresAt: v.number(),
+	projectId: v.string()
+});
+
+export const vUserCredential = v.union(vApiKeyCredential, vClaudeCredential, vVertexCredential);
+
+function isApiKeyProvider(provider: string): provider is ApiKeyProvider {
+	return apiKeyProviderIds.some((id) => id === provider);
+}
+
+/** For callers that already authorized `userId`, such as thread title requests. */
+export async function issueUserCredential(
+	provider: CompletionProvider,
+	userId: string
+): Promise<Infer<typeof vUserCredential>> {
+	const read = async (credential: CredentialProvider) =>
+		(await readVaultObject(await vaultName(credential, userId)))?.value ?? null;
+
+	if (provider === 'claude') return claudeCredential(await read(provider));
+
+	if (provider === 'vertex') return await vertexCredential(await read(provider));
+
+	if (isApiKeyProvider(provider)) return apiKeyCredential(provider, await read(provider));
+	throw new ConvexError(`${provider} credentials stay on the machine.`);
+}
+
 export const issueApiKey = action({
 	args: { ...runCredentialArgs, provider: vApiKeyProvider },
-	returns: v.object({ apiKey: v.string() }),
-	handler: async (ctx, { provider, ...args }) => {
-		const apiKey = await readRunCredential(ctx, args, provider);
-
-		if (apiKey === null) {
-			throw new ConvexError({
-				code: 'PROVIDER_NOT_CONFIGURED',
-				message: apiKeyNotConfiguredMessage(provider)
-			});
-		}
-
-		return { apiKey };
-	}
+	returns: vApiKeyCredential,
+	handler: async (ctx, { provider, ...args }) =>
+		apiKeyCredential(provider, await readRunCredential(ctx, args, provider))
 });
 
 export const issueClaudeCredential = action({
 	args: runCredentialArgs,
-	returns: v.object({ token: v.string() }),
-	handler: async (ctx, args) => {
-		const token = await readRunCredential(ctx, args, 'claude');
-
-		if (token === null) {
-			throw new ConvexError({
-				code: 'PROVIDER_NOT_CONFIGURED',
-				message: 'Claude is no longer connected. Add a token in Settings.'
-			});
-		}
-
-		return { token };
-	}
+	returns: vClaudeCredential,
+	handler: async (ctx, args) => claudeCredential(await readRunCredential(ctx, args, 'claude'))
 });
 
 export const issueVertexCredential = action({
 	args: runCredentialArgs,
-	returns: v.object({ token: v.string(), expiresAt: v.number(), projectId: v.string() }),
-	handler: async (ctx, args) => {
-		const saved = await readRunCredential(ctx, args, 'vertex');
-		const account = saved === null ? null : parseServiceAccount(saved);
-
-		if (!account) {
-			throw new ConvexError({
-				code: 'PROVIDER_NOT_CONFIGURED',
-				message: 'Google Vertex AI is no longer configured. Add a service account key in Settings.'
-			});
-		}
-
-		const token = await mintAccessToken(account);
-
-		if (!token) {
-			throw new ConvexError({
-				code: 'PROVIDER_NOT_CONFIGURED',
-				message:
-					'Google rejected the saved Vertex AI service account key. Add a new one in Settings.'
-			});
-		}
-
-		return { ...token, projectId: account.project_id };
-	}
+	returns: vVertexCredential,
+	handler: async (ctx, args) => await vertexCredential(await readRunCredential(ctx, args, 'vertex'))
 });

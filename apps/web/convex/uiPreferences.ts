@@ -4,7 +4,7 @@ import { v } from 'convex/values';
 import type { Doc } from '@convex/_generated/dataModel';
 import { getUserId } from '@convex/lib/auth';
 import { posthog } from '@convex/lib/analytics';
-import { getUiPreferences } from '@convex/lib/uiPreferences';
+import { getUiPreferences, vThreadTitleModel } from '@convex/lib/uiPreferences';
 import {
 	assertValidProviderOrder,
 	builtInProvider,
@@ -60,6 +60,16 @@ export const setSettleMergedThreads = mutation({
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		await savePreferences(ctx, { settleMergedThreads: args.enabled });
+
+		return null;
+	}
+});
+
+export const setThreadTitleModel = mutation({
+	args: { threadTitleModel: vThreadTitleModel },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		await savePreferences(ctx, { threadTitleModel: args.threadTitleModel });
 
 		return null;
 	}
