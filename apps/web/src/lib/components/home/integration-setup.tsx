@@ -385,7 +385,7 @@ export function useIntegrationSetup({
 
 export type IntegrationSetup = ReturnType<typeof useIntegrationSetup>;
 
-/** Starts Install once, for a server that was just added in the same click. */
+/** Starts Install once, for a server the user just added. */
 export function useInstallOnMount(setup: IntegrationSetup, installOnMount: boolean) {
 	const start = useEffectEvent(() => void setup.install());
 	const started = useRef(false);
