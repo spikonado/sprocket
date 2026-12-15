@@ -1,0 +1,19 @@
+{
+	"id": "polar",
+	"name": "Polar",
+	"description": "Manage Polar products, customers, subscriptions, and orders.",
+	"keywords": [
+		"polar",
+		"polar.sh",
+		"merchant of record",
+		"checkout",
+		"subscriptions",
+		"benefits",
+		"license keys",
+		"usage billing"
+	],
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.polar.sh/mcp/polar-mcp" },
+		{ "type": "skill", "name": "polar-integration" }
+	]
+}

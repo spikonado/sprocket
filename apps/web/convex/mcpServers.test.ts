@@ -154,6 +154,20 @@ describe('remote MCP servers', () => {
 		]);
 	});
 
+	it('refuses to add a server while it is down instead of saving it without sign-in', async () => {
+		stubVault(() => new Response(null, { status: 503 }));
+		const asUser = initConvexTest().withIdentity({ subject: USER });
+
+		await expect(
+			asUser.action(api.mcpServers.add, {
+				integrationId: 'custom:down',
+				name: 'Down',
+				url: SERVER_URL
+			})
+		).rejects.toThrow('unavailable right now');
+		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([]);
+	});
+
 	it('preserves shared enablement when removing remote MCP for a hybrid integration', async () => {
 		stubVault();
 		const t = initConvexTest();
@@ -209,12 +223,26 @@ describe('remote MCP servers', () => {
 		expect(dcrOnly.registrations()).toBe(1);
 
 		stubVault(oauthServer({}).handler);
-		await expect(startOAuth(t, 'none')).rejects.toMatchObject({
+
+		const clientRequired = {
 			data: {
 				code: 'client_required',
 				callbackUrl: `${SITE_URL}/oauth/mcp/callback`
 			}
-		});
+		};
+
+		await expect(startOAuth(t, 'none')).rejects.toMatchObject(clientRequired);
+
+		const refusing = oauthServer({ registration_endpoint: `${ISSUER}/register-refused` });
+		stubVault((url, init) =>
+			url.pathname === '/register-refused'
+				? Response.json({ error: 'invalid_client_metadata' }, { status: 400 })
+				: refusing.handler(url, init)
+		);
+
+		const fresh = initConvexTest();
+		await seedServer(fresh, 'dcr-refused');
+		await expect(startOAuth(fresh, 'dcr-refused')).rejects.toMatchObject(clientRequired);
 	});
 
 	it.each(['offline_access', 'offline.access'] as const)(

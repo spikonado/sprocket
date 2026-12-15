@@ -1,0 +1,19 @@
+{
+	"id": "dodo-payments",
+	"name": "Dodo Payments",
+	"description": "Manage Dodo Payments products, customers, subscriptions, and payments.",
+	"keywords": [
+		"dodo payments",
+		"dodopayments",
+		"merchant of record",
+		"checkout",
+		"subscriptions",
+		"license keys",
+		"usage billing",
+		"refunds"
+	],
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.dodopayments.com/mcp" },
+		{ "type": "skill", "name": "dodo-payments" }
+	]
+}

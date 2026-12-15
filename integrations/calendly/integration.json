@@ -1,0 +1,7 @@
+{
+	"id": "calendly",
+	"name": "Calendly",
+	"description": "Schedule meetings and manage Calendly event types and bookings.",
+	"keywords": ["calendly", "scheduling", "meetings", "bookings", "calendar", "availability"],
+	"components": [{ "type": "mcp", "url": "https://mcp.calendly.com/" }]
+}

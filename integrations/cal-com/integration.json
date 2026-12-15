@@ -1,0 +1,15 @@
+{
+	"id": "cal-com",
+	"name": "Cal.com",
+	"description": "Schedule meetings and manage Cal.com event types and bookings.",
+	"keywords": [
+		"cal.com",
+		"calcom",
+		"scheduling",
+		"meetings",
+		"bookings",
+		"calendar",
+		"availability"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.cal.com/mcp" }]
+}

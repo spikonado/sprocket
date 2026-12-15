@@ -451,7 +451,7 @@ async function registerSharedClient(
 	ctx: ActionCtx,
 	issuer: string,
 	registrationEndpoint: string
-): Promise<SelectedClient> {
+): Promise<SelectedClient | null> {
 	const existing: Doc<'mcpOAuthClients'> | null = await ctx.runQuery(
 		internal.mcpServers.getSharedClient,
 		{ issuer }
@@ -459,6 +459,8 @@ async function registerSharedClient(
 
 	if (existing) return sharedClient(existing);
 	const registered = await registerClient(registrationEndpoint);
+
+	if (!registered) return null;
 	let clientVaultName: string | undefined;
 
 	if (registered.clientSecret) {
@@ -534,7 +536,13 @@ async function selectClient(
 	}
 
 	if (authorizationServer.registration_endpoint) {
-		return await registerSharedClient(ctx, issuer, authorizationServer.registration_endpoint);
+		const registered = await registerSharedClient(
+			ctx,
+			issuer,
+			authorizationServer.registration_endpoint
+		);
+
+		if (registered) return registered;
 	}
 
 	throw new ConvexError({

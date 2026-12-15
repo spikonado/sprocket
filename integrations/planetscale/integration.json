@@ -1,0 +1,27 @@
+{
+	"id": "planetscale",
+	"name": "PlanetScale",
+	"description": "Manage PlanetScale databases, branches, and deploy requests.",
+	"keywords": [
+		"planetscale",
+		"pscale",
+		"mysql",
+		"postgres",
+		"vitess",
+		"databases",
+		"branches",
+		"deploy requests",
+		"query insights"
+	],
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.pscale.dev/mcp/planetscale" },
+		{ "type": "cli", "command": "pscale" },
+		{ "type": "skill", "name": "planetscale-pscale-cli-automation" },
+		{ "type": "skill", "name": "planetscale-mcp-agent-operating-model" }
+	],
+	"installer": "planetscale",
+	"login": {
+		"check": ["auth", "check"],
+		"steps": [["auth", "login", "--format", "json"]]
+	}
+}

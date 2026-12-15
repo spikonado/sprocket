@@ -38,6 +38,7 @@ jobs:
             "azure:Azure CLI" \
             "supabase:Supabase CLI" \
             "fly:Fly CLI" \
+            "planetscale:PlanetScale CLI" \
             "railway:Railway CLI" \
             "stripe:Stripe CLI" \
             "whatsapp:wacli"; do

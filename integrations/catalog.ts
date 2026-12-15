@@ -4,6 +4,8 @@ import atlassian from './atlassian/integration.json' with { type: 'json' };
 import aws from './aws/integration.json' with { type: 'json' };
 import azure from './azure/integration.json' with { type: 'json' };
 import blender from './blender/integration.json' with { type: 'json' };
+import calCom from './cal-com/integration.json' with { type: 'json' };
+import calendly from './calendly/integration.json' with { type: 'json' };
 import canva from './canva/integration.json' with { type: 'json' };
 import circleci from './circleci/integration.json' with { type: 'json' };
 import clerk from './clerk/integration.json' with { type: 'json' };
@@ -11,7 +13,9 @@ import cloudflare from './cloudflare/integration.json' with { type: 'json' };
 import composio from './composio/integration.json' with { type: 'json' };
 import contextDev from './context-dev/integration.json' with { type: 'json' };
 import convex from './convex/integration.json' with { type: 'json' };
+import datadog from './datadog/integration.json' with { type: 'json' };
 import digitalocean from './digitalocean/integration.json' with { type: 'json' };
+import dodoPayments from './dodo-payments/integration.json' with { type: 'json' };
 import elevenlabs from './elevenlabs/integration.json' with { type: 'json' };
 import exa from './exa/integration.json' with { type: 'json' };
 import executor from './executor/integration.json' with { type: 'json' };
@@ -25,13 +29,17 @@ import huggingface from './huggingface/integration.json' with { type: 'json' };
 import kicad from './kicad/integration.json' with { type: 'json' };
 import linear from './linear/integration.json' with { type: 'json' };
 import make from './make/integration.json' with { type: 'json' };
+import metaAds from './meta-ads/integration.json' with { type: 'json' };
 import mintlify from './mintlify/integration.json' with { type: 'json' };
 import monday from './monday/integration.json' with { type: 'json' };
 import monid from './monid/integration.json' with { type: 'json' };
 import neon from './neon/integration.json' with { type: 'json' };
+import netlify from './netlify/integration.json' with { type: 'json' };
 import newrelic from './newrelic/integration.json' with { type: 'json' };
 import notion from './notion/integration.json' with { type: 'json' };
 import paypal from './paypal/integration.json' with { type: 'json' };
+import planetscale from './planetscale/integration.json' with { type: 'json' };
+import polar from './polar/integration.json' with { type: 'json' };
 import posthog from './posthog/integration.json' with { type: 'json' };
 import postman from './postman/integration.json' with { type: 'json' };
 import railway from './railway/integration.json' with { type: 'json' };
@@ -46,6 +54,7 @@ import treg from './treg/integration.json' with { type: 'json' };
 import vercel from './vercel/integration.json' with { type: 'json' };
 import webflow from './webflow/integration.json' with { type: 'json' };
 import whatsapp from './whatsapp/integration.json' with { type: 'json' };
+import workos from './workos/integration.json' with { type: 'json' };
 import x from './x/integration.json' with { type: 'json' };
 import zapier from './zapier/integration.json' with { type: 'json' };
 
@@ -73,6 +82,8 @@ export const integrationCatalog = [
 	aws,
 	azure,
 	blender,
+	calCom,
+	calendly,
 	canva,
 	circleci,
 	clerk,
@@ -80,7 +91,9 @@ export const integrationCatalog = [
 	composio,
 	contextDev,
 	convex,
+	datadog,
 	digitalocean,
+	dodoPayments,
 	elevenlabs,
 	exa,
 	executor,
@@ -94,13 +107,17 @@ export const integrationCatalog = [
 	kicad,
 	linear,
 	make,
+	metaAds,
 	mintlify,
 	monday,
 	monid,
 	neon,
+	netlify,
 	newrelic,
 	notion,
 	paypal,
+	planetscale,
+	polar,
 	posthog,
 	postman,
 	railway,
@@ -115,6 +132,7 @@ export const integrationCatalog = [
 	vercel,
 	webflow,
 	whatsapp,
+	workos,
 	x,
 	zapier
 ] as readonly IntegrationPackage[];
