@@ -581,9 +581,13 @@ type ClientGuide = {
 	create: string;
 	console: { name: string; url: string };
 	steps: string[];
+	secret?: 'required';
 };
 
-/** Services that require the user's own public OAuth app, so the form asks for no client secret. */
+/**
+ * Services that require the user's own OAuth app. The form asks for a client secret only when the
+ * guide requires one, since public clients have none.
+ */
 const CLIENT_GUIDES = new Map<string, ClientGuide>([
 	[
 		'built-in:meta-ads',
@@ -595,6 +599,20 @@ const CLIENT_GUIDES = new Map<string, ClientGuide>([
 				'Under Facebook Login for Business, add the callback URL below as a valid OAuth redirect URI.',
 				'Paste its App ID below, then continue.'
 			]
+		}
+	],
+	[
+		'built-in:slack',
+		{
+			intro: 'Slack signs in through a Slack app that you create in your workspace.',
+			create: 'Create an app in',
+			console: { name: 'Slack app settings', url: 'https://api.slack.com/apps?new_app=1' },
+			steps: [
+				'Under Agents, turn on Slack Model Context Protocol (MCP) Server.',
+				'Under OAuth & Permissions, add the callback URL below as a redirect URL.',
+				'Copy the Client ID and Client Secret from Basic Information, paste them below, then continue.'
+			],
+			secret: 'required'
 		}
 	],
 	[
@@ -621,6 +639,7 @@ function ClientForm({
 	const [clientId, setClientId] = useState('');
 	const [clientSecret, setClientSecret] = useState('');
 	const guide = CLIENT_GUIDES.get(setup.target.integrationId);
+	const secret = guide ? (guide.secret ?? 'none') : 'optional';
 
 	return (
 		<form
@@ -675,14 +694,15 @@ function ClientForm({
 					autoComplete="off"
 				/>
 			</label>
-			{!guide && (
+			{secret !== 'none' && (
 				<label className="block space-y-1.5 text-[12px]">
-					<span>Client secret (optional)</span>
+					<span>{secret === 'required' ? 'Client secret' : 'Client secret (optional)'}</span>
 					<input
 						className={inputClass}
 						type="password"
 						value={clientSecret}
 						onChange={(event) => setClientSecret(event.currentTarget.value)}
+						required={secret === 'required'}
 						autoComplete="off"
 					/>
 				</label>

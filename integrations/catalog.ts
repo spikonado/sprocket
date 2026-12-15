@@ -46,6 +46,7 @@ import railway from './railway/integration.json' with { type: 'json' };
 import resend from './resend/integration.json' with { type: 'json' };
 import sanity from './sanity/integration.json' with { type: 'json' };
 import sentry from './sentry/integration.json' with { type: 'json' };
+import slack from './slack/integration.json' with { type: 'json' };
 import solidcraft from './solidcraft/integration.json' with { type: 'json' };
 import statsig from './statsig/integration.json' with { type: 'json' };
 import stripe from './stripe/integration.json' with { type: 'json' };
@@ -124,6 +125,7 @@ export const integrationCatalog = [
 	resend,
 	sanity,
 	sentry,
+	slack,
 	solidcraft,
 	statsig,
 	stripe,
