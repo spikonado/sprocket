@@ -15,6 +15,9 @@ use tokio::sync::Mutex;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const LOCK_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+/// A child process holds a copy of our lease's lock between its fork and exec, so a lease we
+/// just dropped can look held for a moment.
+const RELEASED_LEASE_GRACE: Duration = Duration::from_secs(1);
 pub(crate) const INSTALL_LOCK: &str = "install.lock";
 pub(crate) const LEASE_LOCK: &str = "in-use.lock";
 const TOMBSTONE_SUFFIX: &str = ".removing";
@@ -585,22 +588,29 @@ fn remove_version_with_policy(
     strict: bool,
 ) -> std::io::Result<()> {
     let mut locks = Vec::new();
+    let deadline = std::time::Instant::now() + RELEASED_LEASE_GRACE;
     for lock in [INSTALL_LOCK, LEASE_LOCK] {
         let file = open_lock_file(&path.join(lock))?;
-        match file.try_lock() {
-            Ok(()) => locks.push(file),
-            Err(std::fs::TryLockError::WouldBlock) => {
-                if strict {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::WouldBlock,
-                        format!("{} is still in use", path.display()),
-                    ));
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    if !strict {
+                        tracing::info!("Keeping {} while it is in use", path.display());
+                        return Ok(());
+                    }
+                    if std::time::Instant::now() >= deadline {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::WouldBlock,
+                            format!("{} is still in use", path.display()),
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
                 }
-                tracing::info!("Keeping {} while it is in use", path.display());
-                return Ok(());
+                Err(std::fs::TryLockError::Error(error)) => return Err(error),
             }
-            Err(std::fs::TryLockError::Error(error)) => return Err(error),
         }
+        locks.push(file);
     }
     // Windows refuses the rename while files inside are open, including running
     // executables and our own locks; on Unix, running processes keep their unlinked files.
