@@ -95,7 +95,7 @@ impl GitHubIntegration {
         self.sign_ins.start(
             host,
             vec![args.into()],
-            |args| Ok(gh_command(&args.iter().map(String::as_str).collect::<Vec<_>>())),
+            |args| Ok(gh_command(args)),
             LoginPrompt::Link,
             None,
             move |result| async move {

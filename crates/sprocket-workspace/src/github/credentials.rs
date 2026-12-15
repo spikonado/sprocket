@@ -122,7 +122,7 @@ async fn gh_auth_token(host: &str) -> Option<String> {
 
 /// Runs the pinned `gh` without prompts or the environment's tokens; callers that read
 /// stderr pipe it themselves.
-pub fn gh_command(args: &[&str]) -> Command {
+pub fn gh_command(args: &[impl AsRef<OsStr>]) -> Command {
     let program = PINNED_GH
         .get()
         .filter(|executable| executable.is_file())

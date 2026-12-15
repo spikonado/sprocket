@@ -79,9 +79,10 @@ struct Session {
     task: tokio::task::JoinHandle<()>,
 }
 
-/// Runs CLI logins that print a URL and often a code, such as `gh auth login --web`, or QR
-/// codes to scan, so the user can finish them from any device. A login can take several
-/// commands in sequence, and can take an authorization code the user pastes back.
+/// Runs CLI logins that print a URL and often a code, such as `gh auth login --web`, QR codes
+/// to scan, or a slash command to send, so the user can finish them from any device. A login
+/// can take several commands in sequence, and can take an authorization code the user pastes
+/// back.
 #[derive(Default)]
 pub struct DeviceSignIns {
     sessions: Mutex<HashMap<String, Session>>,
@@ -166,7 +167,7 @@ impl DeviceSignIns {
         let code = code.trim();
         anyhow::ensure!(
             !code.is_empty() && !code.chars().any(char::is_control),
-            "Enter the code from the sign-in page."
+            "Enter the sign-in code."
         );
         self.lock()
             .get(key)
