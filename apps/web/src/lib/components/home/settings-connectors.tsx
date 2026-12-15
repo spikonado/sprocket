@@ -48,7 +48,7 @@ type Selection =
 	| { type: 'builtin'; entry: IntegrationPackage }
 	| { type: 'custom' }
 	| { type: 'local'; connector: McpConnector }
-	| { type: 'remote'; integrationId: string; installWindow?: Window | null };
+	| { type: 'remote'; integrationId: string; installOnMount?: boolean };
 
 const preferredIntegrations = ['GitHub', 'Blender', 'Godot', 'KiCad', 'SolidCraft'];
 
@@ -427,7 +427,7 @@ function ConnectorDetail({
 					localApi={localApi}
 					integrationId={selection.integrationId}
 					enablement={enablement}
-					installWindow={selection.installWindow}
+					installOnMount={selection.installOnMount}
 				/>
 			);
 		case 'custom':
@@ -435,11 +435,11 @@ function ConnectorDetail({
 				<CustomConnectorForm
 					userId={userId}
 					localApi={localApi}
-					onAdded={(added, installWindow) =>
+					onAdded={(added) =>
 						onSelect(
 							added.type === 'local'
 								? { type: 'local', connector: added.connector }
-								: { type: 'remote', integrationId: added.integrationId, installWindow }
+								: { type: 'remote', integrationId: added.integrationId, installOnMount: true }
 						)
 					}
 				/>

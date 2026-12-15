@@ -19,12 +19,10 @@ import {
 import { caughtMessage, usePolledStatus } from './use-connectors';
 import {
 	IntegrationSetupAction,
-	openInstallWindow,
 	useInstallOnMount,
 	useIntegrationSetup
 } from './integration-setup';
 import {
-	isRemoteMcpUrl,
 	remoteMcpConnector,
 	useAddMcpConnector,
 	type AddedConnector,
@@ -146,17 +144,17 @@ function RemoteServerPanel({
 	remote,
 	onConnected,
 	enablement,
-	installWindow
+	installOnMount = false
 }: {
 	userId: string;
 	localApi: McpApi | null;
 	remote: RemoteMcpServer;
 	onConnected?: () => void;
 	enablement?: ReactNode;
-	installWindow?: Window | null;
+	installOnMount?: boolean;
 }) {
 	const setup = useRemoteServerSetup(userId, remote);
-	useInstallOnMount(setup, installWindow);
+	useInstallOnMount(setup, installOnMount);
 	useOnConnected(setup.installed, onConnected);
 
 	return (
@@ -456,7 +454,7 @@ export function CustomConnectorForm({
 }: {
 	userId: string;
 	localApi: McpApi | null;
-	onAdded: (added: AddedConnector, installWindow?: Window | null) => void;
+	onAdded: (added: AddedConnector) => void;
 }) {
 	const addConnector = useAddMcpConnector(userId, localApi);
 	const [type, setType] = useState<'stdio' | 'http'>(localApi ? 'stdio' : 'http');
@@ -473,27 +471,23 @@ export function CustomConnectorForm({
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
-		const installWindow = remoteUrl(type === 'http' ? url : null) ? openInstallWindow() : undefined;
 
 		void act('add', async () => {
-			const added = await closingOnFailure(
-				installWindow,
-				addConnector({
-					id,
-					name: name.trim(),
-					transport:
-						type === 'stdio'
-							? {
-									type,
-									command: command.trim(),
-									args: args.split('\n').filter((arg) => arg.trim()),
-									env: secretRecord(secrets)
-								}
-							: { type, url: url.trim(), headers: secretRecord(secrets) }
-				})
-			);
+			const added = await addConnector({
+				id,
+				name: name.trim(),
+				transport:
+					type === 'stdio'
+						? {
+								type,
+								command: command.trim(),
+								args: args.split('\n').filter((arg) => arg.trim()),
+								env: secretRecord(secrets)
+							}
+						: { type, url: url.trim(), headers: secretRecord(secrets) }
+			});
 
-			onAdded(added, installWindow);
+			onAdded(added);
 			setName('');
 			setEditedId(null);
 			setCommand('');
@@ -665,7 +659,6 @@ export function RequestedConnectorSetup({
 	const addConnector = useAddMcpConnector(userId, localApi);
 	const remoteServers = useQuery(api.mcpServers.listMine, connector.type === 'http' ? {} : 'skip');
 	const [addedConnector, setAddedConnector] = useState<AddedConnector | null>(null);
-	const [installWindow, setInstallWindow] = useState<Window | null>();
 	const addedRemoteId = addedConnector?.type === 'remote' ? addedConnector.integrationId : null;
 	const requestedUrl = connector.type === 'http' ? normalizedMcpUrl(connector.url) : null;
 
@@ -681,7 +674,6 @@ export function RequestedConnectorSetup({
 	if (sawAdded && remoteServers !== undefined && !remote) {
 		setSawAdded(false);
 		setAddedConnector(null);
-		setInstallWindow(undefined);
 	}
 
 	const names = secretNames(connector);
@@ -696,14 +688,9 @@ export function RequestedConnectorSetup({
 		event.preventDefault();
 		const secrets = Object.fromEntries(names.map((name) => [name, values[name] ?? '']));
 
-		const opened = remoteUrl(connector.type === 'http' ? connector.url : null)
-			? openInstallWindow()
-			: undefined;
-
 		void act('add', async () => {
-			const added = await closingOnFailure(
-				opened,
-				addConnector({
+			setAddedConnector(
+				await addConnector({
 					id,
 					name: connector.name,
 					transport:
@@ -712,9 +699,6 @@ export function RequestedConnectorSetup({
 							: { type: 'http', url: connector.url, headers: secrets }
 				})
 			);
-
-			setAddedConnector(added);
-			setInstallWindow(opened);
 		});
 	}
 
@@ -725,7 +709,7 @@ export function RequestedConnectorSetup({
 				localApi={localApi}
 				remote={remote}
 				onConnected={onConnected}
-				installWindow={installWindow}
+				installOnMount={addedRemoteId !== null}
 			/>
 		);
 	}
@@ -793,14 +777,14 @@ export function RemoteConnectorSetup({
 	integrationId,
 	onConnected,
 	enablement,
-	installWindow
+	installOnMount = false
 }: {
 	userId: string;
 	localApi: McpApi | null;
 	integrationId: string;
 	onConnected?: () => void;
 	enablement?: ReactNode;
-	installWindow?: Window | null;
+	installOnMount?: boolean;
 }) {
 	const servers = useQuery(api.mcpServers.listMine, {});
 	const remote = servers?.find((server) => server.integrationId === integrationId);
@@ -822,27 +806,9 @@ export function RemoteConnectorSetup({
 			remote={remote}
 			onConnected={onConnected}
 			enablement={enablement}
-			installWindow={installWindow}
+			installOnMount={installOnMount}
 		/>
 	);
-}
-
-async function closingOnFailure<T>(opened: Window | null | undefined, adding: Promise<T>) {
-	try {
-		return await adding;
-	} catch (caught) {
-		opened?.close();
-		throw caught;
-	}
-}
-
-/** Whether a URL the user entered reaches a remote server, which may need a sign-in window. */
-function remoteUrl(url: string | null) {
-	try {
-		return url !== null && isRemoteMcpUrl(url.trim());
-	} catch {
-		return false;
-	}
 }
 
 function IntegrationIdField({

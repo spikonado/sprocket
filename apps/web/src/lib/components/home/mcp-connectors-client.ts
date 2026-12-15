@@ -72,7 +72,7 @@ export function remoteMcpConnector(server: RemoteMcpServer): McpConnector {
 	};
 }
 
-export function isRemoteMcpUrl(value: string): boolean {
+function isRemoteMcpUrl(value: string): boolean {
 	const url = new URL(value);
 
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {

@@ -113,34 +113,20 @@ function pause(ms: number, signal: AbortSignal) {
 	});
 }
 
-/** Opens the window a sign-in will use, during the click that adds a remote server. */
-export function openInstallWindow() {
-	return window.sprocketDesktopBridge ? null : window.open('about:blank', '_blank');
-}
-
 /**
- * Opens provider sign-in pages. Browsers only allow a new window during the click, so Install
- * opens a blank one first and points it at each sign-in URL as the setup reaches it.
+ * Opens each provider sign-in page once. Browsers block new windows once the Install click is
+ * stale, so the status panel also links the page.
  */
-function signInBrowser(preopened: Window | null | undefined) {
-	const opened = preopened === undefined ? openInstallWindow() : preopened;
+function signInOpener() {
 	let shown: string | null = null;
 
-	if (opened) opened.opener = null;
+	return (url: string) => {
+		if (shown === url) return;
+		shown = url;
+		const bridge = window.sprocketDesktopBridge;
 
-	return {
-		show(url: string) {
-			if (shown === url) return;
-			shown = url;
-			const bridge = window.sprocketDesktopBridge;
-
-			if (bridge) void bridge.openExternal(url);
-			else if (opened && !opened.closed) opened.location.replace(url);
-		},
-		/** Closes the blank window when no sign-in page needed it. */
-		closeUnused() {
-			if (!shown) opened?.close();
-		}
+		if (bridge) void bridge.openExternal(url);
+		else if (navigator.userActivation?.isActive !== false) window.open(url, '_blank', 'noopener');
 	};
 }
 
@@ -194,7 +180,7 @@ export function useIntegrationSetup({
 
 	async function installSoftware(
 		id: string,
-		browser: ReturnType<typeof signInBrowser>,
+		openSignIn: (url: string) => void,
 		signal: AbortSignal
 	) {
 		const api = requireLocalApi();
@@ -204,9 +190,7 @@ export function useIntegrationSetup({
 			onBundle(status);
 
 			if (status.state === 'signingIn' && status.prompt?.kind === 'link') {
-				browser.show(status.prompt.url);
-			} else if (status.state === 'signingIn' && status.prompt?.kind === 'qr') {
-				browser.closeUnused();
+				openSignIn(status.prompt.url);
 			}
 
 			if (status.state !== 'installing' && status.state !== 'signingIn') break;
@@ -218,7 +202,7 @@ export function useIntegrationSetup({
 	}
 
 	async function connectServer(
-		browser: ReturnType<typeof signInBrowser>,
+		openSignIn: (url: string) => void,
 		signal: AbortSignal,
 		client?: OAuthClient
 	) {
@@ -268,7 +252,7 @@ export function useIntegrationSetup({
 			throw new Canceled();
 		}
 
-		browser.show(authorizationUrl);
+		openSignIn(authorizationUrl);
 		update({ step: { step: 'authorizing', url: authorizationUrl } });
 
 		let finished: RemoteMcpServer | undefined | 'timeout';
@@ -303,11 +287,11 @@ export function useIntegrationSetup({
 		if (target.remote) await removeServer({ integrationId });
 	}
 
-	async function install(options: { window?: Window | null; client?: OAuthClient } = {}) {
+	async function install(options: { client?: OAuthClient } = {}) {
 		if (setups.running.has(key)) return;
 		const controller = new AbortController();
 		setups.running.set(key, controller);
-		const browser = signInBrowser(options.window);
+		const openSignIn = signInOpener();
 
 		// A retry with an OAuth client keeps its form, so a rejected client can be corrected.
 		if (options.client) update({ error: null });
@@ -316,9 +300,11 @@ export function useIntegrationSetup({
 		try {
 			await setEnabled({ id: integrationId, enabled: true });
 
-			if (softwareId && !(await installSoftware(softwareId, browser, controller.signal))) return;
+			if (softwareId && !(await installSoftware(softwareId, openSignIn, controller.signal))) {
+				return;
+			}
 
-			if (target.remote) await connectServer(browser, controller.signal, options.client);
+			if (target.remote) await connectServer(openSignIn, controller.signal, options.client);
 		} catch (caught) {
 			if (caught instanceof Canceled) return;
 
@@ -335,7 +321,6 @@ export function useIntegrationSetup({
 				update({ error: caughtMessage.parse(cleanup) || `Couldn’t uninstall ${target.name}.` });
 			}
 		} finally {
-			browser.closeUnused();
 			setups.running.delete(key);
 			const current = setups.progress.get(key)?.step;
 
@@ -400,16 +385,16 @@ export function useIntegrationSetup({
 
 export type IntegrationSetup = ReturnType<typeof useIntegrationSetup>;
 
-/** Starts Install once, for a server that was just added in the same click. */
-export function useInstallOnMount(setup: IntegrationSetup, window: Window | null | undefined) {
-	const start = useEffectEvent(() => void setup.install({ window }));
+/** Starts Install once, for a server the user just added. */
+export function useInstallOnMount(setup: IntegrationSetup, installOnMount: boolean) {
+	const start = useEffectEvent(() => void setup.install());
 	const started = useRef(false);
 
 	useEffect(() => {
-		if (window === undefined || started.current) return;
+		if (!installOnMount || started.current) return;
 		started.current = true;
 		start();
-	}, [window]);
+	}, [installOnMount]);
 }
 
 /** Install or Uninstall, after the account switch once the integration is installed. */
