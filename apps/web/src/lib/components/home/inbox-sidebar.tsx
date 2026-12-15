@@ -131,6 +131,15 @@ function useSectionToggle(
 		resizeSection(pending.section, pending.from, pending.section.offsetHeight);
 	}, [openSections]);
 
+	useEffect(() => {
+		const animations = closing.current;
+
+		// A collapse that outlives the sidebar would commit a stale snapshot of every section.
+		return () => {
+			for (const animation of animations.values()) animation.cancel();
+		};
+	}, []);
+
 	return (state: InboxState) => {
 		if (state === 'unsettled') return;
 
