@@ -61,7 +61,17 @@ fn every_failed_provider_is_shown() {
         }})
         .to_string(),
     );
+    let chatgpt_outage = || {
+        anyhow::Error::new(rig::ProviderError::ProviderResponse(
+            rig::ProviderResponseError::new(
+                http::StatusCode::BAD_REQUEST,
+                r#"{"error":{"message":"Bad Request"}}"#,
+            ),
+        ))
+    };
     let error = super::user_facing_error(super::provider_failures(vec![
+        (CompletionProvider::Chatgpt, chatgpt_outage()),
+        (CompletionProvider::Chatgpt, chatgpt_outage()),
         (CompletionProvider::Spikonado, anyhow::Error::new(capacity)),
         (
             CompletionProvider::Openai,
@@ -70,7 +80,7 @@ fn every_failed_provider_is_shown() {
     ]));
     assert_eq!(
         error.to_string(),
-        "Every provider failed.\nSpikonado: We are currently at capacity, please try again later.\nOpenAI API: Incorrect API key provided."
+        "Every provider failed.\nChatGPT Subscription is temporarily unavailable. Try again in a moment, or switch to another provider.\nSpikonado: We are currently at capacity, please try again later.\nOpenAI API: Incorrect API key provided."
     );
 }
 

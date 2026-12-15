@@ -111,8 +111,20 @@ impl ProviderFailures {
 impl std::fmt::Display for ProviderFailures {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Every provider failed.")?;
+        // Connected ChatGPT subscriptions often fail the same way, so each line shows once.
+        let mut lines = Vec::with_capacity(self.0.len());
         for (provider, error) in &self.0 {
-            write!(f, "\n{}: {error}", provider.label())?;
+            let label = provider.label();
+            let message = error.to_string();
+            let line = if message.starts_with(label) {
+                message
+            } else {
+                format!("{label}: {message}")
+            };
+            if !lines.contains(&line) {
+                write!(f, "\n{line}")?;
+                lines.push(line);
+            }
         }
         Ok(())
     }

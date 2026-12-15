@@ -438,6 +438,24 @@ fn user_facing_error_formats_cleanly_redacts_keys_and_is_idempotent() {
         "ChatGPT Subscription: Your session has expired. Update your credentials in Settings > Providers."
     );
 
+    // ChatGPT's outage reply names nothing it rejected, so it isn't reported as Sprocket's bug.
+    let outage = response(
+        Some(StatusCode::BAD_REQUEST),
+        "ChatGPT inference returned HTTP 400 Bad Request. error.message=\"Bad Request\" request_id=\"req-1\"",
+    );
+    assert!(!classify_response(&outage).unwrap().is_sprocket_fault());
+    let formatted = user_facing_error(
+        Some(CompletionProvider::Chatgpt),
+        true,
+        anyhow::Error::new(PromptError::Provider(ProviderError::ProviderResponse(
+            outage,
+        ))),
+    );
+    assert_eq!(
+        formatted.to_string(),
+        "ChatGPT Subscription is temporarily unavailable. Try again in a moment, or switch to another provider."
+    );
+
     // A saved connection that can't authorize yet reaches the user verbatim, as an auth state.
     let unavailable = PromptError::Provider(ProviderError::ProviderResponse(response(
         Some(StatusCode::UNAUTHORIZED),
