@@ -153,6 +153,7 @@ it.each([
 			])
 		);
 		expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeTruthy();
+		expect(setEnabled).toHaveBeenCalledWith({ id: 'custom:team-linear', enabled: true });
 	} else {
 		await waitFor(() =>
 			expect(addLocal).toHaveBeenCalledWith('user-a', {
@@ -166,9 +167,8 @@ it.each([
 			})
 		);
 		expect(addRemote).not.toHaveBeenCalled();
+		expect(setEnabled).not.toHaveBeenCalled();
 	}
-
-	expect(setEnabled).not.toHaveBeenCalled();
 });
 
 it('removes remote connections through Convex and local integrations from this computer', async () => {
@@ -360,24 +360,24 @@ it('asks for an OAuth client and answers a remote request only after authorizati
 	expect(onConnected).toHaveBeenCalledTimes(1);
 });
 
-it('opens a browser popup before starting OAuth and follows the returned authorization URL', async () => {
+it('opens only the authorization URL in a new tab', async () => {
 	const convex = client([remoteServer()]);
-	const replace = vi.fn();
-	const close = vi.fn();
-	const loginWindow = { location: { replace }, close, opener: window };
 	vi.stubGlobal('sprocketDesktopBridge', undefined);
-	const open = vi.fn(() => loginWindow);
+	const open = vi.fn(() => null);
 	vi.stubGlobal('open', open);
-	convex.handleAction(api.mcpServers.startOAuth, async () => {
-		expect(open).toHaveBeenCalledWith('about:blank', '_blank');
-		expect(loginWindow.opener).toBeNull();
-
-		return { authorizationUrl: 'https://auth.linear.test/authorize' };
-	});
+	convex.handleAction(api.mcpServers.startOAuth, async () => ({
+		authorizationUrl: 'https://auth.linear.test/authorize'
+	}));
 	renderConnectors(convex, null);
 	openConnector('Linear');
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://auth.linear.test/authorize'));
+	await waitFor(() =>
+		expect(open).toHaveBeenCalledExactlyOnceWith(
+			'https://auth.linear.test/authorize',
+			'_blank',
+			'noopener'
+		)
+	);
 	expect(screen.getByText(/Finish signing in to Linear in your browser/)).toBeTruthy();
 });
 
@@ -712,18 +712,10 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 		url: entry.url
 	});
 
-	const replace = vi.fn();
-	const close = vi.fn();
-	const open = vi.fn(() => ({ location: { replace }, close, opener: window }));
+	const open = vi.fn(() => null);
 	vi.stubGlobal('open', open);
 	vi.stubGlobal('sprocketDesktopBridge', undefined);
-
-	const addRemote = vi.fn(async () => {
-		expect(open).toHaveBeenCalledWith('about:blank', '_blank');
-
-		return null;
-	});
-
+	const addRemote = vi.fn(async () => null);
 	convex.handleAction(api.mcpServers.add, addRemote);
 
 	const startOAuth = vi
@@ -759,7 +751,9 @@ it('connects a catalog entry in one click and keeps OAuth client input after the
 	expect(screen.getAllByText(entry.name)).toHaveLength(1);
 	fireEvent.change(screen.getByLabelText('Client ID'), { target: { value: 'my-client' } });
 	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://auth.linear.test/authorize'));
+	await waitFor(() =>
+		expect(open).toHaveBeenCalledWith('https://auth.linear.test/authorize', '_blank', 'noopener')
+	);
 	expect(addRemote).toHaveBeenCalledTimes(1);
 
 	await act(async () =>
@@ -811,11 +805,8 @@ it('connects X with a Native App client ID and no client secret', async () => {
 		.mockResolvedValue({ authorizationUrl: 'https://x.com/i/oauth2/authorize' });
 
 	convex.handleAction(api.mcpServers.startOAuth, startOAuth);
-	const replace = vi.fn();
-	vi.stubGlobal(
-		'open',
-		vi.fn(() => ({ location: { replace }, close: vi.fn(), opener: window }))
-	);
+	const open = vi.fn(() => null);
+	vi.stubGlobal('open', open);
 	vi.stubGlobal('sprocketDesktopBridge', undefined);
 
 	renderConnectors(convex, null);
@@ -845,7 +836,9 @@ it('connects X with a Native App client ID and no client secret', async () => {
 	expect(screen.getByLabelText('Client ID')).toHaveProperty('value', ' my-x-client ');
 	expect(screen.getByText('https://sprocket-test.convex.site/oauth/mcp/callback')).toBeTruthy();
 	fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-	await waitFor(() => expect(replace).toHaveBeenCalledWith('https://x.com/i/oauth2/authorize'));
+	await waitFor(() =>
+		expect(open).toHaveBeenCalledWith('https://x.com/i/oauth2/authorize', '_blank', 'noopener')
+	);
 	expect(startOAuth).toHaveBeenLastCalledWith({
 		integrationId: entry.integrationId,
 		client: { clientId: 'my-x-client', clientSecret: undefined }
