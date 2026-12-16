@@ -1,0 +1,17 @@
+{
+	"id": "slack",
+	"name": "Slack",
+	"description": "Search, read, and send Slack messages, and manage canvases, lists, and to-dos.",
+	"keywords": [
+		"slack",
+		"messages",
+		"channels",
+		"threads",
+		"dms",
+		"canvases",
+		"lists",
+		"to-dos",
+		"search"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.slack.com/mcp" }]
+}
