@@ -501,7 +501,10 @@ describe('provider credentials', () => {
 			stubVaultFetch(vault);
 			const vaultFetch = vi.mocked(fetch);
 			vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-				if (!String(input).includes('.azure.com')) return vaultFetch(input, init);
+				if (!new URL(String(input)).hostname.endsWith('.openai.azure.com')) {
+					return vaultFetch(input, init);
+				}
+
 				validations.push({ url: String(input), apiKey: new Headers(init?.headers).get('api-key') });
 
 				return new Response('{}', { status });
