@@ -354,13 +354,20 @@ export const saveAzure = action({
 		if (!resource) throw new ConvexError('Enter your Azure resource name or endpoint.');
 		const deployments = azureDeployments(args.deployments);
 		const existing = await readVaultObject(name);
-		const apiKey = args.apiKey?.trim() || parseAzureCredential(existing?.value ?? null)?.apiKey;
+		const saved = parseAzureCredential(existing?.value ?? null);
+		const newKey = args.apiKey?.trim();
+
+		if (!newKey && saved && saved.resource !== resource) {
+			throw new ConvexError('Enter the API key for the new Azure resource.');
+		}
+
+		const apiKey = newKey || saved?.apiKey;
 
 		if (!apiKey || apiKey.length > 512) throw new ConvexError('Enter a valid Azure API key.');
 		await validateAzureKey(resource, apiKey);
 		await storeVaultObject(name, JSON.stringify({ apiKey, resource, deployments }), existing);
 
-		if (args.apiKey?.trim()) {
+		if (newKey) {
 			await ctx.runMutation(api.uiPreferences.enableProvider, { provider: 'azure' });
 		}
 

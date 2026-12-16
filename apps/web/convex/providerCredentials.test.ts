@@ -540,6 +540,9 @@ describe('provider credentials', () => {
 			resource: 'contoso.services.ai.azure.com',
 			deployments: [{ model: 'claude-opus-5-5', deployment: 'opus' }]
 		});
+		await expect(
+			asUser.action(api.providerCredentials.saveAzure, { resource: 'fabrikam', deployments: [] })
+		).rejects.toThrow('Enter the API key for the new Azure resource.');
 		expect(validations.slice(-2)).toEqual([
 			{ url: 'https://contoso.openai.azure.com/openai/v1/models', apiKey: 'azure-key' },
 			{ url: 'https://contoso.openai.azure.com/openai/v1/models', apiKey: 'azure-key' }
