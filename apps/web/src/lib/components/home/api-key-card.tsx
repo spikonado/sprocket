@@ -30,7 +30,7 @@ export const apiKeyProviders: readonly ApiKeyProvider[] = (
 type ProviderConfiguration = FunctionReturnType<typeof api.providerCredentials.getMyConfiguration>;
 
 export function providerConfigKey(
-	provider: ApiKeyProvider | 'claude'
+	provider: ApiKeyProvider | 'claude' | 'azure'
 ): keyof ProviderConfiguration {
 	return provider === 'opencode-go' ? 'opencodeGo' : provider;
 }

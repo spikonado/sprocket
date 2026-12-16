@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CompletionProvider } from '@convex/lib/validators';
+import { completionProviderIds, type CompletionProvider } from '@convex/lib/validators';
 import { completionProviderLabels } from './providers';
 
 export type RunErrorCategory =
@@ -57,26 +57,8 @@ type ExtractedJsonError = {
 	code?: string;
 };
 
-const completionProviders: readonly CompletionProvider[] = [
-	'spikonado',
-	'openai',
-	'chatgpt',
-	'grok',
-	'claude',
-	'anthropic',
-	'vercel',
-	'openrouter',
-	'opencode',
-	'opencode-go',
-	'muse',
-	'morph',
-	'google',
-	'xai',
-	'vertex'
-];
-
 const labelToProvider = new Map<string, CompletionProvider>(
-	completionProviders.map((provider) => [
+	completionProviderIds.map((provider) => [
 		completionProviderLabels[provider].toLowerCase(),
 		provider
 	])

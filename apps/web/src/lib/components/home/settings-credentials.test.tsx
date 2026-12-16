@@ -217,6 +217,8 @@ function mount(
 				userId="user-a"
 				localApi={localApi}
 				apiKeysSaved={apiKeysSaved}
+				azureSaved={false}
+				models={[]}
 				claudeTokenSaved={claudeTokenSaved}
 				claudeCodeStatus={claudeStatus}
 				claudeCodeStatusError={null}
@@ -1092,6 +1094,8 @@ it('starts a fresh login after the signed-in user changes', async () => {
 				userId={userId}
 				localApi={localApi}
 				apiKeysSaved={noApiKeysSaved}
+				azureSaved={false}
+				models={[]}
 				claudeTokenSaved={false}
 				claudeCodeStatus={claudeCodeFixture()}
 				claudeCodeStatusError={null}

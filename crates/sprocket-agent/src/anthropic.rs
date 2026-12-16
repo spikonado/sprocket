@@ -15,18 +15,12 @@ const ROOT_COMBINATORS: [&str; 3] = ["anyOf", "oneOf", "allOf"];
 const VERTEX_ANTHROPIC_VERSION: &str = "vertex-2023-10-16";
 
 pub(crate) fn messages_model(
-    api_key: String,
+    config: AnthropicConfig,
     model: &str,
     instructions: &str,
     cache_write_ttl: Option<&str>,
 ) -> DynModel<Completion> {
-    let wire = claude_messages(
-        AnthropicConfig::new(api_key),
-        model,
-        instructions,
-        cache_write_ttl,
-        None,
-    );
+    let wire = claude_messages(config, model, instructions, cache_write_ttl, None);
     Model::new(wire, rig::rig_reqwest::shared()).erase()
 }
 

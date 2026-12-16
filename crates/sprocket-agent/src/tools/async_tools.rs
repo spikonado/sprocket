@@ -38,7 +38,8 @@ pub(crate) fn max_yield_ms(provider: CompletionProvider, cache_write_ttl: Option
         | CompletionProvider::Anthropic
         | CompletionProvider::Vercel
         | CompletionProvider::Openrouter
-        | CompletionProvider::Vertex => cache_write_ttl.and_then(ttl_ms),
+        | CompletionProvider::Vertex
+        | CompletionProvider::Azure => cache_write_ttl.and_then(ttl_ms),
         CompletionProvider::Chatgpt
         | CompletionProvider::Grok
         | CompletionProvider::Opencode

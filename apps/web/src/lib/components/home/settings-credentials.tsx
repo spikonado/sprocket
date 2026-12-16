@@ -19,16 +19,23 @@ import type {
 	MuseStatus
 } from '$lib/types/sprocket';
 import type { CompletionProvider } from '@convex/lib/validators';
+import type { CatalogModel } from '@convex/lib/uiModelCatalog';
+import { completionProviderLabels } from '$lib/chat/providers';
 import ApiKeyCard, { apiKeyProviders, type ApiKeyProvider } from './api-key-card';
+import AzureCard from './azure-card';
 import ClaudeSubscriptionCard from './claude-subscription-card';
 import { ExternalTextLink } from './device-sign-in';
 import GrokSubscriptionCard from './grok-subscription-card';
 import MuseSubscriptionCard from './muse-subscription-card';
 
 type ProviderConfigurationChange = {
-	provider: ApiKeyProvider | 'claude';
+	provider: ApiKeyProvider | 'claude' | 'azure';
 	configured: boolean;
 };
+
+const keyedProviders = [...apiKeyProviders, 'azure' as const].toSorted((a, b) =>
+	completionProviderLabels[a].localeCompare(completionProviderLabels[b])
+);
 
 type PendingBrowserLogin = {
 	userId: string;
@@ -107,6 +114,8 @@ export default function SettingsCredentials({
 	userId,
 	localApi,
 	apiKeysSaved,
+	azureSaved,
+	models,
 	claudeTokenSaved,
 	claudeCodeStatus,
 	claudeCodeStatusError,
@@ -131,6 +140,8 @@ export default function SettingsCredentials({
 	userId: string;
 	localApi: LocalApi | null;
 	apiKeysSaved: Record<ApiKeyProvider, boolean>;
+	azureSaved: boolean;
+	models: readonly CatalogModel[];
 	claudeTokenSaved: boolean;
 	claudeCodeStatus: ClaudeCodeStatus | null;
 	claudeCodeStatusError: string | null;
@@ -652,15 +663,25 @@ export default function SettingsCredentials({
 				onConnected={() => onProviderConnected('muse')}
 			/>
 
-			{apiKeyProviders.map((provider) => (
-				<ApiKeyCard
-					key={`${userId}:${provider}`}
-					provider={provider}
-					configured={apiKeysSaved[provider]}
-					loading={loading}
-					onConfiguredChange={(configured) => onConfigurationChange({ provider, configured })}
-				/>
-			))}
+			{keyedProviders.map((provider) =>
+				provider === 'azure' ? (
+					<AzureCard
+						key={`${userId}:${provider}`}
+						configured={azureSaved}
+						loading={loading}
+						models={models}
+						onConfiguredChange={(configured) => onConfigurationChange({ provider, configured })}
+					/>
+				) : (
+					<ApiKeyCard
+						key={`${userId}:${provider}`}
+						provider={provider}
+						configured={apiKeysSaved[provider]}
+						loading={loading}
+						onConfiguredChange={(configured) => onConfigurationChange({ provider, configured })}
+					/>
+				)
+			)}
 
 			{loadError && (
 				<p className="text-destructive text-sm" role="alert">

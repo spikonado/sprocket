@@ -19,6 +19,7 @@ type Index = HashMap<String, HashMap<&'static str, String>>;
 #[derive(Deserialize)]
 struct Api {
     anthropic: Option<Provider>,
+    azure: Option<Provider>,
     google: Option<Provider>,
     #[serde(rename = "google-vertex")]
     google_vertex: Option<Provider>,
@@ -102,6 +103,7 @@ async fn fetch_index() -> anyhow::Result<Index> {
 fn index(api: Api) -> Index {
     let providers = [
         ("anthropic", api.anthropic),
+        ("azure", api.azure),
         ("google", api.google),
         ("google-vertex", api.google_vertex),
         ("morph", api.morph),

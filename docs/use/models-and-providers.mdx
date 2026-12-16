@@ -42,6 +42,7 @@ Spikonado is on by default and uses your plan's [AI usage](/account/plans-and-us
 | Gemini API             | API key from [Google AI Studio](https://aistudio.google.com/apikey)                                 |
 | xAI API                | API key from [xAI Console](https://console.x.ai/)                                                   |
 | Google Vertex AI       | Service account JSON key. See [Google Vertex AI](#google-vertex-ai).                                |
+| Microsoft Azure        | Resource name and API key. See [Microsoft Azure](#microsoft-azure).                                 |
 | Muse Code Subscription | Sign in with Muse through the Muse CLI. Sprocket can install the Muse CLI for you.                  |
 
 Add keys and subscriptions in **Settings → Providers**.
@@ -55,6 +56,16 @@ Vertex AI serves Claude and Gemini models from your Google Cloud project and bil
 3. Create a JSON key for it and paste the whole file into the Google Vertex AI card.
 
 Sprocket sends requests to Vertex's global endpoint.
+
+### Microsoft Azure
+
+Azure serves OpenAI and Claude models from your Microsoft Foundry resource and bills your Azure subscription. To connect it:
+
+1. In Microsoft Foundry, deploy the OpenAI and Claude models you want.
+2. Copy the resource's endpoint and one of its API keys from **Keys and Endpoint**.
+3. Paste them into the Microsoft Azure card.
+
+Sprocket calls each model through a deployment named after its model ID, such as `gpt-6.1-sol` or `claude-opus-5-5`. If you named a deployment differently, add it under **Deployment names**. A model without a deployment fails on Azure and falls back to your next provider.
 
 ### Provider order and fallback
 

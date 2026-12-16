@@ -32,10 +32,11 @@ pub enum CompletionProvider {
     Google,
     Xai,
     Vertex,
+    Azure,
 }
 
 impl CompletionProvider {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::Spikonado,
         Self::Openai,
         Self::Chatgpt,
@@ -51,6 +52,7 @@ impl CompletionProvider {
         Self::Google,
         Self::Xai,
         Self::Vertex,
+        Self::Azure,
     ];
 
     /// The `knownProviders` argument, so Convex leaves out providers this build can't parse.
@@ -86,6 +88,9 @@ impl CompletionProvider {
                 "google-vertex"
             }
             Self::Vertex => return None,
+            // Foundry serves other vendors only through Chat Completions, which Sprocket doesn't call.
+            Self::Azure if matches!(route.vendor.as_str(), "openai" | "anthropic") => "azure",
+            Self::Azure => return None,
         };
         let id = route.provider_model_ids.get(models_dev_provider)?;
         // models.dev names Vertex's Claude models `<id>@default`; Vertex takes the bare ID.
@@ -139,6 +144,7 @@ impl CompletionProvider {
             Self::Google => "google",
             Self::Xai => "xai",
             Self::Vertex => "vertex",
+            Self::Azure => "azure",
         }
     }
 
@@ -160,6 +166,7 @@ impl CompletionProvider {
             Self::Google => "Gemini API",
             Self::Xai => "xAI API",
             Self::Vertex => "Google Vertex AI",
+            Self::Azure => "Microsoft Azure",
         }
     }
 }
@@ -324,6 +331,22 @@ pub struct VertexCredential {
     #[serde(flatten)]
     pub access: BearerCredential,
     pub project_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AzureCredential {
+    pub api_key: String,
+    /// The Foundry resource name, the `<resource>` in `<resource>.openai.azure.com`.
+    pub resource: String,
+    pub deployments: Vec<AzureDeployment>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AzureDeployment {
+    /// Sprocket's model ID.
+    pub model: String,
+    pub deployment: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
