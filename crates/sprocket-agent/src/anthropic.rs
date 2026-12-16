@@ -15,18 +15,11 @@ const ROOT_COMBINATORS: [&str; 3] = ["anyOf", "oneOf", "allOf"];
 const VERTEX_ANTHROPIC_VERSION: &str = "vertex-2023-10-16";
 
 pub(crate) fn messages_model(
-    api_key: String,
-    model: &str,
+    wire: Messages,
     instructions: &str,
     cache_write_ttl: Option<&str>,
 ) -> DynModel<Completion> {
-    let wire = claude_messages(
-        AnthropicConfig::new(api_key),
-        model,
-        instructions,
-        cache_write_ttl,
-        None,
-    );
+    let wire = claude_messages(wire, instructions, cache_write_ttl, None);
     Model::new(wire, rig::rig_reqwest::shared()).erase()
 }
 
@@ -41,8 +34,7 @@ pub(crate) fn vertex_messages_model(
     let mut config = AnthropicConfig::new("").with_version(VERTEX_ANTHROPIC_VERSION);
     config.addressing = Addressing::Url;
     let wire = claude_messages(
-        config,
-        model,
+        config.completion(model),
         instructions,
         cache_write_ttl,
         Some(models_url),
@@ -51,13 +43,12 @@ pub(crate) fn vertex_messages_model(
 }
 
 fn claude_messages(
-    config: AnthropicConfig,
-    model: &str,
+    wire: Messages,
     instructions: &str,
     cache_write_ttl: Option<&str>,
     vertex_models_url: Option<String>,
 ) -> ClaudeMessages {
-    let mut wire = config.completion(model).with_prompt_caching();
+    let mut wire = wire.with_prompt_caching();
     wire.default_max_tokens.get_or_insert(DEFAULT_MAX_TOKENS);
     ClaudeMessages {
         wire,

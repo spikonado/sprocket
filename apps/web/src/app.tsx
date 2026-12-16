@@ -1353,7 +1353,7 @@ export default function App({
 	}
 
 	function handleProviderConfigurationChange(change: {
-		provider: ApiKeyProvider | 'claude';
+		provider: ApiKeyProvider | 'claude' | 'azure';
 		configured: boolean;
 	}) {
 		const saved = savedProvidersRef.current;
@@ -1367,11 +1367,12 @@ export default function App({
 	}
 
 	async function removeProvider(provider: CompletionProvider): Promise<string | null> {
-		const apiKeyProvider = apiKeyProviders.find((candidate) => candidate === provider);
+		const keyProvider =
+			provider === 'azure' ? provider : apiKeyProviders.find((candidate) => candidate === provider);
 
-		if (apiKeyProvider) {
-			await removeApiKey({ provider: apiKeyProvider });
-			handleProviderConfigurationChange({ provider: apiKeyProvider, configured: false });
+		if (keyProvider) {
+			await removeApiKey({ provider: keyProvider });
+			handleProviderConfigurationChange({ provider: keyProvider, configured: false });
 
 			return null;
 		}
@@ -2640,6 +2641,8 @@ export default function App({
 										userId={signedInUserId}
 										localApi={localApi}
 										apiKeysSaved={apiKeysSaved}
+										azureSaved={savedProviders?.azure === true}
+										models={modelCatalog?.models ?? []}
 										claudeTokenSaved={claudeTokenSaved}
 										claudeCodeStatus={claudeCode.status}
 										claudeCodeStatusError={claudeCode.error}

@@ -33,7 +33,8 @@ export const completionProviderIds = [
 	'morph',
 	'google',
 	'xai',
-	'vertex'
+	'vertex',
+	'azure'
 ] as const;
 
 export type CompletionProvider = (typeof completionProviderIds)[number];

@@ -1,6 +1,7 @@
 import { action, internalQuery, type ActionCtx } from '@convex/_generated/server';
 import { api, internal } from '@convex/_generated/api';
 import { ConvexError, v, type Infer, type ObjectType } from 'convex/values';
+import { parse } from 'convex-helpers/validators';
 import { getExecutionRun } from '@convex/lib/auth';
 import type { CompletionProvider } from '@convex/lib/validators';
 import { runAcceptsNewWork } from '@convex/lib/runLease';
@@ -31,13 +32,13 @@ type ApiKeyProvider = (typeof apiKeyProviderIds)[number];
 
 type KeyProvider = ApiKeyProvider | 'vertex';
 
-type CredentialProvider = KeyProvider | 'claude';
+type CredentialProvider = KeyProvider | 'claude' | 'azure';
 
 const vApiKeyProvider = v.union(...apiKeyProviderIds.map((provider) => v.literal(provider)));
 
 const vKeyProvider = v.union(vApiKeyProvider, v.literal('vertex'));
 
-const vCredentialProvider = v.union(vKeyProvider, v.literal('claude'));
+const vCredentialProvider = v.union(vKeyProvider, v.literal('claude'), v.literal('azure'));
 
 function bearer(apiKey: string): HeadersInit {
 	return { authorization: `Bearer ${apiKey}` };
@@ -99,6 +100,13 @@ const CLAUDE_TOKEN_PATTERN = /^sk-ant-oat01-[\w-]+$/;
 
 const MAX_SERVICE_ACCOUNT_KEY_LENGTH = 16_384;
 
+const MAX_AZURE_DEPLOYMENTS = 100;
+
+/** Azure resource names are 2–64 letters, digits, and hyphens. */
+const AZURE_RESOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/i;
+
+const AZURE_DEPLOYMENT_PATTERN = /^[\w.-]{1,64}$/;
+
 function vaultName(provider: CredentialProvider, userId: string) {
 	return credentialName(`sprocket-${provider}-`, userId);
 }
@@ -128,7 +136,8 @@ export const getMyConfiguration = action({
 		morph: v.boolean(),
 		google: v.boolean(),
 		xai: v.boolean(),
-		vertex: v.boolean()
+		vertex: v.boolean(),
+		azure: v.boolean()
 	}),
 	handler: async (ctx) => {
 		const [
@@ -142,7 +151,8 @@ export const getMyConfiguration = action({
 			morph,
 			google,
 			xai,
-			vertex
+			vertex,
+			azure
 		] = await Promise.all(
 			(
 				[
@@ -156,7 +166,8 @@ export const getMyConfiguration = action({
 					'morph',
 					'google',
 					'xai',
-					'vertex'
+					'vertex',
+					'azure'
 				] as const
 			).map((provider) => isConfigured(ctx, provider))
 		);
@@ -172,7 +183,8 @@ export const getMyConfiguration = action({
 			morph,
 			google,
 			xai,
-			vertex
+			vertex,
+			azure
 		};
 	}
 });
@@ -231,9 +243,136 @@ export const saveApiKey = action({
 });
 
 export const removeApiKey = action({
-	args: { provider: vKeyProvider },
+	args: { provider: v.union(vKeyProvider, v.literal('azure')) },
 	returns: v.null(),
 	handler: (ctx, args) => removeCredential(ctx, args.provider)
+});
+
+const vAzureDeployment = v.object({ model: v.string(), deployment: v.string() });
+
+const vAzureSettings = v.object({ resource: v.string(), deployments: v.array(vAzureDeployment) });
+
+const vAzureCredential = v.object({ apiKey: v.string(), ...vAzureSettings.fields });
+
+type AzureCredential = Infer<typeof vAzureCredential>;
+
+function parseAzureCredential(saved: string | null): AzureCredential | null {
+	if (saved === null) return null;
+
+	try {
+		return parse(vAzureCredential, JSON.parse(saved));
+	} catch {
+		return null;
+	}
+}
+
+/** Accepts a resource name or any of its endpoint URLs, such as `https://<name>.openai.azure.com/`. */
+function azureResourceName(input: string): string | null {
+	const trimmed = input.trim();
+	let name = trimmed;
+
+	if (trimmed.includes('.')) {
+		try {
+			const host = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).hostname;
+			name = host.endsWith('.azure.com') ? host.split('.')[0] : '';
+		} catch {
+			return null;
+		}
+	}
+
+	return AZURE_RESOURCE_PATTERN.test(name) ? name.toLowerCase() : null;
+}
+
+function azureDeployments(deployments: Infer<typeof vAzureDeployment>[]) {
+	const byModel = new Map<string, string>();
+
+	for (const row of deployments) {
+		const model = row.model.trim();
+		const deployment = row.deployment.trim();
+
+		if (!model && !deployment) continue;
+
+		if (!model || model.length > 128) throw new ConvexError('Choose a model for each deployment.');
+
+		if (!AZURE_DEPLOYMENT_PATTERN.test(deployment)) {
+			throw new ConvexError(`Enter a valid Azure deployment name for ${model}.`);
+		}
+
+		byModel.set(model, deployment);
+	}
+
+	if (byModel.size > MAX_AZURE_DEPLOYMENTS) {
+		throw new ConvexError(`Map at most ${MAX_AZURE_DEPLOYMENTS} deployments.`);
+	}
+
+	return [...byModel].map(([model, deployment]) => ({ model, deployment }));
+}
+
+async function validateAzureKey(resource: string, apiKey: string) {
+	const response = await providerFetch(`https://${resource}.openai.azure.com/openai/v1/models`, {
+		headers: { 'api-key': apiKey }
+	}).catch(() => {
+		throw new ConvexError(`Couldn’t reach the Azure resource ${resource}. Check its name.`);
+	});
+
+	if (response.status === 401 || response.status === 403) {
+		throw new ConvexError(`Azure rejected this API key for ${resource}.`);
+	}
+
+	if (response.status === 404) {
+		throw new ConvexError(`Azure has no resource named ${resource}.`);
+	}
+
+	if (!response.ok) {
+		throw new ConvexError('Azure could not validate this API key. Try again in a moment.');
+	}
+}
+
+export const getAzureSettings = action({
+	args: {},
+	returns: v.union(vAzureSettings, v.null()),
+	handler: async (ctx) => {
+		const name = await userCredentialName(ctx, 'azure');
+		const saved = parseAzureCredential((await readVaultObject(name))?.value ?? null);
+
+		return saved && { resource: saved.resource, deployments: saved.deployments };
+	}
+});
+
+/** Omit `apiKey` to keep the saved key and the provider's on/off state. */
+export const saveAzure = action({
+	args: {
+		resource: v.string(),
+		apiKey: v.optional(v.string()),
+		deployments: v.array(vAzureDeployment)
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const name = await userCredentialName(ctx, 'azure');
+		const resource = azureResourceName(args.resource);
+
+		if (!resource) throw new ConvexError('Enter your Azure resource name or endpoint.');
+		const deployments = azureDeployments(args.deployments);
+		const existing = await readVaultObject(name);
+		const saved = parseAzureCredential(existing?.value ?? null);
+		const newKey = args.apiKey?.trim();
+
+		if (!newKey && saved && saved.resource !== resource) {
+			throw new ConvexError('Enter the API key for the new Azure resource.');
+		}
+
+		const apiKey = newKey || saved?.apiKey;
+
+		if (!apiKey || apiKey.length > 512) throw new ConvexError('Enter a valid Azure API key.');
+		await validateAzureKey(resource, apiKey);
+		await storeVaultObject(name, JSON.stringify({ apiKey, resource, deployments }), existing);
+
+		if (newKey) {
+			await ctx.runMutation(api.uiPreferences.enableProvider, { provider: 'azure' });
+		}
+
+		return null;
+	}
 });
 
 export const saveClaudeToken = action({
@@ -355,6 +494,19 @@ async function vertexCredential(saved: string | null) {
 	return { ...token, projectId: account.project_id };
 }
 
+function azureCredential(saved: string | null): AzureCredential {
+	const credential = parseAzureCredential(saved);
+
+	if (!credential) {
+		throw new ConvexError({
+			code: 'PROVIDER_NOT_CONFIGURED',
+			message: 'Microsoft Azure is no longer configured. Add it again in Settings.'
+		});
+	}
+
+	return credential;
+}
+
 const vApiKeyCredential = v.object({ apiKey: v.string() });
 
 const vClaudeCredential = v.object({ token: v.string() });
@@ -365,7 +517,12 @@ const vVertexCredential = v.object({
 	projectId: v.string()
 });
 
-export const vUserCredential = v.union(vApiKeyCredential, vClaudeCredential, vVertexCredential);
+export const vUserCredential = v.union(
+	vApiKeyCredential,
+	vClaudeCredential,
+	vVertexCredential,
+	vAzureCredential
+);
 
 function isApiKeyProvider(provider: string): provider is ApiKeyProvider {
 	return apiKeyProviderIds.some((id) => id === provider);
@@ -382,6 +539,8 @@ export async function issueUserCredential(
 	if (provider === 'claude') return claudeCredential(await read(provider));
 
 	if (provider === 'vertex') return await vertexCredential(await read(provider));
+
+	if (provider === 'azure') return azureCredential(await read(provider));
 
 	if (isApiKeyProvider(provider)) return apiKeyCredential(provider, await read(provider));
 	throw new ConvexError(`${provider} credentials stay on the machine.`);
@@ -404,4 +563,10 @@ export const issueVertexCredential = action({
 	args: runCredentialArgs,
 	returns: vVertexCredential,
 	handler: async (ctx, args) => await vertexCredential(await readRunCredential(ctx, args, 'vertex'))
+});
+
+export const issueAzureCredential = action({
+	args: runCredentialArgs,
+	returns: vAzureCredential,
+	handler: async (ctx, args) => azureCredential(await readRunCredential(ctx, args, 'azure'))
 });

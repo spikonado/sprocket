@@ -26,6 +26,7 @@ use crate::analytics::{
     GenerationContext, GenerationTracker, HandoffOutcome, HandoffTrigger, RunAnalyticsSummary,
 };
 use crate::anthropic;
+use crate::azure::azure_model;
 use crate::chatgpt::ChatGptClient;
 use crate::claude_code::ClaudeCode;
 use crate::cli_session::{ResumePoint, resume_point};
@@ -621,8 +622,8 @@ impl AgentProvider {
             CompletionProvider::Anthropic => {
                 let credential = credentials.api_key(provider).await?;
                 Ok(anthropic::messages_model(
-                    credential.api_key,
-                    model,
+                    rig::providers::anthropic::AnthropicConfig::new(credential.api_key)
+                        .completion(model),
                     base_instructions,
                     self.cache_write_ttl.as_deref(),
                 ))
@@ -650,6 +651,14 @@ impl AgentProvider {
                     self.cache_write_ttl.as_deref(),
                 )
             }
+            CompletionProvider::Azure => azure_model(
+                credentials.azure().await?,
+                &self.model_route.vendor,
+                &self.model,
+                model,
+                base_instructions,
+                self.cache_write_ttl.as_deref(),
+            ),
             CompletionProvider::Vercel
             | CompletionProvider::Openrouter
             | CompletionProvider::Opencode

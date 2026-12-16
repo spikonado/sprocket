@@ -32,6 +32,17 @@ function stubVaultFetch(entries: Map<string, VaultEntry>) {
 			return Response.json(entry);
 		}
 
+		if (init?.method === 'PUT') {
+			const id = decodeURIComponent(url.pathname.slice('/vault/v1/kv/'.length));
+			const entry = [...entries.values()].find((candidate) => candidate.id === id);
+			const body = z.object({ value: z.string() }).parse(JSON.parse(String(init.body)));
+
+			if (!entry) return new Response(null, { status: 404 });
+			entries.set(entry.name, { ...entry, value: body.value });
+
+			return Response.json(entry);
+		}
+
 		if (init?.method === 'DELETE') {
 			const id = decodeURIComponent(url.pathname.slice('/vault/v1/kv/'.length));
 			const entry = [...entries.values()].find((candidate) => candidate.id === id);
@@ -276,7 +287,8 @@ describe('provider credentials', () => {
 			morph: false,
 			google: false,
 			xai: false,
-			vertex: false
+			vertex: false,
+			azure: false
 		});
 
 		const created = await insertQueuedRun(t, asUser, {
@@ -323,7 +335,8 @@ describe('provider credentials', () => {
 			morph: false,
 			google: false,
 			xai: false,
-			vertex: false
+			vertex: false,
+			azure: false
 		});
 
 		stubVaultFetch(new Map());
@@ -346,7 +359,8 @@ describe('provider credentials', () => {
 			morph: false,
 			google: false,
 			xai: false,
-			vertex: false
+			vertex: false,
+			azure: false
 		});
 		expect(await asUser.query(api.uiPreferences.getMyProviderOrder, {})).toEqual([
 			{ provider: 'spikonado', enabled: true },
@@ -473,5 +487,99 @@ describe('provider credentials', () => {
 			t.action(api.providerCredentials.issueVertexCredential, run)
 		).resolves.toMatchObject({ token: 'ya29.token', projectId: 'my-project' });
 		expect(assertions).toHaveLength(2);
+	}, 30_000);
+
+	it('validates an Azure resource key, keeps it across edits, and issues it to Azure runs', async () => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+		const executionSecret = 'executor-secret';
+		const claimId = 'claim-azure';
+		const vault = new Map<string, VaultEntry>();
+		const validations: { url: string; apiKey: string | null }[] = [];
+
+		const stubAzure = (status: number) => {
+			stubVaultFetch(vault);
+			const vaultFetch = vi.mocked(fetch);
+			vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+				if (!new URL(String(input)).hostname.endsWith('.openai.azure.com')) {
+					return vaultFetch(input, init);
+				}
+
+				validations.push({ url: String(input), apiKey: new Headers(init?.headers).get('api-key') });
+
+				return new Response('{}', { status });
+			});
+		};
+
+		stubAzure(401);
+		await expect(
+			asUser.action(api.providerCredentials.saveAzure, {
+				resource: 'contoso',
+				apiKey: 'wrong',
+				deployments: []
+			})
+		).rejects.toThrow('Azure rejected this API key for contoso.');
+
+		stubAzure(200);
+		await asUser.action(api.providerCredentials.saveAzure, {
+			resource: 'https://Contoso.openai.azure.com/',
+			apiKey: ' azure-key ',
+			deployments: [
+				{ model: 'gpt-6.1-sol', deployment: ' prod-gpt ' },
+				{ model: '', deployment: '' }
+			]
+		});
+		const order = await asUser.query(api.uiPreferences.getMyProviderOrder, {});
+		expect(order).toContainEqual({ provider: 'azure', enabled: true });
+		await asUser.mutation(api.uiPreferences.setProviderOrder, {
+			providerOrder: order.map((entry) =>
+				entry.provider === 'azure' ? { ...entry, enabled: false } : entry
+			)
+		});
+		await asUser.action(api.providerCredentials.saveAzure, {
+			resource: 'contoso.services.ai.azure.com',
+			deployments: [{ model: 'claude-opus-5-5', deployment: 'opus' }]
+		});
+		await expect(
+			asUser.action(api.providerCredentials.saveAzure, { resource: 'fabrikam', deployments: [] })
+		).rejects.toThrow('Enter the API key for the new Azure resource.');
+		expect(validations.slice(-2)).toEqual([
+			{ url: 'https://contoso.openai.azure.com/openai/v1/models', apiKey: 'azure-key' },
+			{ url: 'https://contoso.openai.azure.com/openai/v1/models', apiKey: 'azure-key' }
+		]);
+		await expect(asUser.action(api.providerCredentials.getAzureSettings, {})).resolves.toEqual({
+			resource: 'contoso',
+			deployments: [{ model: 'claude-opus-5-5', deployment: 'opus' }]
+		});
+		expect(await asUser.query(api.uiPreferences.getMyProviderOrder, {})).toContainEqual({
+			provider: 'azure',
+			enabled: false
+		});
+
+		const created = await insertQueuedRun(t, asUser, {
+			threadId,
+			submissionId: 'azure-run',
+			executionSecret,
+			prompt: 'Use my Azure resource',
+			completionProvider: 'azure'
+		});
+
+		await asUser.mutation(api.agentRuntime.start, {
+			runId: created.runId,
+			claimId,
+			executionSecret
+		});
+
+		await expect(
+			t.action(api.providerCredentials.issueAzureCredential, {
+				runId: created.runId,
+				claimId,
+				executionSecret
+			})
+		).resolves.toEqual({
+			apiKey: 'azure-key',
+			resource: 'contoso',
+			deployments: [{ model: 'claude-opus-5-5', deployment: 'opus' }]
+		});
 	}, 30_000);
 });

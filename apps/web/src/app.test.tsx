@@ -244,7 +244,8 @@ function createConvexFixtures(): ConvexTestClient {
 		morph: false,
 		google: false,
 		xai: false,
-		vertex: false
+		vertex: false,
+		azure: false
 	});
 	client.registerMutation(api.billing.ensureMySubscription, null);
 

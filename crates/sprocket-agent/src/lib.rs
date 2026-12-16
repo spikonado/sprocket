@@ -1,5 +1,6 @@
 mod analytics;
 mod anthropic;
+mod azure;
 mod catalog;
 mod chatgpt;
 mod claude_code;

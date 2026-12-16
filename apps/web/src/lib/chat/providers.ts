@@ -15,5 +15,6 @@ export const completionProviderLabels: Record<CompletionProvider, string> = {
 	morph: 'Morph',
 	google: 'Gemini API',
 	xai: 'xAI API',
-	vertex: 'Google Vertex AI'
+	vertex: 'Google Vertex AI',
+	azure: 'Microsoft Azure'
 };
