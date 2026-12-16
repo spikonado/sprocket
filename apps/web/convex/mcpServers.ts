@@ -272,7 +272,11 @@ export const add = action({
 		const headerNames = Object.keys(headers);
 		let auth: Doc<'mcpServers'>['auth'] = 'headers';
 
-		if (headerNames.length === 0) auth = (await discoverProtectedResource(url)) ? 'oauth' : 'none';
+		if (headerNames.length === 0) {
+			const oauthRequired = remoteMcpIntegration(integrationId)?.oauth === true;
+
+			auth = (await discoverProtectedResource(url, oauthRequired)) ? 'oauth' : 'none';
+		}
 
 		await ctx.runMutation(internal.mcpServers.insertServer, {
 			userId,
@@ -591,7 +595,10 @@ export const startOAuth = action({
 
 		if (server.auth === 'headers')
 			throw new ConvexError(`${serverName(server)} uses headers, not sign-in.`);
-		const resource = await discoverProtectedResource(new URL(server.url));
+		const resource = await discoverProtectedResource(
+			new URL(server.url),
+			remoteMcpIntegration(server.integrationId)?.oauth === true
+		);
 
 		if (!resource) throw new ConvexError(`${serverName(server)} doesn't ask for sign-in.`);
 		const authorizationServer = await discoverAuthorizationServer(resource.authorizationServer);
