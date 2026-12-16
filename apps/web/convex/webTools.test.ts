@@ -7,6 +7,7 @@ import { initConvexTest, seedStartedWebJob } from './test.setup';
 
 it('refuses hosted web search on the free plan', async () => {
 	const t = initConvexTest();
+
 	const { runId, claimId, jobId } = await seedStartedWebJob(t, {
 		executionSecret: 'free-search-secret',
 		kind: 'web_search',

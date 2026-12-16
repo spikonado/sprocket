@@ -451,6 +451,7 @@ export async function seedStartedWebJob(
 	const tier = options.tier ?? 'pro';
 
 	await seedTiers(t);
+
 	if (tier !== 'free') {
 		await t.run(async (ctx) => {
 			await ctx.db.patch('users', await insertUser(ctx, subject), { grantedTier: tier });

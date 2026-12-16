@@ -71,6 +71,7 @@ it('refuses hosted scraping and parsing on the free plan without calling provide
 	const job = await seedScrapeJob(t, 'free');
 
 	const scrape = await t.fetch(jobPath('/agent/scrape', job), authorized());
+
 	const parse = await t.fetch(
 		jobPath('/agent/parse', job, { filename: 'report.pdf' }),
 		authorized(EXECUTION_SECRET, { body: '%PDF-1.4', headers: { 'content-length': '8' } })
