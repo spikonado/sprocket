@@ -149,11 +149,11 @@ jobs:
             glibc-version: '2.17'
           # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
           - id: darwin-x64
-            runner: macos-15
+            runner: blacksmith-6vcpu-macos-latest
             executable: sprocket
             rust-target: x86_64-apple-darwin
           - id: darwin-arm64
-            runner: macos-15
+            runner: blacksmith-6vcpu-macos-latest
             executable: sprocket
           - id: win32-x64-msvc
             runner: windows-2022
