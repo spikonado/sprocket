@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useAction } from 'convex/react';
+import type { FunctionArgs } from 'convex/server';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
 import type { CatalogModel } from '@convex/lib/uiModelCatalog';
@@ -9,7 +10,7 @@ import ProviderLogo from '$lib/components/provider-logo';
 import { completionProviderLabels } from '$lib/chat/providers';
 import { convexClientErrorMessage } from '$lib/convex-error';
 
-type Deployment = { model: string; deployment: string };
+type Deployment = FunctionArgs<typeof api.providerCredentials.saveAzure>['deployments'][number];
 
 /** Azure serves these vendors through the APIs Sprocket calls. */
 const AZURE_VENDORS = new Set(['openai', 'anthropic']);

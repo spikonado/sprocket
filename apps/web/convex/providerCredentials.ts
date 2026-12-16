@@ -1,7 +1,7 @@
 import { action, internalQuery, type ActionCtx } from '@convex/_generated/server';
 import { api, internal } from '@convex/_generated/api';
 import { ConvexError, v, type Infer, type ObjectType } from 'convex/values';
-import { z } from 'zod';
+import { parse } from 'convex-helpers/validators';
 import { getExecutionRun } from '@convex/lib/auth';
 import type { CompletionProvider } from '@convex/lib/validators';
 import { runAcceptsNewWork } from '@convex/lib/runLease';
@@ -256,17 +256,11 @@ const vAzureCredential = v.object({ apiKey: v.string(), ...vAzureSettings.fields
 
 type AzureCredential = Infer<typeof vAzureCredential>;
 
-const azureCredentialSchema = z.object({
-	apiKey: z.string(),
-	resource: z.string(),
-	deployments: z.array(z.object({ model: z.string(), deployment: z.string() }))
-});
-
 function parseAzureCredential(saved: string | null): AzureCredential | null {
 	if (saved === null) return null;
 
 	try {
-		return azureCredentialSchema.parse(JSON.parse(saved));
+		return parse(vAzureCredential, JSON.parse(saved));
 	} catch {
 		return null;
 	}

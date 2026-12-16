@@ -1367,24 +1367,18 @@ export default function App({
 	}
 
 	async function removeProvider(provider: CompletionProvider): Promise<string | null> {
-		const apiKeyProvider = apiKeyProviders.find((candidate) => candidate === provider);
+		const keyProvider =
+			provider === 'azure' ? provider : apiKeyProviders.find((candidate) => candidate === provider);
 
-		if (apiKeyProvider) {
-			await removeApiKey({ provider: apiKeyProvider });
-			handleProviderConfigurationChange({ provider: apiKeyProvider, configured: false });
+		if (keyProvider) {
+			await removeApiKey({ provider: keyProvider });
+			handleProviderConfigurationChange({ provider: keyProvider, configured: false });
 
 			return null;
 		}
 
 		if (provider === 'claude') {
 			await removeClaudeToken({});
-			handleProviderConfigurationChange({ provider, configured: false });
-
-			return null;
-		}
-
-		if (provider === 'azure') {
-			await removeApiKey({ provider });
 			handleProviderConfigurationChange({ provider, configured: false });
 
 			return null;
