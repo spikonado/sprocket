@@ -451,15 +451,11 @@ export async function seedStartedWebJob(
 	const tier = options.tier ?? 'pro';
 
 	await seedTiers(t);
-	await t.run(async (ctx) => {
-		const existing = await ctx.db
-			.query('users')
-			.withIndex('by_subject', (query) => query.eq('subject', subject))
-			.unique();
-		const id = existing?._id ?? (await insertUser(ctx, subject));
-
-		if (tier !== 'free') await ctx.db.patch('users', id, { grantedTier: tier });
-	});
+	if (tier !== 'free') {
+		await t.run(async (ctx) => {
+			await ctx.db.patch('users', await insertUser(ctx, subject), { grantedTier: tier });
+		});
+	}
 
 	const created = await createQueuedRun(
 		t,
