@@ -595,6 +595,7 @@ export const startOAuth = action({
 
 		if (server.auth === 'headers')
 			throw new ConvexError(`${serverName(server)} uses headers, not sign-in.`);
+
 		const resource = await discoverProtectedResource(
 			new URL(server.url),
 			remoteMcpIntegration(server.integrationId)?.oauth === true
