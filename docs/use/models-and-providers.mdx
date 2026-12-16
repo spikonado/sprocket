@@ -65,7 +65,7 @@ Azure serves OpenAI and Claude models from your Microsoft Foundry resource and b
 2. Copy the resource's endpoint and one of its API keys from **Keys and Endpoint**.
 3. Paste them into the Microsoft Azure card.
 
-Sprocket calls each model through a deployment named after its model ID, such as `gpt-6.1-sol` or `claude-opus-5-5`. If you named a deployment differently, add it under **Deployment names**. A model without a deployment fails on Azure and falls back to your next provider.
+By default, Sprocket calls each model through a deployment with the name Foundry suggests when you deploy it. That name is the model's Azure ID, which can differ from the model ID Sprocket shows. If you named a deployment differently, add it under **Deployment names**. A model without a deployment fails on Azure and falls back to your next provider.
 
 ### Provider order and fallback
 

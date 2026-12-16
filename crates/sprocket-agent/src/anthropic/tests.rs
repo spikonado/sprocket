@@ -6,8 +6,7 @@ use rig::wire::Body;
 #[test]
 fn requests_carry_instructions_summarized_thinking_and_claude_safe_tool_schemas() {
     let wire = claude_messages(
-        AnthropicConfig::new("key"),
-        "claude-opus-5-5",
+        AnthropicConfig::new("key").completion("claude-opus-5-5"),
         "Be brief.",
         Some("1h"),
         None,
@@ -47,8 +46,7 @@ fn requests_carry_instructions_summarized_thinking_and_claude_safe_tool_schemas(
 #[test]
 fn effort_only_models_get_no_thinking_display() {
     let wire = claude_messages(
-        AnthropicConfig::new("key"),
-        "claude-opus-4-5",
+        AnthropicConfig::new("key").completion("claude-opus-4-5"),
         "Be brief.",
         None,
         None,
@@ -74,8 +72,7 @@ fn vertex_requests_name_the_model_and_version_where_vertex_reads_them() {
     config.addressing = Addressing::Url;
     let models_url = "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/anthropic/models";
     let wire = claude_messages(
-        config,
-        "claude-opus-5-5",
+        config.completion("claude-opus-5-5"),
         "Be brief.",
         Some("1h"),
         Some(models_url.to_string()),

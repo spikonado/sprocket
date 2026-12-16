@@ -622,8 +622,8 @@ impl AgentProvider {
             CompletionProvider::Anthropic => {
                 let credential = credentials.api_key(provider).await?;
                 Ok(anthropic::messages_model(
-                    rig::providers::anthropic::AnthropicConfig::new(credential.api_key),
-                    model,
+                    rig::providers::anthropic::AnthropicConfig::new(credential.api_key)
+                        .completion(model),
                     base_instructions,
                     self.cache_write_ttl.as_deref(),
                 ))

@@ -22,6 +22,8 @@ const caughtError = z.instanceof(Error).catch(new Error());
 
 const title = completionProviderLabels.azure;
 
+type SettingsLoad = 'loading' | 'loaded' | 'failed';
+
 export default function AzureCard({
 	configured,
 	loading,
@@ -43,6 +45,8 @@ export default function AzureCard({
 	const [confirmRemove, setConfirmRemove] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
+	const [settingsLoad, setSettingsLoad] = useState<SettingsLoad>('loading');
+	const [loadAttempt, setLoadAttempt] = useState(0);
 	const azureModels = models.filter((model) => AZURE_VENDORS.has(model.provider));
 
 	useEffect(() => {
@@ -50,18 +54,28 @@ export default function AzureCard({
 		let active = true;
 		getAzureSettings({})
 			.then((settings) => {
-				if (!active || !settings) return;
-				setResource(settings.resource);
-				setDeployments(settings.deployments);
+				if (!active) return;
+
+				if (settings) {
+					setResource(settings.resource);
+					setDeployments(settings.deployments);
+				}
+
+				setSettingsLoad('loaded');
 			})
 			.catch(() => {
-				if (active) setError(`Couldn’t load the ${title} settings.`);
+				if (active) setSettingsLoad('failed');
 			});
 
 		return () => {
 			active = false;
 		};
-	}, [configured, getAzureSettings]);
+	}, [configured, getAzureSettings, loadAttempt]);
+
+	function retryLoad() {
+		setSettingsLoad('loading');
+		setLoadAttempt((attempt) => attempt + 1);
+	}
 
 	function updateDeployment(index: number, change: Partial<Deployment>) {
 		setDeployments((rows) => rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
@@ -109,7 +123,8 @@ export default function AzureCard({
 		}
 	}
 
-	const disabled = pending || loading;
+	// Saving replaces the stored deployments, so edits wait for them to load.
+	const disabled = pending || loading || (configured && settingsLoad !== 'loaded');
 
 	return (
 		<section className="border-border rounded-xl border p-5" aria-label={title}>
@@ -154,8 +169,8 @@ export default function AzureCard({
 				<fieldset className="space-y-1.5">
 					<legend className="text-muted-foreground text-[12px]">Deployment names</legend>
 					<p className="text-muted-foreground text-[12px] leading-5">
-						Sprocket calls each OpenAI and Claude model through a deployment named after the model.
-						Map the ones you named differently.
+						Sprocket calls each OpenAI and Claude model through the deployment name Foundry
+						suggests. Map the ones you named differently.
 					</p>
 					{deployments.map((row, index) => (
 						<div key={index} className="flex items-center gap-2">
@@ -184,7 +199,7 @@ export default function AzureCard({
 								}
 								autoComplete="off"
 								spellCheck={false}
-								placeholder={row.model || 'Deployment name'}
+								placeholder="Deployment name"
 								disabled={disabled}
 								className={`${INPUT_CLASS} font-mono`}
 							/>
@@ -254,6 +269,20 @@ export default function AzureCard({
 				<p className="text-destructive mt-4 text-sm" role="alert">
 					{error}
 				</p>
+			)}
+			{configured && settingsLoad === 'failed' && (
+				<div className="mt-4 flex items-center gap-3">
+					<p className="text-destructive text-sm" role="alert">
+						Couldn’t load the {title} settings.
+					</p>
+					<button
+						type="button"
+						onClick={retryLoad}
+						className="text-muted-foreground hover:text-foreground text-[13px]"
+					>
+						Retry
+					</button>
+				</div>
 			)}
 		</section>
 	);
