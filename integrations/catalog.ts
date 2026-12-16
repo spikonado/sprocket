@@ -62,7 +62,7 @@ import zapier from './zapier/integration.json' with { type: 'json' };
 export type IntegrationComponent =
 	| { type: 'cli'; command: string }
 	| { type: 'skill'; name: string }
-	| { type: 'mcp'; url: string }
+	| { type: 'mcp'; url: string; oauth?: boolean }
 	| { type: 'mcp'; command: string; args?: string[] };
 
 /** `id` is bare in the manifest; everywhere else built-in IDs carry `BUILT_IN_PREFIX`. */
@@ -199,6 +199,7 @@ export function mcpServerName({ integrationId, name }: { integrationId: string; 
 export type RemoteMcpIntegration = IntegrationPackage & {
 	integrationId: string;
 	url: string;
+	oauth: boolean;
 };
 
 export function integrationEnabled(
@@ -227,7 +228,8 @@ export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatM
 					{
 						...integration,
 						integrationId: builtInId(integration),
-						url: component.url
+						url: component.url,
+						oauth: component.oauth === true
 					}
 				]
 			: []
