@@ -211,25 +211,29 @@ export async function sendDodoWebhook<Data>(
 }
 
 export async function seedTiers(t: ConvexTestInstance): Promise<void> {
-	await t.run(async (ctx) => {
-		await ctx.db.insert('tiers', {
-			tierId: 'free',
-			label: 'Free',
-			monthly: 15 * MODEL_USAGE_UNITS_PER_DOLLAR
-		});
-		await ctx.db.insert('tiers', {
-			tierId: 'pro',
-			label: 'Pro',
-			monthlyProductId: 'prod_pro',
-			annualProductId: 'prod_pro_annual',
-			monthly: 75 * MODEL_USAGE_UNITS_PER_DOLLAR
-		});
-		await ctx.db.insert('tiers', {
-			tierId: 'max',
-			label: 'Max',
-			monthlyProductId: 'prod_max',
-			monthly: 500 * MODEL_USAGE_UNITS_PER_DOLLAR
-		});
+	await t.run(insertTiers);
+}
+
+async function insertTiers(ctx: MutationCtx): Promise<void> {
+	if (await ctx.db.query('tiers').first()) return;
+
+	await ctx.db.insert('tiers', {
+		tierId: 'free',
+		label: 'Free',
+		monthly: 15 * MODEL_USAGE_UNITS_PER_DOLLAR
+	});
+	await ctx.db.insert('tiers', {
+		tierId: 'pro',
+		label: 'Pro',
+		monthlyProductId: 'prod_pro',
+		annualProductId: 'prod_pro_annual',
+		monthly: 75 * MODEL_USAGE_UNITS_PER_DOLLAR
+	});
+	await ctx.db.insert('tiers', {
+		tierId: 'max',
+		label: 'Max',
+		monthlyProductId: 'prod_max',
+		monthly: 500 * MODEL_USAGE_UNITS_PER_DOLLAR
 	});
 }
 
@@ -324,6 +328,7 @@ export async function seedThreadRecord(
 	repositoryKey: string
 ): Promise<Id<'threadRecords'>> {
 	return await t.run(async (ctx) => {
+		await insertTiers(ctx);
 		const submissionId = `thread-${userId}-${Date.now()}-${Math.random()}`;
 
 		const threadId = await ctx.db.insert('threadRecords', {

@@ -996,6 +996,7 @@ pub async fn run_agent(
                 AgentProviderRequest {
                     allow_interaction: request.allow_interaction,
                     is_child: context.run.parent_thread_id.is_some(),
+                    paid_plan: context.paid_plan,
                     cancellation: request.cancellation,
                     run_id: run_id.clone(),
                     claim_id: claim_id.clone(),

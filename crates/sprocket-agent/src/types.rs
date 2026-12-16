@@ -386,6 +386,8 @@ pub struct RunContextResponse {
     pub co_author_commits: bool,
     #[serde(default)]
     pub restrict_subagents_to_parent_model: bool,
+    #[serde(default)]
+    pub paid_plan: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

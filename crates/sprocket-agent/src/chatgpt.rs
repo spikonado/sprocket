@@ -574,9 +574,12 @@ fn namespace_function_tools(
         .and_then(|tools| tools.as_array().cloned())
         .unwrap_or_default();
     let mut functions = Vec::new();
+    let mut sent = Vec::new();
     for tool in tools {
         if tool["type"] == "function" {
             functions.push(tool);
+        } else if tool["type"] == "web_search" {
+            sent.push(tool);
         } else if tool["type"] == "namespace" && tool["name"] == SIWC_TOOL_NAMESPACE {
             let nested = tool["tools"]
                 .as_array()
@@ -594,18 +597,17 @@ fn namespace_function_tools(
             )));
         }
     }
-    if functions.is_empty() {
-        return Ok(());
-    }
-    object.insert(
-        "tools".to_string(),
-        serde_json::json!([{
+    if !functions.is_empty() {
+        sent.push(serde_json::json!({
             "type": "namespace",
             "name": SIWC_TOOL_NAMESPACE,
             "description": "Tools for working on the user's project in Sprocket.",
             "tools": functions,
-        }]),
-    );
+        }));
+    }
+    if !sent.is_empty() {
+        object.insert("tools".to_string(), serde_json::Value::Array(sent));
+    }
     Ok(())
 }
 

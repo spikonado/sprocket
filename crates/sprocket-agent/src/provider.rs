@@ -236,6 +236,7 @@ struct PendingProviderSwitch {
 pub(crate) struct AgentProviderRequest {
     pub(crate) allow_interaction: bool,
     pub(crate) is_child: bool,
+    pub(crate) paid_plan: bool,
     pub(crate) cancellation: sprocket_workspace::WorkspaceCancellation,
     pub(crate) command_sessions: CommandSessionManager,
     pub(crate) command_cursors: crate::tools::CommandCursors,
@@ -787,6 +788,36 @@ pub(crate) fn service_tier_params(
         .unwrap_or_default()
 }
 
+/// The provider's own web search, which free-plan runs get in place of Sprocket's hosted
+/// `web_search`. OpenAI and Anthropic name theirs `web_search` too, so a run offers one or the
+/// other.
+pub(crate) fn native_web_search_params(
+    provider: CompletionProvider,
+    vendor: &str,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    use CompletionProvider::*;
+    let tool = match (provider, vendor) {
+        (Spikonado | Openai | Chatgpt | Xai | Grok, _) | (Azure, "openai") => {
+            serde_json::json!({ "type": "web_search" })
+        }
+        // Vertex AI and Azure serve only this version.
+        (Anthropic, _) | (Vertex | Azure, "anthropic") => {
+            serde_json::json!({ "type": "web_search_20250305", "name": "web_search" })
+        }
+        (Google, _) | (Vertex, "google") => serde_json::json!({ "googleSearch": {} }),
+        _ => return None,
+    };
+    let mut params = serde_json::Map::from_iter([("tools".to_string(), serde_json::json!([tool]))]);
+    // The Gemini API needs this to mix built-in and function tools, and Vertex AI rejects it.
+    if provider == Google {
+        params.insert(
+            "toolConfig".to_string(),
+            serde_json::json!({ "includeServerSideToolInvocations": true }),
+        );
+    }
+    Some(params)
+}
+
 #[derive(Clone, Default)]
 struct CompletionOrigin(Arc<Mutex<Option<(usize, rig::message::Origin)>>>);
 
@@ -872,11 +903,20 @@ async fn run_with_completion_model(
         Err(error) => return without_summary(AgentProviderResult::Failed { error }),
     };
     let service_tier = request.service_tier.clone();
+    // Rig fixes the function tools when the agent is built, so the run's first provider decides
+    // whether Sprocket's `web_search` is offered. Fallbacks without a native search get neither.
+    let native_web_search = !request.paid_plan
+        && native_web_search_params(target.completion_provider, &target.model_route.vendor)
+            .is_some();
     let target_params = |target: &AgentProvider| {
-        (
-            options.clone(),
-            service_tier_params(target.completion_provider, &service_tier),
-        )
+        let mut params = service_tier_params(target.completion_provider, &service_tier);
+        if native_web_search
+            && let Some(search) =
+                native_web_search_params(target.completion_provider, &target.model_route.vendor)
+        {
+            params.extend(search);
+        }
+        (options.clone(), params)
     };
     let mut additional_params = if let Some(ProviderSwitchHandoff { handoff, .. }) = &switch {
         match generation_options(&handoff.reasoning_effort) {
@@ -907,7 +947,6 @@ async fn run_with_completion_model(
         .tool(tools.exec_cmd)
         .tool(tools.read_skill)
         .tool(tools.scrape_url)
-        .tool(tools.web_search)
         .tool(tools.lookup_parts)
         .tool(tools.poll_cmd)
         .tool(tools.bind_artifact)
@@ -927,6 +966,11 @@ async fn run_with_completion_model(
         .tool(tools.service_call)
         .tool(tools.link_prs)
         .tool(tools.poll_pr);
+    let agent = if native_web_search {
+        agent
+    } else {
+        agent.tool(tools.web_search)
+    };
     let agent = if request.offers_questions() {
         agent
             .tool(tools.ask_question)

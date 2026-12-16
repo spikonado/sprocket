@@ -1151,14 +1151,22 @@ fn siwc_body_keeps_late_application_instructions_as_developer_messages() {
 }
 
 #[test]
-fn siwc_body_rejects_hosted_tools() {
+fn siwc_body_keeps_web_search_and_rejects_other_hosted_tools() {
     let mut body = wire_body(test_request(vec![Message::user("hello")]));
     body["tools"]
         .as_array_mut()
         .unwrap()
         .push(json!({"type": "web_search"}));
+    shape_siwc_body(&mut body).unwrap();
+    assert_eq!(body["tools"][0], json!({"type": "web_search"}));
+    assert_eq!(body["tools"][1]["type"], "namespace");
+
+    body["tools"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "file_search"}));
     let error = shape_siwc_body(&mut body).unwrap_err();
-    assert!(error.to_string().contains("web_search"));
+    assert!(error.to_string().contains("file_search"));
 }
 
 #[test]
