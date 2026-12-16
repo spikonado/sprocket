@@ -443,10 +443,23 @@ export async function seedStartedWebJob(
 		payload: { query: string } | { url: string };
 		prompt?: string;
 		claimId?: string;
+		tier?: string;
 	}
 ) {
-	const { asUser, threadId } = await seedOwnedThread(t);
+	const { asUser, subject, threadId } = await seedOwnedThread(t);
 	const claimId = options.claimId ?? 'claim-a';
+	const tier = options.tier ?? 'pro';
+
+	await seedTiers(t);
+	await t.run(async (ctx) => {
+		const existing = await ctx.db
+			.query('users')
+			.withIndex('by_subject', (query) => query.eq('subject', subject))
+			.unique();
+		const id = existing?._id ?? (await insertUser(ctx, subject));
+
+		if (tier !== 'free') await ctx.db.patch('users', id, { grantedTier: tier });
+	});
 
 	const created = await createQueuedRun(
 		t,

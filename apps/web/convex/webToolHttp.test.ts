@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { api } from '@convex/_generated/api';
-import { RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
+import { FREE_PLAN_PARSE, FREE_PLAN_SCRAPE, RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
 import { CONTEXT_DEV_CREDITS_EXHAUSTED, SCRAPE_CACHE_MAX_AGE_MS } from '@convex/lib/contextDev';
 import { FIRECRAWL_CREDITS_EXHAUSTED } from '@convex/lib/firecrawl';
 import { initConvexTest, seedStartedWebJob, type ConvexTestInstance } from './test.setup';
@@ -12,11 +12,12 @@ const EXECUTION_SECRET = 'web-tool-secret';
 
 const providerFetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
-async function seedScrapeJob(t: ConvexTestInstance) {
+async function seedScrapeJob(t: ConvexTestInstance, tier?: string) {
 	return await seedStartedWebJob(t, {
 		executionSecret: EXECUTION_SECRET,
 		kind: 'scrape_url',
-		payload: { url: PAGE_URL }
+		payload: { url: PAGE_URL },
+		tier
 	});
 }
 
@@ -63,6 +64,21 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	vi.useRealTimers();
+});
+
+it('refuses hosted scraping and parsing on the free plan without calling providers', async () => {
+	const t = initConvexTest();
+	const job = await seedScrapeJob(t, 'free');
+
+	const scrape = await t.fetch(jobPath('/agent/scrape', job), authorized());
+	const parse = await t.fetch(
+		jobPath('/agent/parse', job, { filename: 'report.pdf' }),
+		authorized(EXECUTION_SECRET, { body: '%PDF-1.4', headers: { 'content-length': '8' } })
+	);
+
+	expect([scrape.status, await scrape.text()]).toEqual([402, FREE_PLAN_SCRAPE]);
+	expect([parse.status, await parse.text()]).toEqual([402, FREE_PLAN_PARSE]);
+	expect(providerFetch).not.toHaveBeenCalled();
 });
 
 describe('scrape endpoint', () => {

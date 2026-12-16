@@ -147,3 +147,7 @@ export async function resolvePlan(ctx: QueryCtx, userId: string, now: number): P
 		subscription: null
 	};
 }
+
+export async function hasPaidPlan(ctx: QueryCtx, userId: string): Promise<boolean> {
+	return (await resolvePlan(ctx, userId, Date.now())).tier !== 'free';
+}

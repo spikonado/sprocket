@@ -6,6 +6,7 @@ import type { Id } from '@convex/_generated/dataModel';
 import { applyExecutorJobFailure, applyExecutorJobSuccess } from '@convex/lib/executorJobs';
 import { vExecutorJobPayload } from '@convex/lib/validators';
 import { claimedJobForActiveRun } from '@convex/lib/claimedWebJob';
+import { hasPaidPlan } from '@convex/lib/tiers';
 
 export const webSearchWorkpool = new Workpool(components.webSearchWorkpool, {
 	maxParallelism: 8,
@@ -23,7 +24,8 @@ const vWebSearchJobSnapshot = v.union(
 	v.null(),
 	v.object({
 		kind: v.literal('web_search'),
-		payload: vExecutorJobPayload
+		payload: vExecutorJobPayload,
+		paidPlan: v.boolean()
 	})
 );
 
@@ -62,7 +64,11 @@ export const getWebSearchJob = internalMutation({
 			return null;
 		}
 
-		return { kind: active.job.kind, payload: active.job.payload };
+		return {
+			kind: active.job.kind,
+			payload: active.job.payload,
+			paidPlan: await hasPaidPlan(ctx, active.run.userId)
+		};
 	}
 });
 
