@@ -167,6 +167,11 @@ const INTEGRATION_SKILLS = [
 		integration: 'workos',
 		name: 'workos',
 		upstream: 'workos/skills/main/plugins/workos/skills/workos/SKILL.md'
+	},
+	{
+		integration: 'workos',
+		name: 'workos-widgets',
+		upstream: 'workos/skills/main/plugins/workos/skills/workos-widgets/SKILL.md'
 	}
 ];
 
@@ -225,12 +230,12 @@ async function syncSkill({ name, upstream, tool = name, description, destination
 	if (!description) {
 		content = content
 			.replaceAll(
-				/(the `([\w-]+)` skill,\s*)`(?:\.\/)?references\/([\w./-]+)`/g,
+				/(`([\w-]+)`(?: skill,| and its)\s*)`(?:\.\/)?references\/([\w./-]+)`/g,
 				(_, prefix, sibling, path) =>
 					`${prefix}\`${new URL(`../${sibling}/references/${path}`, `${baseUrl}/`).href}\``
 			)
 			.replaceAll(
-				/`\.\.\/([\w.-]+\/references\/[\w./-]+)`/g,
+				/`\.\.\/([\w.-]+\/(?:references\/[\w./-]+|SKILL\.md))`/g,
 				(_, path) => `\`${new URL(`../${path}`, `${baseUrl}/`).href}\``
 			)
 			.replaceAll(/`(?:\.\/)?references\/([\w./-]+)`/g, `\`${baseUrl}/references/$1\``)

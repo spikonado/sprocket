@@ -16,7 +16,7 @@ description: >-
 Teach agents how to invoke `pscale` non-interactively. This skill covers **CLI
 conventions only**, including read-only report downloads. Operational workflows
 (inventory, safety review, schema recommendations) use the other skills in this
-repo — start with `../planetscale-safe-orchestrator/SKILL.md` for a full
+repo — start with `https://raw.githubusercontent.com/planetscale/skills/main/planetscale-safe-orchestrator/SKILL.md` for a full
 assessment.
 
 Use `pscale` **0.292.0 or later** for the automation features below:
@@ -30,7 +30,7 @@ Use `pscale` **0.292.0 or later** for the automation features below:
 | **Project agent guide** | Your application repository's `AGENTS.md`                                    | Which org, database, branch, engine, prod branch, MCP scope, approval rules |
 
 Do not edit project `AGENTS.md` without operator approval (see
-`../planetscale-mcp-agent-operating-model/SKILL.md`).
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-mcp-agent-operating-model/SKILL.md`).
 
 ## Bootstrap (always start here)
 
@@ -90,7 +90,7 @@ secret as credential work requiring explicit operator approval.
 
 Creating or changing an OIDC trust policy is credential and automation posture
 work; apply the approval contract in
-`../planetscale-change-gates-and-approval-contract/SKILL.md`.
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 ### OIDC trust commands
 
@@ -264,7 +264,7 @@ report evidence; use MCP/API Insights surfaces for live query-pattern telemetry.
 `pscale branch query-patterns show <database> <branch> <report-id> --org <org>`
 inspect generated query-pattern reports. `pscale branch query-patterns delete
 <database> <branch> <report-id> --org <org>` is a mutation and requires the
-approval contract in `../planetscale-change-gates-and-approval-contract/SKILL.md`.
+approval contract in `https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 ### Live connection inspection
 
@@ -337,7 +337,7 @@ Other read-only credential inventory:
 ### Credential mutations
 
 Do not run these unless credential work is explicitly approved under
-`../planetscale-change-gates-and-approval-contract/SKILL.md`, and never print a
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`, and never print a
 returned secret into logs, issues, PRs, or chat:
 
 - `pscale password update <database> <branch> --name <name> --cidrs <cidrs>
@@ -412,7 +412,7 @@ the restart requirement from `parameters list` before proposing any change.
 
 `pscale branch switchover <database> <branch> --org <org>` is syntactically
 simple but operationally mutating; load
-`../planetscale-change-gates-and-approval-contract/SKILL.md` before running it.
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md` before running it.
 It moves a Postgres branch primary on demand. Add `--candidate <replica-name>`
 only when the operator has selected a specific eligible replica; otherwise
 PlanetScale chooses an eligible replica automatically. On a branch without
@@ -425,7 +425,7 @@ and `pscale branch switchover show <database> <branch> <id>`.
 ### Restores and backups
 
 These change state and must be handled under
-`../planetscale-change-gates-and-approval-contract/SKILL.md`:
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`:
 
 - Postgres point-in-time restore branches: use `pscale branch create` with
   `--from <source-branch> --restore-point <timestamp>` (Postgres-only, cannot
@@ -461,7 +461,7 @@ pscale role get <database> <branch> <role-id> --org <org> --dedicated-read-repli
 Use these commands only after checking the current `pscale agent-guide` and the
 relevant workflow skill. Inventory commands are read-only; create/update
 commands are behavior-changing and require approval under
-`../planetscale-change-gates-and-approval-contract/SKILL.md`.
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 ```bash
 pscale size cluster list --engine neki --format json
@@ -499,7 +499,7 @@ extensions remain enabled.
 
 The commands below are useful in automation, but they are not all equally safe.
 Use them as documented CLI surfaces, while still applying the operation classes
-in `../planetscale-change-gates-and-approval-contract/SKILL.md`.
+in `https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 ### Deploy requests
 
@@ -626,7 +626,7 @@ pscale keyspace parameters changes list <database> <branch> <keyspace> --org <or
 
 Listing current/default values and rollout changes is read-only. Changing or
 resetting a parameter is behavior-changing and requires explicit approval under
-`../planetscale-change-gates-and-approval-contract/SKILL.md`:
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`:
 
 ```bash
 pscale keyspace parameters set <database> <branch> <keyspace> --org <org> --format json \
@@ -646,7 +646,7 @@ installed CLI supports the current flags. CLI v0.344.0 and later supports
 `pscale keyspace update-settings` with `--disk-scaling-strategy`,
 `--max-storage`, and `--storage`. These flags mutate keyspace storage behavior;
 they require the approval gates in
-`../planetscale-change-gates-and-approval-contract/SKILL.md`.
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 `pscale keyspace delete <database> <branch> <keyspace> --org <org>` is
 destructive and requires the same approval contract.
@@ -667,7 +667,7 @@ For automation:
   observational.
 - Do not create, start, stop, cancel, cut over, reparent, or update routing or
   tablet controls without following
-  `../planetscale-change-gates-and-approval-contract/SKILL.md`.
+  `https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 ### Vitess imports and MoveTables
 
@@ -683,7 +683,7 @@ pscale branch vtctl vdiff <database> <branch> --org <org> --format json
 ```
 
 Treat any `next_steps` command as a suggestion to classify against
-`../planetscale-change-gates-and-approval-contract/SKILL.md`, not as permission
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`, not as permission
 to run it. `pscale branch vtctl move-tables` includes subcommands such as
 `create`, `start`, `stop`, `switch-traffic`, `reverse-traffic`, `complete`, and
 `cancel`. Treat any subcommand that creates a workflow, changes
@@ -743,7 +743,7 @@ administration or billing:
   publish sensitive actor details.
 
 Mutations that require
-`../planetscale-change-gates-and-approval-contract/SKILL.md`:
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`:
 
 - `pscale org member update <email-or-user-id> --role <role> --org <org>` and
   `pscale org member remove <email-or-user-id> --org <org>`.
@@ -770,7 +770,7 @@ pscale org sso domain show <domain-id> --org <org> --format json
 Treat `sso enable`, `sso disable`, `sso configure`, `sso directory enable`,
 `sso directory disable`, `sso domain verify`, and `sso domain delete` as
 security-sensitive mutations. Do not run them without the approval required by
-`../planetscale-change-gates-and-approval-contract/SKILL.md`; in JSON mode,
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`; in JSON mode,
 destructive SSO commands such as `disable`, `directory disable`, and
 `domain delete` also require the subcommand-level `--force` flag after
 approval.
@@ -796,7 +796,7 @@ logs, PRs, issues, or chat unless that destination is explicitly approved.
 --deletion-protected --org <org>` changes branch settings; only flags passed are
 sent. Like any credential, payment-method, branch restore, switchover start,
 backup, role, network, Traffic Control, deploy, or schema mutation, it must be
-handled under `../planetscale-change-gates-and-approval-contract/SKILL.md`.
+handled under `https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 ## MCP vs CLI
 
@@ -814,7 +814,7 @@ handled under `../planetscale-change-gates-and-approval-contract/SKILL.md`.
 
 CLI automation guidance does not make every `pscale` command safe to run.
 Database, credential, network, billing, and organization mutations still follow
-`../planetscale-change-gates-and-approval-contract/SKILL.md`. In particular,
+`https://raw.githubusercontent.com/planetscale/skills/main/planetscale-change-gates-and-approval-contract/SKILL.md`. In particular,
 `pscale billing payment-method update` opens Stripe Checkout, and payment-method
 show/delete commands expose or change organization billing state; do not run
 them autonomously.
@@ -828,7 +828,7 @@ git clone https://github.com/planetscale/skills.git && cd skills && script/setup
 # or: npx skills add planetscale/skills -g -y
 ```
 
-Then run sub-skills or `../planetscale-safe-orchestrator/SKILL.md` for database operations
+Then run sub-skills or `https://raw.githubusercontent.com/planetscale/skills/main/planetscale-safe-orchestrator/SKILL.md` for database operations
 beyond basic CLI invocation.
 
 ## Current conventions source of truth

@@ -219,7 +219,7 @@ Apply these rules in order. First match wins.
 
 **Triggers**: User explicitly asks about "API endpoints", "request format", "response schema", "API reference", or mentions inspecting HTTP details.
 
-**Widgets exception**: Direct Widgets Client API / GraphQL requests load `workos-widgets` and its `https://raw.githubusercontent.com/workos/skills/main/plugins/workos/skills/workos/references/fetching-apis.md`. Current docs use `POST /client/graphql`; embedding published React widgets is a separate component setup task. Do not route either through generic workspace management or assume bundled `/_widgets` REST tables describe the current API.
+**Widgets exception**: Direct Widgets Client API / GraphQL requests load `workos-widgets` and its `https://raw.githubusercontent.com/workos/skills/main/plugins/workos/skills/workos-widgets/references/fetching-apis.md`. Current docs use `POST /client/graphql`; embedding published React widgets is a separate component setup task. Do not route either through generic workspace management or assume bundled `/_widgets` REST tables describe the current API.
 
 **Action**: For features with topic files (SSO, Directory Sync, RBAC, Vault, Events, Audit Logs, Admin Portal), read the feature topic file — it includes an endpoint table. For AuthKit or Organization APIs, read `references/workos-api-[domain].md`.
 

@@ -15,6 +15,7 @@
 	],
 	"components": [
 		{ "type": "mcp", "url": "https://mcp.workos.com/mcp" },
-		{ "type": "skill", "name": "workos" }
+		{ "type": "skill", "name": "workos" },
+		{ "type": "skill", "name": "workos-widgets" }
 	]
 }
