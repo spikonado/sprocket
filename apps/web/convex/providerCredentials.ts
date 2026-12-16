@@ -339,7 +339,7 @@ export const getAzureSettings = action({
 	}
 });
 
-/** Omit `apiKey` to keep the saved key, such as when only the deployments change. */
+/** Omit `apiKey` to keep the saved key and the provider's on/off state. */
 export const saveAzure = action({
 	args: {
 		resource: v.string(),
@@ -359,7 +359,10 @@ export const saveAzure = action({
 		if (!apiKey || apiKey.length > 512) throw new ConvexError('Enter a valid Azure API key.');
 		await validateAzureKey(resource, apiKey);
 		await storeVaultObject(name, JSON.stringify({ apiKey, resource, deployments }), existing);
-		await ctx.runMutation(api.uiPreferences.enableProvider, { provider: 'azure' });
+
+		if (args.apiKey?.trim()) {
+			await ctx.runMutation(api.uiPreferences.enableProvider, { provider: 'azure' });
+		}
 
 		return null;
 	}

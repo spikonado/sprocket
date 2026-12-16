@@ -529,6 +529,13 @@ describe('provider credentials', () => {
 				{ model: '', deployment: '' }
 			]
 		});
+		const order = await asUser.query(api.uiPreferences.getMyProviderOrder, {});
+		expect(order).toContainEqual({ provider: 'azure', enabled: true });
+		await asUser.mutation(api.uiPreferences.setProviderOrder, {
+			providerOrder: order.map((entry) =>
+				entry.provider === 'azure' ? { ...entry, enabled: false } : entry
+			)
+		});
 		await asUser.action(api.providerCredentials.saveAzure, {
 			resource: 'contoso.services.ai.azure.com',
 			deployments: [{ model: 'claude-opus-5-5', deployment: 'opus' }]
@@ -543,7 +550,7 @@ describe('provider credentials', () => {
 		});
 		expect(await asUser.query(api.uiPreferences.getMyProviderOrder, {})).toContainEqual({
 			provider: 'azure',
-			enabled: true
+			enabled: false
 		});
 
 		const created = await insertQueuedRun(t, asUser, {
