@@ -62,10 +62,15 @@ fn reads_each_cli_login_prompt() {
 }
 
 #[cfg(unix)]
-fn sh(script: &str) -> Command {
+fn sh(script: &str) -> Vec<String> {
+    vec!["-c".into(), script.into()]
+}
+
+#[cfg(unix)]
+fn shell(args: &[String]) -> anyhow::Result<Command> {
     let mut command = Command::new("sh");
-    command.args(["-c", script]);
-    command
+    command.args(args);
+    Ok(command)
 }
 
 #[cfg(unix)]
@@ -81,15 +86,15 @@ async fn wait_for(sign_ins: &DeviceSignIns, key: &str, done: impl Fn(&SignInStat
 
 #[cfg(unix)]
 #[tokio::test]
-async fn runs_steps_in_order_and_passes_a_pasted_code() {
+async fn passes_a_pasted_code_to_the_running_cli() {
     let sign_ins = Arc::new(DeviceSignIns::default());
     let (sender, received) = oneshot::channel();
     sign_ins.start(
         "setup",
-        vec![
-            sh("echo https://example.com/login"),
-            sh("read code; test \"$code\" = abc-123"),
-        ],
+        vec![sh(
+            "echo https://example.com/login; read code; test \"$code\" = abc-123",
+        )],
+        shell,
         LoginPrompt::PastedCode,
         None,
         |result| async move { sender.send(result).unwrap() },
@@ -98,14 +103,7 @@ async fn runs_steps_in_order_and_passes_a_pasted_code() {
         matches!(status, SignInStatus::Waiting { .. })
     })
     .await;
-    // The second step owns stdin once it starts; retry until it does.
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while sign_ins.submit_code("setup", " abc-123 ").await.is_err() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    sign_ins.submit_code("setup", " abc-123 ").unwrap();
     assert_eq!(received.await.unwrap(), Ok(()));
     assert_eq!(sign_ins.status("setup"), SignInStatus::Idle);
 }
@@ -119,6 +117,7 @@ async fn shows_the_latest_qr_code() {
         vec![sh(
             "echo https://wa.me/1; echo Scan it; echo https://wa.me/2; exec sleep 60",
         )],
+        shell,
         LoginPrompt::Qr,
         None,
         |_| async {},
@@ -144,6 +143,7 @@ async fn cancel_finishes_cleanup_before_allowing_another_login() {
     sign_ins.start(
         "setup",
         vec![sh("exec sleep 60")],
+        shell,
         LoginPrompt::Link,
         None,
         |result| async move {
@@ -161,7 +161,8 @@ async fn cancel_finishes_cleanup_before_allowing_another_login() {
     assert_eq!(
         sign_ins.start(
             "setup",
-            vec![Command::new("not-a-tool")],
+            vec![vec![]],
+            |_| Ok(Command::new("not-a-tool")),
             LoginPrompt::Link,
             None,
             |_| async {}

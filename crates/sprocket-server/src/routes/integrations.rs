@@ -93,7 +93,6 @@ async fn submit_code(
     state
         .host
         .submit_integration_code(&id, &request.code)
-        .await
         .map_err(ApiError::bad_request)?;
     current(&state, &id).await
 }

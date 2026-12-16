@@ -148,6 +148,30 @@ async fn sign_in_that_exits_signed_out_fails_and_uninstalls() {
     assert!(!host.integration_setups.marker("whatsapp").exists());
 }
 
+#[tokio::test]
+async fn slash_command_sign_in_passes_the_ticket_and_pasted_code() {
+    let directory = tempfile::tempdir().unwrap();
+    let signed_in = directory.path().join("signed-in");
+    seed_cli(
+        directory.path(),
+        "slack",
+        "slack",
+        &format!(
+            "case \"$*\" in\n'auth list') if [ -e {signed_in:?} ]; then echo 'Acme (Team ID: T123)'; fi;;\n'login --no-prompt') echo; echo '/slackauthticket TICKET1'; echo;;\n'login --ticket TICKET1 --challenge abc-123') touch {signed_in:?};;\n*) exit 1;;\nesac"
+        ),
+    );
+    let host = host(directory.path());
+
+    host.start_integration_setup("slack").await.unwrap();
+
+    let slash_command = SignInPrompt::SlashCommand {
+        command: "/slackauthticket TICKET1".into(),
+    };
+    wait_for_prompt(&host, "slack", &slash_command).await;
+    host.submit_integration_code("slack", "abc-123").unwrap();
+    assert_eq!(settled(&host, "slack").await, SetupState::Installed);
+}
+
 async fn wait_for_prompt(host: &Host, id: &str, expected: &SignInPrompt) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !matches!(

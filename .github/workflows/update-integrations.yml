@@ -40,6 +40,7 @@ jobs:
             "fly:Fly CLI" \
             "planetscale:PlanetScale CLI" \
             "railway:Railway CLI" \
+            "slack:Slack CLI" \
             "stripe:Stripe CLI" \
             "whatsapp:wacli"; do
             id="${entry%%:*}"

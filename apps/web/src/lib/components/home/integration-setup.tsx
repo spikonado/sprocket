@@ -21,7 +21,7 @@ import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
 import QrCode from '$lib/components/qr-code';
 import { inputClass, primaryButtonClass, secondaryButtonClass } from './connector-parts';
 import { CallbackUrl } from './callback-url';
-import { DeviceCodePrompt, ExternalTextLink } from './device-sign-in';
+import { CopyButton, DeviceCodePrompt, ExternalTextLink } from './device-sign-in';
 import { waitForServer, type RemoteMcpServer } from './mcp-connectors-client';
 import { caughtMessage } from './use-connectors';
 
@@ -453,10 +453,12 @@ function IntegrationSetupStatus({ setup }: { setup: IntegrationSetup }) {
 			<div className="bg-hover-fill/60 w-full max-w-80 rounded-lg p-3 text-left">
 				{prompt?.kind === 'qr' ? (
 					<QrPrompt name={setup.target.name} qr={prompt.qr} onCancel={cancel} />
+				) : prompt?.kind === 'slashCommand' ? (
+					<SlashCommandPrompt setup={setup} command={prompt.command} onCancel={cancel} />
 				) : prompt?.kind === 'link' ? (
 					<div className="space-y-3">
 						<DeviceCodePrompt url={prompt.url} code={prompt.code} onCancel={cancel} />
-						{prompt.acceptsCode && <CodeForm setup={setup} host={hostOf(prompt.url)} />}
+						{prompt.acceptsCode && <CodeForm setup={setup} source={hostOf(prompt.url)} />}
 					</div>
 				) : prompt?.kind === 'finishing' ? (
 					<div className="flex items-center gap-3">
@@ -528,7 +530,35 @@ function CancelLink({ onCancel }: { onCancel: () => void }) {
 	);
 }
 
-function CodeForm({ setup, host }: { setup: IntegrationSetup; host: string }) {
+function SlashCommandPrompt({
+	setup,
+	command,
+	onCancel
+}: {
+	setup: IntegrationSetup;
+	command: string;
+	onCancel: () => void;
+}) {
+	const { name } = setup.target;
+
+	return (
+		<div className="space-y-3">
+			<p className="text-muted-foreground text-[12px] leading-5">
+				Send this command in any {name} channel or DM, then approve the request.
+			</p>
+			<div className="flex items-start gap-2">
+				<code className="text-foreground min-w-0 flex-1 font-mono text-[12px] leading-5 break-all">
+					{command}
+				</code>
+				<CopyButton text={command} label="Copy command" />
+			</div>
+			<CodeForm setup={setup} source={name} />
+			<CancelLink onCancel={onCancel} />
+		</div>
+	);
+}
+
+function CodeForm({ setup, source }: { setup: IntegrationSetup; source: string }) {
 	const [code, setCode] = useState('');
 	const [error, setError] = useState<string | null>(null);
 	const [sending, setSending] = useState(false);
@@ -551,7 +581,7 @@ function CodeForm({ setup, host }: { setup: IntegrationSetup; host: string }) {
 	return (
 		<form className="space-y-1.5" onSubmit={(event) => void submit(event)}>
 			<label className="block space-y-1.5 text-[12px]">
-				<span className="text-muted-foreground">Paste the code from {host}</span>
+				<span className="text-muted-foreground">Paste the code from {source}</span>
 				<div className="flex gap-2">
 					<input
 						className={inputClass}

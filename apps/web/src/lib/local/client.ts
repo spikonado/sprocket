@@ -315,6 +315,7 @@ const integrationBundleSchema = z
 							acceptsCode: z.boolean()
 						}),
 						z.object({ kind: z.literal('qr'), qr: z.string() }),
+						z.object({ kind: z.literal('slashCommand'), command: z.string() }),
 						z.object({ kind: z.literal('finishing') })
 					])
 					.nullable()
