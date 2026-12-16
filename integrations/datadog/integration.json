@@ -1,0 +1,17 @@
+{
+	"id": "datadog",
+	"name": "Datadog",
+	"description": "Query Datadog metrics, logs, traces, monitors, and incidents.",
+	"keywords": [
+		"datadog",
+		"observability",
+		"apm",
+		"metrics",
+		"logs",
+		"traces",
+		"monitors",
+		"dashboards",
+		"incidents"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.datadoghq.com/v1/mcp?toolsets=all" }]
+}

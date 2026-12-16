@@ -576,7 +576,40 @@ function CodeForm({ setup, host }: { setup: IntegrationSetup; host: string }) {
 	);
 }
 
-const X_INTEGRATION_ID = 'built-in:x';
+type ClientGuide = {
+	intro: string;
+	create: string;
+	console: { name: string; url: string };
+	steps: string[];
+};
+
+/** Services that require the user's own public OAuth app, so the form asks for no client secret. */
+const CLIENT_GUIDES = new Map<string, ClientGuide>([
+	[
+		'built-in:meta-ads',
+		{
+			intro: 'Meta requires your own developer app for its ads server.',
+			create: 'Create an app with the “Create & manage ads with ads MCP server” use case in',
+			console: { name: 'Meta for Developers', url: 'https://developers.facebook.com/apps' },
+			steps: [
+				'Under Facebook Login for Business, add the callback URL below as a valid OAuth redirect URI.',
+				'Paste its App ID below, then continue.'
+			]
+		}
+	],
+	[
+		'built-in:x',
+		{
+			intro: 'X requires your own developer app. X bills that app for API usage.',
+			create: 'Create a Native App in the',
+			console: { name: 'X Developer Console', url: 'https://developer.x.com' },
+			steps: [
+				'Enroll it in Pay-per-use + Production and register the callback URL below.',
+				'Paste its OAuth 2.0 Client ID below, not the numeric app ID, then continue.'
+			]
+		}
+	]
+]);
 
 function ClientForm({
 	setup,
@@ -587,7 +620,7 @@ function ClientForm({
 }) {
 	const [clientId, setClientId] = useState('');
 	const [clientSecret, setClientSecret] = useState('');
-	const isX = setup.target.integrationId === X_INTEGRATION_ID;
+	const guide = CLIENT_GUIDES.get(setup.target.integrationId);
 
 	return (
 		<form
@@ -600,24 +633,25 @@ function ClientForm({
 				setClientSecret('');
 			}}
 		>
-			{isX ? (
+			{guide ? (
 				<div className="text-muted-foreground space-y-2 text-[12px] leading-5">
-					<p>X requires your own developer app. X bills that app for API usage.</p>
+					<p>{guide.intro}</p>
 					<ol className="list-decimal space-y-1 pl-4">
 						<li>
-							Create a Native App in the{' '}
+							{guide.create}{' '}
 							<a
 								className="text-foreground underline"
-								href="https://developer.x.com"
+								href={guide.console.url}
 								rel="noreferrer"
 								target="_blank"
 							>
-								X Developer Console
+								{guide.console.name}
 							</a>
 							.
 						</li>
-						<li>Enroll it in Pay-per-use + Production and register the callback URL below.</li>
-						<li>Paste its OAuth 2.0 Client ID below, not the numeric app ID, then continue.</li>
+						{guide.steps.map((step) => (
+							<li key={step}>{step}</li>
+						))}
 					</ol>
 				</div>
 			) : (
@@ -641,7 +675,7 @@ function ClientForm({
 					autoComplete="off"
 				/>
 			</label>
-			{!isX && (
+			{!guide && (
 				<label className="block space-y-1.5 text-[12px]">
 					<span>Client secret (optional)</span>
 					<input

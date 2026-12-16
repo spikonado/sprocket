@@ -1,0 +1,21 @@
+{
+	"id": "workos",
+	"name": "WorkOS",
+	"description": "Manage WorkOS organizations, users, and authentication settings.",
+	"keywords": [
+		"workos",
+		"authkit",
+		"authentication",
+		"sso",
+		"saml",
+		"directory sync",
+		"scim",
+		"rbac",
+		"audit logs"
+	],
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.workos.com/mcp" },
+		{ "type": "skill", "name": "workos" },
+		{ "type": "skill", "name": "workos-widgets" }
+	]
+}

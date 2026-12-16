@@ -1,0 +1,35 @@
+{
+	"version": "0.364.0",
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://github.com/planetscale/cli/releases/download/v0.364.0/pscale_0.364.0_macOS_arm64.tar.gz",
+			"bytes": 11995862,
+			"sha256": "c15f2166e8235810c3df6bba36703d7531a2b5f516cce8df857315a0a3a027b8"
+		},
+		"darwin-x64": {
+			"url": "https://github.com/planetscale/cli/releases/download/v0.364.0/pscale_0.364.0_macOS_amd64.tar.gz",
+			"bytes": 13132511,
+			"sha256": "47fdf7457def10d9e17d77a7ab78639be332a445ba2cfd60209d0e102a2c3377"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/planetscale/cli/releases/download/v0.364.0/pscale_0.364.0_linux_arm64.tar.gz",
+			"bytes": 11743296,
+			"sha256": "08a41830c0faf3722930063c3ad373c083034e5cdbcc7b2ee4eee4b7c1347889"
+		},
+		"linux-x64": {
+			"url": "https://github.com/planetscale/cli/releases/download/v0.364.0/pscale_0.364.0_linux_amd64.tar.gz",
+			"bytes": 13173149,
+			"sha256": "047af3d0a33ab9423b56793296a0449c3b358ea7559cc7ae0d78d52e75d7d4d7"
+		},
+		"win32-arm64": {
+			"url": "https://github.com/planetscale/cli/releases/download/v0.364.0/pscale_0.364.0_windows_arm64.zip",
+			"bytes": 11772829,
+			"sha256": "ba187e46c2c4f31eb25c1cdc5c76211d14dbcd2c440ec8759365eeaf453a03f8"
+		},
+		"win32-x64": {
+			"url": "https://github.com/planetscale/cli/releases/download/v0.364.0/pscale_0.364.0_windows_amd64.zip",
+			"bytes": 13406743,
+			"sha256": "2a2bf6fb1c8cdc7956a0b7619e97151befa6751e08a3046467d737a41eb401d0"
+		}
+	}
+}

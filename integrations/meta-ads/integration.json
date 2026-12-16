@@ -1,0 +1,17 @@
+{
+	"id": "meta-ads",
+	"name": "Meta Ads",
+	"description": "Manage Facebook and Instagram ad campaigns and reports.",
+	"keywords": [
+		"meta",
+		"facebook",
+		"instagram",
+		"ads",
+		"campaigns",
+		"ad sets",
+		"creatives",
+		"catalogs",
+		"marketing"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.facebook.com/ads" }]
+}

@@ -217,6 +217,11 @@ export async function discoverProtectedResource(serverUrl: URL): Promise<Protect
 		throw new ConvexError(`${serverUrl.href} redirects. Add the URL it redirects to instead.`);
 	}
 
+	// An outage would otherwise save an OAuth server as one that needs no sign-in.
+	if (response.status >= 500) {
+		throw new ConvexError(`${serverUrl.origin} is unavailable right now. Try again later.`);
+	}
+
 	if (response.status !== 401) return null;
 	const challenge = challengeParams(response.headers.get('www-authenticate'));
 	const headerUrl = challenge.get('resource_metadata');
@@ -308,7 +313,8 @@ export type OAuthClient = {
 	tokenEndpointAuthMethod: TokenEndpointAuthMethod;
 };
 
-export async function registerClient(registrationEndpoint: string): Promise<OAuthClient> {
+/** Returns `null` when the server refuses, as Meta does for clients it hasn't approved. */
+export async function registerClient(registrationEndpoint: string): Promise<OAuthClient | null> {
 	const url = publicHttpsUrl(registrationEndpoint);
 
 	const response = await fetchPublic(url, {
@@ -319,7 +325,11 @@ export async function registerClient(registrationEndpoint: string): Promise<OAut
 
 	if (!response.ok) {
 		await discard(response);
-		throw new ConvexError(`${url.origin} refused to register Sprocket as an OAuth client.`);
+
+		if (response.status >= 400 && response.status < 500) return null;
+		throw new ConvexError(
+			`${url.origin} couldn't register Sprocket as an OAuth client. Try again later.`
+		);
 	}
 
 	const registered = await responseJson(response, url.origin, registeredClientSchema);

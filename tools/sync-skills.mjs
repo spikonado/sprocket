@@ -132,6 +132,46 @@ const INTEGRATION_SKILLS = [
 		integration: 'circleci',
 		name: 'circleci-config',
 		upstream: 'CircleCI-Public/skills/main/plugins/circleci/skills/config/SKILL.md'
+	},
+	{
+		integration: 'dodo-payments',
+		name: 'dodo-payments',
+		upstream: 'dodopayments/skills/main/dodo-payments/dodo-payments/SKILL.md'
+	},
+	{
+		integration: 'netlify',
+		name: 'netlify-config',
+		upstream: 'netlify/context-and-tools/main/skills/netlify-config/SKILL.md'
+	},
+	{
+		integration: 'netlify',
+		name: 'netlify-functions',
+		upstream: 'netlify/context-and-tools/main/skills/netlify-functions/SKILL.md'
+	},
+	{
+		integration: 'planetscale',
+		name: 'planetscale-pscale-cli-automation',
+		upstream: 'planetscale/skills/main/planetscale-pscale-cli-automation/SKILL.md'
+	},
+	{
+		integration: 'planetscale',
+		name: 'planetscale-mcp-agent-operating-model',
+		upstream: 'planetscale/skills/main/planetscale-mcp-agent-operating-model/SKILL.md'
+	},
+	{
+		integration: 'polar',
+		name: 'polar-integration',
+		upstream: 'polarsource/agent-toolkit/main/skills/polar-integration/SKILL.md'
+	},
+	{
+		integration: 'workos',
+		name: 'workos',
+		upstream: 'workos/skills/main/plugins/workos/skills/workos/SKILL.md'
+	},
+	{
+		integration: 'workos',
+		name: 'workos-widgets',
+		upstream: 'workos/skills/main/plugins/workos/skills/workos-widgets/SKILL.md'
 	}
 ];
 
@@ -190,12 +230,12 @@ async function syncSkill({ name, upstream, tool = name, description, destination
 	if (!description) {
 		content = content
 			.replaceAll(
-				/(the `([\w-]+)` skill,\s*)`(?:\.\/)?references\/([\w./-]+)`/g,
+				/(`([\w-]+)`(?: skill,| and its)\s*)`(?:\.\/)?references\/([\w./-]+)`/g,
 				(_, prefix, sibling, path) =>
 					`${prefix}\`${new URL(`../${sibling}/references/${path}`, `${baseUrl}/`).href}\``
 			)
 			.replaceAll(
-				/`\.\.\/([\w.-]+\/references\/[\w./-]+)`/g,
+				/`\.\.\/([\w.-]+\/(?:references\/[\w./-]+|SKILL\.md))`/g,
 				(_, path) => `\`${new URL(`../${path}`, `${baseUrl}/`).href}\``
 			)
 			.replaceAll(/`(?:\.\/)?references\/([\w./-]+)`/g, `\`${baseUrl}/references/$1\``)

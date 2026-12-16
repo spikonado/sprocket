@@ -60,7 +60,7 @@ impl Software for CliIntegration {
 pub(crate) fn load_all(
     data_dir: &Path,
 ) -> anyhow::Result<BTreeMap<&'static str, Arc<CliIntegration>>> {
-    let entries: [(&'static str, &'static str, &str, Unpack); 6] = [
+    let entries: [(&'static str, &'static str, &str, Unpack); 7] = [
         (
             "supabase",
             "supabase",
@@ -72,6 +72,12 @@ pub(crate) fn load_all(
             "flyctl",
             include_str!("../../../integrations/fly/releases.json"),
             unpack_flyctl,
+        ),
+        (
+            "planetscale",
+            "pscale",
+            include_str!("../../../integrations/planetscale/releases.json"),
+            unpack_pscale,
         ),
         (
             "railway",
@@ -119,6 +125,10 @@ fn unpack_supabase(archive: &Path, bin: &Path) -> anyhow::Result<()> {
 
 fn unpack_flyctl(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     unpack_single_binary(archive, bin, "flyctl", &["fly"])
+}
+
+fn unpack_pscale(archive: &Path, bin: &Path) -> anyhow::Result<()> {
+    unpack_single_binary(archive, bin, "pscale", &[])
 }
 
 fn unpack_railway(archive: &Path, bin: &Path) -> anyhow::Result<()> {
