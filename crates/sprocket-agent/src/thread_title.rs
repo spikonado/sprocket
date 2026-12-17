@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use futures::StreamExt;
 use rig::agent::AgentBuilder;
 use rig::completion::Message;
 use serde::Deserialize;
@@ -98,17 +99,25 @@ async fn generate(
     )
     .completion_model(&credentials, INSTRUCTIONS)
     .await?;
-    let response = AgentBuilder::new(completion_model)
-        .build()
+    let agent = AgentBuilder::new(completion_model).build();
+    // Subscription and CLI providers only stream, so titles stream like runs do.
+    let mut stream = agent
         .prompt(Message::user(conversation))
         .options(generation_options(&settings.reasoning)?)
         .merge_additional_params(service_tier_params(
             settings.provider,
             &settings.service_tier,
         ))
-        .await
-        .map_err(|error| crate::provider::user_facing_error(error.into()))?;
-    let title = response.output();
+        .stream();
+    let mut title = None;
+    while let Some(item) = stream.next().await {
+        if let rig::agent::MultiTurnStreamItem::FinalResponse(response) =
+            item.map_err(|error| crate::provider::user_facing_error(error.into()))?
+        {
+            title = Some(response.output().to_owned());
+        }
+    }
+    let title = title.context("The title model's stream ended without a response.")?;
     anyhow::ensure!(
         !title.trim().is_empty(),
         "The title model returned an empty title."

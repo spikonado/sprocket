@@ -10,7 +10,7 @@ export const vThreadTitleModel = v.object({
 
 export const defaultThreadTitleModel: Infer<typeof vThreadTitleModel> = {
 	model: 'gpt-6-luna',
-	reasoningEffort: 'high',
+	reasoningEffort: 'low',
 	serviceTier: 'standard'
 };
 
