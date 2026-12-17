@@ -190,9 +190,13 @@ function resourceCovers(resource: string, serverUrl: URL): boolean {
 
 /**
  * Sends an unauthenticated request and, when the server answers 401, finds its protected resource
- * metadata. Returns `null` for a server that doesn't ask for authorization.
+ * metadata. Returns `null` for a server that doesn't ask for authorization. A server that
+ * also serves anonymous requests, so never answers 401, must be marked `oauthRequired`.
  */
-export async function discoverProtectedResource(serverUrl: URL): Promise<ProtectedResource | null> {
+export async function discoverProtectedResource(
+	serverUrl: URL,
+	oauthRequired = false
+): Promise<ProtectedResource | null> {
 	const response = await fetchPublic(serverUrl, {
 		method: 'POST',
 		headers: {
@@ -222,7 +226,7 @@ export async function discoverProtectedResource(serverUrl: URL): Promise<Protect
 		throw new ConvexError(`${serverUrl.origin} is unavailable right now. Try again later.`);
 	}
 
-	if (response.status !== 401) return null;
+	if (response.status !== 401 && !oauthRequired) return null;
 	const challenge = challengeParams(response.headers.get('www-authenticate'));
 	const headerUrl = challenge.get('resource_metadata');
 	const path = serverUrl.pathname.replace(/\/+$/, '');

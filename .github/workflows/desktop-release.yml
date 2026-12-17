@@ -67,11 +67,11 @@ jobs:
             runner: ubuntu-24.04-arm
             electron_args: --linux AppImage --arm64
           - id: darwin-arm64
-            runner: macos-latest
+            runner: blacksmith-6vcpu-macos-latest
             electron_args: --mac --arm64
           # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
           - id: darwin-x64
-            runner: macos-latest
+            runner: blacksmith-6vcpu-macos-latest
             electron_args: --mac --x64
             rust-target: x86_64-apple-darwin
           - id: win32-x64
