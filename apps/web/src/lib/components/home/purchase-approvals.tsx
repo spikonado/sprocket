@@ -7,10 +7,13 @@ import { formatMinorAmount } from '$lib/format';
 
 type Purchase = FunctionReturnType<typeof api.payments.pendingThreadApprovals>[number];
 
-function PurchaseApproval({ purchase }: { purchase: Purchase }) {
-	const [approving, setApproving] = useState(false);
-	const title = `Approve ${formatMinorAmount(purchase.amount, purchase.currency)} at ${purchase.merchant}`;
-
+export function PurchaseApprovalCard({
+	title,
+	onApprove
+}: {
+	title: string;
+	onApprove: () => void;
+}) {
 	return (
 		<div
 			className="border-border bg-surface/80 flex items-center gap-3 rounded-xl border px-3.5 py-2.5"
@@ -19,9 +22,20 @@ function PurchaseApproval({ purchase }: { purchase: Purchase }) {
 			<p className="text-foreground min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]">
 				{title}
 			</p>
-			<Button className="h-8 px-4 text-xs" onclick={() => setApproving(true)}>
+			<Button className="h-8 px-4 text-xs" onclick={onApprove}>
 				Approve
 			</Button>
+		</div>
+	);
+}
+
+function PurchaseApproval({ purchase }: { purchase: Purchase }) {
+	const [approving, setApproving] = useState(false);
+	const title = `Approve ${formatMinorAmount(purchase.amount, purchase.currency)} at ${purchase.merchant}`;
+
+	return (
+		<>
+			<PurchaseApprovalCard title={title} onApprove={() => setApproving(true)} />
 			{approving ? (
 				<AgentcardLinkDialog
 					title={title}
@@ -30,7 +44,7 @@ function PurchaseApproval({ purchase }: { purchase: Purchase }) {
 					onClose={() => setApproving(false)}
 				/>
 			) : null}
-		</div>
+		</>
 	);
 }
 

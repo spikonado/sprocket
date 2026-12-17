@@ -51,6 +51,15 @@ export class DemoTranscripts implements TranscriptStoreApi {
 			handlers
 		);
 
+	/** Adds a finished run before anyone watches the thread. */
+	load(threadId: string, run: TranscriptFixture) {
+		const thread = this.#thread(threadId);
+
+		thread.rows.push(...run.rows);
+		Object.assign(thread.work, run.work);
+		Object.assign(thread.items, run.items);
+	}
+
 	putRow(threadId: string, row: TranscriptRow) {
 		const rows = this.#thread(threadId).rows;
 		const index = rows.findIndex((candidate) => candidate.id === row.id);

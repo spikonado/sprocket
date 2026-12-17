@@ -24,6 +24,7 @@ const posthogSourceMaps =
 
 export default defineConfig({
 	site: SITE_URL,
+	trailingSlash: 'never',
 	session: false,
 	security: {
 		csp: {

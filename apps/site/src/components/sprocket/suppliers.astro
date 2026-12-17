@@ -1,0 +1,64 @@
+---
+import adafruit from '@/assets/suppliers/adafruit.webp';
+import digikey from '@/assets/suppliers/digikey.webp';
+import eurocircuits from '@/assets/suppliers/eurocircuits.webp';
+import farnell from '@/assets/suppliers/farnell.webp';
+import jlcpcb from '@/assets/suppliers/jlcpcb.webp';
+import lcsc from '@/assets/suppliers/lcsc.webp';
+import mcmaster from '@/assets/suppliers/mcmaster.webp';
+import misumi from '@/assets/suppliers/misumi.webp';
+import mouser from '@/assets/suppliers/mouser.webp';
+import onlyscrews from '@/assets/suppliers/onlyscrews.webp';
+import oshpark from '@/assets/suppliers/oshpark.webp';
+import pcbway from '@/assets/suppliers/pcbway.webp';
+import robu from '@/assets/suppliers/robu.webp';
+import rs from '@/assets/suppliers/rs.webp';
+import seeed from '@/assets/suppliers/seeed.webp';
+import sparkfun from '@/assets/suppliers/sparkfun.webp';
+import LineIcon from '@/components/line-icon.astro';
+
+const categories = [
+	{
+		name: 'PCB fabrication', icon: 'chip',
+		suppliers: [['JLCPCB', jlcpcb], ['PCBWay', pcbway], ['OSH Park', oshpark], ['Eurocircuits', eurocircuits]]
+	},
+	{
+		name: 'Components', icon: 'zap',
+		suppliers: [['LCSC', lcsc], ['DigiKey', digikey], ['Mouser', mouser], ['Farnell', farnell]]
+	},
+	{
+		name: 'Boards and modules', icon: 'plug',
+		suppliers: [['Adafruit', adafruit], ['SparkFun', sparkfun], ['Robu.in', robu], ['Seeed Studio', seeed]]
+	},
+	{
+		name: 'Mechanical parts', icon: 'wrench',
+		suppliers: [['McMaster-Carr', mcmaster], ['OnlyScrews', onlyscrews], ['MISUMI', misumi], ['RS', rs]]
+	}
+] as const;
+---
+
+<section class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="suppliers-heading">
+	<h2 id="suppliers-heading" class="section-title">Source parts across the web</h2>
+	<p class="mt-4 max-w-2xl text-lg text-muted-foreground">
+		Ask Sprocket to compare prices, check stock and order parts with your approval.
+		You can also send it a link to your preferred supplier or manufacturer.
+	</p>
+	<div class="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-8">
+		{categories.map(({ name, icon, suppliers }) => (
+			<div>
+				<h3 class="flex min-h-12 items-center gap-2 border-b border-border pb-3 text-sm font-medium text-muted-foreground">
+					<LineIcon name={icon} class="size-5 shrink-0" />{name}
+				</h3>
+				<ul class="mt-4 space-y-3 text-base font-semibold tracking-tight lg:text-xl">
+					{suppliers.map(([supplier, logo]) => (
+						<li class="flex items-center gap-2">
+							<img src={logo.src} alt="" width="24" height="24" loading="lazy" class="size-5 shrink-0 object-contain lg:size-6" />
+							{supplier}
+						</li>
+					))}
+				</ul>
+			</div>
+		))}
+	</div>
+	<a class="mt-8 inline-block text-sm font-medium underline decoration-foreground/25 underline-offset-4 hover:text-accent-strong" href="/docs/use/purchases">How purchase approvals work <span aria-hidden="true">↗</span></a>
+</section>

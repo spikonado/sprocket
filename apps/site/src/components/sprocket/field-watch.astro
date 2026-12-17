@@ -1,0 +1,93 @@
+---
+import assembled from '@/assets/watch-assembled.webp';
+import exploded from '@/assets/watch-exploded.webp';
+import LineIcon from '@/components/line-icon.astro';
+
+const views = [
+	{ value: 'exploded', label: 'Exploded', icon: 'layers' },
+	{ value: 'assembled', label: 'Assembled', icon: 'cube' }
+] as const;
+---
+
+<figure class="watch relative mx-auto w-full max-w-[630px]">
+	<div class="relative aspect-[630/526]">
+		<img
+			src={exploded.src}
+			fetchpriority="high"
+			alt="Exploded Meridian One watch with a touch display, case, populated mainboard with camera, battery and neural board"
+			class="exploded"
+		/>
+		<svg class="exploded absolute inset-0" viewBox="0 0 630 526" aria-hidden="true">
+			<path d="M206 120 281 45H368 M400 242 482 160H502 M291 280 219 352H153 M431 406 373 464H284" />
+			<circle cx="206" cy="120" r="5" />
+			<circle cx="400" cy="242" r="5" />
+			<circle cx="291" cy="280" r="5" />
+			<circle cx="431" cy="406" r="5" />
+			<text x="377" y="50">Touch display</text>
+			<text x="511" y="165">Camera</text>
+			<text x="144" y="357" text-anchor="end">Mainboard</text>
+			<text x="275" y="469" text-anchor="end">Neural board</text>
+		</svg>
+		<img src={assembled.src} alt="Assembled Meridian One watch concept with a continuous knit strap" class="assembled" loading="lazy" />
+	</div>
+	<figcaption class="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+		<span class="text-sm text-muted-foreground">Meridian One designed with Sprocket</span>
+		<fieldset class="inline-flex rounded-full bg-foreground/6 p-1 text-sm">
+			<legend class="sr-only">Watch view</legend>
+			{views.map(({ value, label, icon }) => (
+				<label class="cursor-pointer">
+					<input type="radio" class="peer sr-only" name="watch-view" {value} checked={value === 'exploded'} />
+					<span class="flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-muted-foreground peer-checked:bg-surface peer-checked:text-foreground peer-checked:shadow-xs peer-focus-visible:ring-2 peer-focus-visible:ring-accent-strong hover:text-foreground">
+						<LineIcon name={icon} class="size-4" />{label}
+					</span>
+				</label>
+			))}
+		</fieldset>
+	</figcaption>
+</figure>
+
+<style>
+	img {
+		position: absolute;
+		inset: 2% 0;
+		width: 100%;
+		height: 96%;
+		object-fit: contain;
+		filter: drop-shadow(0 18px 15px #17306420);
+	}
+
+	.watch:has([value='exploded']:checked) .assembled,
+	.watch:has([value='assembled']:checked) .exploded {
+		visibility: hidden;
+	}
+
+	img.exploded {
+		inset: -4% 0;
+		width: auto;
+		height: 108%;
+		margin-inline: auto;
+		transform: rotate(-40deg);
+	}
+
+	path {
+		stroke: var(--accent-strong);
+		fill: none;
+	}
+
+	circle {
+		fill: var(--accent-strong);
+		stroke: var(--background);
+		stroke-width: 2;
+	}
+
+	text {
+		font: 14px var(--font-geist-mono);
+		fill: var(--foreground);
+	}
+
+	@media (max-width: 600px) {
+		text {
+			font-size: 19px;
+		}
+	}
+</style>

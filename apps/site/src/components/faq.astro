@@ -1,0 +1,24 @@
+---
+import type { FaqEntry } from '@/lib/seo';
+
+interface Props {
+	entries: readonly FaqEntry[];
+}
+
+const { entries } = Astro.props;
+---
+
+<section aria-labelledby="faq-heading" class="grid gap-9 border-t py-16 md:grid-cols-[1fr_2fr] md:py-24">
+	<h2 id="faq-heading" class="section-title">Frequently asked questions</h2>
+	<div class="divide-y">
+		{entries.map(({ question, answer }) => (
+			<details class="group py-5 first:pt-1">
+				<summary class="flex items-center justify-between gap-5 text-lg font-medium tracking-tight marker:content-none hover:text-accent-strong">
+					{question}
+					<span aria-hidden="true" class="text-2xl font-light group-open:rotate-45">+</span>
+				</summary>
+				<p class="mt-3 max-w-2xl leading-relaxed text-muted-foreground">{answer}</p>
+			</details>
+		))}
+	</div>
+</section>

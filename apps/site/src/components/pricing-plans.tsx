@@ -56,9 +56,9 @@ const linkClass =
 	'font-medium text-accent-strong underline decoration-accent-strong/30 underline-offset-4 disabled:opacity-60';
 
 const ctaClass =
-	'focus-visible:ring-ring/50 inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+	'inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 
-const secondaryCtaClass = 'border-border bg-surface text-foreground hover:bg-action-soft border';
+const secondaryCtaClass = 'bg-foreground/6 hover:bg-foreground/10';
 
 function purchaseId(purchase: Purchase): string {
 	return 'pack' in purchase ? purchase.pack : purchase.tier;
@@ -379,7 +379,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		<>
 			<section aria-label="Plans" data-ph-capture-attribute-section="pricing_plans">
 				<div className="flex flex-col items-center text-center">
-					<fieldset className="border-border/70 bg-surface inline-flex rounded-full border p-1">
+					<fieldset className="border-border/70 bg-surface inline-flex min-w-0 rounded-full border p-1">
 						<legend className="sr-only">Billing interval</legend>
 						{INTERVALS.map((value) => (
 							<label key={value} className="cursor-pointer">
@@ -391,10 +391,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 									checked={interval === value}
 									onChange={() => selectInterval(value)}
 								/>
-								<span className="text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-ring/50 block rounded-full px-5 py-2 text-sm font-medium transition-colors peer-focus-visible:ring-2">
+								<span className="text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-accent-strong flex flex-wrap items-center justify-center gap-x-2 rounded-full px-4 py-2 text-sm font-medium transition-colors peer-focus-visible:ring-2 sm:px-5">
 									{value === 'monthly' ? 'Monthly' : 'Yearly'}
 									{value === 'annual' && largestDiscount > 0 && (
-										<span className="ml-2 text-xs">{largestDiscount}% off</span>
+										<span className="text-xs opacity-75">Up to {largestDiscount}% off</span>
 									)}
 								</span>
 							</label>
@@ -491,7 +491,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 						Could not load plans. Reload to try again.
 					</p>
 				) : (
-					<div className="mt-12 flex flex-wrap justify-center gap-6">
+					<div className="mt-10 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
 						{cards.map((card) => {
 							const price = card.prices[interval];
 							const yearly = interval === 'annual';
@@ -500,75 +500,38 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 								<article
 									key={card.id}
 									className={cn(
-										'border-border/70 bg-surface/90 relative flex w-full min-w-0 flex-col rounded-2xl border p-6 sm:w-[calc((100%-1.5rem)/2)] sm:p-7 lg:w-[calc((100%-3rem)/3)] xl:w-[calc((100%-4.5rem)/4)]',
+										'border-border/70 bg-surface/90 row-span-4 grid min-w-0 grid-rows-subgrid gap-y-5 rounded-2xl border p-6',
 										card.highlighted && 'border-accent/40 ring-accent/30 ring-2'
 									)}
 								>
-									{card.highlighted && (
-										<span className="bg-accent-soft text-accent-strong absolute top-5 right-5 rounded-full px-3 py-1 text-xs font-medium">
-											Most popular
-										</span>
-									)}
-									<h2 className="text-foreground text-xl font-semibold">{card.name}</h2>
-									<div className="mt-3 min-h-16">
-										<p className="text-foreground text-3xl font-semibold tracking-tight">
+									<div className="flex flex-wrap items-center justify-between gap-2 self-start">
+										<h2 className="text-xl font-[550] tracking-tight">{card.name}</h2>
+										{card.highlighted && (
+											<span className="bg-accent-soft text-accent-strong rounded-md px-2 py-1 text-xs font-medium">
+												Most popular
+											</span>
+										)}
+									</div>
+									<div>
+										<p className="text-4xl font-[550] tracking-[-0.04em]">
 											{(yearly ? card.annualPerMonth : price) ?? 'Unavailable'}
 										</p>
 										{price && (
 											<p className="text-muted-foreground mt-1 text-sm">
-												per month
-												{card.isFree
-													? ', no credit card required'
-													: yearly
-														? `, billed ${price} yearly`
-														: ''}
+												{card.isFree ? 'No credit card required' : 'per month'}
+												{!card.isFree && yearly && `, billed ${price} yearly`}
+											</p>
+										)}
+										{card.description && (
+											<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
+												{card.description}
 											</p>
 										)}
 									</div>
-									{card.description && (
-										<p className="text-muted-foreground mt-3 min-h-11 text-sm leading-relaxed">
-											{card.description}
-										</p>
-									)}
-									{card.previousPlanName && (
-										<p className="text-foreground mt-6 text-sm font-medium">
-											Everything in {card.previousPlanName}, plus:
-										</p>
-									)}
-									<ul
-										className={cn('flex-1 space-y-2.5', card.previousPlanName ? 'mt-2.5' : 'mt-6')}
-									>
-										{card.features.map((feature) => (
-											<li
-												key={feature.label}
-												className="text-foreground flex gap-2.5 text-sm leading-snug"
-											>
-												<span
-													className="bg-action-soft mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs"
-													aria-hidden="true"
-												>
-													✓
-												</span>
-												{feature.href ? (
-													<a
-														className="decoration-foreground/30 hover:decoration-foreground underline underline-offset-4 transition-colors"
-														href={feature.href}
-														target="_blank"
-														rel="noopener"
-													>
-														{feature.label}
-													</a>
-												) : (
-													<span>{feature.label}</span>
-												)}
-											</li>
-										))}
-									</ul>
 									<button
 										type="button"
 										className={cn(
 											ctaClass,
-											'mt-8 w-full',
 											card.primaryCta
 												? 'bg-foreground text-background hover:bg-foreground/90'
 												: secondaryCtaClass
@@ -578,6 +541,30 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 									>
 										{buttonLabel(card)}
 									</button>
+									<div className="border-border border-t pt-5 text-sm">
+										{card.previousPlanName && (
+											<p className="mb-3 font-medium">
+												Everything in {card.previousPlanName}
+												{card.features.length ? ', plus:' : ''}
+											</p>
+										)}
+										<ul className="space-y-3">
+											{card.features.map(({ label, href }) => (
+												<li key={label} className="flex gap-2.5">
+													<span className="text-accent-strong shrink-0" aria-hidden="true">
+														✓
+													</span>
+													{href ? (
+														<a className={linkClass} href={href} target="_blank" rel="noopener">
+															{label}
+														</a>
+													) : (
+														<span>{label}</span>
+													)}
+												</li>
+											))}
+										</ul>
+									</div>
 								</article>
 							);
 						})}
@@ -588,30 +575,27 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 			{packs.length > 0 && (
 				<section
 					ref={(section) => (section ? observeSection(section) : undefined)}
-					className="mx-auto mt-20 max-w-6xl"
+					className="mt-20"
 					aria-labelledby="credit-packs-heading"
 					data-ph-capture-attribute-section="pricing_credit_packs"
 				>
-					<h2 id="credit-packs-heading" className="text-foreground text-2xl font-semibold">
+					<h2 id="credit-packs-heading" className="section-title">
 						Credit packs
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
 						Packs add AI usage to any plan, including Free. Sprocket uses them after your monthly
 						allowance runs out, until each pack expires.
 					</p>
-					<ul
-						className="border-border/70 bg-surface/90 divide-border/70 mt-6 divide-y rounded-2xl border"
-						role="list"
-					>
+					<ul className="border-border divide-border mt-6 divide-y border-y" role="list">
 						{packs.map((pack) => (
 							<li
 								key={pack.productId}
-								className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:gap-6 sm:px-7"
+								className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:gap-6"
 							>
 								<div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-baseline lg:gap-8">
 									<p
 										id={`pack-${pack.productId}`}
-										className="text-foreground text-xl font-semibold tracking-tight lg:w-56"
+										className="text-lg font-medium tracking-tight lg:w-64"
 									>
 										{pack.usage} of AI usage
 									</p>
@@ -621,7 +605,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 								</div>
 								<button
 									type="button"
-									className={cn(ctaClass, secondaryCtaClass, 'w-full sm:w-auto sm:min-w-40')}
+									className={cn(ctaClass, secondaryCtaClass, 'w-full sm:w-48')}
 									aria-describedby={`pack-${pack.productId}`}
 									disabled={loading || !!busy}
 									onClick={() => buyPack(pack.productId)}

@@ -1,18 +1,19 @@
 # Home
 
-The home page at `/` pitches Sprocket, links the latest desktop release for the visitor's OS, copies the `npx usesprocket` command, and opens the product screenshot full size.
+The home page at `/` shows Meridian One, the integrations marquee, the demo app, the scrolling project gallery and the latest desktop release for the visitor's OS.
 
 ## Sub-features
 
-- `home-hero` shows the heading `The best AI agent for hardware and software.` and the release badge.
+- `home-hero` shows the release badge, the heading `The best AI agent for building real products.`, the download button, `Try live demo`, and the watch render with its `Exploded` and `Assembled` views.
 - `home-download` links the installer for the detected OS, with the other platforms below it.
-- `home-copy` copies `npx usesprocket` and flips the button to `Copied`.
-- `home-screenshot` opens and closes the full-size screenshot dialog.
-- `home-sections` renders the showcases, the capabilities grid, and `#download`.
+- `home-copy` copies `npx usesprocket` in `#download` and flips the button to `Copied`.
+- `home-demo` loads `/demo/demo.html` in an iframe at `#demo`. Each `Sample threads` link replays a thread live from one chapter with `?thread=<id>&chapter=<chapter>`. Every thread is completed until a replay starts.
+- `home-integrations` pins KiCad, SolidCraft, Blender and Godot above the shuffled integrations marquee.
+- `home-sections` renders `What will you build?`, the project gallery, suppliers, source code, FAQ and `#download`.
 
 ## How to get to it (user POV)
 
-- Open `/`, or choose `Home` or the `Sprocket` logo in the navbar or footer.
+- Open `/`, or choose the `Sprocket` logo in the navbar or footer.
 - Reach `#download` from the navbar's `Download` button or the footer's `Download` link.
 
 ## Driving it with agent-browser
@@ -21,15 +22,18 @@ Preconditions:
 
 - Baseline from [README.md](./README.md), at `set viewport 1440 900`.
 
-- **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for hardware and software."` and `link "New Sprocket vX.Y.Z is out"` with a `url=https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`.
+- **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for building real products."`, `link "Sprocket vX.Y.Z is out"` with `url=https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`, and `link "Source on GitHub"`. Choose `Assembled` and `Exploded` in turn and check the watch render in each screenshot.
 - **Download, desktop.** Wait for hydration with `agent-browser wait --text "Download for Linux"`, since the headless browser reports Linux. Its `url=` is the Linux asset of the release in the badge. Check the href; clicking downloads a large installer.
-- **Download, mobile.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The button reads `Download desktop app` and points at `releases/latest`, with a link per platform below it.
 - **Copy command.** Run `agent-browser click $($R 'button "Copy command"')`. The next `snapshot -i` shows `button "Copied"`, which turns back after about 2 seconds.
-- **Screenshot dialog.** Run `agent-browser click $($R 'button "View Sprocket screenshot full size"')`. Plain `snapshot` shows `dialog "Sprocket screenshot"`. Run `agent-browser click $($R 'button "Close full size image"')`, and the dialog leaves the snapshot.
-- **Sections.** Run `agent-browser screenshot --full $OUT/NN-home.png`. The snapshot has a region per `<h2>` in `apps/site/src/pages/index.astro`, the last being `Start building with Sprocket` with a `See pricing →` link to `/pricing`.
+- **Demo.** Choose `Try live demo`. Threads start completed and no chapter is selected. Choose `Route the watch board` to see the watch electronics replay. Choose `Order boards` and wait for the simulated PCBWay approval. Approve advances to the receipt, Stop cancels, and leaving the replay alone continues after nine seconds. Check that `Open full demo` follows the selected chapter and the host page stays put. On iPhone 14 a poster replaces the iframe and each link navigates to `/demo/demo.html?thread=<id>&chapter=<chapter>`.
+- **Fullscreen.** During a replay, choose `Fullscreen` and check that the iframe fills the screen without restarting the replay. Exit with Escape. `Read the pull request` points to #1501.
+- **Integrations and suppliers.** The four design tools stay visible with logos no larger than the marquee logos and do not repeat in the marquee. Hover to pause the marquee. After `Projects`, check that `Source parts across the web` lists four categories and links to `/docs/use/purchases`. On desktop and mobile, check that all 16 suppliers have a recognizable logo beside a readable name.
+- **Projects.** Choose `Projects`. Check that the gallery advances while the pointer is outside it. Pause, step in both directions, and click through the watch and RP2350 views to see traces without overlapping renders. Check the simulator loop pauses too.
+- **Reduced motion.** Run `agent-browser set media reduced-motion`. The marquee stops and scrolls sideways instead, and the gallery pauses. Run `agent-browser set media light` to clear reduced motion before the mobile pass.
+- **Mobile last.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The hero shows only `Try live demo`. Choose `Desktop app and CLI`; at `#download`, `Download desktop app` points at `releases/latest`, with a link per platform below it. Check the demo poster and swipe between projects. Run `agent-browser close` after saving the HAR to reset device emulation.
 
 ## Gotchas
 
-- The release comes from `api.github.com` on each request. When that call fails or is rate limited, the badge disappears and the download button falls back to `releases/latest`. Check the server log before calling that a regression.
+- The release comes from `api.github.com` at build time and on each dev request. A rate limit fails the render; check the server log before calling that a regression.
 - `navigator.clipboard.readText()` is denied in this headless browser, so `Copied` is the proof. The button only flips after `writeText` resolves.
-- The screenshot image loads lazily, so a full-page screenshot taken right after `open` can show its frame empty. Scroll to it or wait a second first.
+- The demo iframe and project photos load lazily, so a full-page screenshot taken right after `open` can show them empty. Scroll to `#demo` and wait a second first.

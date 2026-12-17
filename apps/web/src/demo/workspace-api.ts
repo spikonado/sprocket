@@ -12,6 +12,8 @@ export type DemoWorkspace = {
 	 * They end in `.gzip` because static servers send `.gz` files with `Content-Encoding: gzip`.
 	 */
 	boards: Record<string, { scene: string; models: string }>;
+	/** Bundled URLs of 3D model files, which the viewer fetches from the local server's model route. */
+	models: Record<string, string>;
 	gitStatus: WorkspaceFilesResult['gitStatus'];
 };
 
@@ -43,21 +45,43 @@ async function gunzip(url: string, signal?: AbortSignal) {
 	return response.body.pipeThrough(new DecompressionStream('gzip'));
 }
 
+/** Answers the local server's `/api/workspace/model` route from the projects' bundled models. */
+export function serveWorkspaceModels(workspaces: { path: string; workspace: DemoWorkspace }[]) {
+	const fetchOnline = window.fetch.bind(window);
+
+	window.fetch = (input, init) => {
+		const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+
+		if (url.pathname !== '/api/workspace/model') return fetchOnline(input, init);
+
+		const model = workspaces.find(({ path }) => path === url.searchParams.get('workspacePath'))
+			?.workspace.models[url.searchParams.get('path') ?? ''];
+
+		return model
+			? fetchOnline(model, { signal: init?.signal })
+			: Promise.resolve(
+					Response.json({ error: 'This preview has no such model.' }, { status: 404 })
+				);
+	};
+}
+
 /** A read-only project folder served from memory with the local server's file API shape. */
 export function workspaceApi({
 	files,
 	boards,
+	models,
 	gitStatus
 }: DemoWorkspace): FilesApi &
 	FileEditorApi &
 	KicanvasViewerApi &
 	Pick<LocalApi, 'workspaceEntryKind'> {
-	const paths = Object.keys(files).sort();
+	const paths = [...Object.keys(files), ...Object.keys(models)].sort();
 	const directories = [...new Set(paths.flatMap(parentDirectories))].sort();
 	const contents = new Map<string, Promise<string>>();
 
 	const read = ({ path }: WorkspaceFileTarget) => {
-		const load = files[path];
+		// The model viewer only watches a model file for its version.
+		const load = path in models ? async () => '' : files[path];
 
 		if (load === undefined) return Promise.reject(new Error(`${path} does not exist.`));
 
@@ -95,7 +119,7 @@ export function workspaceApi({
 		},
 		readWorkspaceText: (target) => read(target),
 		workspaceEntryKind: async ({ path }) => {
-			if (path in files) return 'file';
+			if (path in files || path in models) return 'file';
 
 			if (path === '' || directories.includes(path)) return 'directory';
 

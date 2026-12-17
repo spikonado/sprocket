@@ -67,7 +67,7 @@ test('buildPlanCards prices plans and lists only what each tier adds', () => {
 		'1 GB of file storage',
 		'Bring your own API keys and subscriptions',
 		'Limited context from the web',
-		'Fair source',
+		'Source code',
 		'Self-host anytime'
 	]);
 	expect(pro).toMatchObject({

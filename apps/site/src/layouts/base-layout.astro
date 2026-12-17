@@ -25,8 +25,8 @@ interface Props {
 
 const { title = DEFAULT_TITLE, description = DEFAULT_DESCRIPTION, jsonLd = [] } = Astro.props;
 
-const canonicalURL = new URL(Astro.url.pathname, SITE_URL).href;
-const imageURL = new URL('/og.png', SITE_URL).href;
+const canonicalURL = new URL(Astro.url.pathname.replace(/\/$/, ''), SITE_URL).href;
+const imageURL = `${SITE_URL}/og.png`;
 
 const organizationLd = {
 	'@type': 'Organization',
@@ -95,7 +95,7 @@ const jsonLdDocument = {
 		<meta name="twitter:image" content={imageURL} />
 		<meta name="twitter:image:alt" content={title} />
 
-		<script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLdDocument)} />
+		<script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLdDocument).replaceAll('<', '\\u003c')} />
 
 		<script>
 			import { initAnalytics } from '@/lib/analytics/client';

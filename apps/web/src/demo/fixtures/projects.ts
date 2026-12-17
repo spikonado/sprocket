@@ -1,7 +1,6 @@
-import { greenhouse } from './greenhouse/project';
+import { fieldWatch } from './field-watch/project';
 import { rp2350Devboard } from './rp2350-devboard/project';
-import { tidepool } from './tidepool/project';
 
-export { DEFAULT_THREAD_ID } from './rp2350-devboard/threads';
+export { DEFAULT_THREAD_ID } from './field-watch/project';
 
-export const projects = [rp2350Devboard, greenhouse, tidepool];
+export const projects = [fieldWatch, rp2350Devboard];

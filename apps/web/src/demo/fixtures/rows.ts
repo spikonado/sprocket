@@ -33,6 +33,13 @@ export const prompt = (text: string): Step => ({ kind: 'prompt', text });
 
 export const say = (text: string): Step => ({ kind: 'text', text });
 
+/**
+ * Markdown for a bundled image. The app sends relative image paths to the local server, so
+ * the demo links the bundled file by its absolute URL.
+ */
+export const image = (alt: string, url: string) =>
+	`![${alt}](${new URL(url, document.baseURI).href})`;
+
 export const work = (...steps: WorkStep[]): Step => ({ kind: 'work', steps });
 
 export const think = (label: string, text: string): WorkStep => ({

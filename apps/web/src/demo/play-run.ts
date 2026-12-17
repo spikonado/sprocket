@@ -4,20 +4,24 @@ import type { DemoTranscripts } from './transcript-api';
 
 const WORDS_PER_CHUNK = 3;
 
-/** Rejects when the signal aborts, and resolves after `ms` unless it is `null`. */
-function wait(ms: number | null, signal: AbortSignal) {
+export type ReplayApproval = { title: string; onApprove: () => void };
+
+/** Resolves after `ms`, or rejects when the signal aborts. */
+function wait(ms: number, signal: AbortSignal, onStart?: (finish: () => void) => void) {
 	return new Promise<void>((resolve, reject) => {
 		signal.throwIfAborted();
-		const timer = ms === null ? undefined : setTimeout(resolve, ms);
+		const timer = setTimeout(finish, ms);
 
-		signal.addEventListener(
-			'abort',
-			() => {
-				clearTimeout(timer);
-				reject(signal.reason);
-			},
-			{ once: true }
-		);
+		function finish() {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', finish);
+
+			if (signal.aborted) reject(signal.reason);
+			else resolve();
+		}
+
+		signal.addEventListener('abort', finish);
+		onStart?.(finish);
 	});
 }
 
@@ -37,7 +41,6 @@ function cancelledItem(row: TranscriptRow): TranscriptRow {
 
 /**
  * Streams a recorded run into the transcript the way the local server would while the agent works.
- * A tool recorded as running stays running until the signal aborts, after `onPending` is called.
  * Resolves with the rows that played, which is fewer than the recording when the signal aborts.
  */
 export async function playRun(
@@ -45,7 +48,7 @@ export async function playRun(
 	threadId: string,
 	run: TranscriptFixture,
 	signal: AbortSignal,
-	onPending: () => void
+	setApproval: (approval?: ReplayApproval) => void
 ): Promise<TranscriptFixture> {
 	const played: TranscriptFixture = { rows: [], work: {}, items: {} };
 
@@ -79,13 +82,17 @@ export async function playRun(
 
 				for (const item of run.work[row.id] ?? []) {
 					const detail = run.items[item.id];
-					const pending = item.kind === 'tool' && item.status === 'running';
 					transcripts.putWorkItem(threadId, row.id, startedItem(item));
 
-					if (pending) onPending();
-
 					try {
-						await wait(pending ? null : 450 + Math.random() * 250, signal);
+						if (item.kind === 'tool' && item.name === 'card_checkout') {
+							await wait(9000, signal, (onApprove) =>
+								setApproval({ title: `Demo: Approve ${item.summary}`, onApprove })
+							);
+							setApproval();
+						} else {
+							await wait(450 + Math.random() * 250, signal);
+						}
 					} catch (error) {
 						if (detail) transcripts.putDetail(threadId, cancelledItem(detail));
 						transcripts.putWorkItem(threadId, row.id, cancelledItem(item));

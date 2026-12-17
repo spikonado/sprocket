@@ -1,260 +1,333 @@
 import { prompt, say, think, tool, work } from '../rows';
-import type { DemoThread } from '../types';
+import type { DemoThread, DemoTurn } from '../types';
 
 const SCHEMATIC = 'hardware/rp2350-devboard.kicad_sch';
 const BOARD = 'hardware/rp2350-devboard.kicad_pcb';
 
-const ERC = `kicad-cli sch erc --format json --severity-all --exit-code-violations -o /tmp/erc.json ${SCHEMATIC}`;
+const BUILD = 'kicad-python tools/build.py';
 
-const DRC = `kicad-cli pcb drc --format json --severity-all --schematic-parity --exit-code-violations -o /tmp/drc.json ${BOARD}`;
+const ERC = `kicad-cli sch erc --severity-all --format json -o scratch/erc.json ${SCHEMATIC}`;
 
-const FIRMWARE_BUILD = 'cmake -S firmware -B firmware/build && cmake --build firmware/build';
+const DRC = `kicad-cli pcb drc --refill-zones --schematic-parity --severity-all --format json -o scratch/drc.json ${BOARD}`;
 
-const boardBuild: DemoThread = {
-	id: 'board-build',
-	title: 'Build the RP2350 dev board',
-	model: 'opus-5.5',
-	effort: 'high',
-	minutesAgo: 1,
+const ROUTE = `kicad-route ${BOARD} scratch/routed.kicad_pcb --layers F.Cu In1.Cu In2.Cu B.Cu --layer-costs 1 -1 2 3 --strict-sizes --no-fix-drc-settings`;
+
+const RADIO_TASK =
+	'Compare the Raspberry Pi RM2 and an ESP32-C3-WROOM-02 as the Wi-Fi and BLE radio for an RP2350A board that PCBWay assembles on one side. Cover pico-sdk support, the pins each one takes, antenna keepout and LCSC stock. No edits. Return a recommendation and the exact pin wiring.';
+
+const POWER_TASK =
+	'Read-only electrical review of the exported netlist scratch/netlist.xml, power block only: J1, U4, U5 (BQ24074), U6 (TPS63001), Q1, Q2, J2. Check EN1/EN2, ILIM, ISET and TMR against the datasheet, the USB budget, and the battery path. No edits. Return must-fix findings with numbers.';
+
+const radio: DemoThread = {
+	id: 'rp2350-radio',
+	parentId: 'rp2350',
+	title: 'RM2 or ESP32-C3 for Wi-Fi',
+	model: 'gpt-6.1-sol',
+	effort: 'medium',
+	minutesAgo: 70,
+	turns: [
+		{
+			steps: [
+				prompt(RADIO_TASK),
+				work(
+					tool('scrape_url', 'https://datasheets.raspberrypi.com/rm2/rm2-product-brief.pdf'),
+					tool(
+						'scrape_url',
+						'https://raw.githubusercontent.com/raspberrypi/pico-sdk/master/src/boards/include/boards/pico2_w.h'
+					),
+					tool(
+						'parse_file',
+						'https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf'
+					),
+					tool('lookup_parts', 'RMC20452T, ESP32-C3-WROOM-02-N4'),
+					think(
+						'Comparing the two',
+						'The RM2 is the radio on the Pico 2 W. Wired the same way on GPIO23, 24, 25 and 29, it works with `pico_cyw43_arch` and the stock MicroPython build, with no firmware on the radio itself. The ESP32-C3 needs its own firmware and a UART protocol, plus its own boot and strapping pins. Both are castellated and fit a one-sided build. The RM2 is 16.5 × 10 mm against 18 × 20 mm.'
+					)
+				),
+				say(`Use the RM2.
+
+| | Raspberry Pi RM2 | ESP32-C3-WROOM-02-N4 |
+| --- | --- | --- |
+| Software | pico-sdk \`pico_cyw43_arch\`, as on the Pico 2 W | Separate firmware, custom UART protocol |
+| RP2350 pins | GPIO23, 24, 25, 29 | 2 UART pins, plus EN and BOOT |
+| Size | 16.5 × 10 mm | 18 × 20 mm |
+| LCSC price | $6.61 (C49451547) | $2.37 |
+
+Wire it as the Pico 2 W does: WL_ON on GPIO23, data on GPIO24, CS on GPIO25, clock on GPIO29. Its 3 WL_GPIO pins are free for the board to use. Keep copper and parts out of the area beyond the antenna end, on every layer.
+
+The RM2 costs $4.24 more per board. In return the board needs no radio firmware.`)
+			]
+		}
+	]
+};
+
+const powerReview: DemoThread = {
+	id: 'rp2350-power-review',
+	parentId: 'rp2350',
+	title: 'Power block review',
+	model: 'gpt-6.1-sol',
+	effort: 'medium',
+	minutesAgo: 60,
+	turns: [
+		{
+			steps: [
+				prompt(POWER_TASK),
+				work(
+					tool('exec_cmd', 'grep -A12 -E \'ref="(U5|U6|Q1|Q2|R10|R11)"\' scratch/netlist.xml'),
+					tool('exec_cmd', "grep -B2 -A6 'CHG_TS' scratch/netlist.xml"),
+					tool(
+						'scrape_url',
+						'https://www.ti.com/lit/ds/symlink/bq24074.pdf (query "KILIM KISET EN1 EN2 input current limit")'
+					),
+					tool(
+						'scrape_url',
+						'https://www.ti.com/lit/ds/symlink/tps63001.pdf (query "minimum input voltage output current")'
+					),
+					think(
+						'Running the numbers',
+						"CHG_TS only reaches U5's TS pin. With TS floating, the BQ24074 sees the cell as out of its temperature range and never charges. ISET is R11 = 2 kΩ, so fast charge is 890 / 2000 = 445 mA. ILIM is R10 = 1.74 kΩ, so the input limit is 1550 / 1740 = 890 mA, and a USB 2.0 host port only promises 500 mA. U6 holds 3.3 V down to a 3.0 V cell. The cell current from U5 BAT to Q1 runs through a 0.15 mm neck."
+					)
+				),
+				say(`Three findings and two notes.
+
+1. **TS floats, must fix.** CHG_TS goes nowhere but U5. The BQ24074 reads a floating TS as a cell outside its temperature range and won't charge. Add 10 kΩ from TS to GND, or a 10 kΩ NTC on the cell.
+2. **Input limit, fix or document.** R10 (1.74 kΩ) sets the input limit to about 890 mA. A USB 2.0 host port only promises 500 mA. A USB-C charger is fine.
+3. **VBAT neck, fix before high loads.** The battery path from U5's BAT pins to Q1 narrows to 0.15 mm. That's too thin for the 1 A or so U6 can pull from a low cell at full load.
+4. Note: R11 (2 kΩ) sets fast charge to 445 mA. That stays under 1C only for cells of 450 mAh or more.
+5. Note: Q1 only blocks a reversed cell while USB is unplugged. With USB in, U5 drives BAT.`)
+			]
+		},
+		{
+			steps: [
+				prompt('Re-check TS and R10 on the new scratch/netlist.xml after my patch. No edits.'),
+				work(tool('exec_cmd', "grep -B2 -A6 -E 'CHG_TS|CHG_ILIM' scratch/netlist.xml")),
+				say(
+					'TS now has 10 kΩ to GND, so U5 will charge. R10 is unchanged at 1.74 kΩ, so the 890 mA input limit stands. Nothing new in the power block.'
+				)
+			]
+		}
+	]
+};
+
+const design: DemoTurn = {
+	chapter: 'pcb',
 	steps: [
 		prompt(
-			'Design an RP2350 dev board with Wi-Fi, USB-C, LiPo charging, 8 MB PSRAM and microSD. Lay it out for PCBWay turnkey assembly and get me a quote for 1 and 5 boards.'
+			"Design an RP2350 dev board with QSPI flash and PSRAM, USB-C, LiPo charging with power path, Wi-Fi and BLE, microSD, Qwiic and an RGB LED. Lay it out for PCBWay turnkey assembly with every part on top. Nobody's around to answer questions, so decide and write down why."
 		),
 		work(
 			think(
-				'Planning the board',
-				'RP2350A with 16 MB flash and an APS6404L on QSPI CS1. A Raspberry Pi RM2 wired like the Pico 2 W gives Wi-Fi without RF layout. A BQ24074 charger with power path feeds a TPS63001 buck-boost, so 3V3 holds down to a 3.0 V cell. Four layers, every part on the top side so PCBWay assembles one side only.'
+				'Planning the work',
+				'RP2350A with 16 MB flash and an APS6404L PSRAM on QSPI CS1. A BQ24074 charger with power path feeding a TPS63001 buck-boost keeps 3.3 V up as the cell runs down. I will build the schematic and board from `tools/build.py` through the KiCad API, so reviewers read netlists instead of sheets. The radio choice and the power review can run in parallel.'
 			),
 			tool('read_skill', '$designing-pcbs'),
 			tool('read_skill', '$selecting-hardware-parts'),
+			tool('spawn_subagent', RADIO_TASK),
+			tool(
+				'scrape_url',
+				'https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf (query "VREG_VIN VREG_AVDD decoupling core regulator inductor")'
+			),
+			tool(
+				'scrape_url',
+				'https://www.pcbway.com/capabilities.html (query "4 layer minimum trace clearance via in pad")'
+			),
 			tool(
 				'lookup_parts',
-				'RP2350A, RMC20452T, W25Q128JVSIQ, APS6404L-3SQR-SN, BQ24074RGTR, TPS63001DRCR, USB4105-GF-A'
+				'RP2350A, W25Q128JVSIQ, APS6404L-3SQR-SN, BQ24074RGTR, TPS63001DRCR, USBLC6-2SC6, USB4105-GF-A, 1040310811, ABM8-272-T3, WS2812B-2020-V6'
 			),
-			tool(
-				'apply_patch',
-				'hardware/rp2350-devboard.kicad_sch\nhardware/mcu.kicad_sch\nhardware/memory.kicad_sch\nhardware/power.kicad_sch\nhardware/wireless.kicad_sch\nhardware/io.kicad_sch'
-			),
+			tool('poll_subagent', 'RM2 or ESP32-C3 for Wi-Fi'),
+			tool('apply_patch', 'tools/build.py\ntools/parts.py'),
+			tool('exec_cmd', BUILD),
 			tool('exec_cmd', ERC),
-			think(
-				'Placing the parts',
-				'28 × 78.54 mm with 2×14 header holes. USB-C and the charger at one end, the RM2 antenna clear of copper at the other, and the RP2350 in the middle with its decoupling caps on the pins.'
-			),
-			tool('apply_patch', BOARD),
-			tool('exec_cmd', DRC),
-			think(
-				'Reading the reports',
-				"ERC: 0 errors, 0 warnings. DRC: 0 errors, 0 unconnected items, and the board matches the schematic. The only note is R7: its silk line touched U3's pin-1 mark and was trimmed, so it no longer matches its library footprint."
-			)
-		),
-		say('The schematic and layout are done, and ERC and DRC are both clean. Pricing the BOM next.'),
-		work(
 			tool(
 				'exec_cmd',
-				`kicad-cli sch export bom --fields "Reference,Value,MPN,LCSC,\${QUANTITY}" --group-by Value,MPN -o /tmp/bom.csv ${SCHEMATIC}`
+				`kicad-cli sch export netlist --format kicadxml -o scratch/netlist.xml ${SCHEMATIC}`
 			),
-			tool(
-				'lookup_parts',
-				'RP2350A, RMC20452T, W25Q128JVSIQ, APS6404L-3SQR-SN, BQ24074RGTR, TPS63001DRCR, USBLC6-2SC6, USB4105-GF-A, 1040310811, ABM8-272-T3, WS2812B-2020-V6, AOTA-B201610S3R3-101-T, DFE252012F-2R2M=P2'
-			),
-			tool(
-				'lookup_parts',
-				'CL05B104KO5NNNC, CL05A475MP5NRNC, CL05C150JB5NNNC, CL21A475KAQNNNE, CL10A106KP8NNNC, CL21A226MAQNNNE, LTST-C191KFKT, DMG2305UX-7, DMG1012T-7, S2B-PH-SM4-TB(LF)(SN), SM04B-SRSS-TB(LF)(SN), PTS810SJM250SMTRLFS'
-			),
+			tool('spawn_subagent', POWER_TASK),
+			tool('apply_patch', 'tools/place.py'),
+			tool('exec_cmd', `kicad-python tools/place.py && ${ROUTE}`),
+			tool('exec_cmd', DRC),
 			think(
-				'Checking stock',
-				"All 38 placed lines are in stock at LCSC, bought up to each minimum order quantity. Digi-Key lists C25 and C26's CL21A226MAQNNNE as discontinued, but LCSC still has it. L1 is thin, so note a substitute."
+				'Reading the first DRC',
+				'433 violations and 197 unconnected items. Most are cosmetic or placement: 62 silk overlaps, 46 silk over copper, 31 courtyard overlaps. The real ones are 9 clearance, 4 hole clearance and 4 shorting items, all around U1, where the router squeezed 0.127 mm tracks between the decoupling caps. Spread the caps and keep every via out of the RP2350 pads before routing again.'
 			),
-			tool('apply_patch', 'hardware/bom.md'),
+			tool('apply_patch', 'tools/place.py'),
+			tool('exec_cmd', `kicad-python tools/place.py && ${ROUTE} && ${DRC}`),
+			tool('apply_patch', 'tools/place.py\ntools/route_rules.py'),
+			tool('exec_cmd', `kicad-python tools/place.py && ${ROUTE} && ${DRC}`),
+			tool('poll_subagent', 'Power block review'),
+			think(
+				'Merging the review',
+				'The review found a floating TS pin, which would stop the charger from ever charging. I added the 10 kΩ to GND through `tools/build.py`, which rebuilds the board from scratch, and DRC jumped from 5 back to 174. The rebuild dropped the hand-fixed routes around U5. Revert that, then add the resistor to the routed board instead.'
+			),
+			tool('exec_cmd', 'git checkout -- hardware/ && kicad-python tools/add_ts_resistor.py'),
+			tool('exec_cmd', DRC),
+			tool(
+				'exec_cmd',
+				`kicad-cli sch export netlist --format kicadxml -o scratch/netlist.xml ${SCHEMATIC}`
+			),
+			tool(
+				'control_subagent',
+				'send: Re-check TS and R10 on the new scratch/netlist.xml after my patch. No edits.'
+			),
+			tool('apply_patch', 'tools/route_rules.py'),
+			tool('exec_cmd', DRC),
+			tool('poll_subagent', 'Power block review'),
+			tool('exec_cmd', ERC),
+			tool(
+				'exec_cmd',
+				'kicad-cli pcb export step --subst-models -o scratch/board.step hardware/rp2350-devboard.kicad_pcb && kicad-python tools/check_assembly.py scratch/board.step'
+			),
+			tool(
+				'exec_cmd',
+				`kicad-cli sch export bom --fields "Reference,Value,MPN,LCSC,\\\${QUANTITY}" --group-by Value,MPN -o fab/bom.csv ${SCHEMATIC}`
+			),
+			tool('apply_patch', 'hardware/bom.md\ndocs/assembly.md\nREADME.md'),
 			tool('bind_artifact', 'hardware/bom.md'),
-			tool('apply_patch', 'docs/assembly.md'),
 			tool('bind_artifact', 'docs/assembly.md')
 		),
-		say(`The BOM and assembly notes are written. All 38 placed lines are in stock. Parts come to $37.60 for one board and $122.01 for five. The RM2 ($6.61), PSRAM ($4.01) and flash ($2.28) are about a third of that.
+		say(`The board is done. ERC and DRC both report 0, with 0 unconnected items and no schematic parity issues.
+
+\`\`\`mermaid
+xychart-beta
+    title "DRC violations per routing pass"
+    x-axis ["1", "2", "3", "4", "5", "6", "7", "merge", "fix", "final"]
+    y-axis "Violations" 0 --> 450
+    line [433, 183, 49, 26, 11, 7, 5, 174, 4, 0]
+\`\`\`
+
+Most of the first 433 were silkscreen and courtyard overlaps. The real problems were 17 clearance, hole and short violations around the RP2350, where the router packed 0.127 mm tracks between the decoupling caps. The jump to 174 was my mistake: I added the power review's fix by rebuilding the whole board, which dropped the hand-fixed routes around U5. I reverted it and patched the routed board instead.
+
+kicad:hardware/rp2350-devboard.kicad_pro
+
+Decisions I made without you:
+
+| Choice | Why |
+| --- | --- |
+| Raspberry Pi RM2 for Wi-Fi and BLE | Works with pico-sdk like a Pico 2 W, no radio firmware. $4.24 more than an ESP32-C3 |
+| 28 × 78.54 mm, 4 layers | Breadboard width with 2 × 14 header holes. Inner layers keep ground under the QSPI and USB pairs |
+| All parts on top | PCBWay assembles one side, so you pay for one stencil and one pass |
+| Resin-filled, capped vias | 82 vias touch SMD pads |
 
 artifact:bom
 
 artifact:bring-up
 
-Getting the PCBWay quote now.`),
-		work(
-			tool('read_skill', '$agent-browser'),
-			tool('exec_cmd', 'agent-browser open https://www.pcbway.com/orderonline.aspx'),
-			tool('exec_cmd', 'agent-browser snapshot -i'),
-			think(
-				'Reading the quote',
-				'5 PCBs at 28 × 78.54 mm, 4 layers, ENIG: $156.77, including resin-filled, capped vias for the vias in the fine-pitch pads. Assembly is the $88.00 minimum for one board and for five, since there are 82 SMD parts and no through-hole joints. The $29 new-customer promo would apply too. Quote without it.'
-			),
-			tool('apply_patch', 'hardware/bom.md')
-		),
-		say(`PCBWay quoted the board. Shipping isn't included.
+A power review subagent found 3 issues, and they're handled like this:
 
-| | 1 board | 5 boards |
-| --- | --- | --- |
-| PCB (5 bare boards, ENIG) | $156.77 | $156.77 |
-| Turnkey assembly | $88.00 | $88.00 |
-| Parts | $37.60 | $122.01 |
-| **Total** | **$282.37** | **$366.78** |
+- **TS floating.** Fixed with 10 kΩ to GND. Without it the charger would never have charged.
+- **890 mA input limit.** Kept, so a USB-C charger can run the board and charge at full speed. A USB 2.0 host port only promises 500 mA, and the README says so.
+- **0.15 mm VBAT neck.** Widening it means moving Q1, so it is a known issue for rev B. Don't draw high current from the cell on rev A.
 
-kicad:hardware/rp2350-devboard.kicad_pro`)
+No board has been built. Everything above is ERC, DRC, the 3D model and datasheet review.`)
 	]
 };
 
-const BOARD_TASK =
-	"Write firmware/boards/rp2350_devboard.h from pico-sdk's pico2_w.h. Flash is 16 MB. The RM2 is wired like the Pico 2 W on GPIO23/24/25/29, with WL_GPIO1 on U6's PS/SYNC and WL_GPIO2 sensing VBUS, but WL_GPIO0 has no LED and GPIO29 has no VSYS sense. Add defines for PSRAM CS (GPIO8), microSD card detect (GPIO9), the WS2812B (GPIO22) and VBAT (GPIO28).";
-
-const BATTERY_TASK =
-	'Write firmware/src/battery.{h,c}: read VBAT/2 on GPIO28 (ADC2) through the R14/R15 470 kΩ divider, return millivolts, and flag a low battery below 3.3 V.';
-
-const firmware: DemoThread = {
-	id: 'firmware',
-	title: 'Bring-up firmware with pico-sdk',
-	model: 'gpt-6.2-sol',
-	effort: 'high',
-	minutesAgo: 47,
+const firmware: DemoTurn = {
+	chapter: 'firmware',
 	steps: [
 		prompt(
-			'Write bring-up firmware with pico-sdk: blink the RGB LED and print the battery voltage over USB. Split the work up so it goes faster.'
+			'Write bring-up firmware for rev A with pico-sdk. Blink the RGB LED, start the RM2 and print the battery voltage over USB.'
 		),
 		work(
 			think(
-				'Splitting the firmware work',
-				'The board header and the battery reader touch different files and can be checked on their own. I will hand each to a subagent and write `main.c`, the WS2812 PIO program and `CMakeLists.txt` myself.'
+				'Planning the firmware',
+				'The board wires the RM2 like a Pico 2 W, so a board header based on `pico2_w.h` covers the radio. Two differences: WL_GPIO0 is not connected, so there is no CYW43 LED, and GPIO29 is only the radio clock, so there is no VSYS sense. The WS2812B on GPIO22 needs PIO, and pico-examples has a ws2812 program for it. VBAT/2 reaches GPIO28 through R14 and R15 while Q2 is on.'
 			),
-			tool('spawn_subagent', BOARD_TASK),
-			tool('spawn_subagent', BATTERY_TASK),
-			tool('apply_patch', 'firmware/CMakeLists.txt\nfirmware/src/main.c\nfirmware/src/ws2812.pio'),
-			tool('poll_subagent', 'firmware-board'),
-			tool('poll_subagent', 'firmware-battery'),
-			tool('exec_cmd', FIRMWARE_BUILD)
-		),
-		say(`The firmware builds against pico-sdk and writes \`firmware/build/devboard.uf2\`.
-
-| Part | Files | Done by |
-| --- | --- | --- |
-| Board header from \`pico2_w.h\` | \`boards/rp2350_devboard.h\` | Subagent |
-| Battery voltage on GPIO28 | \`battery.h\`, \`battery.c\` | Subagent |
-| RGB blink and serial log | \`main.c\`, \`ws2812.pio\`, \`CMakeLists.txt\` | Me |
-
-Three things about the board that shape the firmware:
-
-- **No RM2 LED.** WL_GPIO0 is not connected, so the blink drives the WS2812B on GPIO22.
-- **No battery fitted.** GPIO28 still reads a voltage while the charger looks for a cell, so the log also prints USB state from WL_GPIO2.
-- **Divider drain.** R14 and R15 draw about 4.5 µA from the cell all the time, and firmware can't switch them off.
-
-It hasn't run on hardware yet. No board has been built.`)
-	]
-};
-
-const firmwareBoard: DemoThread = {
-	id: 'firmware-board',
-	parentId: 'firmware',
-	title: 'Board header for pico-sdk',
-	model: 'gpt-6.1-terra',
-	effort: 'medium',
-	minutesAgo: 49,
-	steps: [
-		prompt(BOARD_TASK),
-		work(
 			tool(
 				'scrape_url',
 				'https://raw.githubusercontent.com/raspberrypi/pico-sdk/master/src/boards/include/boards/pico2_w.h'
 			),
-			think(
-				'Comparing with the Pico 2 W',
-				"`pico2_w.h` sets 4 MB of flash, `CYW43_WL_GPIO_LED_PIN 0`, `CYW43_WL_GPIO_SMPS_PIN 1`, `CYW43_WL_GPIO_VBUS_PIN 2`, `CYW43_USES_VSYS_PIN` and `PICO_VSYS_PIN 29`. Here WL_GPIO1 drives U6's PS/SYNC like the Pico 2 W's SMPS pin, and WL_GPIO2 sees VBUS through R22/R23. WL_GPIO0 is unconnected and GPIO29 is only WL_CLK."
+			tool(
+				'scrape_url',
+				'https://raw.githubusercontent.com/raspberrypi/pico-examples/master/pio/ws2812/ws2812.pio'
 			),
-			tool('apply_patch', 'firmware/boards/rp2350_devboard.h'),
-			tool('exec_cmd', FIRMWARE_BUILD)
-		),
-		say(
-			'`boards/rp2350_devboard.h` is in. It keeps the RM2 pins, the SMPS pin on WL_GPIO1 and VBUS sense on WL_GPIO2, sets 16 MB of flash, and drops the LED and VSYS defines. It adds `DEVBOARD_PSRAM_CS_PIN` (8), `DEVBOARD_SD_DET_PIN` (9), `PICO_DEFAULT_WS2812_PIN` (22) and `DEVBOARD_VBAT_PIN` (28). I2C0 stays on GPIO4/5, which is the Qwiic port.'
-		)
-	]
-};
-
-const firmwareBattery: DemoThread = {
-	id: 'firmware-battery',
-	parentId: 'firmware',
-	title: 'Battery voltage on GPIO28',
-	model: 'gpt-6.1-terra',
-	effort: 'medium',
-	minutesAgo: 50,
-	steps: [
-		prompt(BATTERY_TASK),
-		work(
-			tool('parse_file', 'https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf'),
-			think(
-				'Reading the ADC notes',
-				'Erratum E9: a pad with its digital input enabled leaks current, which skews a high-impedance source. The R14/R15 divider looks like 235 kΩ from GPIO28. `adc_gpio_init(28)` turns the input buffer off.'
+			tool(
+				'apply_patch',
+				'firmware/CMakeLists.txt\nfirmware/boards/rp2350_devboard.h\nfirmware/src/main.c\nfirmware/src/battery.c\nfirmware/src/battery.h\nfirmware/src/ws2812.pio'
 			),
-			tool('apply_patch', 'firmware/src/battery.h\nfirmware/src/battery.c'),
-			tool('exec_cmd', FIRMWARE_BUILD)
+			tool('exec_cmd', 'cmake -S firmware -B firmware/build && cmake --build firmware/build -j8'),
+			think(
+				'Checking the battery reading',
+				'It builds. The divider on GPIO28 is high impedance, and RP2350 erratum E9 lets the pad leak through its digital input on a source like that. `adc_gpio_init` turns the digital input off, so the reading holds.'
+			),
+			tool('exec_cmd', 'picotool info -a firmware/build/devboard.uf2')
 		),
-		say(
-			"`battery_millivolts` reads ADC2 and doubles it for the R14/R15 divider. `battery_init` calls `adc_gpio_init(28)` so erratum E9 can't skew the reading. `battery_low` is true below 3.3 V, which leaves margin above the 3.0 V cell where U6 still holds 3V3. Q2 only connects the divider while 3V3 is up, so readings are valid whenever firmware runs."
-		)
+		say(`\`firmware/build/devboard.uf2\` builds with no warnings.
+
+| Part | What the firmware does |
+| --- | --- |
+| WS2812B on GPIO22 | Blinks green once a second through PIO |
+| RM2 | Starts through \`pico_cyw43_arch\` and reads USB power on WL_GPIO2 |
+| Battery | Reads VBAT/2 on GPIO28 and prints \`VBAT <mV> mV, USB on\` every second, with \`low\` under 3.3 V |
+
+To flash a board, hold BOOTSEL while you plug it in and copy the .uf2 to the drive that appears. If the RM2 doesn't start, the serial console prints \`RM2 did not start\` and the LED stays off.
+
+No board exists yet, so this has only been compiled.`)
 	]
 };
 
-const usbPort: DemoThread = {
-	id: 'usb-port',
-	title: 'Check the USB-C port',
-	model: 'gpt-6.1-terra',
+const order: DemoTurn = {
+	chapter: 'order',
+	steps: [
+		prompt(
+			'Order 5 assembled boards from PCBWay with the fab package. Cheapest shipping to my saved address. Go ahead if the total is under $450.'
+		),
+		work(
+			tool('read_skill', '$paying-at-checkout'),
+			tool('read_skill', '$using-the-signed-in-browser'),
+			tool(
+				'lookup_parts',
+				'RP2350A ×5, RMC20452T ×5, APS6404L-3SQR-SN ×5, W25Q128JVSIQ ×5, BQ24074RGTR ×5, TPS63001DRCR ×5, AOTA-B201610S3R3-101-T ×5'
+			),
+			think(
+				'Checking stock',
+				'All 38 placed lines are in stock for 5 boards. L1 has 340 left, which is enough, but the substitute in the BOM is the fallback if PCBWay runs short.'
+			),
+			tool('exec_cmd', 'ls fab/ && sha256sum -c fab/SHA256SUMS'),
+			tool('exec_cmd', 'agent-browser open https://www.pcbway.com/orderonline.aspx'),
+			tool(
+				'exec_cmd',
+				'agent-browser upload "input[type=file]" fab/rp2350-devboard-gerbers.zip && agent-browser snapshot -i'
+			),
+			tool(
+				'exec_cmd',
+				'agent-browser upload "#bomFile" fab/rp2350-devboard-bom-pcbway.csv && agent-browser upload "#centroidFile" fab/rp2350-devboard-centroid.csv'
+			),
+			tool('exec_cmd', 'agent-browser snapshot -i'),
+			think(
+				'Reading the quote',
+				'PCBWay read the Gerbers as 4 layers, 28 × 78.54 mm. I set ENIG, resin-filled and capped vias, and added the via note to the remarks. Quote for 5: PCB $156.77, assembly $88.00, parts $129.35. Parts are $7.34 over the LCSC estimate, mostly the RM2. DHL is the cheapest shipping at $31.52, so the total is $405.64.'
+			),
+			tool('exec_cmd', 'agent-browser find role button click --name "Submit order"'),
+			tool('exec_cmd', 'agent-browser wait --text "Audit passed" --timeout 3600000'),
+			tool('card_checkout', '$405.64 USD at PCBWay'),
+			tool('poll_checkout', 'Approved'),
+			tool('exec_cmd', 'agent-browser wait --text "Order placed" && agent-browser snapshot -i'),
+			tool('report_order', 'ordered')
+		),
+		say(`Ordered. PCBWay's engineers approved the files, and the total came to **$405.64**, under your $450 limit.
+
+| Item | Cost |
+| --- | --- |
+| 5 PCBs, 4 layers, ENIG, filled and capped vias | $156.77 |
+| Turnkey assembly, top side | $88.00 |
+| Parts for 5 boards | $129.35 |
+| DHL shipping | $31.52 |
+| **Total** | **$405.64** |
+
+The order is on your PCBWay account, and PCBWay emails the tracking link when the boards ship. These are first-article boards, so expect to find problems on them. The bring-up notes in \`docs/assembly.md\` list what to check first.`)
+	]
+};
+
+const devboard: DemoThread = {
+	id: 'rp2350',
+	title: 'RP2350 dev board from spec to order',
+	model: 'gpt-6.1-sol',
 	effort: 'medium',
-	settled: true,
-	minutesAgo: 60 * 26,
-	steps: [
-		prompt('Is the USB-C port wired right, and is it protected?'),
-		work(
-			tool('exec_cmd', `kicad-cli sch export netlist -o /tmp/devboard.net ${SCHEMATIC}`),
-			tool('exec_cmd', 'grep -B2 -A8 "USBLC6\\|USB4105" /tmp/devboard.net'),
-			tool('parse_file', 'https://www.st.com/resource/en/datasheet/usblc6-2.pdf')
-		),
-		say(`The wiring is right. U4 (USBLC6-2SC6) clamps D+ and D−, with 27 Ω series resistors R3 and R4 toward the RP2350. CC1 and CC2 each have their own 5.1 kΩ (R8, R9), so USB-C chargers will supply 5 V. D+ is on A6 and B6 and D− on A7 and B7, so both plug orientations work. The pair is 0.2 mm with a 0.15 mm gap, about 100 Ω differential.
-
-The layout has three weak spots:
-
-- D+ from A6 loops 18 mm under J1 before joining B6 at U4. That leaves an 18 mm stub in one plug orientation.
-- D+ passes 0.23 mm from the switch-node pad of L2, the buck-boost inductor.
-- U5 and U6 sit about 24 mm from J1, so VBUS runs 34 mm with 7 vias.
-
-Also, 5 V fed into J6 pin 2 while a host is plugged in pushes current back into the host.`)
-	]
+	minutesAgo: 8,
+	turns: [design, firmware, order]
 };
 
-const batteryPick: DemoThread = {
-	id: 'battery-pick',
-	title: 'Pick a battery for J2',
-	model: 'sonnet-5.5',
-	effort: 'high',
-	settled: true,
-	minutesAgo: 60 * 50,
-	steps: [
-		prompt('What LiPo should I plug into J2?'),
-		work(
-			tool('parse_file', 'https://www.ti.com/lit/ds/symlink/bq24074.pdf'),
-			tool('exec_cmd', 'cat scratch/jst-polarity.md'),
-			tool('web_search', 'protected 1S LiPo JST PH 2.0 plug 1000 mAh (10 results)')
-		),
-		say(`A single-cell LiPo with its own protection circuit, 450 mAh or larger, on a JST PH 2.0 plug.
-
-- **Protection:** the board has a reverse-battery FET (Q1) but no cell protection.
-- **450 mAh or more:** R11 sets the charge current to 445 mA, which stays under 1C from about 450 mAh up.
-- **Polarity:** J2 pin 1 is GND and pin 2 is +. Vendors differ, so check before you plug one in. Q1 only blocks a reversed cell while USB is unplugged.
-- **Heavy loads:** VBAT necks to 0.15 mm between U5's BAT pins and Q1, on a path that can carry 1.5 A. Widen it in rev B before you draw high current from the cell.
-
-The battery divider on GPIO28 draws about 4.5 µA all the time, about 3 mAh a month.`)
-	]
-};
-
-export const DEFAULT_THREAD_ID = boardBuild.id;
-
-export const threads: DemoThread[] = [
-	boardBuild,
-	firmware,
-	firmwareBoard,
-	firmwareBattery,
-	usbPort,
-	batteryPick
-];
+export const threads: DemoThread[] = [devboard, radio, powerReview];

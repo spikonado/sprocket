@@ -7,18 +7,26 @@ import xLogo from '@/assets/x_logo.svg';
 import youtubeLogo from '@/assets/youtube_logo.svg';
 import { ORGANIZATION_NAME, ORGANIZATION_SOCIALS, ORGANIZATION_URL } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
-import { marketingSectionBodyClass } from '@/styles/marketing';
-import { cn } from '@/utils';
 
 const linkColumns = [
 	{
 		heading: 'Sprocket',
 		links: [
-			{ label: 'Home', href: '/' },
+			{ label: 'Live demo', href: '/#demo' },
+			{ label: 'Features', href: '/#features' },
+			{ label: 'Projects', href: '/#projects' },
+			{ label: 'Source code', href: '/#open-source' },
 			{ label: 'Docs', href: '/docs' },
 			{ label: 'Pricing', href: '/pricing' },
-			{ label: 'Download', href: '/#download' },
-			{ label: 'GitHub', href: SPROCKET_GITHUB_URL }
+			{ label: 'Download', href: '/#download' }
+		]
+	},
+	{
+		heading: 'Source',
+		links: [
+			{ label: 'GitHub', href: SPROCKET_GITHUB_URL },
+			{ label: 'Releases', href: `${SPROCKET_GITHUB_URL}/releases` },
+			{ label: 'Issues', href: `${SPROCKET_GITHUB_URL}/issues` }
 		]
 	},
 	{
@@ -26,7 +34,8 @@ const linkColumns = [
 		links: [
 			{ label: ORGANIZATION_NAME, href: ORGANIZATION_URL },
 			{ label: 'Build log', href: `${ORGANIZATION_URL}/#build-log` },
-			{ label: 'Privacy Policy', href: `${ORGANIZATION_URL}/privacy` }
+			{ label: 'Contact', href: 'mailto:aarav@spikonado.com' },
+			{ label: 'Privacy policy', href: `${ORGANIZATION_URL}/privacy` }
 		]
 	}
 ];
@@ -41,50 +50,39 @@ const socialIcons = {
 ---
 
 <footer
-	class="relative overflow-hidden border-t border-border/60 bg-background px-4 pt-20 pb-10 sm:px-6 sm:pt-24 lg:px-8"
+	class="border-t pt-16 pb-8"
 	data-ph-capture-attribute-section="footer"
 >
 	<div
-		class="relative mx-auto grid w-full max-w-6xl grid-cols-1 gap-12 text-center md:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_minmax(10rem,1fr)] md:gap-16 md:text-left"
+		class="wrap-site grid grid-cols-2 gap-8 sm:grid-cols-3 md:grid-cols-[2fr_1fr_1fr_1fr]"
 	>
-		<div class="flex flex-col items-center gap-5 md:items-start">
-			<a
-				href="/"
-				aria-label="Sprocket"
-				class="text-foreground transition-transform duration-150 hover:scale-105"
-			>
-				<SprocketLockup class="h-9 w-auto sm:h-10" aria-hidden="true" />
+		<div class="col-span-full flex flex-col items-start gap-4 md:col-span-1">
+			<a href="/" aria-label="Sprocket">
+				<SprocketLockup class="h-9 w-auto" aria-hidden="true" />
 			</a>
-			<p class={cn(marketingSectionBodyClass, 'text-base md:text-lg')}>Build more tech, faster.</p>
+			<p class="max-w-60 text-muted-foreground">The best AI agent for building real products.</p>
 		</div>
 
 		{
 			linkColumns.map(({ heading, links }) => (
-				<div class="flex flex-col items-center gap-4 md:items-start">
-					<h3 class="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
-						{heading}
-					</h3>
+				<nav class="text-[15px]" aria-label={heading}>
+					<h2 class="mb-4 font-medium">{heading}</h2>
 					<ul class="space-y-3">
-						{links.map((link) => (
+						{links.map(({ href, label }) => (
 							<li>
-								<a
-									href={link.href}
-									class="font-sans text-base text-foreground transition-colors hover:text-muted-foreground md:text-lg"
-								>
-									{link.label}
-								</a>
+								<a {href} class="text-muted-foreground hover:text-accent-strong">{label}</a>
 							</li>
 						))}
 					</ul>
-				</div>
+				</nav>
 			))
 		}
 	</div>
 
 	<div
-		class="relative mx-auto mt-16 flex w-full max-w-6xl flex-col items-center justify-between gap-6 border-t border-border/50 pt-8 text-sm text-muted-foreground md:flex-row"
+		class="wrap-site mt-12 flex flex-wrap items-center justify-between gap-6 border-t pt-8 text-sm text-muted-foreground"
 	>
-		<p class="font-sans">&copy; {new Date().getFullYear()} {ORGANIZATION_NAME}</p>
+		<p>&copy; {new Date().getFullYear()} {ORGANIZATION_NAME}</p>
 		<div class="flex items-center gap-6">
 			{
 				ORGANIZATION_SOCIALS.map(({ label, href }) => (
@@ -94,7 +92,7 @@ const socialIcons = {
 						rel="noopener noreferrer"
 						class="transition-transform duration-150 hover:scale-105"
 					>
-						<img loading="lazy" src={socialIcons[label].src} alt={label} class="h-7 w-7" />
+						<img loading="lazy" src={socialIcons[label].src} alt={label} class="size-5" />
 					</a>
 				))
 			}
