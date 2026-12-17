@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rig::message::AssistantContent;
+use rig::message::{AssistantContent, SourceLocation};
 use sprocket_convex::RunStatus;
 use sprocket_transcript::{
     LiveAssistantPart, LiveAssistantParts, LiveCompletionHub, LiveCompletionOverlay,
@@ -27,6 +27,7 @@ pub(super) struct TranscriptSink {
     call_completed: bool,
     parts: LiveAssistantParts,
     provider_metadata: HashMap<String, serde_json::Value>,
+    cited_sources: Vec<CitedSource>,
     last_publish: Instant,
     unpublished: usize,
     streamed: bool,
@@ -58,6 +59,7 @@ impl TranscriptSink {
             call_completed: false,
             parts: LiveAssistantParts::default(),
             provider_metadata: HashMap::new(),
+            cited_sources: Vec::new(),
             last_publish: Instant::now(),
             unpublished: 0,
             streamed: false,
@@ -85,6 +87,7 @@ impl TranscriptSink {
     pub(super) fn complete_text(&mut self, part: usize, text: &rig::message::Text) {
         self.streamed = true;
         self.unpublished += 1;
+        record_cited_sources(&mut self.cited_sources, text);
         apply_completed_text(
             &mut self.parts,
             &mut self.provider_metadata,
@@ -131,6 +134,7 @@ impl TranscriptSink {
     fn reset_parts(&mut self) {
         self.parts.clear();
         self.provider_metadata.clear();
+        self.cited_sources.clear();
         self.unpublished = 0;
         self.streamed = false;
         self.finalized = false;
@@ -138,6 +142,9 @@ impl TranscriptSink {
     }
 
     pub(super) async fn finalize_turn(&mut self) -> anyhow::Result<()> {
+        if append_cited_sources(&mut self.parts, &mut self.cited_sources) {
+            self.unpublished += 1;
+        }
         self.publish_if_needed(true);
         self.runtime
             .finalize_completion_call(
@@ -326,6 +333,54 @@ pub(super) fn apply_completion_origin(
             .or_insert_with(|| serde_json::json!({}));
         metadata["origin"] = serde_json::to_value(origin).expect("origin always serializes");
     }
+}
+
+pub(super) struct CitedSource {
+    url: String,
+    title: Option<String>,
+}
+
+pub(super) fn record_cited_sources(sources: &mut Vec<CitedSource>, text: &rig::message::Text) {
+    for source in text.citations().iter().flat_map(|citation| &citation.sources) {
+        if let SourceLocation::Url { url } = &source.location
+            && !sources.iter().any(|known| &known.url == url)
+        {
+            sources.push(CitedSource {
+                url: url.clone(),
+                title: source.title.clone(),
+            });
+        }
+    }
+}
+
+/// Transcripts keep only the text, so web search citations the answer doesn't
+/// already link are listed after its last text part.
+pub(super) fn append_cited_sources(
+    parts: &mut LiveAssistantParts,
+    sources: &mut Vec<CitedSource>,
+) -> bool {
+    let shown = join_assistant_text_parts(&parts.parts);
+    let links: Vec<String> = sources
+        .drain(..)
+        .filter(|source| !shown.contains(&source.url))
+        .map(|CitedSource { url, title }| {
+            format!("- [{}]({url})", title.as_deref().unwrap_or(&url))
+        })
+        .collect();
+    let Some(LiveAssistantPart::Text { text, .. }) = parts
+        .parts
+        .iter_mut()
+        .rev()
+        .find(|part| matches!(part, LiveAssistantPart::Text { .. }))
+    else {
+        return false;
+    };
+    if links.is_empty() {
+        return false;
+    }
+    text.push_str("\n\nSources:\n");
+    text.push_str(&links.join("\n"));
+    true
 }
 
 pub(super) fn apply_completed_text(
