@@ -33,15 +33,16 @@ fn web_search_lists_only_sources_missing_from_the_answer() {
     };
     let blocks = [
         Text::new("Dock Seven is open, ").with_citations([cite("https://a.example", Some("A"))]),
-        Text::new("per [B](https://b.example).").with_citations([
-            cite("https://b.example", Some("B")),
-            cite("https://a.example", Some("A")),
-            cite("https://c.example", None),
-        ]),
+        Text::new("per [B](https://b.example) and [C](https://c.example/report-2025).")
+            .with_citations([
+                cite("https://b.example", Some("B")),
+                cite("https://a.example", Some("A")),
+                cite("https://c.example/report", None),
+            ]),
     ];
     assert_eq!(
         cited_sources(&blocks.map(rig::message::AssistantContent::Text)),
-        "\n\nSources:\n- [A](<https://a.example/>)\n- [https://c.example](<https://c.example/>)"
+        "\n\nSources:\n- [A](<https://a.example/>)\n- [https://c.example/report](<https://c.example/report>)"
     );
 }
 
@@ -164,13 +165,18 @@ fn live_projection_omits_empty_reasoning_without_removing_durable_state() {
             turn_id: None,
         },
     ];
-    let metadata = HashMap::from([("reasoning:empty".into(), reasoning_envelope())]);
+    let mut metadata = HashMap::from([("reasoning:empty".into(), reasoning_envelope())]);
     let live = visible_live_parts(&parts);
     assert_eq!(live.len(), 1);
     assert!(matches!(&live[0], LiveAssistantPart::Reasoning { id, .. } if id == "visible"));
     let durable = durable_items_json(&parts, &metadata);
     assert_eq!(durable.len(), 2);
     assert_eq!(durable[0]["providerMetadata"], reasoning_envelope());
+
+    let mut search = reasoning_envelope();
+    search["liveOnly"] = true.into();
+    metadata.insert("reasoning:visible".into(), search);
+    assert_eq!(durable_items_json(&parts, &metadata), durable[..1]);
 }
 
 #[test]

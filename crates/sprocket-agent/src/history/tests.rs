@@ -1006,8 +1006,11 @@ fn omitted_reasoning_replay_keeps_visible_history_and_later_reasoning() {
     let items = &mut covered.completion.as_mut().unwrap().items;
     items.push(serde_json::json!({
         "type": "text",
-        "text": "visible answer",
-        "providerMetadata": { "thought_signature": "text-signature" }
+        "text": "visible answer\n\nSources:\n- [A](<https://a.example/>)",
+        "providerMetadata": {
+            "originalTextBytes": "visible answer".len(),
+            "rigNative": { "thought_signature": "text-signature" }
+        }
     }));
     items.push(serde_json::json!({
         "type": "tool-call",
@@ -1046,7 +1049,10 @@ fn omitted_reasoning_replay_keeps_visible_history_and_later_reasoning() {
         });
     assert!(matches!(tool_call, Some(("toolu_keep", None))));
     let serialized = serde_json::to_string(&history).unwrap();
-    assert!(serialized.contains("visible answer"));
+    assert!(matches!(
+        &history[0].contents[0],
+        AgentHistoryContent::Text { text, native_item: None } if text == "visible answer"
+    ));
     assert!(serialized.contains("rs_new"));
     assert!(serialized.contains("sgr1.new"));
     assert!(!serialized.contains("secret trace"));

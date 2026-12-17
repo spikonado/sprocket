@@ -220,15 +220,15 @@ impl TranscriptSink {
     }
 
     pub(super) fn skip_search_reasoning(&mut self, part: usize) {
-        // Responses requires this reasoning item to be followed by the search call,
-        // which isn't part of the visible transcript. Omit the pair from replay.
+        // Responses requires the search call after this reasoning. Keep the pair
+        // out of durable history so older readers can't replay an orphaned item.
         if let Some(previous) = part.checked_sub(1)
             && let Some(metadata) = self.provider_metadata.get_mut(&format!(
                 "reasoning:{}:reasoning:{previous}",
                 self.stream_id
             ))
         {
-            metadata["skipReplay"] = true.into();
+            metadata["liveOnly"] = true.into();
         }
     }
 
@@ -342,7 +342,13 @@ pub(super) fn durable_items_json(
 ) -> Vec<serde_json::Value> {
     parts
         .iter()
-        .map(|part| merge_provider_metadata(part, provider_metadata.get(&part_metadata_key(part))))
+        .filter_map(|part| {
+            let metadata = provider_metadata.get(&part_metadata_key(part));
+            if metadata.is_some_and(|m| m["liveOnly"] == true) {
+                return None;
+            }
+            Some(merge_provider_metadata(part, metadata))
+        })
         .collect()
 }
 
@@ -357,6 +363,19 @@ pub(super) fn apply_completion_origin(
             .or_insert_with(|| serde_json::json!({}));
         metadata["origin"] = serde_json::to_value(origin).expect("origin always serializes");
     }
+}
+
+fn contains_source_url(text: &str, url: &str) -> bool {
+    text.match_indices(url).any(|(start, _)| {
+        let before = text[..start].chars().next_back();
+        let after = &text[start + url.len()..];
+        before.is_none_or(|c| c.is_whitespace() || "(<[\"'`".contains(c))
+            && after
+                .trim_start_matches(['.', ',', ';', ':', '!'])
+                .chars()
+                .next()
+                .is_none_or(|c| c.is_whitespace() || ")>]\"'`".contains(c))
+    })
 }
 
 pub(super) fn cited_sources(blocks: &[AssistantContent]) -> String {
@@ -375,7 +394,8 @@ pub(super) fn cited_sources(blocks: &[AssistantContent]) -> String {
             && seen.insert(url)
             && !blocks
                 .iter()
-                .any(|block| block.as_text().is_some_and(|text| text.contains(url)))
+                .filter_map(|block| block.as_text())
+                .any(|text| contains_source_url(text, url))
             && let Ok(link) = url::Url::parse(url)
             && matches!(link.scheme(), "https" | "http")
         {

@@ -236,7 +236,7 @@ struct PendingProviderSwitch {
 pub(crate) struct AgentProviderRequest {
     pub(crate) allow_interaction: bool,
     pub(crate) is_child: bool,
-    pub(crate) paid_plan: bool,
+    pub(crate) free_plan: bool,
     pub(crate) cancellation: sprocket_workspace::WorkspaceCancellation,
     pub(crate) command_sessions: CommandSessionManager,
     pub(crate) command_cursors: crate::tools::CommandCursors,
@@ -804,7 +804,8 @@ pub(crate) fn native_web_search_params(
         (Anthropic, _) | (Vertex | Azure, "anthropic") => {
             serde_json::json!({ "type": "web_search_20250305", "name": "web_search" })
         }
-        (Google, _) | (Vertex, "google") => serde_json::json!({ "googleSearch": {} }),
+        // Vertex rejects grounding combined with our function declarations.
+        (Google, _) => serde_json::json!({ "googleSearch": {} }),
         _ => return None,
     };
     let mut params = serde_json::Map::from_iter([("tools".to_string(), serde_json::json!([tool]))]);
@@ -971,23 +972,25 @@ async fn run_with_completion_model(
     let mut agent = agent.build();
     let registry = agent.tool_server_handle().clone();
     let target_params = |target: &AgentProvider| {
-        let mut params = service_tier_params(target.completion_provider, &request.service_tier);
-        if !request.paid_plan
-            && let Some(search) =
-                native_web_search_params(target.completion_provider, &target.model_route.vendor)
-        {
+        let params = service_tier_params(target.completion_provider, &request.service_tier);
+        let search = if request.free_plan {
+            native_web_search_params(target.completion_provider, &target.model_route.vendor)
+        } else {
+            None
+        };
+        if search.is_some() {
             registry.remove_tool("web_search");
-            params.extend(search);
         } else {
             registry.add_tool(tools.web_search.clone());
         }
-        (options.clone(), params)
+        (options.clone(), params, search)
     };
     let mut additional_params = if let Some(ProviderSwitchHandoff { handoff, .. }) = &switch {
         match generation_options(&handoff.reasoning_effort) {
             Ok(options) => (
                 options,
                 service_tier_params(handoff.completion_provider, &handoff.service_tier),
+                None,
             ),
             Err(error) => return without_summary(AgentProviderResult::Failed { error }),
         }
@@ -1161,10 +1164,18 @@ async fn run_with_completion_model(
             }
             let ready_at = tokio::time::Instant::now() + recovery_delay;
             recovery_delay = Duration::ZERO;
+            let (options, tier, search) = &additional_params;
+            let mut params = tier.clone();
+            // Provider tools execute before the handoff hook can refuse a dispatch.
+            if !context_handoff_hook.is_writing()
+                && let Some(search) = search
+            {
+                params.extend(search.clone());
+            }
             let mut stream = agent
                 .prompt(prompt)
-                .options(additional_params.0.clone())
-                .merge_additional_params(additional_params.1.clone())
+                .options(options.clone())
+                .merge_additional_params(params)
                 .history(history)
                 .max_turns(AGENT_MAX_TURNS)
                 .add_hook(completion_metadata.clone())
