@@ -80,6 +80,10 @@ struct Turn<F> {
     document: MessagesDocument,
 }
 
+#[expect(
+    clippy::result_large_err,
+    reason = "Rig's stream requires ProviderError"
+)]
 impl<F: Fn(Vec<u8>) -> Opening<WireFrame>> Turn<F> {
     async fn next(mut self) -> Result<Option<(WireFrame, Self)>, ProviderError> {
         while let Some(frame) = self.frames.try_next().await? {
