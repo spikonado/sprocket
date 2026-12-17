@@ -137,6 +137,7 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 - Subagents load the same system prompt, workspace instructions, and skills, so don't repeat those in the task prompt.
 - Don't repeat delegated work.
 - Explicitly stop subagents whose work is no longer needed.
+- Don't use a fast service tier unless it's absolutely needed.
 
 ## Skills
 
