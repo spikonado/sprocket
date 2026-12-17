@@ -96,7 +96,7 @@ export const scrape = httpAction(async (ctx, request) => {
 		requestContextDevScrape(
 			url,
 			rawDocument,
-			async () => (await requestedJob(ctx, request)) !== null
+			async () => (await requestedJob(ctx, request))?.paidPlan === true
 		)
 	);
 });

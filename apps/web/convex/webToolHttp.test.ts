@@ -135,7 +135,7 @@ describe('scrape endpoint', () => {
 		expect(providerFetch).not.toHaveBeenCalled();
 	});
 
-	it('waits out Retry-After on a rate limit, then retries', async () => {
+	it.each([true, false])('rechecks paid access after Retry-After (paid: %s)', async (paid) => {
 		const t = initConvexTest();
 		const job = await seedScrapeJob(t);
 
@@ -154,9 +154,16 @@ describe('scrape endpoint', () => {
 		await vi.advanceTimersByTimeAsync(29_000);
 		expect(providerFetch).toHaveBeenCalledTimes(1);
 
+		if (!paid) {
+			await t.run(async (ctx) => {
+				const user = await ctx.db.query('users').unique();
+				await ctx.db.patch('users', user!._id, { grantedTier: undefined });
+			});
+		}
+
 		await vi.advanceTimersByTimeAsync(2_000);
-		expect((await response).status).toBe(200);
-		expect(providerFetch).toHaveBeenCalledTimes(2);
+		expect((await response).status).toBe(paid ? 200 : 502);
+		expect(providerFetch).toHaveBeenCalledTimes(paid ? 2 : 1);
 	});
 
 	it('reports exhausted context.dev credits', async () => {
