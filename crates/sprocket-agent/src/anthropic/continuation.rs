@@ -1,6 +1,7 @@
 use futures::stream::{self, BoxStream};
 use futures::{StreamExt, TryStreamExt};
 use rig::ProviderError;
+use rig::completion::Usage;
 use rig::driver::{Exchange, Opened, Opening};
 use rig::http_client::DynHttpClient;
 use rig::providers::anthropic::streaming::{MessagesDecoder, MessagesDocument};
@@ -10,6 +11,7 @@ use rig::wire::{Body, Decoder, Encoded, Mode, WireEvent, WireFrame};
 use serde_json::{Value, json};
 
 use super::ClaudeMessages;
+use crate::usage::{CLAUDE_INTERNAL_USAGE, anthropic_usage};
 
 pub(super) const MAX_CONTINUATIONS: usize = 5;
 
@@ -46,6 +48,7 @@ impl rig::driver::Transport<ClaudeMessages> for Transport {
                 frames,
                 body,
                 continuations: 0,
+                paused_usage: Usage::default(),
                 decoder: MessagesDecoder::new(Quirks::anthropic()),
                 document: MessagesDocument::default(),
             };
@@ -76,6 +79,7 @@ struct Turn<F> {
     frames: Frames,
     body: Vec<u8>,
     continuations: usize,
+    paused_usage: Usage,
     decoder: MessagesDecoder,
     document: MessagesDocument,
 }
@@ -91,37 +95,53 @@ impl<F: Fn(Vec<u8>) -> Opening<WireFrame>> Turn<F> {
                 return Ok(Some((frame, self)));
             };
             self.document.absorb(&event);
-            let fields = event.fields;
-            let reason = match fields["type"].as_str() {
-                Some("message_delta") => &fields["delta"]["stop_reason"],
-                Some("message") => &fields["stop_reason"],
-                Some("message_start") if self.continuations > 0 => {
-                    // Another start looks like a reconnect, so Rig would drop repeated blocks.
-                    // Pass on the new context usage without restarting the message.
-                    let progress = json!({
-                        "type": "message_delta",
-                        "usage": fields["message"]["usage"],
-                    });
-                    return Ok(Some((WireFrame::Text(progress.to_string()), self)));
+            let mut fields = event.fields;
+            let terminal = match fields["type"].as_str() {
+                // Another start looks like a reconnect, so Rig would drop repeated blocks.
+                Some("message_start") if self.continuations > 0 => continue,
+                Some("message_start" | "message_delta")
+                    if !fields["delta"]["stop_reason"].is_string() =>
+                {
+                    // Only expose the final segment's counters to Rig. Otherwise it falls
+                    // back to earlier cache counts when the final request omits them.
+                    let source = if fields["type"] == "message_start" {
+                        &mut fields["message"]
+                    } else {
+                        &mut fields
+                    };
+                    if let Some(source) = source.as_object_mut() {
+                        source.remove("usage");
+                    }
+                    return Ok(Some((WireFrame::Text(fields.to_string()), self)));
                 }
+                Some("message_delta") => &mut fields["delta"],
+                Some("message") => &mut fields,
                 _ => return Ok(Some((frame, self))),
             };
-            if reason != "pause_turn" {
-                return Ok(Some((frame, self)));
+            let mut message = std::mem::take(&mut self.document).finish();
+            if terminal["stop_reason"] == "pause_turn" {
+                // Rig treats pause_turn as Stop. Replace the stream before it sees that frame.
+                self.paused_usage += anthropic_usage(&message["usage"]);
+                self.resume(message).await?;
+                continue;
             }
-            // Rig treats pause_turn as Stop. Replace the stream before it sees that frame.
-            self.resume().await?;
+            if self.paused_usage.is_reported() {
+                terminal[CLAUDE_INTERNAL_USAGE] = json!(self.paused_usage);
+            }
+            if fields["type"] == "message_delta" {
+                fields["usage"] = message["usage"].take();
+            }
+            return Ok(Some((WireFrame::Text(fields.to_string()), self)));
         }
         Ok(None)
     }
 
-    async fn resume(&mut self) -> Result<(), ProviderError> {
+    async fn resume(&mut self, mut message: Value) -> Result<(), ProviderError> {
         if self.continuations == MAX_CONTINUATIONS {
             return Err(ProviderError::Response(format!(
                 "Anthropic pause_turn exceeded the limit of {MAX_CONTINUATIONS} continuations"
             )));
         }
-        let mut message = std::mem::take(&mut self.document).finish();
         let content = message["content"].take();
         if content.as_array().is_none_or(Vec::is_empty) {
             return Err(ProviderError::Response(

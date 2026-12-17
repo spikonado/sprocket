@@ -7,6 +7,7 @@ use rig::wire::Body;
 use super::*;
 use crate::provider::native_web_search_params;
 use crate::types::CompletionProvider;
+use crate::usage::{ModelCallUsage, UsageSource};
 
 #[test]
 fn requests_carry_instructions_summarized_thinking_and_claude_safe_tool_schemas() {
@@ -129,6 +130,17 @@ fn search_request() -> CompletionRequest {
     request
 }
 
+fn billable_usage(reply: &rig::completion::CompletionResponse) -> ModelCallUsage {
+    UsageSource {
+        provider: CompletionProvider::Anthropic,
+        model: "claude-opus-5-5".into(),
+        service_tier: "standard".into(),
+        pricing: Default::default(),
+    }
+    .call_usage(reply.usage, &reply.raw)
+    .unwrap()
+}
+
 fn segment(text: &str, extra: &[Value], reason: &str) -> String {
     let mut events = vec![
         json!({"type":"message_start", "message":{"role":"assistant", "content":[], "usage":{"input_tokens":text.len()}}}),
@@ -157,6 +169,10 @@ async fn paused_search_replays_raw_blocks_and_streams_through_the_real_stop() {
         json!({"type":"content_block_stop", "index":1}),
         json!({"type":"content_block_start", "index":2, "content_block":result}),
         json!({"type":"content_block_stop", "index":2}),
+        json!({"type":"message_delta", "delta":{}, "usage":{
+            "input_tokens":11, "cache_read_input_tokens":20, "cache_creation_input_tokens":4,
+            "output_tokens":1, "output_tokens_details":{"thinking_tokens":1}
+        }}),
     ];
     let (model, requests) = search_model(vec![
         segment("Searching. ", &search, "pause_turn"),
@@ -169,6 +185,13 @@ async fn paused_search_replays_raw_blocks_and_streams_through_the_real_stop() {
     assert_eq!(reply.text(), "Searching. Checking. Found it.");
     assert_eq!(reply.raw["stop_reason"], "end_turn");
     assert_eq!(reply.usage.input_tokens, Some(9));
+    assert_eq!(reply.usage.total_tokens, Some(10));
+    let billed = billable_usage(&reply);
+    assert_eq!(billed.input_tokens, 54);
+    assert_eq!(billed.cache_read_tokens, 20);
+    assert_eq!(billed.cache_write_tokens, 4);
+    assert_eq!(billed.output_tokens, 3);
+    assert_eq!(billed.reasoning_tokens, 1);
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 3);
     let mut expected = requests[0].clone();
@@ -195,14 +218,20 @@ async fn unary_pause_resumes_the_container_and_returns_the_final_document() {
     let content = json!([{"type":"thinking", "thinking":"Checking", "signature":"signed"}]);
     let paused = json!({
         "type":"message", "stop_reason":"pause_turn", "content":content,
-        "container":{"id":"ctr_1"}
+        "container":{"id":"ctr_1"}, "usage":{"input_tokens":10, "output_tokens":2}
     });
     let done = json!({
-        "type":"message", "stop_reason":"end_turn", "content":[{"type":"text", "text":"Done"}]
+        "type":"message", "stop_reason":"end_turn", "content":[{"type":"text", "text":"Done"}],
+        "usage":{"input_tokens":12, "cache_read_input_tokens":8, "output_tokens":3}
     });
     let (model, requests) = search_model(vec![paused.to_string(), done.to_string()]).await;
     let reply = model.call(search_request()).await.unwrap();
-    assert_eq!(reply.raw, done);
+    assert_eq!(reply.raw["content"], done["content"]);
+    assert_eq!(reply.usage.total_tokens, Some(23));
+    let billed = billable_usage(&reply);
+    assert_eq!(billed.input_tokens, 30);
+    assert_eq!(billed.output_tokens, 5);
+    assert_eq!(billed.cache_read_tokens, 8);
     let requests = requests.lock().unwrap();
     assert_eq!(requests[1]["container"], "ctr_1");
     assert_eq!(requests[1]["messages"][1]["content"], content);

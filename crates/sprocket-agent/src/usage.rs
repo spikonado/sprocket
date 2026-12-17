@@ -1,11 +1,34 @@
 use rig::completion::{PromptError, Usage};
+use rig::json_utils::Lenient;
 use serde::{Deserialize, Serialize};
 
 use crate::types::{CompletionProvider, LongContextPricing, UsagePricing};
 
+/// Earlier requests count toward billing, but only the last one sizes the context.
 pub(crate) const CLAUDE_INTERNAL_USAGE: &str = "sprocket_claude_internal_usage";
 /// The usage of the request a failed Claude Code turn ended on.
 pub(crate) const CLAUDE_FINAL_USAGE: &str = "sprocket_claude_final_usage";
+
+pub(crate) fn anthropic_usage(raw: &serde_json::Value) -> Usage {
+    let read = raw["cache_read_input_tokens"].as_u64_lenient();
+    let written = raw["cache_creation_input_tokens"].as_u64_lenient();
+    let input = raw["input_tokens"].as_u64_lenient().map(|uncached| {
+        uncached
+            .saturating_add(read.unwrap_or(0))
+            .saturating_add(written.unwrap_or(0))
+    });
+    let output = raw["output_tokens"].as_u64_lenient();
+    let mut usage = Usage::default();
+    usage.input_tokens = input;
+    usage.output_tokens = output;
+    usage.total_tokens = input
+        .zip(output)
+        .map(|(input, output)| input.saturating_add(output));
+    usage.cached_input_tokens = read;
+    usage.cache_creation_input_tokens = written;
+    usage.reasoning_tokens = raw["output_tokens_details"]["thinking_tokens"].as_u64_lenient();
+    usage
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UsageSource {
@@ -54,7 +77,13 @@ impl UsageSource {
         let long_context = self
             .long_context_pricing(usage.input_tokens.unwrap_or(0))
             .is_some();
-        let usage = if self.provider == CompletionProvider::Claude
+        let usage = if matches!(
+            self.provider,
+            CompletionProvider::Claude
+                | CompletionProvider::Anthropic
+                | CompletionProvider::Vertex
+                | CompletionProvider::Azure
+        )
             // Rig preserves the native delta's fields in its reassembled raw reply.
             && let Some(internal) = raw.get(CLAUDE_INTERNAL_USAGE)
             && let Ok(internal) = Usage::deserialize(internal)

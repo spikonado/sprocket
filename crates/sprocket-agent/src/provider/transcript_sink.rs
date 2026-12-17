@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,7 @@ pub(super) struct TranscriptSink {
     attempt_seq: u64,
     call_completed: bool,
     parts: LiveAssistantParts,
+    search_reasoning: SearchReasoning,
     provider_metadata: HashMap<String, serde_json::Value>,
     last_publish: Instant,
     unpublished: usize,
@@ -57,6 +58,7 @@ impl TranscriptSink {
             attempt_seq: 1,
             call_completed: false,
             parts: LiveAssistantParts::default(),
+            search_reasoning: SearchReasoning::default(),
             provider_metadata: HashMap::new(),
             last_publish: Instant::now(),
             unpublished: 0,
@@ -130,6 +132,7 @@ impl TranscriptSink {
 
     fn reset_parts(&mut self) {
         self.parts.clear();
+        self.search_reasoning = SearchReasoning::default();
         self.provider_metadata.clear();
         self.unpublished = 0;
         self.streamed = false;
@@ -199,7 +202,10 @@ impl TranscriptSink {
     }
 
     fn items_json(&self) -> Vec<serde_json::Value> {
-        let mut items = durable_items_json(&self.parts.parts, &self.provider_metadata);
+        let mut items = durable_items_json(
+            self.search_reasoning.durable_parts(&self.parts.parts),
+            &self.provider_metadata,
+        );
         self.tool_call_tracker.annotate_items(&mut items);
         items
     }
@@ -220,16 +226,7 @@ impl TranscriptSink {
     }
 
     pub(super) fn skip_search_reasoning(&mut self, part: usize) {
-        // Responses requires the search call after this reasoning. Keep the pair
-        // out of durable history so older readers can't replay an orphaned item.
-        if let Some(previous) = part.checked_sub(1)
-            && let Some(metadata) = self.provider_metadata.get_mut(&format!(
-                "reasoning:{}:reasoning:{previous}",
-                self.stream_id
-            ))
-        {
-            metadata["liveOnly"] = true.into();
-        }
+        self.search_reasoning.record_search(&self.stream_id, part);
     }
 
     pub(super) fn record_completion(&mut self, completed: super::CompletedTurn) {
@@ -336,19 +333,37 @@ pub(super) fn visible_live_parts(parts: &[LiveAssistantPart]) -> Vec<LiveAssista
         .collect()
 }
 
-pub(super) fn durable_items_json(
-    parts: &[LiveAssistantPart],
+// Rig can finish a search before the preceding reasoning. Responses requires
+// both items together, so exclude that reasoning even if its metadata arrives later.
+#[derive(Default)]
+pub(super) struct SearchReasoning {
+    ids: HashSet<String>,
+}
+
+impl SearchReasoning {
+    pub(super) fn record_search(&mut self, stream_id: &str, part: usize) {
+        if let Some(previous) = part.checked_sub(1) {
+            self.ids.insert(format!("{stream_id}:reasoning:{previous}"));
+        }
+    }
+
+    pub(super) fn durable_parts<'a>(
+        &'a self,
+        parts: &'a [LiveAssistantPart],
+    ) -> impl Iterator<Item = &'a LiveAssistantPart> {
+        parts.iter().filter(|part| {
+            !matches!(part, LiveAssistantPart::Reasoning { id, .. } if self.ids.contains(id))
+        })
+    }
+}
+
+pub(super) fn durable_items_json<'a>(
+    parts: impl IntoIterator<Item = &'a LiveAssistantPart>,
     provider_metadata: &HashMap<String, serde_json::Value>,
 ) -> Vec<serde_json::Value> {
     parts
-        .iter()
-        .filter_map(|part| {
-            let metadata = provider_metadata.get(&part_metadata_key(part));
-            if metadata.is_some_and(|m| m["liveOnly"] == true) {
-                return None;
-            }
-            Some(merge_provider_metadata(part, metadata))
-        })
+        .into_iter()
+        .map(|part| merge_provider_metadata(part, provider_metadata.get(&part_metadata_key(part))))
         .collect()
 }
 
@@ -430,6 +445,17 @@ pub(super) fn apply_completed_text(
     );
     let block = AssistantContent::Text(completed.clone());
     if let Some(native) = block.native_item() {
+        // A fresh run has no encrypted Anthropic search results to back these
+        // citations. Replay plain text; the live turn still has all raw blocks.
+        if native["type"] == "text"
+            && native["citations"].as_array().is_some_and(|citations| {
+                citations
+                    .iter()
+                    .any(|citation| citation["type"] == "web_search_result_location")
+            })
+        {
+            return previous;
+        }
         let mut item = native.clone();
         if let Some(object) = item.as_object_mut() {
             if let Some(content) = object

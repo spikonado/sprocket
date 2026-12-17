@@ -165,18 +165,58 @@ fn live_projection_omits_empty_reasoning_without_removing_durable_state() {
             turn_id: None,
         },
     ];
-    let mut metadata = HashMap::from([("reasoning:empty".into(), reasoning_envelope())]);
+    let metadata = HashMap::from([("reasoning:empty".into(), reasoning_envelope())]);
     let live = visible_live_parts(&parts);
     assert_eq!(live.len(), 1);
     assert!(matches!(&live[0], LiveAssistantPart::Reasoning { id, .. } if id == "visible"));
     let durable = durable_items_json(&parts, &metadata);
     assert_eq!(durable.len(), 2);
     assert_eq!(durable[0]["providerMetadata"], reasoning_envelope());
+}
 
-    let mut search = reasoning_envelope();
-    search["liveOnly"] = true.into();
-    metadata.insert("reasoning:visible".into(), search);
-    assert_eq!(durable_items_json(&parts, &metadata), durable[..1]);
+#[test]
+fn search_reasoning_stays_live_only_in_either_completion_order() {
+    use super::transcript_sink::SearchReasoning;
+    use crate::reasoning::apply_completed_reasoning;
+    use rig::message::Reasoning;
+
+    let mut parts = LiveAssistantParts::default();
+    let mut metadata = HashMap::new();
+    let mut search = SearchReasoning::default();
+    search.record_search("s", 1);
+    for (part, text) in [(0, "search first"), (2, "reasoning first"), (4, "keep")] {
+        apply_completed_reasoning(
+            &mut parts,
+            &mut metadata,
+            "s",
+            &format!("reasoning:{part}"),
+            &Reasoning::new(text),
+        );
+    }
+    search.record_search("s", 3);
+    assert_eq!(visible_live_parts(&parts.parts).len(), 3);
+    let durable = durable_items_json(search.durable_parts(&parts.parts), &metadata);
+    assert_eq!(durable.len(), 1);
+    assert_eq!(durable[0]["text"], "keep");
+}
+
+#[test]
+fn anthropic_search_reloads_as_text_without_dangling_result_references() {
+    use rig::message::AssistantContent;
+    let AssistantContent::Text(answer) =
+        AssistantContent::text("Open").with_native(serde_json::json!({
+            "type": "text", "text": "Open",
+            "citations": [{"type": "web_search_result_location", "encrypted_index": "index"}]
+        }))
+    else {
+        unreachable!();
+    };
+    let mut parts = LiveAssistantParts::default();
+    let mut metadata = HashMap::new();
+    apply_completed_text(&mut parts, &mut metadata, "stream", 0, &answer);
+    let items = durable_items_json(&parts.parts, &metadata);
+    assert_eq!(items[0]["text"], "Open");
+    assert!(items[0]["providerMetadata"]["rigNative"].is_null());
 }
 
 #[test]
