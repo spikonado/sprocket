@@ -1,10 +1,11 @@
 import { v } from 'convex/values';
 import { internal } from '@convex/_generated/api';
 import { httpAction, internalQuery, type ActionCtx } from '@convex/_generated/server';
-import { RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
+import { FREE_PLAN_PARSE, FREE_PLAN_SCRAPE, RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
 import { getExecutionRunRecord } from '@convex/lib/auth';
 import { claimedJobForActiveRun } from '@convex/lib/claimedWebJob';
 import { requestContextDevScrape } from '@convex/lib/contextDev';
+import { hasPaidPlan } from '@convex/lib/tiers';
 import {
 	PARSE_MAX_INPUT_BYTES,
 	parseUploadFilename,
@@ -20,8 +21,8 @@ export const activeJob = internalQuery({
 	},
 	returns: v.union(
 		v.null(),
-		v.object({ kind: v.literal('parse_file') }),
-		v.object({ kind: v.literal('scrape_url'), url: v.string() })
+		v.object({ kind: v.literal('parse_file'), paidPlan: v.boolean() }),
+		v.object({ kind: v.literal('scrape_url'), url: v.string(), paidPlan: v.boolean() })
 	),
 	handler: async (ctx, args) => {
 		const runId = ctx.db.normalizeId('runs', args.runId);
@@ -36,14 +37,15 @@ export const activeJob = internalQuery({
 		}
 
 		const active = await claimedJobForActiveRun(ctx, { runId, jobId, claimId: args.claimId });
-		const job = active?.job;
 
-		if (job?.status !== 'claimed') return null;
+		if (active?.job.status !== 'claimed') return null;
+		const { job, run } = active;
+		const paidPlan = await hasPaidPlan(ctx, run.userId);
 
-		if (job.kind === 'parse_file') return { kind: job.kind };
+		if (job.kind === 'parse_file') return { kind: job.kind, paidPlan };
 
 		if (job.kind === 'scrape_url' && 'url' in job.payload) {
-			return { kind: job.kind, url: job.payload.url };
+			return { kind: job.kind, url: job.payload.url, paidPlan };
 		}
 
 		return null;
@@ -85,6 +87,8 @@ export const scrape = httpAction(async (ctx, request) => {
 	const job = await requestedJob(ctx, request);
 
 	if (job?.kind !== 'scrape_url') return failure(409, RUN_NO_LONGER_ACTIVE);
+
+	if (!job.paidPlan) return failure(402, FREE_PLAN_SCRAPE);
 	const url = job.url;
 	const rawDocument = new URL(request.url).searchParams.get('rawDocument') === 'true';
 
@@ -92,13 +96,17 @@ export const scrape = httpAction(async (ctx, request) => {
 		requestContextDevScrape(
 			url,
 			rawDocument,
-			async () => (await requestedJob(ctx, request)) !== null
+			async () => (await requestedJob(ctx, request))?.paidPlan === true
 		)
 	);
 });
 
 export const parse = httpAction(async (ctx, request) => {
-	if (!(await requestedJob(ctx, request))) return failure(409, RUN_NO_LONGER_ACTIVE);
+	const job = await requestedJob(ctx, request);
+
+	if (!job) return failure(409, RUN_NO_LONGER_ACTIVE);
+
+	if (!job.paidPlan) return failure(402, FREE_PLAN_PARSE);
 	const size = Number(request.headers.get('content-length'));
 
 	if (!request.body || !Number.isSafeInteger(size) || size <= 0 || size > PARSE_MAX_INPUT_BYTES) {

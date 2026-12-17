@@ -5,7 +5,7 @@ import { ExaClient } from '@exalabs/convex-exa';
 import { internalAction, type ActionCtx } from '@convex/_generated/server';
 import { components, internal } from '@convex/_generated/api';
 import { vWebSearchResult, type ExecutorJobPayload } from '@convex/lib/validators';
-import { RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
+import { FREE_PLAN_SEARCH, RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
 import { NonRetryableError } from '@convex-dev/workpool';
 
 const exa = new ExaClient(components.exa);
@@ -139,6 +139,8 @@ export const executeWebSearch = internalAction({
 		if (!job || job.kind !== 'web_search') {
 			throw new NonRetryableError(RUN_NO_LONGER_ACTIVE);
 		}
+
+		if (!job.paidPlan) throw new NonRetryableError(FREE_PLAN_SEARCH);
 
 		return await runSearch(ctx, webSearchQuery(job.payload));
 	}

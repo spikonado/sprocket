@@ -12,6 +12,15 @@ export function agentError(code: AgentErrorCode): ConvexError<{ code: string; me
 
 export const RUN_NO_LONGER_ACTIVE = agentErrorMessages.RUN_NO_LONGER_ACTIVE;
 
+export const FREE_PLAN_SCRAPE =
+	'Failed to scrape the URL locally. Upgrade to a paid Sprocket plan to run hosted scraping, or use the Context.dev integration.';
+
+export const FREE_PLAN_PARSE =
+	'Failed to parse the file locally. Upgrade to a paid Sprocket plan to run hosted parsing, or use the Firecrawl integration.';
+
+export const FREE_PLAN_SEARCH =
+	'Hosted web search needs a paid Sprocket plan. Upgrade, or use the Exa integration.';
+
 export function retiredCloudRequest(): never {
 	throw new ConvexError('Update Sprocket to scrape pages and parse documents in the cloud.');
 }
