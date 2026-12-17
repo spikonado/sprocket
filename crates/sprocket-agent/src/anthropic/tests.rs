@@ -1,7 +1,12 @@
-use super::*;
+use std::sync::Mutex;
+
 use rig::completion::{Effort, GenerationOptions, ToolDefinition};
 use rig::message::ToolName;
 use rig::wire::Body;
+
+use super::*;
+use crate::provider::native_web_search_params;
+use crate::types::CompletionProvider;
 
 #[test]
 fn requests_carry_instructions_summarized_thinking_and_claude_safe_tool_schemas() {
@@ -22,7 +27,7 @@ fn requests_carry_instructions_summarized_thinking_and_claude_safe_tool_schemas(
             "anyOf": [{"required": ["cmd"]}],
         }),
     )));
-    let encoded = wire.encode(request, Mode::Streaming).unwrap();
+    let (encoded, _) = wire.encode(request, Mode::Streaming).unwrap();
     assert_eq!(encoded.request.headers()["x-api-key"], "key");
     let Body::Bytes(bytes) = encoded.request.into_body() else {
         panic!("Messages uses JSON");
@@ -53,12 +58,8 @@ fn effort_only_models_get_no_thinking_display() {
     );
     let mut request = CompletionRequest::new("next");
     request.options = GenerationOptions::default().reasoning(Effort::High);
-    let Body::Bytes(bytes) = wire
-        .encode(request, Mode::Streaming)
-        .unwrap()
-        .request
-        .into_body()
-    else {
+    let (encoded, _) = wire.encode(request, Mode::Streaming).unwrap();
+    let Body::Bytes(bytes) = encoded.request.into_body() else {
         panic!("Messages uses JSON");
     };
     let body: Value = serde_json::from_slice(&bytes).unwrap();
@@ -77,7 +78,7 @@ fn vertex_requests_name_the_model_and_version_where_vertex_reads_them() {
         Some("1h"),
         Some(models_url.to_string()),
     );
-    let encoded = wire
+    let (encoded, _) = wire
         .encode(CompletionRequest::new("next"), Mode::Streaming)
         .unwrap();
     assert_eq!(
@@ -93,4 +94,128 @@ fn vertex_requests_name_the_model_and_version_where_vertex_reads_them() {
     assert_eq!(body.get("model"), None);
     assert_eq!(body["stream"], true);
     assert_eq!(body["cache_control"]["ttl"], "1h");
+}
+
+async fn search_model(responses: Vec<String>) -> (DynModel<Completion>, Arc<Mutex<Vec<Value>>>) {
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let captured = requests.clone();
+    let app = axum::Router::new().route(
+        "/v1/messages",
+        axum::routing::post(move |axum::Json(body): axum::Json<Value>| async move {
+            let mut requests = captured.lock().unwrap();
+            let response = responses[requests.len()].clone();
+            let mime = if body["stream"] == true {
+                "text/event-stream"
+            } else {
+                "application/json"
+            };
+            requests.push(body);
+            ([(http::header::CONTENT_TYPE, mime)], response)
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let wire = AnthropicConfig::new("key")
+        .with_base_url(url)
+        .completion("claude-opus-5-5");
+    (messages_model(wire, "Be brief.", Some("1h")), requests)
+}
+
+fn search_request() -> CompletionRequest {
+    let mut request = CompletionRequest::new("Search for SPICE");
+    request.additional_params =
+        native_web_search_params(CompletionProvider::Anthropic, "anthropic").map(Value::Object);
+    request
+}
+
+fn segment(text: &str, extra: &[Value], reason: &str) -> String {
+    let mut events = vec![
+        json!({"type":"message_start", "message":{"role":"assistant", "content":[], "usage":{"input_tokens":text.len()}}}),
+        json!({"type":"content_block_start", "index":0, "content_block":{"type":"text", "text":""}}),
+        json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
+        json!({"type":"content_block_stop", "index":0}),
+    ];
+    events.extend_from_slice(extra);
+    events.push(json!({"type":"message_delta", "delta":{"stop_reason":reason}, "usage":{"output_tokens":1}}));
+    events
+        .into_iter()
+        .map(|event| format!("data: {event}\n\n"))
+        .collect()
+}
+
+#[tokio::test]
+async fn paused_search_replays_raw_blocks_and_streams_through_the_real_stop() {
+    let result = json!({
+        "type":"web_search_tool_result", "tool_use_id":"srv_1",
+        "content":[{"type":"web_search_result", "encrypted_content":"opaque", "title":"SPICE"}]
+    });
+    let search = [
+        json!({"type":"content_block_start", "index":1, "content_block":{"type":"server_tool_use", "id":"srv_1", "name":"web_search", "input":{}}}),
+        json!({"type":"content_block_delta", "index":1, "delta":{"type":"input_json_delta", "partial_json":"{\"query\":"}}),
+        json!({"type":"content_block_delta", "index":1, "delta":{"type":"input_json_delta", "partial_json":"\"SPICE\"}"}}),
+        json!({"type":"content_block_stop", "index":1}),
+        json!({"type":"content_block_start", "index":2, "content_block":result}),
+        json!({"type":"content_block_stop", "index":2}),
+    ];
+    let (model, requests) = search_model(vec![
+        segment("Searching. ", &search, "pause_turn"),
+        segment("Checking. ", &[], "pause_turn"),
+        segment("Found it.", &[], "end_turn"),
+    ])
+    .await;
+    let stream = model.stream(search_request()).unwrap();
+    let reply = stream.finish().await.unwrap();
+    assert_eq!(reply.text(), "Searching. Checking. Found it.");
+    assert_eq!(reply.raw["stop_reason"], "end_turn");
+    assert_eq!(reply.usage.input_tokens, Some(9));
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    let mut expected = requests[0].clone();
+    assert_eq!(expected["messages"][0]["role"], "user");
+    let blocks = [
+        json!([
+            {"type":"text", "text":"Searching. "},
+            {"type":"server_tool_use", "id":"srv_1", "name":"web_search", "input":{"query":"SPICE"}},
+            result
+        ]),
+        json!([{"type":"text", "text":"Checking. "}]),
+    ];
+    for (request, content) in requests[1..].iter().zip(blocks) {
+        expected["messages"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"role":"assistant", "content":content}));
+        assert_eq!(request, &expected);
+    }
+}
+
+#[tokio::test]
+async fn unary_pause_resumes_the_container_and_returns_the_final_document() {
+    let content = json!([{"type":"thinking", "thinking":"Checking", "signature":"signed"}]);
+    let paused = json!({
+        "type":"message", "stop_reason":"pause_turn", "content":content,
+        "container":{"id":"ctr_1"}
+    });
+    let done = json!({
+        "type":"message", "stop_reason":"end_turn", "content":[{"type":"text", "text":"Done"}]
+    });
+    let (model, requests) = search_model(vec![paused.to_string(), done.to_string()]).await;
+    let reply = model.call(search_request()).await.unwrap();
+    assert_eq!(reply.raw, done);
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests[1]["container"], "ctr_1");
+    assert_eq!(requests[1]["messages"][1]["content"], content);
+}
+
+#[tokio::test]
+async fn persistent_pause_fails_instead_of_completing_or_retrying_forever() {
+    let attempts = 1 + continuation::MAX_CONTINUATIONS;
+    let (model, requests) =
+        search_model(vec![segment("Working", &[], "pause_turn"); attempts]).await;
+    let stream = model.stream(search_request()).unwrap();
+    let error = stream.finish().await.unwrap_err();
+    assert!(error.to_string().contains("pause_turn"), "{error}");
+    assert!(!error.is_retryable());
+    assert_eq!(requests.lock().unwrap().len(), attempts);
 }

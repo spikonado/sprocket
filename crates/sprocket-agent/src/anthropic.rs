@@ -9,6 +9,8 @@ use rig::wire::{Descriptor, Encoded, Mode, Wire, WireFrame};
 use rig::{DynModel, Model};
 use serde_json::{Map, Value, json};
 
+mod continuation;
+
 /// Claude Code's output cap, for models Rig's catalog doesn't list.
 pub(crate) const DEFAULT_MAX_TOKENS: u64 = 128_000;
 const ROOT_COMBINATORS: [&str; 3] = ["anyOf", "oneOf", "allOf"];
@@ -20,7 +22,7 @@ pub(crate) fn messages_model(
     cache_write_ttl: Option<&str>,
 ) -> DynModel<Completion> {
     let wire = claude_messages(wire, instructions, cache_write_ttl, None);
-    Model::new(wire, rig::rig_reqwest::shared()).erase()
+    Model::new(wire, continuation::Transport(rig::rig_reqwest::shared())).erase()
 }
 
 /// `models_url` is the Vertex `publishers/anthropic/models` URL; `http` authenticates.
@@ -39,7 +41,7 @@ pub(crate) fn vertex_messages_model(
         cache_write_ttl,
         Some(models_url),
     );
-    Model::new(wire, http).erase()
+    Model::new(wire, continuation::Transport(http)).erase()
 }
 
 fn claude_messages(
@@ -84,7 +86,7 @@ impl ClaudeMessages {
 
 impl Wire for ClaudeMessages {
     type Op = Completion;
-    type Payload = Encoded;
+    type Payload = (Encoded, bool);
     type Frame = WireFrame;
     type Event = <Messages as Wire>::Event;
     type Decoder<'id> = <Messages as Wire>::Decoder<'id>;
@@ -95,7 +97,11 @@ impl Wire for ClaudeMessages {
     }
 
     #[expect(clippy::result_large_err, reason = "rig's EncodeError")]
-    fn encode(&self, mut request: CompletionRequest, mode: Mode) -> Result<Encoded, EncodeError> {
+    fn encode(
+        &self,
+        mut request: CompletionRequest,
+        mode: Mode,
+    ) -> Result<Self::Payload, EncodeError> {
         request
             .chat_history
             .insert(0, Arc::new(Message::system(self.instructions.clone())));
@@ -120,10 +126,15 @@ impl Wire for ClaudeMessages {
                 Arc::make_mut(tool).parameters = parameters;
             }
         }
+        // Only server tools can pause a turn. Don't retain a second copy of other prompts.
+        let server_tools = request
+            .additional_params
+            .as_ref()
+            .is_some_and(|params| params.get("tools").is_some());
         let Some(models_url) = &self.vertex_models_url else {
-            return self.wire.encode(request, mode);
+            return Ok((self.wire.encode(request, mode)?, server_tools));
         };
-        self.wire.encode_with(request, mode, |prepared| {
+        let encoded = self.wire.encode_with(request, mode, |prepared| {
             let verb = match mode {
                 Mode::Unary => "rawPredict",
                 Mode::Streaming => "streamRawPredict",
@@ -135,7 +146,8 @@ impl Wire for ClaudeMessages {
                 builder = builder.header("anthropic-beta", prepared.betas.join(","));
             }
             Ok(builder.body(prepared.body.into_body())?)
-        })
+        })?;
+        Ok((encoded, server_tools))
     }
 
     fn decoder<'id>(&self) -> Self::Decoder<'id> {
