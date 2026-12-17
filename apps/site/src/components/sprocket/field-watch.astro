@@ -1,6 +1,6 @@
 ---
-import assembled from '@/assets/field-assembled.webp';
-import exploded from '@/assets/field-exploded.webp';
+import assembled from '@/assets/watch-assembled.webp';
+import exploded from '@/assets/watch-exploded.webp';
 import LineIcon from '@/components/line-icon.astro';
 
 const views = [
@@ -14,22 +14,24 @@ const views = [
 		<img
 			src={exploded.src}
 			fetchpriority="high"
-			alt="Exploded view of the FIELD watch concept showing the face, a sample circuit board and the enclosure"
+			alt="Exploded Meridian One watch with a touch display, camera crown, mainboard, battery and neural board"
 			class="exploded"
 		/>
 		<svg class="exploded absolute inset-0" viewBox="0 0 630 526" aria-hidden="true">
-			<path d="M228 55 270 23H355 M320 176 375 129H459 M262 378 195 443H120" />
-			<circle cx="228" cy="55" r="5" />
-			<circle cx="320" cy="176" r="5" />
-			<circle cx="262" cy="378" r="5" />
-			<text x="364" y="28">Watch face</text>
-			<text x="468" y="134">Circuit board</text>
-			<text x="112" y="448" text-anchor="end">Enclosure</text>
+			<path d="M259 138 352 45H419 M371 195 437 129H482 M282 300 226 356H142 M378 402 463 317H468" />
+			<circle cx="259" cy="138" r="5" />
+			<circle cx="371" cy="195" r="5" />
+			<circle cx="282" cy="300" r="5" />
+			<circle cx="378" cy="402" r="5" />
+			<text x="428" y="50">Touch display</text>
+			<text x="491" y="134">Camera</text>
+			<text x="133" y="361" text-anchor="end">Mainboard</text>
+			<text x="477" y="322">Neural board</text>
 		</svg>
-		<img src={assembled.src} alt="Assembled FIELD watch concept with a continuous knit strap" class="assembled" loading="lazy" />
+		<img src={assembled.src} alt="Assembled Meridian One watch concept with a continuous knit strap" class="assembled" loading="lazy" />
 	</div>
 	<figcaption class="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-		<span class="text-sm text-muted-foreground">Watch concept designed with Sprocket</span>
+		<span class="text-sm text-muted-foreground">Meridian One designed with Sprocket</span>
 		<fieldset class="inline-flex rounded-full bg-foreground/6 p-1 text-sm">
 			<legend class="sr-only">Watch view</legend>
 			{views.map(({ value, label, icon }) => (
@@ -57,6 +59,12 @@ const views = [
 	.watch:has([value='exploded']:checked) .assembled,
 	.watch:has([value='assembled']:checked) .exploded {
 		visibility: hidden;
+	}
+
+	img.exploded {
+		width: 40%;
+		margin-inline: auto;
+		transform: rotate(-28deg);
 	}
 
 	path {

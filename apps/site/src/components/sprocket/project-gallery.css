@@ -1,0 +1,35 @@
+.project-view {
+	animation: examine 3.5s ease-in-out infinite;
+}
+
+.project-view[data-motion='inspect'] {
+	animation: inspect-driver 9s ease-in-out infinite;
+}
+
+.project-view[data-motion='traces'] {
+	animation: follow-copper 6s ease-in-out infinite;
+}
+
+@keyframes examine {
+	50% {
+		transform: scale(1.045);
+	}
+}
+
+@keyframes inspect-driver {
+	30% {
+		transform: scale(1.8) translate(16%, -16%);
+	}
+	70% {
+		transform: scale(1.8) translate(-14%, 14%);
+	}
+}
+
+@keyframes follow-copper {
+	25% {
+		transform: scale(1.9) translateX(22%);
+	}
+	75% {
+		transform: scale(1.9) translateX(-22%);
+	}
+}

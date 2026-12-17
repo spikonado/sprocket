@@ -16,6 +16,7 @@ import CreateThreadHeading from '$lib/components/home/create-thread-heading';
 import InboxSidebar, { type SidebarChildrenResolver } from '$lib/components/home/inbox-sidebar';
 import { CLOSED_INBOX_SECTIONS } from '$lib/project/inbox';
 import PromptComposer from '$lib/components/home/prompt-composer';
+import { PurchaseApprovalCard } from '$lib/components/home/purchase-approvals';
 import RunUsageFooter from '$lib/components/home/run-usage-footer';
 import SidePanel from '$lib/components/home/side-panel';
 import ThreadTranscript from '$lib/components/home/thread-transcript';
@@ -397,16 +398,21 @@ export default function DemoApp({
 										<div className={!currentThreadId ? 'create-thread-composer' : ''}>
 											<PromptComposer
 												notices={
-													<ConversationNotices
-														key={currentThreadId}
-														error={null}
-														runError={null}
-														reconnecting={false}
-														syncing={false}
-														catalogError={catalog.status === 'failed'}
-														catalogLoading={catalog.status === 'loading'}
-														onRetryCatalog={() => void state.loadCatalog()}
-													/>
+													<>
+														{run?.status === 'running' && run.approval && (
+															<PurchaseApprovalCard {...run.approval} />
+														)}
+														<ConversationNotices
+															key={currentThreadId}
+															error={null}
+															runError={null}
+															reconnecting={false}
+															syncing={false}
+															catalogError={catalog.status === 'failed'}
+															catalogLoading={catalog.status === 'loading'}
+															onRetryCatalog={() => void state.loadCatalog()}
+														/>
+													</>
 												}
 												prompt={prompt}
 												onPromptChange={setPrompt}

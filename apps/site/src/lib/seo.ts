@@ -12,7 +12,7 @@ export const ORGANIZATION_DESCRIPTION =
 export const DEFAULT_TITLE = 'Sprocket | The best AI agent for building real products';
 
 export const DEFAULT_DESCRIPTION =
-	'Sprocket is the best AI agent for building real products: circuit boards, 3D parts and enclosures, wiring, renders, apps, websites and games, all in one project.';
+	'Sprocket is the best AI agent for building real products. Design circuit boards and enclosures, write firmware, build apps and games, and animate 3D models.';
 
 export type FaqEntry = { question: string; answer: string };
 

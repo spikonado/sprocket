@@ -11,7 +11,7 @@ import LivePreview from '@/components/sprocket/live-preview.astro';
 import ReleaseBadge from '@/components/sprocket/release-badge.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
-import { projects } from '@/lib/projects';
+import ProjectGallery from '@/components/sprocket/project-gallery';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL, SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
 import {
@@ -77,7 +77,7 @@ const openSource = [
 	},
 	{
 		name: 'Runs on your computer',
-		body: 'The agent edits files in your project folder and runs KiCad, Blender, compilers and tests on your machine.'
+		body: 'Sprocket runs KiCad, Blender, compilers and tests on your machine.'
 	},
 	{
 		name: 'Bring your own models',
@@ -88,7 +88,7 @@ const openSource = [
 const faqs = [
 	{
 		question: 'What is Sprocket?',
-		answer: 'Sprocket is an AI agent for building real products. It works in your project folder, where it can design circuit boards and 3D parts, edit files, run commands, use desktop apps and test websites in a browser.'
+		answer: 'Sprocket is an AI agent for building real products. It can design circuit boards and 3D parts, write firmware, use desktop apps and test websites in a browser.'
 	},
 	{
 		question: 'Is Sprocket open source?',
@@ -143,7 +143,7 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 					<ReleaseBadge {release} />
 					<h1 class="mt-5 sm:mt-6">The best<br /> AI agent for<br /> building real<br /> products.</h1>
 					<p class="mt-4 max-w-[29rem] text-[17px] leading-[1.5] text-pretty text-muted-foreground max-[899px]:mx-auto sm:mt-6 sm:text-lg xl:text-xl">
-						Circuit boards, 3D parts and enclosures, wiring, renders, apps, websites and games, all in one project.
+						Design circuit boards and enclosures, write firmware, build apps, websites and games, and animate 3D models.
 					</p>
 					<div class="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8 min-[900px]:justify-start">
 						<SprocketDownload client:load {release} showAlternates={false} className="h-12 px-6 text-[15px] max-sm:hidden" />
@@ -167,7 +167,6 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 
 		<section id="features" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="features-heading" data-ph-capture-attribute-section="sprocket_capabilities">
 			<h2 id="features-heading" class="section-title">What will you build?</h2>
-			<p class:list={[marketingSectionBodyClass, 'mt-4']}>Work on the physical design, electronics and software in the same project.</p>
 			<dl class="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
 				{capabilities.map(({ icon, name, body }) => (
 					<div class="flex gap-4">
@@ -182,24 +181,7 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 		</section>
 
 		<section id="projects" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="projects-heading" data-ph-capture-attribute-section="sprocket_projects">
-			<h2 id="projects-heading" class="section-title">Designed with Sprocket</h2>
-			<ul class="mt-10 grid gap-x-4 gap-y-10 sm:grid-cols-3 md:gap-x-6">
-				{projects.map(({ description, images, href, creator }, index) => (
-					<li class="project" style={`--delay: ${index * -2}s`}>
-						<div class="relative aspect-square overflow-hidden rounded-2xl">
-							{images.map(({ image, alt }) => (
-								<img src={image.src} {alt} width={image.width} height={image.height} loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover" />
-							))}
-						</div>
-						<p class="mt-4 text-sm leading-relaxed text-pretty sm:text-[0.9375rem]">
-							{href ? <a {href} class="hover:text-accent-strong">{description} <span aria-hidden="true" class="text-muted-foreground">↗</span></a> : description}
-						</p>
-						<p class="mt-2 text-sm text-muted-foreground">
-							By <a href={creator.href} class={linkClass}>{creator.name}</a>
-						</p>
-					</li>
-				))}
-			</ul>
+			<ProjectGallery client:visible />
 		</section>
 
 		<section id="open-source" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="open-source-heading" data-ph-capture-attribute-section="sprocket_open_source">
@@ -247,43 +229,6 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 		font-weight: 570;
 		line-height: 1.035;
 		letter-spacing: -0.063em;
-	}
-
-	.project div {
-		background: color-mix(in oklch, var(--foreground) 5%, var(--background));
-	}
-
-	.project img + img {
-		animation: swap 9s var(--delay) ease-in-out infinite;
-	}
-
-	.project:hover img + img,
-	.project:focus-within img + img {
-		animation: none;
-		opacity: 1;
-	}
-
-	@keyframes swap {
-		0%,
-		45% {
-			opacity: 0;
-		}
-
-		50%,
-		95% {
-			opacity: 1;
-		}
-
-		100% {
-			opacity: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.project img + img {
-			animation: none;
-			opacity: 0;
-		}
 	}
 
 	@media (max-width: 899px) {

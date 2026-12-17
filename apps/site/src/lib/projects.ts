@@ -1,43 +1,82 @@
-import fieldBoard from '@/assets/field-board.webp';
-import field from '@/assets/field.webp';
-import rp2350Top from '@/assets/rp2350-top.webp';
-import rp2350 from '@/assets/rp2350.webp';
-import variobotExploded from '@/assets/variobot-exploded.webp';
-import variobot from '@/assets/variobot.webp';
+import sides from '@/assets/board-both-sides.webp';
+import board from '@/assets/board-hero.webp';
+import layers from '@/assets/board-layers.webp';
+import driver from '@/assets/dynamixel.webp';
+import course from '@/assets/rcj.webp';
+import simulation from '@/assets/rcj.mp4';
+import robot from '@/assets/robot-assembled.webp';
+import controller from '@/assets/robot-controller.webp';
+import lidar from '@/assets/robot-lidar.webp';
+import wheels from '@/assets/robot-mobility.webp';
+import power from '@/assets/robot-power.webp';
+import inside from '@/assets/watch-inside.webp';
+import mainboard from '@/assets/watch-mainboard.webp';
+import routing from '@/assets/watch-routing.webp';
+import watch from '@/assets/watch-studio.webp';
 
 const amronos = { name: '@amronos', href: 'https://github.com/Amronos' };
+const daksh = { name: '@kermitsgonnakermicide', href: 'https://github.com/kermitsgonnakermicide' };
 
-export const projects = [
+export type Project = {
+	name: string;
+	description: string;
+	creator: { name: string; href: string };
+	href?: string;
+	video?: string;
+	views: { image: ImageMetadata; label: string; motion?: 'inspect' | 'traces' }[];
+};
+
+export const projects: Project[] = [
 	{
-		description:
-			'Modular robotic platform with swappable mobility systems, sensors, and robotic arms.',
-		images: [
-			{
-				image: variobot,
-				alt: 'VarioBot render with a white top plate above a stack of blue trays'
-			},
-			{ image: variobotExploded, alt: 'Exploded view of the VarioBot trays and electronics' }
-		],
+		name: 'VarioBot',
+		description: 'A modular ROS 2 robot that can drive sideways on four Mecanum wheels.',
+		creator: amronos,
 		href: 'https://github.com/spikonado/variobot',
-		creator: amronos
+		views: [
+			{ image: robot, label: 'Assembled robot' },
+			{ image: lidar, label: 'LiDAR tray' },
+			{ image: power, label: 'Battery tray' },
+			{ image: controller, label: 'Controller' },
+			{ image: wheels, label: 'Drivetrain' }
+		]
 	},
 	{
+		name: 'Meridian One',
 		description:
-			'RP2350 development board with Wi-Fi, Bluetooth LE, LiPo charging, PSRAM and a microSD slot.',
-		images: [
-			{ image: rp2350, alt: 'Render of the RP2350 board with a USB-C port and a microSD slot' },
-			{ image: rp2350Top, alt: 'Top view of the RP2350 board layout' }
-		],
+			'A smartwatch concept with a camera in the crown and muscle sensors in the knit band.',
+		creator: amronos,
+		views: [
+			{ image: watch, label: 'Studio render' },
+			{ image: inside, label: 'Under the display' },
+			{ image: mainboard, label: 'ESP32-S3 mainboard' },
+			{ image: routing, label: 'Board routing' }
+		]
+	},
+	{
+		name: 'RCJ Line Studio',
+		description:
+			'A desktop simulator for testing Python robot controllers on RoboCupJunior Rescue Line courses.',
+		creator: daksh,
+		href: `${daksh.href}/rcj-line-sim`,
+		video: simulation,
+		views: [{ image: course, label: 'Simulated course' }]
+	},
+	{
+		name: 'RP2350 dev board',
+		description:
+			'A four-layer board with Wi-Fi, Bluetooth LE, LiPo charging, 8 MB of PSRAM and microSD storage.',
+		creator: { name: 'Claude Opus 5.5 on PCBBench', href: 'https://pcb-bench.vercel.app' },
 		href: 'https://pcb-bench.vercel.app/runs/rp2350-devboard/sprocket--opus-5.5',
-		creator: { name: 'Claude Opus 5.5 on PCBBench', href: 'https://pcb-bench.vercel.app' }
+		views: [
+			{ image: board, label: 'Component side' },
+			{ image: sides, label: 'Front and back' },
+			{ image: layers, label: 'Copper routing', motion: 'traces' }
+		]
 	},
 	{
-		description:
-			'A classic-looking smartwatch with a finger-facing camera, a microphone, a speaker and a neural band that reads hand gestures.',
-		images: [
-			{ image: field, alt: 'Render of a graphite watch concept with a white dial and a knit band' },
-			{ image: fieldBoard, alt: 'Round test board for the watch with a camera connector' }
-		],
-		creator: amronos
+		name: 'DYNAMIXEL driver',
+		description: 'A custom driver board for controlling DYNAMIXEL servos in a robot.',
+		creator: daksh,
+		views: [{ image: driver, label: 'Servo driver', motion: 'inspect' }]
 	}
 ];

@@ -11,9 +11,9 @@ const TILE = 243;
 const GAP = 16;
 
 const PHOTOS = [
-	{ name: 'field', width: TILE, height: TILE * 2 + GAP },
-	{ name: 'variobot', width: TILE, height: TILE },
-	{ name: 'rp2350', width: TILE, height: TILE }
+	{ name: 'watch-studio', width: TILE, height: TILE * 2 + GAP },
+	{ name: 'robot-assembled', width: TILE, height: TILE },
+	{ name: 'board-hero', width: TILE, height: TILE }
 ];
 
 export async function renderOgImagePng() {
@@ -26,7 +26,10 @@ export async function renderOgImagePng() {
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
 		...PHOTOS.map(({ name, width, height }) =>
 			sharp(join(assets, `${name}.webp`))
-				.resize(width * 2, height * 2, { fit: 'cover' })
+				.resize(width * 2, height * 2, {
+					fit: name === 'watch-studio' ? 'cover' : 'contain',
+					background: '#e3e8dd'
+				})
 				.png()
 				.toBuffer()
 		)

@@ -4,20 +4,24 @@ import type { DemoTranscripts } from './transcript-api';
 
 const WORDS_PER_CHUNK = 3;
 
+export type ReplayApproval = { title: string; onApprove: () => void };
+
 /** Resolves after `ms`, or rejects when the signal aborts. */
-function wait(ms: number, signal: AbortSignal) {
+function wait(ms: number, signal: AbortSignal, onStart?: (finish: () => void) => void) {
 	return new Promise<void>((resolve, reject) => {
 		signal.throwIfAborted();
-		const timer = setTimeout(resolve, ms);
+		const timer = setTimeout(finish, ms);
 
-		signal.addEventListener(
-			'abort',
-			() => {
-				clearTimeout(timer);
-				reject(signal.reason);
-			},
-			{ once: true }
-		);
+		function finish() {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', finish);
+
+			if (signal.aborted) reject(signal.reason);
+			else resolve();
+		}
+
+		signal.addEventListener('abort', finish);
+		onStart?.(finish);
 	});
 }
 
@@ -43,7 +47,8 @@ export async function playRun(
 	transcripts: DemoTranscripts,
 	threadId: string,
 	run: TranscriptFixture,
-	signal: AbortSignal
+	signal: AbortSignal,
+	setApproval: (approval?: ReplayApproval) => void
 ): Promise<TranscriptFixture> {
 	const played: TranscriptFixture = { rows: [], work: {}, items: {} };
 
@@ -80,7 +85,14 @@ export async function playRun(
 					transcripts.putWorkItem(threadId, row.id, startedItem(item));
 
 					try {
-						await wait(450 + Math.random() * 250, signal);
+						if (item.kind === 'tool' && item.name === 'card_checkout') {
+							await wait(9000, signal, (onApprove) =>
+								setApproval({ title: `Demo: Approve ${item.summary}`, onApprove })
+							);
+							setApproval();
+						} else {
+							await wait(450 + Math.random() * 250, signal);
+						}
 					} catch (error) {
 						if (detail) transcripts.putDetail(threadId, cancelledItem(detail));
 						transcripts.putWorkItem(threadId, row.id, cancelledItem(item));

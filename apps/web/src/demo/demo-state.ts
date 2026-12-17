@@ -12,7 +12,7 @@ import type { DemoProject } from './fixtures/demo-project';
 import { recordRun, type Step } from './fixtures/rows';
 import type { DemoTurn, TranscriptFixture } from './fixtures/types';
 import { runUsage } from './fixtures/usage';
-import { playRun } from './play-run';
+import { playRun, type ReplayApproval } from './play-run';
 import { DemoTranscripts } from './transcript-api';
 
 type Thread = Doc<'threadRecords'>;
@@ -20,7 +20,7 @@ type Thread = Doc<'threadRecords'>;
 export type RunState =
 	| { status: 'idle' }
 	| { status: 'unopened'; turns: DemoTurn[] }
-	| { status: 'running'; runId: string; abort: AbortController };
+	| { status: 'running'; runId: string; abort: AbortController; approval?: ReplayApproval };
 
 type ThreadState = {
 	record: Thread;
@@ -319,15 +319,18 @@ export class DemoState implements Store<number> {
 		const runId = `run-${threadId}-${this.#runs.size}`;
 		const fixture = recordRun(runId, steps);
 		const abort = new AbortController();
+		const run = { status: 'running', runId, abort } as const;
 
 		this.#runs.set(runId, { model: thread.record.selectedModel, fixture: null });
 		this.#set(threadId, {
-			run: { status: 'running', runId, abort },
+			run,
 			runIds: [...thread.runIds, runId],
 			record: { ...thread.record, status: 'running' }
 		});
 
-		const played = await playRun(this.transcripts, threadId, fixture, abort.signal);
+		const played = await playRun(this.transcripts, threadId, fixture, abort.signal, (approval) => {
+			this.#set(threadId, { run: { ...run, approval } });
+		});
 
 		this.#runs.set(runId, { model: thread.record.selectedModel, fixture: played });
 

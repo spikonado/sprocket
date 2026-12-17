@@ -1,8 +1,11 @@
 import { demoProject } from '../demo-project';
 import { image, prompt, say, think, tool, work } from '../rows';
 import type { DemoThread, DemoTurn } from '../types';
+import band from './assets/field-band.webp?url';
 import exploded from './assets/field-exploded.webp?url';
 import hero from './assets/field-hero.webp?url';
+import mainboard from './assets/field-mainboard.webp?url';
+import neural from './assets/field-neural.webp?url';
 import section from './assets/field-section.webp?url';
 import caseModel from './assets/field.3mf?url';
 
@@ -17,37 +20,38 @@ const INTERFERENCE = `solidcraft-cli exec --in ${CASE} inspect.interference '{}'
 const FITBOARD_TASK =
 	'Build a passive 0.8 mm, 2-layer round fit board in electronics/fitboard/. Keep Edge.Cuts and the four Ø1.5 mm holes identical to electronics/outline. Place the Omron B3U-3000P at (-17.25, 1.5) and the Hirose FH12-24S-0.5SH(55) at (7.75, 0), both rotated +90°, with a probe land for each of the 24 FPC contacts. Export a STEP with the part models and report ERC, DRC and anything the 3D model shows that the 2D checks miss.';
 
-const RENDER_TASK =
-	'Write mechanical/studio.py to render mechanical/Meridian.step in Blender: graphite case, ivory dial with a teal seconds hand, black knit band, neutral studio background. Square, 2100 px, Cycles. It must rerun headless from the command line. Save to mechanical/renders/field.png.';
+const STUDIO = 'blender -b -t 6 --factory-startup -P mechanical/studio.py';
 
-const FIT_REPORT = `# FIELD case fit report
+const RENDER_TASK =
+	'Render Meridian One in Blender with the Field face, the camera privacy plug in place and the knit band visible. Save a square 2100 px studio shot to mechanical/studio.png.';
+
+const FIT_REPORT = `# Meridian One, Rev A fit report
 
 Fit model only. Nothing here has been machined, printed or assembled. The checks cover geometry at nominal size, not tolerances, wear, sealing or assembly force.
 
-## Assembly
+## Populated assembly
 
-123 bodies from 11 STEP parts. Every sketch is fully constrained (21 sketches, 0 degrees of freedom). The stack from the wrist up is 16.25 mm.
+The 44 mm case measures 16.60 mm from the back to the bezel. The 1.20 mm knit and 0.20 mm liner bring the total to 18.00 mm.
 
-| Layer | Thickness (mm) | Notes |
-| --- | --- | --- |
-| Knit band | 1.6 | 16 sensing pads and 1 REF pad face the wrist |
-| Liner | 0.2 | Insulates the back from the pad leads |
-| Back | 2.4 | Faceted, 44 mm across flats, lace eyes for the band |
-| Hull | 10.3 | Ø39.6 mm well, four M1.2 posts, holds the 0.8 mm fit board |
-| Bezel | 1.75 | Ø36.9 mm aperture, Ø38.1 mm crystal seat |
+| From the dial to the wrist | Fit in CAD |
+| --- | --- |
+| Touch AMOLED | 0.10 mm nominal gap under the bezel lip |
+| Case and controls | The crown turns around a fixed window with 0.07 mm clearance at the guard |
+| Mainboard | Ø38.5 mm profile in a Ø39.6 mm well, populated on both sides |
+| Tray | Inert pack for fit only. No qualified cell meets the power and size limits |
+| Neural board | 20.6 × 29.6 mm above the case back, with the 17 band connections facing down |
 
-The crystal is Ø37.8 × 0.8 mm, with 0.15 mm radial clearance in its seat.
+${image('Section through the display, populated boards, tray and band', section)}
 
-## Part models
+## Before fabrication
 
-| Part | Model | Replaced |
-| --- | --- | --- |
-| Camera FPC connector | Hirose FH12-24S-0.5SH(55) | 6 × 18 mm box |
-| Side switch | Omron B3U-3000P | 3 × 2.5 mm box |
-| Camera barrel | Ø7 mm barrel, Ø8.15 mm flange, trim ring | Ø8 mm cylinder |
-| Microphone | TDK ICS-43434 | Not in \`field.3mf\`, see below |
+- Check the height of the U20 boost converter separately. Its body is missing from the STEP export.
+- Confirm the camera tail and display socket with the suppliers. The cable paths in CAD do not establish contact pressure or bend life.
+- Use simulated signals only. The neural link and wired service flex share J2. Disconnect the neural board before wired service.
 
-## Checks
+## Earlier fit study
+
+\`field.3mf\` preserves the 123-body case study with a passive board. These measurements describe that revision only.
 
 | Check | Result |
 | --- | --- |
@@ -62,19 +66,7 @@ The crystal is Ø37.8 × 0.8 mm, with 0.15 mm radial clearance in its seat.
 
 The 0.07 mm and 0.08 mm gaps are measured at one crown position. Together they are the crown's axial float, not two running clearances.
 
-## Changes in this pass
-
-- The 8 mm camera head sat 0.25 mm inside the bezel's space. The lens axis moved down to z = 6.75 mm.
-- The camera barrel had no stop, so its depth depended on how hard it was pressed in. It now seats on a 0.22 mm shoulder at x = 22 mm.
-
-## Open risks
-
-- The crown turns freely only if the barrel is concentric within about 0.07 mm. Check this first on any real case.
-- The worst-case tolerance stack leaves 0.145 mm per guard side.
-- The Ø6.50 mm spigot in its Ø6.56 mm socket leaves a 0.03 mm bond line.
-- The B3U actuator clears the board edge by 0.009 mm, which leaves no room for the switch's own placement tolerance.
-- SolidCraft could not mesh the ICS-43434 model, which uses a rational spline. It is in \`Meridian.step\` but missing from \`field.3mf\`.
-- The AMOLED panel, camera module, cell and speaker are not modelled.
+The early mesh omits the microphone and predates the populated boards, display and battery tray.
 `;
 
 const caseTurn: DemoTurn = {
@@ -135,7 +127,7 @@ const caseTurn: DemoTurn = {
 			tool('apply_patch', REPORT),
 			tool('bind_artifact', REPORT)
 		),
-		say(`Every placeholder is now a real part model, and the 123 bodies have no interference.
+		say(`The first fit study has 123 bodies, including the passive board. They clear one another at nominal dimensions.
 
 | Check | Result |
 | --- | --- |
@@ -152,7 +144,7 @@ Two changes got it there:
 
 You can turn the case here:
 
-![FIELD case, 123 bodies](${MODEL})
+![Early case study with the passive fit board](${MODEL})
 
 artifact:fit-report
 
@@ -168,7 +160,7 @@ The ICS-43434 microphone model uses a rational spline that SolidCraft couldn't m
 const fitboard: DemoThread = {
 	id: 'watch-fitboard',
 	parentId: 'watch',
-	title: 'Round fit board in KiCad',
+	title: 'First fit check with a passive board',
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
 	minutesAgo: 4,
@@ -247,27 +239,16 @@ const render: DemoThread = {
 				work(
 					tool('read_skill', '$creating-with-blender'),
 					tool('apply_patch', 'mechanical/studio.py'),
-					tool(
-						'exec_cmd',
-						'blender -b -t 6 --factory-startup -P mechanical/studio.py -- --samples 8 --out /tmp/field-preview.png'
-					),
-					tool('parse_file', '/tmp/field-preview.png'),
-					think(
-						'Reading the preview',
-						'The dial reads well, but the bezel and the case are both near black and merge into one shape. The teal ring on the crown is in shadow, so the camera window, the point of the design, is hard to find. Lift the case to a lighter graphite and add a rim light from the right.'
-					),
-					tool('apply_patch', 'mechanical/studio.py'),
-					tool(
-						'exec_cmd',
-						'blender -b -t 6 --factory-startup -P mechanical/studio.py -- --samples 24 --out mechanical/renders/field.png'
-					),
-					tool('parse_file', 'mechanical/renders/field.png')
+					tool('exec_cmd', `${STUDIO} -- preview`),
+					tool('parse_file', '/tmp/studio-preview.png'),
+					tool('exec_cmd', STUDIO),
+					tool('parse_file', 'mechanical/studio.png')
 				),
-				say(`\`mechanical/renders/field.png\` is 2100 × 2100 px. Cycles at 24 samples, with a separate denoise pass on the reflections so the bezel indices stay sharp.
+				say(`The square render is in \`mechanical/studio.png\`. The three-quarter view shows the privacy plug in the crown and the contacts inside the band.
 
-${image('FIELD studio render', hero)}
+${image('Meridian One with the Field dial and camera plug installed', hero)}
 
-The case is a lighter graphite than the CAD colours, and a rim light from the right picks out the camera crown. Rerun it with \`blender -b -P mechanical/studio.py\`. \`--samples 8\` gives a preview in about 20 seconds.`)
+Run \`${STUDIO} -- preview\` for an eight-sample preview or omit \`-- preview\` for the full 24-sample render.`)
 			]
 		}
 	]
@@ -301,15 +282,51 @@ const bandTurn: DemoTurn = {
 		),
 		say(`It was uneven because it wasn't a band. The model was one strap folded back 40 mm over itself at 6 o'clock, so one side had two layers and the other had one.
 
-It is now a closed knit ring, 24 mm wide and 1.6 mm thick, with a 180 mm inner perimeter: two 32 mm flats joined by semicircles. Both sides reach 36.06 mm from the case centre, and there is no tail or clasp. The 17 contact leads leave together at 12 o'clock through one 17.2 × 2.6 mm slot.
+I replaced the overlap with a continuous knit loop. On the relaxed 180 mm band, eight pairs of contacts sit 22.5 mm apart around the whole wrist, including the palm side. A separate reference makes 17 leads.
 
-${image('Section through the case and band: crown on the right, side button on the left, contact pads under the band', section)}
+${image('Meridian Band flat pattern with eight contact pairs, a reference and seven elastic sections', band)}
 
-A closed ring doesn't prove the electrodes face the skin, so I checked that too. All 16 sensing pads and the REF pad have their normals pointing at the wrist. The case still has no interference.
+All 17 contacts face inward in CAD. Seven elastic sections share the stretch. We still need a knit sample to check whether the leads have enough slack.`)
+	]
+};
 
-${image('Exploded view: crystal, bezel, hull with crown, fit board with the FH12 connector, back', exploded)}
+const electronicsTurn: DemoTurn = {
+	chapter: 'electronics',
+	steps: [
+		prompt(
+			'Replace the fit board with the real electronics. Can you fit the mainboard and the eight-channel band electronics inside the watch and show me how they connect?'
+		),
+		work(
+			tool('read_skill', '$designing-pcbs'),
+			tool('apply_patch', 'electronics/meridian/meridian.kicad_pcb'),
+			tool('apply_patch', 'electronics/neural/neural.kicad_pcb'),
+			tool('apply_patch', 'electronics/link/link.kicad_pcb'),
+			tool('exec_cmd', 'python electronics/check_product.py'),
+			tool('parse_file', 'electronics/meridian/meridian.png')
+		),
+		say(`The passive board checked the switch and camera connector. Its replacement is a **38.5 mm, four-layer mainboard** with parts on both sides. I routed the ESP32-S3, motion sensor, charger, regulators and camera interface in KiCad.
 
-The band has not been knitted or worn. Its stretch zone is 56 mm with no wires in it, but nobody has checked yet how a real knit stretches over the 17 leads.`)
+${image('Populated Meridian mainboard with the ESP32-S3 module and flex connectors', mainboard)}`),
+		work(
+			tool('parse_file', 'electronics/neural/angle.png'),
+			tool('exec_cmd', 'cd mechanical && python boards.py'),
+			tool('apply_patch', 'mechanical/fit.py'),
+			tool('exec_cmd', BUILD),
+			tool('exec_cmd', 'cd mechanical && python check_fit.py && python views.py'),
+			tool('parse_file', 'mechanical/section.png'),
+			tool('apply_patch', REPORT)
+		),
+		say(`The **neural board sits under the battery tray**, with its contact pads facing the case back. A short flex brings the band's 17 leads to the board. One ADS1298 samples all eight pairs on the same clock.
+
+${image('Eight-channel neural board with the ADS1298 and ten-position flex connector', neural)}
+
+A second flex carries power and data to the mainboard. It plugs into the same socket as the wired service cable, so only one can be installed at a time.
+
+${image('Meridian One layers from the bezel and display to the mainboard, battery tray, neural board and case back', exploded)}
+
+The stack fits in **16.60 mm** from case back to bezel in CAD. The exploded view hides the band and wiring. The battery is a fit reference only. No suitable cell has been qualified, and the electronics have not been built or tested on a person.
+
+artifact:fit-report`)
 	]
 };
 
@@ -320,21 +337,21 @@ const renderTurn: DemoTurn = {
 		work(
 			tool('spawn_subagent', RENDER_TASK),
 			tool('poll_subagent', 'watch-render'),
-			tool('parse_file', 'mechanical/renders/field.png')
+			tool('parse_file', 'mechanical/studio.png')
 		),
-		say(`${image('FIELD studio render: graphite case, ivory dial, teal seconds hand and the camera crown on the right', hero)}
+		say(`${image('Meridian One with a graphite case, the ivory Field dial and a continuous knit band', hero)}
 
-The render is \`mechanical/renders/field.png\`, 2100 × 2100 px. The dial is artwork on the crystal, not a display yet. Rerun it with \`blender -b -P mechanical/studio.py\`.`)
+This is **Meridian One** with the Field face and the camera privacy plug installed. The dial is artwork, not running firmware. The 2100 × 2100 px render is in \`mechanical/studio.png\`.`)
 	]
 };
 
 const watch: DemoThread = {
 	id: 'watch',
-	title: 'FIELD watch from idea to fit model',
+	title: 'Meridian One watch with the Field face',
 	model: 'gpt-6.3-astra',
 	effort: 'high',
 	minutesAgo: 2,
-	turns: [caseTurn, bandTurn, renderTurn]
+	turns: [caseTurn, bandTurn, electronicsTurn, renderTurn]
 };
 
 export const DEFAULT_THREAD_ID = watch.id;
@@ -342,30 +359,29 @@ export const DEFAULT_THREAD_ID = watch.id;
 export const fieldWatch = demoProject({
 	name: 'field-watch',
 	files: {
-		'README.md': `# FIELD
+		'README.md': `# Meridian One, Rev A
 
-A 44 mm field watch concept with a camera in the crown and one endless knit band that carries 16 muscle-sensing (sEMG) pads.
+Meridian One is a 44 mm watch design with a camera in the crown, a 466 × 466 touch AMOLED, motion sensing and two-way audio. Field is the analog face in the render. The Meridian Band carries eight pairs of muscle-sensing contacts and one reference.
 
-**Status:** concept. The case is a CAD fit model and the dial is render artwork. There is no working watch electronics. The boards in \`electronics/\` are bench and fit boards, and none has been built.
+**Off-body design only.** The boards are routed and fitted in CAD. Nothing has been built or worn. Use an inert pack for fit and simulated signals for electrical checks. Do not connect electrodes to a person.
 
-- \`mechanical/\`: SolidCraft case (\`Meridian.sc\`), STEP export, fit report and renders
-- \`electronics/fitboard/\`: passive round board that proves the outline, switch and camera connector fit
-- \`BOM.md\`: bench parts. Nothing has been ordered.
+- \`mechanical/fit-report.md\`: populated assembly and remaining fit checks
+- \`mechanical/field.3mf\`: earlier case study with the passive fit board
+- \`BOM.md\`: selected boards, cables and parts for Rev A
 `,
-		'BOM.md': `# Bench materials, rev A
+		'BOM.md': `# Meridian One, Rev A: selected assemblies
 
-Development hardware only. No parts ordered. The bench boards do not fit inside the watch.
+Quantities for one off-body engineering sample. No live cell has been qualified.
 
-| Qty | Part | MPN | Why |
-| --- | --- | --- | --- |
-| 1 | Round display, audio and IMU board | Waveshare ESP32-S3-Touch-LCD-1.46B | Bench stand-in for the watch face |
-| 1 | Camera board | Seeed XIAO ESP32S3 Sense (113991115) | Bench camera. 15 mm thick, too thick for the case |
-| 1 | Camera FPC connector | Hirose FH12-24S-0.5SH(55) | Fit board and camera cable |
-| 1 | Side switch | Omron B3U-3000P | Teal pusher on the left side |
-| 1 | Microphone | TDK ICS-43434 | End of life. Bench only |
-| 1 | Class D amplifier | Maxim MAX98357AETE+T | Bench audio |
-| 1 | 8-channel analog front end | TI ADS1298IPAG | sEMG band. Simulated only |
-| 1 | Buck-boost converter | TI TPS63802DLAR | Bench power board |
+| Qty | Assembly | Key parts |
+| --- | --- | --- |
+| 1 | Mainboard | ESP32-S3-MINI-1U-N4R2, LSM6DSL, BQ25185DLHR, TPS63802DLAR |
+| 1 | Neural board | ADS1298IPAG, FH12-10S-0.5SH(55) |
+| 1 | Meridian Band | 17 leads and a two-layer fanout flex |
+| 1 each | Neural and service flexes | Share mainboard J2, one at a time |
+| 1 | Voice board | ICS-43434, MAX98357AETE+T and a 32 Ω receiver |
+| 1 | Touch display | 1.43 inch AMOLED and 20-to-31 contact flex |
+| 1 | Camera | OV2640, custom tail and removable privacy plug |
 `,
 		[REPORT]: FIT_REPORT
 	},

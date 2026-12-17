@@ -1,6 +1,6 @@
 # Home
 
-The home page at `/` pitches Sprocket as the best AI agent for building real products, shows the FIELD watch render, scrolls the integrations, embeds the demo app on recorded threads, shows projects built with Sprocket, and links the latest desktop release for the visitor's OS.
+The home page at `/` shows Meridian One, the integrations marquee, the demo app, the scrolling project gallery and the latest desktop release for the visitor's OS.
 
 ## Sub-features
 
@@ -26,9 +26,9 @@ Preconditions:
 - **Download, desktop.** Wait for hydration with `agent-browser wait --text "Download for Linux"`, since the headless browser reports Linux. Its `url=` is the Linux asset of the release in the badge. Check the href; clicking downloads a large installer.
 - **Download, mobile.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The hero shows only `Try live demo`. Choose `Desktop app and CLI`; at `#download`, `Download desktop app` points at `releases/latest`, with a link per platform below it.
 - **Copy command.** Run `agent-browser click $($R 'button "Copy command"')`. The next `snapshot -i` shows `button "Copied"`, which turns back after about 2 seconds.
-- **Demo.** Choose `Try live demo`. The first link in `navigation "Sample threads"` starts with `aria-current` and a dark fill. Choose each link: on desktop the iframe opens that thread with the chosen chapter's prompt streaming in and the stop button showing, the dark fill moves to it, and `Open full demo` points at it. The page must not jump when the iframe loads. On iPhone 14 a poster link replaces the iframe, and each link navigates to `/demo/demo.html?thread=<id>&chapter=<chapter>`. Opening `/demo/demo.html` with no query shows every thread completed.
-- **Integrations.** The marquee moves and pauses on hover, and reloading changes its order. With `agent-browser set media prefers-reduced-motion reduce` it stops and scrolls sideways instead.
-- **Sections.** Run `agent-browser screenshot --full $OUT/NN-home.png`. The snapshot has a region per `<h2>` in `apps/site/src/pages/index.astro`, the last being `Start building with Sprocket`. Each project tile crossfades between its two images in `apps/site/src/lib/projects.ts` and shows the second on hover. Below it are the description, linked with `↗` when the project has an `href`, and `By <creator>` linking the creator.
+- **Demo.** Choose `Try live demo`. Threads start completed and no chapter is selected. Choose `Route the watch board` to see the watch electronics replay. Choose `Order boards` and wait for the simulated PCBWay approval. Approve advances to the receipt, Stop cancels, and leaving the replay alone continues after nine seconds. Check that `Open full demo` follows the selected chapter and the host page stays put. On iPhone 14 a poster replaces the iframe and each link navigates to `/demo/demo.html?thread=<id>&chapter=<chapter>`.
+- **Integrations.** The marquee moves and pauses on hover, and reloading changes its order. With `agent-browser set media reduced-motion` it stops and scrolls sideways instead.
+- **Projects.** Choose `Projects`. Check that the gallery advances while the pointer is outside it. Pause, step in both directions, and click through the watch and RP2350 views to see traces without overlapping renders. Check the simulator loop pauses too. With reduced motion the gallery starts paused. On iPhone 14 check one full project fits and swipe to the next.
 
 ## Gotchas
 
