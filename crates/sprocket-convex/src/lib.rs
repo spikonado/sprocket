@@ -10,6 +10,7 @@ use convex::{AuthenticationToken, ConvexClient, FunctionResult, QuerySubscriptio
 use futures::{Stream, StreamExt};
 use rustls::crypto::aws_lc_rs::default_provider;
 use tokio::sync::Mutex;
+use tokio::sync::oneshot::error::RecvError;
 use tokio::time::timeout;
 
 mod auth;
@@ -151,11 +152,8 @@ impl Client {
         function: &str,
         args: BTreeMap<String, Value>,
     ) -> anyhow::Result<FunctionResult> {
-        self.with_auth_failure(async {
-            let mut convex = self.connected_client().await?;
-            timeout(CONVEX_RPC_TIMEOUT, convex.query(function, args))
-                .await
-                .with_context(|| format!("query timed out for {function}"))?
+        self.request("query", function, |mut convex| async move {
+            convex.query(function, args).await
         })
         .await
     }
@@ -165,14 +163,11 @@ impl Client {
         function: &str,
         args: BTreeMap<String, Value>,
     ) -> anyhow::Result<Subscription> {
-        self.with_auth_failure(async {
-            let mut convex = self.connected_client().await?;
-            timeout(CONVEX_RPC_TIMEOUT, convex.subscribe(function, args))
-                .await
-                .with_context(|| format!("subscription timed out for {function}"))?
-                .map(Distinct::new)
+        self.request("subscription", function, |mut convex| async move {
+            convex.subscribe(function, args).await
         })
         .await
+        .map(Distinct::new)
     }
 
     /// A closed client rejects all work, so callers that share one must replace it.
@@ -185,11 +180,8 @@ impl Client {
         function: &str,
         args: BTreeMap<String, Value>,
     ) -> anyhow::Result<FunctionResult> {
-        self.with_auth_failure(async {
-            let mut convex = self.connected_client().await?;
-            timeout(CONVEX_RPC_TIMEOUT, convex.mutation(function, args))
-                .await
-                .with_context(|| format!("mutation timed out for {function}"))?
+        self.request("mutation", function, |mut convex| async move {
+            convex.mutation(function, args).await
         })
         .await
     }
@@ -199,11 +191,27 @@ impl Client {
         function: &str,
         args: BTreeMap<String, Value>,
     ) -> anyhow::Result<FunctionResult> {
+        self.request("action", function, |mut convex| async move {
+            convex.action(function, args).await
+        })
+        .await
+    }
+
+    async fn request<T, F>(
+        &self,
+        kind: &str,
+        function: &str,
+        call: impl FnOnce(ConvexClient) -> F,
+    ) -> anyhow::Result<T>
+    where
+        F: Future<Output = anyhow::Result<T>>,
+    {
         self.with_auth_failure(async {
-            let mut convex = self.connected_client().await?;
-            timeout(CONVEX_RPC_TIMEOUT, convex.action(function, args))
-                .await
-                .with_context(|| format!("action timed out for {function}"))?
+            let convex = self.connected_client().await?;
+            match timeout(CONVEX_RPC_TIMEOUT, call(convex)).await {
+                Ok(result) => result.map_err(|error| request_error(kind, function, error)),
+                Err(_) => Err(anyhow::anyhow!("Convex {kind} {function} timed out")),
+            }
         })
         .await
     }
@@ -227,6 +235,18 @@ impl Client {
             result = operation => result,
         }
     }
+}
+
+/// The SDK's errors are transport failures; function errors arrive as a `FunctionResult`.
+fn request_error(kind: &str, function: &str, error: anyhow::Error) -> anyhow::Error {
+    // The SDK drops a request's reply channel when its WebSocket fails while sending it, though
+    // it keeps the request and resends it after reconnecting.
+    if error.is::<RecvError>() {
+        return anyhow::anyhow!(
+            "Lost the Convex connection before {kind} {function} answered; it may still run after reconnecting"
+        );
+    }
+    error.context(format!("Convex {kind} {function} failed"))
 }
 
 fn sdk_fetcher(auth: Weak<AuthState>, generation: u64) -> convex::AuthTokenFetcher {
