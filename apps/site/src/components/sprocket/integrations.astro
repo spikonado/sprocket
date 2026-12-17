@@ -30,8 +30,8 @@ const otherTools = tools.filter(({ id }) => !featured.includes(id));
 		</a>
 		<ul class="grid grid-cols-2 justify-items-center gap-x-3 gap-y-5 sm:grid-cols-4" aria-label="Design tools">
 			{designTools.map(({ name, logo }) => (
-				<li class="flex items-center gap-2 text-lg font-semibold tracking-tight sm:text-xl xl:text-2xl">
-					<img src={logo.src} alt="" width="40" height="40" class="size-8 object-contain xl:size-10" />{name}
+				<li class="flex items-center gap-2 text-base font-semibold tracking-tight sm:text-lg xl:text-xl">
+					<img src={logo.src} alt="" width="28" height="28" class="size-6 object-contain sm:size-7" />{name}
 				</li>
 			))}
 		</ul>

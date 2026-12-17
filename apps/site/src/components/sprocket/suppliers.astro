@@ -1,11 +1,39 @@
 ---
+import adafruit from '@/assets/suppliers/adafruit.webp';
+import digikey from '@/assets/suppliers/digikey.webp';
+import eurocircuits from '@/assets/suppliers/eurocircuits.webp';
+import farnell from '@/assets/suppliers/farnell.webp';
+import jlcpcb from '@/assets/suppliers/jlcpcb.webp';
+import lcsc from '@/assets/suppliers/lcsc.webp';
+import mcmaster from '@/assets/suppliers/mcmaster.webp';
+import misumi from '@/assets/suppliers/misumi.webp';
+import mouser from '@/assets/suppliers/mouser.webp';
+import onlyscrews from '@/assets/suppliers/onlyscrews.webp';
+import oshpark from '@/assets/suppliers/oshpark.webp';
+import pcbway from '@/assets/suppliers/pcbway.webp';
+import robu from '@/assets/suppliers/robu.webp';
+import rs from '@/assets/suppliers/rs.webp';
+import seeed from '@/assets/suppliers/seeed.webp';
+import sparkfun from '@/assets/suppliers/sparkfun.webp';
 import LineIcon from '@/components/line-icon.astro';
 
 const categories = [
-	{ name: 'PCB fabrication', icon: 'chip', suppliers: ['JLCPCB', 'PCBWay', 'OSH Park', 'Eurocircuits'] },
-	{ name: 'Components', icon: 'zap', suppliers: ['LCSC', 'DigiKey', 'Mouser', 'Farnell'] },
-	{ name: 'Boards and modules', icon: 'plug', suppliers: ['Adafruit', 'SparkFun', 'Robu.in', 'Seeed Studio'] },
-	{ name: 'Mechanical parts', icon: 'wrench', suppliers: ['McMaster-Carr', 'OnlyScrews', 'MISUMI', 'RS'] }
+	{
+		name: 'PCB fabrication', icon: 'chip',
+		suppliers: [['JLCPCB', jlcpcb], ['PCBWay', pcbway], ['OSH Park', oshpark], ['Eurocircuits', eurocircuits]]
+	},
+	{
+		name: 'Components', icon: 'zap',
+		suppliers: [['LCSC', lcsc], ['DigiKey', digikey], ['Mouser', mouser], ['Farnell', farnell]]
+	},
+	{
+		name: 'Boards and modules', icon: 'plug',
+		suppliers: [['Adafruit', adafruit], ['SparkFun', sparkfun], ['Robu.in', robu], ['Seeed Studio', seeed]]
+	},
+	{
+		name: 'Mechanical parts', icon: 'wrench',
+		suppliers: [['McMaster-Carr', mcmaster], ['OnlyScrews', onlyscrews], ['MISUMI', misumi], ['RS', rs]]
+	}
 ] as const;
 ---
 
@@ -21,8 +49,13 @@ const categories = [
 				<h3 class="flex min-h-12 items-center gap-2 border-b border-border pb-3 text-sm font-medium text-muted-foreground">
 					<LineIcon name={icon} class="size-5 shrink-0" />{name}
 				</h3>
-				<ul class="mt-4 space-y-2 text-lg font-semibold tracking-tight lg:text-2xl">
-					{suppliers.map((supplier) => <li>{supplier}</li>)}
+				<ul class="mt-4 space-y-3 text-base font-semibold tracking-tight lg:text-xl">
+					{suppliers.map(([supplier, logo]) => (
+						<li class="flex items-center gap-2">
+							<img src={logo.src} alt="" width="24" height="24" loading="lazy" class="size-5 shrink-0 object-contain lg:size-6" />
+							{supplier}
+						</li>
+					))}
 				</ul>
 			</div>
 		))}
