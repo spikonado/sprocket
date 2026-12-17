@@ -9,6 +9,19 @@ use super::{ProviderErrorDisposition, RunNoLongerActive, classify_provider_error
 use sprocket_transcript::{LiveAssistantPart, LiveAssistantParts};
 
 #[test]
+fn spikonado_only_replaces_hosted_search_on_supported_routes() {
+    use crate::types::CompletionProvider::Spikonado;
+
+    for vendor in ["openai", "google", "xai"] {
+        let params = super::native_web_search_params(Spikonado, vendor).unwrap();
+        assert_eq!(params["tools"][0]["type"], "web_search");
+    }
+    for vendor in ["anthropic", "deepseek", "meta", "unknown"] {
+        assert!(super::native_web_search_params(Spikonado, vendor).is_none());
+    }
+}
+
+#[test]
 fn web_search_lists_only_sources_missing_from_the_answer() {
     use rig::message::{Citation, Source, SourceLocation, Text};
     let cite = |url: &str, title: Option<&str>| {

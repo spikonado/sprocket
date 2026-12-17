@@ -797,9 +797,9 @@ pub(crate) fn native_web_search_params(
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
     use CompletionProvider::*;
     let tool = match (provider, vendor) {
-        (Spikonado | Openai | Chatgpt | Xai | Grok, _) | (Azure, "openai") => {
-            serde_json::json!({ "type": "web_search" })
-        }
+        (Spikonado, "openai" | "google" | "xai")
+        | (Openai | Chatgpt | Xai | Grok, _)
+        | (Azure, "openai") => serde_json::json!({ "type": "web_search" }),
         // Vertex AI and Azure serve only this version.
         (Anthropic, _) | (Vertex | Azure, "anthropic") => {
             serde_json::json!({ "type": "web_search_20250305", "name": "web_search" })
@@ -913,33 +913,6 @@ async fn run_with_completion_model(
         Ok(options) => options,
         Err(error) => return without_summary(AgentProviderResult::Failed { error }),
     };
-    let service_tier = request.service_tier.clone();
-    // Rig fixes the function tools when the agent is built, so the run's first provider decides
-    // whether Sprocket's `web_search` is offered. Fallbacks without a native search get neither.
-    let native_web_search = !request.paid_plan
-        && native_web_search_params(target.completion_provider, &target.model_route.vendor)
-            .is_some();
-    let target_params = |target: &AgentProvider| {
-        let mut params = service_tier_params(target.completion_provider, &service_tier);
-        if native_web_search
-            && let Some(search) =
-                native_web_search_params(target.completion_provider, &target.model_route.vendor)
-        {
-            params.extend(search);
-        }
-        (options.clone(), params)
-    };
-    let mut additional_params = if let Some(ProviderSwitchHandoff { handoff, .. }) = &switch {
-        match generation_options(&handoff.reasoning_effort) {
-            Ok(options) => (
-                options,
-                service_tier_params(handoff.completion_provider, &handoff.service_tier),
-            ),
-            Err(error) => return without_summary(AgentProviderResult::Failed { error }),
-        }
-    } else {
-        target_params(&target)
-    };
     let tool_call_tracker = ToolCallTracker::new(&request.run_id, &request.claim_id);
     let tools = agent_tools(
         runtime.clone(),
@@ -977,11 +950,6 @@ async fn run_with_completion_model(
         .tool(tools.service_call)
         .tool(tools.link_prs)
         .tool(tools.poll_pr);
-    let agent = if native_web_search {
-        agent
-    } else {
-        agent.tool(tools.web_search)
-    };
     let agent = if request.offers_questions() {
         agent
             .tool(tools.ask_question)
@@ -1001,6 +969,31 @@ async fn run_with_completion_model(
         agent.tool(tools.poll_checkout).tool(tools.report_order)
     };
     let mut agent = agent.build();
+    let registry = agent.tool_server_handle().clone();
+    let target_params = |target: &AgentProvider| {
+        let mut params = service_tier_params(target.completion_provider, &request.service_tier);
+        if !request.paid_plan
+            && let Some(search) =
+                native_web_search_params(target.completion_provider, &target.model_route.vendor)
+        {
+            registry.remove_tool("web_search");
+            params.extend(search);
+        } else {
+            registry.add_tool(tools.web_search.clone());
+        }
+        (options.clone(), params)
+    };
+    let mut additional_params = if let Some(ProviderSwitchHandoff { handoff, .. }) = &switch {
+        match generation_options(&handoff.reasoning_effort) {
+            Ok(options) => (
+                options,
+                service_tier_params(handoff.completion_provider, &handoff.service_tier),
+            ),
+            Err(error) => return without_summary(AgentProviderResult::Failed { error }),
+        }
+    } else {
+        target_params(&target)
+    };
 
     tracing::info!("built agent {}", request.run_id);
     tracing::info!("prompting model {}", request.run_id);
