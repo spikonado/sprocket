@@ -164,7 +164,7 @@ jobs:
       CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.npm-tag == 'dev' && 'false' || 'true' }}
       CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
       CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.runner, 'windows-') && 'none' || 'symbols' }}
-      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ startsWith(matrix.runner, 'macos-') && 'packed' || 'off' }}
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ startsWith(matrix.id, 'darwin-') && 'packed' || 'off' }}
       CLI_PATH: ${{ matrix.rust-target && format('target/{0}/release', matrix.rust-target) || 'target/release' }}/${{ matrix.executable }}
     steps:
       - uses: actions/checkout@v7.0.1
