@@ -2,14 +2,14 @@ use std::collections::HashMap;
 
 use super::test_support::coded_convex_error;
 use super::transcript_sink::{
-    append_cited_sources, apply_completed_text, apply_completed_tool_call, durable_items_json,
-    record_cited_sources, visible_live_parts,
+    apply_completed_text, apply_completed_tool_call, cited_sources, durable_items_json,
+    visible_live_parts,
 };
 use super::{ProviderErrorDisposition, RunNoLongerActive, classify_provider_error};
 use sprocket_transcript::{LiveAssistantPart, LiveAssistantParts};
 
 #[test]
-fn web_search_sources_the_answer_does_not_link_follow_its_last_text() {
+fn web_search_lists_only_sources_missing_from_the_answer() {
     use rig::message::{Citation, Source, SourceLocation, Text};
     let cite = |url: &str, title: Option<&str>| {
         let mut source = Source::new(SourceLocation::Url {
@@ -26,22 +26,10 @@ fn web_search_sources_the_answer_does_not_link_follow_its_last_text() {
             cite("https://c.example", None),
         ]),
     ];
-    let mut parts = LiveAssistantParts::default();
-    let mut sources = Vec::new();
-    for (index, block) in blocks.iter().enumerate() {
-        record_cited_sources(&mut sources, block);
-        apply_completed_text(&mut parts, &mut HashMap::new(), "stream", index, block);
-    }
-
-    assert!(append_cited_sources(&mut parts, &mut sources));
-    let LiveAssistantPart::Text { text, .. } = &parts.parts[1] else {
-        panic!("expected text");
-    };
     assert_eq!(
-        text,
-        "per [B](https://b.example).\n\nSources:\n- [A](https://a.example)\n- [https://c.example](https://c.example)"
+        cited_sources(&blocks.map(rig::message::AssistantContent::Text)),
+        "\n\nSources:\n- [A](<https://a.example/>)\n- [https://c.example](<https://c.example/>)"
     );
-    assert!(!append_cited_sources(&mut parts, &mut sources));
 }
 
 #[test]

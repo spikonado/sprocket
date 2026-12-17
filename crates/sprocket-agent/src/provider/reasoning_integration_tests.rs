@@ -1112,7 +1112,7 @@ async fn captures_origins_through_streamed_tool_turns_and_restarted_runs() {
         tool_turn,
         final_turn,
     ]);
-    let origin_hook = super::CompletionOrigin::default();
+    let origin_hook = super::CompletionMetadata::default();
     let agent = rig::AgentBuilder::new(stateless_responses_model(
         openai::OpenAIConfig::new("test")
             .with_base_url(url)
@@ -1139,7 +1139,7 @@ async fn captures_origins_through_streamed_tool_turns_and_restarted_runs() {
         let mut saved = Vec::new();
         while let Some(item) = stream.next().await {
             if let Some(origin) = pending.and_then(|turn| origin_hook.take_for(turn)) {
-                apply_completion_origin(&parts.parts, &mut metadata, &origin);
+                apply_completion_origin(&parts.parts, &mut metadata, &origin.origin);
                 saved.push(durable_items_json(&parts.parts, &metadata));
                 parts.clear();
                 metadata.clear();

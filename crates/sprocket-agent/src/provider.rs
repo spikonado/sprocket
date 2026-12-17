@@ -819,19 +819,25 @@ pub(crate) fn native_web_search_params(
 }
 
 #[derive(Clone, Default)]
-struct CompletionOrigin(Arc<Mutex<Option<(usize, rig::message::Origin)>>>);
+struct CompletionMetadata(Arc<Mutex<Option<CompletedTurn>>>);
 
-impl CompletionOrigin {
-    fn take_for(&self, turn: usize) -> Option<rig::message::Origin> {
+struct CompletedTurn {
+    turn: usize,
+    origin: rig::message::Origin,
+    sources: String,
+}
+
+impl CompletionMetadata {
+    fn take_for(&self, turn: usize) -> Option<CompletedTurn> {
         let mut saved = self.0.lock().ok()?;
-        if saved.as_ref()?.0 != turn {
+        if saved.as_ref()?.turn != turn {
             return None;
         }
-        saved.take().map(|(_, origin)| origin)
+        saved.take()
     }
 }
 
-impl AgentHook for CompletionOrigin {
+impl AgentHook for CompletionMetadata {
     fn observes(&self, kind: StepEventKind) -> bool {
         kind == StepEventKind::CompletionDispatch
     }
@@ -840,7 +846,12 @@ impl AgentHook for CompletionOrigin {
         if let Some(response) = event.completion()
             && let Ok(mut origin) = self.0.lock()
         {
-            *origin = Some((event.turn, response.origin.clone()));
+            // Gemini can send grounding metadata after the cited text block has closed.
+            *origin = Some(CompletedTurn {
+                turn: event.turn,
+                origin: response.origin.clone(),
+                sources: transcript_sink::cited_sources(&response.choice),
+            });
         }
         OutcomeAction::Proceed
     }
@@ -1009,7 +1020,7 @@ async fn run_with_completion_model(
     };
 
     let prompt_hook = AgentPromptHook::new(tool_call_tracker.clone());
-    let completion_origin = CompletionOrigin::default();
+    let completion_metadata = CompletionMetadata::default();
     let generation_tracker = GenerationTracker::new(GenerationContext {
         user_id: &request.user_id,
         run_id: &request.run_id,
@@ -1152,7 +1163,7 @@ async fn run_with_completion_model(
             }
             let mut final_response_received = false;
             let mut pending_origin_turn = None;
-            if let Ok(mut origin) = completion_origin.0.lock() {
+            if let Ok(mut origin) = completion_metadata.0.lock() {
                 *origin = None;
             }
             let ready_at = tokio::time::Instant::now() + recovery_delay;
@@ -1163,7 +1174,7 @@ async fn run_with_completion_model(
                 .merge_additional_params(additional_params.1.clone())
                 .history(history)
                 .max_turns(AGENT_MAX_TURNS)
-                .add_hook(completion_origin.clone())
+                .add_hook(completion_metadata.clone())
                 .add_hook(context_handoff_hook.clone())
                 .add_hook(prompt_hook.clone())
                 .add_hook(stream_recovery.hook())
@@ -1199,9 +1210,9 @@ async fn run_with_completion_model(
                         tokio::time::sleep_until(ready_at).await;
                         stream.next().await
                     } => {
-                        if let Some(origin) = pending_origin_turn.and_then(|turn| completion_origin.take_for(turn))
+                        if let Some(completed) = pending_origin_turn.and_then(|turn| completion_metadata.take_for(turn))
                         {
-                            transcript.record_origin(&origin);
+                            transcript.record_completion(completed);
                             pending_origin_turn = None;
                         }
                         if matches!(
@@ -1292,6 +1303,9 @@ async fn run_with_completion_model(
                                     }
                                     AssistantContent::ToolCall(tool_call) => {
                                         transcript.push_tool_call(part.index(), tool_call);
+                                    }
+                                    AssistantContent::Opaque(item) if item.kind() == Some("web_search_call") => {
+                                        transcript.skip_search_reasoning(part.index());
                                     }
                                     _ => {}
                                 }

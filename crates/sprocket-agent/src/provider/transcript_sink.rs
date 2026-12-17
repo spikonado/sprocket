@@ -27,7 +27,6 @@ pub(super) struct TranscriptSink {
     call_completed: bool,
     parts: LiveAssistantParts,
     provider_metadata: HashMap<String, serde_json::Value>,
-    cited_sources: Vec<CitedSource>,
     last_publish: Instant,
     unpublished: usize,
     streamed: bool,
@@ -59,7 +58,6 @@ impl TranscriptSink {
             call_completed: false,
             parts: LiveAssistantParts::default(),
             provider_metadata: HashMap::new(),
-            cited_sources: Vec::new(),
             last_publish: Instant::now(),
             unpublished: 0,
             streamed: false,
@@ -87,7 +85,6 @@ impl TranscriptSink {
     pub(super) fn complete_text(&mut self, part: usize, text: &rig::message::Text) {
         self.streamed = true;
         self.unpublished += 1;
-        record_cited_sources(&mut self.cited_sources, text);
         apply_completed_text(
             &mut self.parts,
             &mut self.provider_metadata,
@@ -134,7 +131,6 @@ impl TranscriptSink {
     fn reset_parts(&mut self) {
         self.parts.clear();
         self.provider_metadata.clear();
-        self.cited_sources.clear();
         self.unpublished = 0;
         self.streamed = false;
         self.finalized = false;
@@ -142,9 +138,6 @@ impl TranscriptSink {
     }
 
     pub(super) async fn finalize_turn(&mut self) -> anyhow::Result<()> {
-        if append_cited_sources(&mut self.parts, &mut self.cited_sources) {
-            self.unpublished += 1;
-        }
         self.publish_if_needed(true);
         self.runtime
             .finalize_completion_call(
@@ -226,8 +219,39 @@ impl TranscriptSink {
         self.tool_call_tracker.record_parts(&self.parts.parts);
     }
 
-    pub(super) fn record_origin(&mut self, origin: &rig::message::Origin) {
-        apply_completion_origin(&self.parts.parts, &mut self.provider_metadata, origin);
+    pub(super) fn skip_search_reasoning(&mut self, part: usize) {
+        // Responses requires this reasoning item to be followed by the search call,
+        // which isn't part of the visible transcript. Omit the pair from replay.
+        if let Some(previous) = part.checked_sub(1)
+            && let Some(metadata) = self.provider_metadata.get_mut(&format!(
+                "reasoning:{}:reasoning:{previous}",
+                self.stream_id
+            ))
+        {
+            metadata["skipReplay"] = true.into();
+        }
+    }
+
+    pub(super) fn record_completion(&mut self, completed: super::CompletedTurn) {
+        apply_completion_origin(
+            &self.parts.parts,
+            &mut self.provider_metadata,
+            &completed.origin,
+        );
+        if !completed.sources.is_empty()
+            && let Some(LiveAssistantPart::Text { id, text, .. }) = self
+                .parts
+                .parts
+                .iter_mut()
+                .rev()
+                .find(|p| matches!(p, LiveAssistantPart::Text { .. }))
+        {
+            if let Some(metadata) = self.provider_metadata.get_mut(&format!("text:{id}")) {
+                metadata["originalTextBytes"] = text.len().into();
+            }
+            text.push_str(&completed.sources);
+            self.unpublished += 1;
+        }
     }
 
     pub(super) fn publish_delay(&self) -> Duration {
@@ -335,52 +359,39 @@ pub(super) fn apply_completion_origin(
     }
 }
 
-pub(super) struct CitedSource {
-    url: String,
-    title: Option<String>,
-}
-
-pub(super) fn record_cited_sources(sources: &mut Vec<CitedSource>, text: &rig::message::Text) {
-    for source in text.citations().iter().flat_map(|citation| &citation.sources) {
+pub(super) fn cited_sources(blocks: &[AssistantContent]) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut sources = String::new();
+    for source in blocks
+        .iter()
+        .filter_map(|block| match block {
+            AssistantContent::Text(text) => Some(text.citations()),
+            _ => None,
+        })
+        .flatten()
+        .flat_map(|citation| &citation.sources)
+    {
         if let SourceLocation::Url { url } = &source.location
-            && !sources.iter().any(|known| &known.url == url)
+            && seen.insert(url)
+            && !blocks
+                .iter()
+                .any(|block| block.as_text().is_some_and(|text| text.contains(url)))
+            && let Ok(link) = url::Url::parse(url)
+            && matches!(link.scheme(), "https" | "http")
         {
-            sources.push(CitedSource {
-                url: url.clone(),
-                title: source.title.clone(),
-            });
+            if sources.is_empty() {
+                sources.push_str("\n\nSources:");
+            }
+            let label = source
+                .title
+                .as_deref()
+                .filter(|title| !title.trim().is_empty())
+                .unwrap_or(url)
+                .replace(['[', ']', '\\', '\n', '\r'], " ");
+            sources.push_str(&format!("\n- [{label}](<{link}>)"));
         }
     }
-}
-
-/// Transcripts keep only the text, so web search citations the answer doesn't
-/// already link are listed after its last text part.
-pub(super) fn append_cited_sources(
-    parts: &mut LiveAssistantParts,
-    sources: &mut Vec<CitedSource>,
-) -> bool {
-    let shown = join_assistant_text_parts(&parts.parts);
-    let links: Vec<String> = sources
-        .drain(..)
-        .filter(|source| !shown.contains(&source.url))
-        .map(|CitedSource { url, title }| {
-            format!("- [{}]({url})", title.as_deref().unwrap_or(&url))
-        })
-        .collect();
-    let Some(LiveAssistantPart::Text { text, .. }) = parts
-        .parts
-        .iter_mut()
-        .rev()
-        .find(|part| matches!(part, LiveAssistantPart::Text { .. }))
-    else {
-        return false;
-    };
-    if links.is_empty() {
-        return false;
-    }
-    text.push_str("\n\nSources:\n");
-    text.push_str(&links.join("\n"));
-    true
+    sources
 }
 
 pub(super) fn apply_completed_text(
