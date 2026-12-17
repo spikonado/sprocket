@@ -465,13 +465,19 @@ fn completion_item_to_history(
     origin: Option<&Origin>,
     omit_reasoning: bool,
 ) -> Option<AgentHistoryContent> {
-    let metadata = item.get("providerMetadata").filter(|_| !omit_reasoning);
+    let metadata = item.get("providerMetadata");
     match item.get("type")?.as_str()? {
         "reasoning" if omit_reasoning => None,
         "text" => {
             let text = item.get("text")?.as_str()?;
+            let text = metadata
+                .and_then(|m| m["originalTextBytes"].as_u64())
+                .and_then(|len| text.get(..len as usize))
+                .unwrap_or(text);
             Some(AgentHistoryContent::Text {
-                native_item: metadata.and_then(|metadata| text_native_item(text, metadata)),
+                native_item: metadata
+                    .filter(|_| !omit_reasoning)
+                    .and_then(|metadata| text_native_item(text, metadata)),
                 text: text.to_string(),
             })
         }

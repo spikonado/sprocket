@@ -561,32 +561,31 @@ fn shape_siwc_body(body: &mut serde_json::Value) -> http_client::Result<()> {
 fn namespace_function_tools(
     object: &mut serde_json::Map<String, serde_json::Value>,
 ) -> http_client::Result<()> {
-    if !object.contains_key("tools") {
+    let Some(tools) = object.remove("tools") else {
         return Ok(());
-    }
-    if !object["tools"].is_array() {
+    };
+    let serde_json::Value::Array(tools) = tools else {
         return Err(http_client::Error::permanent(
             "ChatGPT tool definitions must be an array.",
         ));
-    }
-    let tools = object
-        .remove("tools")
-        .and_then(|tools| tools.as_array().cloned())
-        .unwrap_or_default();
+    };
     let mut functions = Vec::new();
-    for tool in tools {
+    let mut top_level = Vec::new();
+    for mut tool in tools {
         if tool["type"] == "function" {
             functions.push(tool);
+        } else if tool["type"] == "web_search" {
+            top_level.push(tool);
         } else if tool["type"] == "namespace" && tool["name"] == SIWC_TOOL_NAMESPACE {
             let nested = tool["tools"]
-                .as_array()
+                .as_array_mut()
                 .ok_or_else(|| http_client::Error::permanent("Invalid ChatGPT tool namespace."))?;
             if nested.iter().any(|tool| tool["type"] != "function") {
                 return Err(http_client::Error::permanent(
                     "ChatGPT namespaces only support function tools.",
                 ));
             }
-            functions.extend(nested.iter().cloned());
+            functions.append(nested);
         } else {
             return Err(http_client::Error::permanent(format!(
                 "ChatGPT inference does not support the hosted {:?} tool.",
@@ -594,18 +593,17 @@ fn namespace_function_tools(
             )));
         }
     }
-    if functions.is_empty() {
-        return Ok(());
-    }
-    object.insert(
-        "tools".to_string(),
-        serde_json::json!([{
+    if !functions.is_empty() {
+        top_level.push(serde_json::json!({
             "type": "namespace",
             "name": SIWC_TOOL_NAMESPACE,
             "description": "Tools for working on the user's project in Sprocket.",
             "tools": functions,
-        }]),
-    );
+        }));
+    }
+    if !top_level.is_empty() {
+        object.insert("tools".to_string(), serde_json::Value::Array(top_level));
+    }
     Ok(())
 }
 

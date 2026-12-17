@@ -2,10 +2,49 @@ use std::collections::HashMap;
 
 use super::test_support::coded_convex_error;
 use super::transcript_sink::{
-    apply_completed_text, apply_completed_tool_call, durable_items_json, visible_live_parts,
+    apply_completed_text, apply_completed_tool_call, cited_sources, durable_items_json,
+    visible_live_parts,
 };
 use super::{ProviderErrorDisposition, RunNoLongerActive, classify_provider_error};
 use sprocket_transcript::{LiveAssistantPart, LiveAssistantParts};
+
+#[test]
+fn spikonado_only_replaces_hosted_search_on_supported_routes() {
+    use crate::types::CompletionProvider::Spikonado;
+
+    for vendor in ["openai", "google", "xai"] {
+        let params = super::native_web_search_params(Spikonado, vendor).unwrap();
+        assert_eq!(params["tools"][0]["type"], "web_search");
+    }
+    for vendor in ["anthropic", "deepseek", "meta", "unknown"] {
+        assert!(super::native_web_search_params(Spikonado, vendor).is_none());
+    }
+}
+
+#[test]
+fn web_search_lists_only_sources_missing_from_the_answer() {
+    use rig::message::{Citation, Source, SourceLocation, Text};
+    let cite = |url: &str, title: Option<&str>| {
+        let mut source = Source::new(SourceLocation::Url {
+            url: url.to_string(),
+        });
+        source.title = title.map(str::to_string);
+        Citation::new([source])
+    };
+    let blocks = [
+        Text::new("Dock Seven is open, ").with_citations([cite("https://a.example", Some("A"))]),
+        Text::new("per [B](https://b.example) and [C](https://c.example/report-2025).")
+            .with_citations([
+                cite("https://b.example", Some("B")),
+                cite("https://a.example", Some("A")),
+                cite("https://c.example/report", None),
+            ]),
+    ];
+    assert_eq!(
+        cited_sources(&blocks.map(rig::message::AssistantContent::Text)),
+        "\n\nSources:\n- [A](<https://a.example/>)\n- [https://c.example/report](<https://c.example/report>)"
+    );
+}
 
 #[test]
 fn spikonado_errors_show_the_gateway_message() {
@@ -133,6 +172,51 @@ fn live_projection_omits_empty_reasoning_without_removing_durable_state() {
     let durable = durable_items_json(&parts, &metadata);
     assert_eq!(durable.len(), 2);
     assert_eq!(durable[0]["providerMetadata"], reasoning_envelope());
+}
+
+#[test]
+fn search_reasoning_stays_live_only_in_either_completion_order() {
+    use super::transcript_sink::SearchReasoning;
+    use crate::reasoning::apply_completed_reasoning;
+    use rig::message::Reasoning;
+
+    let mut parts = LiveAssistantParts::default();
+    let mut metadata = HashMap::new();
+    let mut search = SearchReasoning::default();
+    search.record_search("s", 1);
+    for (part, text) in [(0, "search first"), (2, "reasoning first"), (4, "keep")] {
+        apply_completed_reasoning(
+            &mut parts,
+            &mut metadata,
+            "s",
+            &format!("reasoning:{part}"),
+            &Reasoning::new(text),
+        );
+    }
+    search.record_search("s", 3);
+    assert_eq!(visible_live_parts(&parts.parts).len(), 3);
+    let durable = durable_items_json(search.durable_parts(&parts.parts), &metadata);
+    assert_eq!(durable.len(), 1);
+    assert_eq!(durable[0]["text"], "keep");
+}
+
+#[test]
+fn anthropic_search_reloads_as_text_without_dangling_result_references() {
+    use rig::message::AssistantContent;
+    let AssistantContent::Text(answer) =
+        AssistantContent::text("Open").with_native(serde_json::json!({
+            "type": "text", "text": "Open",
+            "citations": [{"type": "web_search_result_location", "encrypted_index": "index"}]
+        }))
+    else {
+        unreachable!();
+    };
+    let mut parts = LiveAssistantParts::default();
+    let mut metadata = HashMap::new();
+    apply_completed_text(&mut parts, &mut metadata, "stream", 0, &answer);
+    let items = durable_items_json(&parts.parts, &metadata);
+    assert_eq!(items[0]["text"], "Open");
+    assert!(items[0]["providerMetadata"]["rigNative"].is_null());
 }
 
 #[test]

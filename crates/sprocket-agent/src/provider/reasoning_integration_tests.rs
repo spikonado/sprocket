@@ -1112,7 +1112,7 @@ async fn captures_origins_through_streamed_tool_turns_and_restarted_runs() {
         tool_turn,
         final_turn,
     ]);
-    let origin_hook = super::CompletionOrigin::default();
+    let completion_hook = super::CompletionMetadata::default();
     let agent = rig::AgentBuilder::new(stateless_responses_model(
         openai::OpenAIConfig::new("test")
             .with_base_url(url)
@@ -1130,7 +1130,7 @@ async fn captures_origins_through_streamed_tool_turns_and_restarted_runs() {
     for _ in 0..2 {
         let mut stream = agent
             .prompt("test")
-            .add_hook(origin_hook.clone())
+            .add_hook(completion_hook.clone())
             .max_turns(2)
             .stream();
         let mut parts = LiveAssistantParts::default();
@@ -1138,8 +1138,8 @@ async fn captures_origins_through_streamed_tool_turns_and_restarted_runs() {
         let mut pending = None;
         let mut saved = Vec::new();
         while let Some(item) = stream.next().await {
-            if let Some(origin) = pending.and_then(|turn| origin_hook.take_for(turn)) {
-                apply_completion_origin(&parts.parts, &mut metadata, &origin);
+            if let Some(completed) = pending.and_then(|turn| completion_hook.take_for(turn)) {
+                apply_completion_origin(&parts.parts, &mut metadata, &completed.origin);
                 saved.push(durable_items_json(&parts.parts, &metadata));
                 parts.clear();
                 metadata.clear();

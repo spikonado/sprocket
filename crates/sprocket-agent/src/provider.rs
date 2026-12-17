@@ -236,6 +236,7 @@ struct PendingProviderSwitch {
 pub(crate) struct AgentProviderRequest {
     pub(crate) allow_interaction: bool,
     pub(crate) is_child: bool,
+    pub(crate) free_plan: bool,
     pub(crate) cancellation: sprocket_workspace::WorkspaceCancellation,
     pub(crate) command_sessions: CommandSessionManager,
     pub(crate) command_cursors: crate::tools::CommandCursors,
@@ -787,29 +788,68 @@ pub(crate) fn service_tier_params(
         .unwrap_or_default()
 }
 
-#[derive(Clone, Default)]
-struct CompletionOrigin(Arc<Mutex<Option<(usize, rig::message::Origin)>>>);
+pub(crate) fn native_web_search_params(
+    provider: CompletionProvider,
+    vendor: &str,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    use CompletionProvider::*;
+    let tool = match (provider, vendor) {
+        (Spikonado, "openai" | "google" | "xai")
+        | (Openai | Chatgpt | Xai | Grok, _)
+        | (Azure, "openai") => serde_json::json!({ "type": "web_search" }),
+        // Vertex AI and Azure serve only this version.
+        (Anthropic, _) | (Vertex | Azure, "anthropic") => {
+            serde_json::json!({ "type": "web_search_20250305", "name": "web_search" })
+        }
+        // Vertex rejects grounding combined with our function declarations.
+        (Google, _) => serde_json::json!({ "googleSearch": {} }),
+        _ => return None,
+    };
+    let mut params = serde_json::Map::from_iter([("tools".to_string(), serde_json::json!([tool]))]);
+    // The Gemini API needs this to mix built-in and function tools, and Vertex AI rejects it.
+    if provider == Google {
+        params.insert(
+            "toolConfig".to_string(),
+            serde_json::json!({ "includeServerSideToolInvocations": true }),
+        );
+    }
+    Some(params)
+}
 
-impl CompletionOrigin {
-    fn take_for(&self, turn: usize) -> Option<rig::message::Origin> {
+#[derive(Clone, Default)]
+struct CompletionMetadata(Arc<Mutex<Option<CompletedTurn>>>);
+
+struct CompletedTurn {
+    turn: usize,
+    origin: rig::message::Origin,
+    sources: String,
+}
+
+impl CompletionMetadata {
+    fn take_for(&self, turn: usize) -> Option<CompletedTurn> {
         let mut saved = self.0.lock().ok()?;
-        if saved.as_ref()?.0 != turn {
+        if saved.as_ref()?.turn != turn {
             return None;
         }
-        saved.take().map(|(_, origin)| origin)
+        saved.take()
     }
 }
 
-impl AgentHook for CompletionOrigin {
+impl AgentHook for CompletionMetadata {
     fn observes(&self, kind: StepEventKind) -> bool {
         kind == StepEventKind::CompletionDispatch
     }
 
     async fn on_outcome(&self, _context: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
         if let Some(response) = event.completion()
-            && let Ok(mut origin) = self.0.lock()
+            && let Ok(mut completed) = self.0.lock()
         {
-            *origin = Some((event.turn, response.origin.clone()));
+            // Gemini can send grounding metadata after the cited text block has closed.
+            *completed = Some(CompletedTurn {
+                turn: event.turn,
+                origin: response.origin.clone(),
+                sources: transcript_sink::cited_sources(&response.choice),
+            });
         }
         OutcomeAction::Proceed
     }
@@ -867,28 +907,6 @@ async fn run_with_completion_model(
     let legacy_origin = model
         .id()
         .map(|id| rig::message::Origin::new("openai.responses", model.name(), id));
-    let options = match generation_options(&request.reasoning_effort) {
-        Ok(options) => options,
-        Err(error) => return without_summary(AgentProviderResult::Failed { error }),
-    };
-    let service_tier = request.service_tier.clone();
-    let target_params = |target: &AgentProvider| {
-        (
-            options.clone(),
-            service_tier_params(target.completion_provider, &service_tier),
-        )
-    };
-    let mut additional_params = if let Some(ProviderSwitchHandoff { handoff, .. }) = &switch {
-        match generation_options(&handoff.reasoning_effort) {
-            Ok(options) => (
-                options,
-                service_tier_params(handoff.completion_provider, &handoff.service_tier),
-            ),
-            Err(error) => return without_summary(AgentProviderResult::Failed { error }),
-        }
-    } else {
-        target_params(&target)
-    };
     let tool_call_tracker = ToolCallTracker::new(&request.run_id, &request.claim_id);
     let tools = agent_tools(
         runtime.clone(),
@@ -907,7 +925,6 @@ async fn run_with_completion_model(
         .tool(tools.exec_cmd)
         .tool(tools.read_skill)
         .tool(tools.scrape_url)
-        .tool(tools.web_search)
         .tool(tools.lookup_parts)
         .tool(tools.poll_cmd)
         .tool(tools.bind_artifact)
@@ -965,7 +982,6 @@ async fn run_with_completion_model(
     };
 
     let prompt_hook = AgentPromptHook::new(tool_call_tracker.clone());
-    let completion_origin = CompletionOrigin::default();
     let generation_tracker = GenerationTracker::new(GenerationContext {
         user_id: &request.user_id,
         run_id: &request.run_id,
@@ -1029,30 +1045,6 @@ async fn run_with_completion_model(
         );
     }
 
-    macro_rules! current_usage_source {
-        () => {
-            usage_source(
-                &target,
-                &request.service_tier,
-                &request.usage_pricing,
-                provider_switch
-                    .as_ref()
-                    .filter(|_| context_handoff_hook.is_writing())
-                    .map(|pending| &pending.switch),
-            )
-        };
-    }
-
-    macro_rules! current_reasoning_effort {
-        () => {
-            provider_switch
-                .as_ref()
-                .filter(|_| context_handoff_hook.is_writing())
-                .map(|pending| pending.switch.handoff.reasoning_effort.as_str())
-                .unwrap_or(request.reasoning_effort.as_str())
-        };
-    }
-
     macro_rules! continue_without_handoff {
         ($stream:ident, $generations:lifetime, $agent_run:lifetime, $reason:expr) => {{
             drop($stream);
@@ -1081,7 +1073,6 @@ async fn run_with_completion_model(
                     history = next_history;
                     prompt = next_prompt;
                     deferred_prompt = None;
-                    additional_params = target_params(&target);
                     context_handoff_hook.restart();
                     stream_recovery.reset();
                     continue $generations;
@@ -1094,6 +1085,20 @@ async fn run_with_completion_model(
 
     let result = 'agent_run: {
         'generations: loop {
+            let switch = provider_switch.as_ref().map(|pending| &pending.switch);
+            let source = usage_source(
+                &target,
+                &request.service_tier,
+                &request.usage_pricing,
+                switch,
+            );
+            let effort = switch
+                .map(|switch| switch.handoff.reasoning_effort.as_str())
+                .unwrap_or(&request.reasoning_effort);
+            let options = match generation_options(effort) {
+                Ok(options) => options,
+                Err(error) => break 'agent_run AgentProviderResult::Failed { error },
+            };
             if deferred_prompt.is_none()
                 && let Some(begin_prompts) = pending_begin.take()
             {
@@ -1107,19 +1112,31 @@ async fn run_with_completion_model(
                 }
             }
             let mut final_response_received = false;
-            let mut pending_origin_turn = None;
-            if let Ok(mut origin) = completion_origin.0.lock() {
-                *origin = None;
-            }
+            let mut pending_turn = None;
+            let completion_metadata = CompletionMetadata::default();
             let ready_at = tokio::time::Instant::now() + recovery_delay;
             recovery_delay = Duration::ZERO;
+            let mut params = service_tier_params(source.provider, &source.service_tier);
+            let registry = agent.tool_server_handle();
+            // Provider tools execute before the handoff hook can refuse a dispatch.
+            if context_handoff_hook.is_writing() {
+                registry.remove_tool("web_search");
+            } else if request.free_plan
+                && let Some(search) =
+                    native_web_search_params(source.provider, &target.model_route.vendor)
+            {
+                registry.remove_tool("web_search");
+                params.extend(search);
+            } else {
+                registry.add_tool(tools.web_search.clone());
+            }
             let mut stream = agent
                 .prompt(prompt)
-                .options(additional_params.0.clone())
-                .merge_additional_params(additional_params.1.clone())
+                .options(options)
+                .merge_additional_params(params)
                 .history(history)
                 .max_turns(AGENT_MAX_TURNS)
-                .add_hook(completion_origin.clone())
+                .add_hook(completion_metadata.clone())
                 .add_hook(context_handoff_hook.clone())
                 .add_hook(prompt_hook.clone())
                 .add_hook(stream_recovery.hook())
@@ -1155,10 +1172,10 @@ async fn run_with_completion_model(
                         tokio::time::sleep_until(ready_at).await;
                         stream.next().await
                     } => {
-                        if let Some(origin) = pending_origin_turn.and_then(|turn| completion_origin.take_for(turn))
+                        if let Some(completed) = pending_turn.and_then(|turn| completion_metadata.take_for(turn))
                         {
-                            transcript.record_origin(&origin);
-                            pending_origin_turn = None;
+                            transcript.record_completion(completed);
+                            pending_turn = None;
                         }
                         if matches!(
                             item,
@@ -1179,12 +1196,11 @@ async fn run_with_completion_model(
                                 if context_handoff_hook.is_writing() => {}
                             Some(Ok(rig::agent::MultiTurnStreamItem::CompletionCall(call))) => {
                                 transcript.finish_completion_call();
-                                let source = current_usage_source!();
                                 let call_usage = source.call_usage(call.usage, &call.raw);
                                 generation_tracker.capture(
                                     call.call_index + 1,
                                     &source,
-                                    current_reasoning_effort!(),
+                                    effort,
                                     context_handoff_hook.is_writing(),
                                     call_usage.as_ref(),
                                     call.finish_reason.as_ref(),
@@ -1200,7 +1216,7 @@ async fn run_with_completion_model(
                                 if !context_handoff_hook.is_writing() {
                                     transcript.record_context_tokens(tokens);
                                     transcript.record_stream_parts();
-                                    pending_origin_turn = Some(call.call_index + 1);
+                                    pending_turn = Some(call.call_index + 1);
                                 }
                                 if let Some(error) = incomplete_completion_error(call.finish_reason.as_ref()) {
                                     if context_handoff_hook.is_writing() && provider_switch.is_some() {
@@ -1249,6 +1265,9 @@ async fn run_with_completion_model(
                                     AssistantContent::ToolCall(tool_call) => {
                                         transcript.push_tool_call(part.index(), tool_call);
                                     }
+                                    AssistantContent::Opaque(item) if item.kind() == Some("web_search_call") => {
+                                        transcript.skip_search_reasoning(part.index());
+                                    }
                                     _ => {}
                                 }
                             }
@@ -1263,7 +1282,6 @@ async fn run_with_completion_model(
                                     };
                                 };
                                 drop(stream);
-                                let switching_provider = provider_switch.is_some();
                                 let next_model = async {
                                     match provider_switch.take() {
                                         Some(_) => target.start_model(
@@ -1309,9 +1327,6 @@ async fn run_with_completion_model(
                                 if let Err(error) = transcript.advance_attempt().await {
                                     break 'agent_run transcript_error(error);
                                 }
-                                if switching_provider {
-                                    additional_params = target_params(&target);
-                                }
                                 context_handoff_hook.restart();
                                 continue 'generations;
                             }
@@ -1341,11 +1356,10 @@ async fn run_with_completion_model(
                             }
                             Some(Ok(_)) => {}
                             Some(Err(error)) => {
-                                let source = current_usage_source!();
                                 let failed_usage = source.failed_claude_call(&error);
                                 generation_tracker.capture_failure(
                                     &source,
-                                    current_reasoning_effort!(),
+                                    effort,
                                     context_handoff_hook.is_writing(),
                                     failed_usage.as_ref(),
                                     &error,
@@ -1367,7 +1381,7 @@ async fn run_with_completion_model(
                                     );
                                     continue 'generations;
                                 }
-                                if let Some((next_history, next_prompt, delay)) = stream_recovery.resume(&error, current_usage_source!().provider) {
+                                if let Some((next_history, next_prompt, delay)) = stream_recovery.resume(&error, source.provider) {
                                     drop(stream);
                                     tracing::warn!("provider stream was interrupted; retrying the failed turn in {delay:?}");
                                     history = next_history;
@@ -1409,7 +1423,6 @@ async fn run_with_completion_model(
                                     };
                                     prompt = next_prompt;
                                     stream_recovery.reset();
-                                    additional_params = target_params(&target);
                                     if let Err(error) = transcript.retry_attempt().await {
                                         break 'agent_run transcript_error(error);
                                     }

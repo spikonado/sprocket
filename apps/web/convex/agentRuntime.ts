@@ -49,6 +49,7 @@ import {
 	type ClientRunRequest
 } from '@convex/lib/runCreate';
 import { getUiPreferences } from '@convex/lib/uiPreferences';
+import { hasPaidPlan } from '@convex/lib/tiers';
 import { enabledProviders } from '@convex/lib/providerOrder';
 import { beginExecutorJob } from '@convex/lib/toolJobs';
 import { sectionOrder, workMembership } from '@convex/lib/workSections';
@@ -334,6 +335,7 @@ function getContextResult(args: {
 	cwd: string | undefined;
 	coAuthorCommits: boolean;
 	restrictSubagentsToParentModel: boolean;
+	paidPlan: boolean;
 }): Infer<typeof vGetContextResult> {
 	const result: Infer<typeof vGetContextResult> = {
 		run: {
@@ -353,7 +355,8 @@ function getContextResult(args: {
 		providerPreferences: args.providerPreferences,
 		prompt: args.prompt,
 		coAuthorCommits: args.coAuthorCommits,
-		restrictSubagentsToParentModel: args.restrictSubagentsToParentModel
+		restrictSubagentsToParentModel: args.restrictSubagentsToParentModel,
+		paidPlan: args.paidPlan
 	};
 
 	if (args.contextTokens !== undefined) {
@@ -402,7 +405,8 @@ export async function getContextHandler(ctx: QueryCtx, args: ObjectType<typeof g
 		},
 		cwd: thread.cwd,
 		coAuthorCommits: preferences?.coAuthorCommits ?? true,
-		restrictSubagentsToParentModel: preferences?.restrictSubagentsToParentModel ?? false
+		restrictSubagentsToParentModel: preferences?.restrictSubagentsToParentModel ?? false,
+		paidPlan: await hasPaidPlan(ctx, run.userId)
 	});
 }
 

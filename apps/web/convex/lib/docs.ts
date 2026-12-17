@@ -80,7 +80,8 @@ export const vGetContextResult = v.object({
 	providerHandoff: v.optional(vProviderHandoff),
 	cwd: v.optional(v.string()),
 	coAuthorCommits: v.boolean(),
-	restrictSubagentsToParentModel: v.boolean()
+	restrictSubagentsToParentModel: v.boolean(),
+	paidPlan: v.boolean()
 });
 
 export const vCompletionActor = v.object({

@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::ClaudeCodeCli;
 use crate::cli_session::Cli;
-use crate::usage::{CLAUDE_FINAL_USAGE, CLAUDE_INTERNAL_USAGE};
+use crate::usage::{CLAUDE_FINAL_USAGE, CLAUDE_INTERNAL_USAGE, anthropic_usage};
 
 /// A Rig completion spans any requests Claude handles on its own until Sprocket
 /// needs to answer a tool call or Claude finishes the reply.
@@ -59,11 +59,11 @@ impl Stream {
             // The final request alone decides the long-context band, so keep it
             // apart from the earlier requests' totals.
             Stage::Pending(event) => {
-                attach_final_usage(error, usage_from_wire(&event["usage"]));
+                attach_final_usage(error, anthropic_usage(&event["usage"]));
                 None
             }
             Stage::Streaming(request) => {
-                attach_final_usage(error, usage_from_wire(&Value::Object(request.usage)));
+                attach_final_usage(error, anthropic_usage(&Value::Object(request.usage)));
                 None
             }
             Stage::Idle => None,
@@ -91,7 +91,7 @@ impl Stream {
                 match std::mem::replace(&mut self.stage, Stage::Streaming(request)) {
                     Stage::Idle => {}
                     Stage::Pending(event) => {
-                        self.internal_usage += usage_from_wire(&event["usage"]);
+                        self.internal_usage += anthropic_usage(&event["usage"]);
                         return None;
                     }
                     Stage::Streaming(_) => return None,
@@ -193,25 +193,4 @@ fn attach_final_usage(error: &mut Value, usage: Usage) {
     if usage.is_reported() {
         error[CLAUDE_FINAL_USAGE] = json!(usage);
     }
-}
-
-fn usage_from_wire(raw: &Value) -> Usage {
-    let read = raw["cache_read_input_tokens"].as_u64_lenient();
-    let written = raw["cache_creation_input_tokens"].as_u64_lenient();
-    let input = raw["input_tokens"].as_u64_lenient().map(|uncached| {
-        uncached
-            .saturating_add(read.unwrap_or(0))
-            .saturating_add(written.unwrap_or(0))
-    });
-    let output = raw["output_tokens"].as_u64_lenient();
-    let mut usage = Usage::default();
-    usage.input_tokens = input;
-    usage.output_tokens = output;
-    usage.total_tokens = input
-        .zip(output)
-        .map(|(input, output)| input.saturating_add(output));
-    usage.cached_input_tokens = read;
-    usage.cache_creation_input_tokens = written;
-    usage.reasoning_tokens = raw["output_tokens_details"]["thinking_tokens"].as_u64_lenient();
-    usage
 }

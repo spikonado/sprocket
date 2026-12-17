@@ -255,5 +255,6 @@ describe('provider fallback', () => {
 		).toEqual(['chatgpt', 'openai']);
 		expect(context.coAuthorCommits).toBe(false);
 		expect(context.restrictSubagentsToParentModel).toBe(true);
+		expect(context.paidPlan).toBe(false);
 	});
 });
