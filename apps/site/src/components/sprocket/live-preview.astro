@@ -17,11 +17,13 @@ const examples = [
 ] as const;
 ---
 
-<section id="demo" class="wrap-site scroll-mt-4 py-16 md:py-20" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
-	<h2 class="section-title" id="demo-heading">Try Sprocket in your browser</h2>
-	<p class="mt-4 max-w-2xl text-lg text-muted-foreground">
-		Pick a step to replay how Sprocket did it, then look around the finished project.
-	</p>
+<section id="demo" class="mx-auto w-[90%] max-w-[1680px] scroll-mt-4 py-16 md:w-[95%] md:py-20" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
+	<div class="mx-auto max-w-[1200px]">
+		<h2 class="section-title" id="demo-heading">Try Sprocket in your browser</h2>
+		<p class="mt-4 max-w-2xl text-lg text-muted-foreground">
+			Pick a step to replay how Sprocket did it, then look around the finished project.
+		</p>
+	</div>
 	<div class="mt-7 mb-4 flex flex-wrap items-center justify-between gap-4">
 		<nav aria-label="Sample threads" class="flex flex-wrap gap-2">
 			{examples.map(({ thread, chapter, icon, label }) => (
@@ -34,14 +36,20 @@ const examples = [
 				</a>
 			))}
 		</nav>
-		<a data-full-demo class="hidden text-sm font-medium text-muted-foreground hover:text-foreground md:inline" href={DEMO_PATH}>Open full demo <span aria-hidden="true">↗</span></a>
+		<div class="hidden items-center gap-4 text-sm font-medium md:flex">
+			<button type="button" data-expand-demo hidden class="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-background">
+				<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4" /></svg>
+				Fullscreen
+			</button>
+			<a data-full-demo class="text-muted-foreground hover:text-foreground" href={DEMO_PATH}>Open full demo <span aria-hidden="true">↗</span></a>
+		</div>
 	</div>
 	<div class="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.7)]">
 		<iframe
 			data-live-preview
 			title="Interactive preview of the Sprocket app"
 			allowfullscreen
-			class="hidden h-[clamp(520px,65vh,720px)] w-full md:block"></iframe>
+			class="hidden h-[clamp(640px,calc(100dvh-148px),1100px)] w-full md:block"></iframe>
 		<a href={DEMO_PATH} class="relative block md:hidden">
 			<img
 				src={poster.src}
@@ -61,7 +69,7 @@ const examples = [
 	</div>
 	<p class="mt-5 text-sm text-muted-foreground">
 		We built this demo with Sprocket using the same React components as the desktop app.{' '}
-		<a href="https://github.com/spikonado/sprocket/pull/1247" class="underline decoration-foreground/25 underline-offset-4 hover:text-foreground">
+		<a href="https://github.com/spikonado/sprocket/pull/1501" class="underline decoration-foreground/25 underline-offset-4 hover:text-foreground">
 			Read the pull request <span aria-hidden="true">↗</span>
 		</a>
 	</p>
@@ -70,6 +78,18 @@ const examples = [
 <script>
 	const frame = document.querySelector<HTMLIFrameElement>('[data-live-preview]');
 	const fullDemo = document.querySelector<HTMLAnchorElement>('[data-full-demo]');
+	const expand = document.querySelector<HTMLButtonElement>('[data-expand-demo]');
+
+	if (frame && expand && document.fullscreenEnabled) {
+		expand.hidden = false;
+		expand.addEventListener('click', async () => {
+			try {
+				await frame.requestFullscreen();
+			} catch {
+				expand.hidden = true;
+			}
+		});
+	}
 
 	// The frame is display: none on phones, so it never intersects there.
 	if (frame && fullDemo) {

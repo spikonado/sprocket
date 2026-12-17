@@ -8,8 +8,8 @@ The home page at `/` shows Meridian One, the integrations marquee, the demo app,
 - `home-download` links the installer for the detected OS, with the other platforms below it.
 - `home-copy` copies `npx usesprocket` in `#download` and flips the button to `Copied`.
 - `home-demo` loads `/demo/demo.html` in an iframe at `#demo`. Each `Sample threads` link replays a thread live from one chapter with `?thread=<id>&chapter=<chapter>`. Every thread is completed until a replay starts.
-- `home-integrations` scrolls every entry of `integrations/catalog.ts` with its logo, in a new random order on each visit.
-- `home-sections` renders `What will you build?`, the `Designed with Sprocket` project tiles, the open-source section, the FAQ and `#download`.
+- `home-integrations` pins KiCad, SolidCraft, Blender and Godot above the shuffled integrations marquee.
+- `home-sections` renders `What will you build?`, the project gallery, suppliers, source code, FAQ and `#download`.
 
 ## How to get to it (user POV)
 
@@ -24,11 +24,13 @@ Preconditions:
 
 - **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for building real products."`, `link "Sprocket vX.Y.Z is out"` with `url=https://github.com/spikonado/sprocket/releases/tag/vX.Y.Z`, and `link "Source on GitHub"`. Choose `Assembled` and `Exploded` in turn and check the watch render in each screenshot.
 - **Download, desktop.** Wait for hydration with `agent-browser wait --text "Download for Linux"`, since the headless browser reports Linux. Its `url=` is the Linux asset of the release in the badge. Check the href; clicking downloads a large installer.
-- **Download, mobile.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The hero shows only `Try live demo`. Choose `Desktop app and CLI`; at `#download`, `Download desktop app` points at `releases/latest`, with a link per platform below it.
 - **Copy command.** Run `agent-browser click $($R 'button "Copy command"')`. The next `snapshot -i` shows `button "Copied"`, which turns back after about 2 seconds.
 - **Demo.** Choose `Try live demo`. Threads start completed and no chapter is selected. Choose `Route the watch board` to see the watch electronics replay. Choose `Order boards` and wait for the simulated PCBWay approval. Approve advances to the receipt, Stop cancels, and leaving the replay alone continues after nine seconds. Check that `Open full demo` follows the selected chapter and the host page stays put. On iPhone 14 a poster replaces the iframe and each link navigates to `/demo/demo.html?thread=<id>&chapter=<chapter>`.
-- **Integrations.** The marquee moves and pauses on hover, and reloading changes its order. With `agent-browser set media reduced-motion` it stops and scrolls sideways instead.
-- **Projects.** Choose `Projects`. Check that the gallery advances while the pointer is outside it. Pause, step in both directions, and click through the watch and RP2350 views to see traces without overlapping renders. Check the simulator loop pauses too. With reduced motion the gallery starts paused. On iPhone 14 check one full project fits and swipe to the next.
+- **Fullscreen.** During a replay, choose `Fullscreen` and check that the iframe fills the screen without restarting the replay. Exit with Escape. `Read the pull request` points to #1501.
+- **Integrations and suppliers.** The four design tools stay visible and do not repeat in the marquee. Hover to pause the marquee. After `Projects`, check that `Source parts across the web` lists four categories and links to `/docs/use/purchases`.
+- **Projects.** Choose `Projects`. Check that the gallery advances while the pointer is outside it. Pause, step in both directions, and click through the watch and RP2350 views to see traces without overlapping renders. Check the simulator loop pauses too.
+- **Reduced motion.** Run `agent-browser set media reduced-motion`. The marquee stops and scrolls sideways instead, and the gallery pauses. Run `agent-browser set media light` to clear reduced motion before the mobile pass.
+- **Mobile last.** Run `agent-browser set device "iPhone 14"`, reopen `/`, and run `$S/hide-dev-toolbar.sh`. The hero shows only `Try live demo`. Choose `Desktop app and CLI`; at `#download`, `Download desktop app` points at `releases/latest`, with a link per platform below it. Check the demo poster and swipe between projects. Run `agent-browser close` after saving the HAR to reset device emulation.
 
 ## Gotchas
 

@@ -14,19 +14,19 @@ const views = [
 		<img
 			src={exploded.src}
 			fetchpriority="high"
-			alt="Exploded Meridian One watch with a touch display, camera crown, mainboard, battery and neural board"
+			alt="Exploded Meridian One watch with a touch display, case, populated mainboard with camera, battery and neural board"
 			class="exploded"
 		/>
 		<svg class="exploded absolute inset-0" viewBox="0 0 630 526" aria-hidden="true">
-			<path d="M259 138 352 45H419 M371 195 437 129H482 M282 300 226 356H142 M378 402 463 317H468" />
-			<circle cx="259" cy="138" r="5" />
-			<circle cx="371" cy="195" r="5" />
-			<circle cx="282" cy="300" r="5" />
-			<circle cx="378" cy="402" r="5" />
-			<text x="428" y="50">Touch display</text>
-			<text x="491" y="134">Camera</text>
-			<text x="133" y="361" text-anchor="end">Mainboard</text>
-			<text x="477" y="322">Neural board</text>
+			<path d="M206 120 281 45H368 M400 242 482 160H502 M291 280 219 352H153 M431 406 373 464H284" />
+			<circle cx="206" cy="120" r="5" />
+			<circle cx="400" cy="242" r="5" />
+			<circle cx="291" cy="280" r="5" />
+			<circle cx="431" cy="406" r="5" />
+			<text x="377" y="50">Touch display</text>
+			<text x="511" y="165">Camera</text>
+			<text x="144" y="357" text-anchor="end">Mainboard</text>
+			<text x="275" y="469" text-anchor="end">Neural board</text>
 		</svg>
 		<img src={assembled.src} alt="Assembled Meridian One watch concept with a continuous knit strap" class="assembled" loading="lazy" />
 	</div>
@@ -62,9 +62,11 @@ const views = [
 	}
 
 	img.exploded {
-		width: 40%;
+		inset: -4% 0;
+		width: auto;
+		height: 108%;
 		margin-inline: auto;
-		transform: rotate(-28deg);
+		transform: rotate(-40deg);
 	}
 
 	path {

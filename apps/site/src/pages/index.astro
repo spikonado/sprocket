@@ -8,10 +8,11 @@ import FieldWatch from '@/components/sprocket/field-watch.astro';
 import InstallRow from '@/components/sprocket/install-row.astro';
 import Integrations from '@/components/sprocket/integrations.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
+import ProjectGallery from '@/components/sprocket/project-gallery';
 import ReleaseBadge from '@/components/sprocket/release-badge.astro';
+import Suppliers from '@/components/sprocket/suppliers.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
-import ProjectGallery from '@/components/sprocket/project-gallery';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL, SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
 import {
@@ -92,7 +93,7 @@ const faqs = [
 	},
 	{
 		question: 'Is Sprocket open source?',
-		answer: 'Yes. The code for the desktop app, CLI, agent and server is on GitHub, and you can build Sprocket from source.'
+		answer: 'Sprocket publishes its source code on GitHub under the Functional Source License. You can read, modify and build it, but the license restricts competing commercial uses. Each release becomes available under Apache 2.0 after two years.'
 	},
 	{
 		question: 'Can I use Sprocket just for software?',
@@ -184,10 +185,12 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 			<ProjectGallery client:visible />
 		</section>
 
+		<Suppliers />
+
 		<section id="open-source" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="open-source-heading" data-ph-capture-attribute-section="sprocket_open_source">
 			<div class="flex flex-wrap items-end justify-between gap-6">
 				<div>
-					<h2 id="open-source-heading" class="section-title">Open source, from the agent to the app</h2>
+					<h2 id="open-source-heading" class="section-title">Explore the source code</h2>
 					<p class:list={[marketingSectionBodyClass, 'mt-4']}>Read how Sprocket works, change it and build it yourself.</p>
 				</div>
 				<a href={SPROCKET_GITHUB_URL} class:list={[marketingButtonPrimaryClass, 'gap-2 px-6 py-3 text-[15px]']}>
