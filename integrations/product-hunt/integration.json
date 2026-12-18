@@ -1,0 +1,16 @@
+{
+	"id": "product-hunt",
+	"name": "Product Hunt",
+	"description": "Compare products and draft, schedule, or update Product Hunt launches.",
+	"keywords": [
+		"producthunt",
+		"search",
+		"alternatives",
+		"reviews",
+		"leaderboard",
+		"makers",
+		"startups",
+		"ads"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.producthunt.com/mcp", "oauth": true }]
+}
