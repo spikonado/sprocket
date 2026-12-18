@@ -44,10 +44,13 @@ const productLd = {
 	<main id="main" class="atmosphere min-h-svh pt-28 wrap-anywhere sm:pt-32">
 		<article class="wrap-site max-w-5xl">
 			<h1
-				class="mb-8 text-center text-5xl leading-none font-[550] tracking-[-0.05em] sm:text-7xl"
+				class="text-center text-5xl leading-none font-[550] tracking-[-0.05em] sm:text-7xl"
 			>
 				Pricing
 			</h1>
+			<p class="mx-auto mt-4 mb-6 max-w-xl text-center text-lg text-balance text-muted-foreground">
+				Bring your own AI subscription or API key on either plan. Go also includes a monthly AI allowance.
+			</p>
 			<PricingPlans client:load {catalog} />
 
 			<div class="mt-20" data-ph-capture-attribute-section="pricing_faq">
