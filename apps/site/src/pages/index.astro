@@ -8,8 +8,8 @@ import FieldWatch from '@/components/sprocket/field-watch.astro';
 import InstallRow from '@/components/sprocket/install-row.astro';
 import Integrations from '@/components/sprocket/integrations.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
+import ProductHuntBadge from '@/components/sprocket/product-hunt-badge.astro';
 import ProjectGallery from '@/components/sprocket/project-gallery';
-import ReleaseBadge from '@/components/sprocket/release-badge.astro';
 import Suppliers from '@/components/sprocket/suppliers.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
@@ -141,7 +141,7 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 			<div class="hero-mesh pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
 			<div class="wrap-site grid items-center gap-y-8 pt-8 pb-10 sm:pt-14 min-[900px]:grid-cols-[.97fr_1.03fr] min-[900px]:py-16">
 				<div class="text-center min-[900px]:text-left">
-					<ReleaseBadge {release} />
+					<ProductHuntBadge />
 					<h1 class="mt-5 sm:mt-6">The best<br /> AI agent for<br /> building real<br /> products.</h1>
 					<p class="mt-4 max-w-[29rem] text-[17px] leading-[1.5] text-pretty text-muted-foreground max-[899px]:mx-auto sm:mt-6 sm:text-lg xl:text-xl">
 						Design circuit boards and enclosures, write firmware, build apps, websites and games, and animate 3D models.
