@@ -21,8 +21,8 @@ describe('formatPrice', () => {
 	});
 });
 
-test('buildPlanCards prices plans and lists only what each tier adds', () => {
-	const [free, pro, ultra] = buildPlanCards({
+test('compares Free and Go even when the catalog also contains older tiers', () => {
+	const cards = buildPlanCards({
 		plans: [
 			{
 				id: 'free',
@@ -36,15 +36,15 @@ test('buildPlanCards prices plans and lists only what each tier adds', () => {
 				prices: { monthly: null, annual: null }
 			},
 			{
-				id: 'pro',
-				label: 'Pro',
-				monthlyUsageDollars: 50,
-				description: ' For daily work ',
-				features: ['Frontier models', ' '],
+				id: 'go',
+				label: 'Go',
+				monthlyUsageDollars: 2.5,
+				description: null,
+				features: [],
 				storageBytes: 1.5 * 1024 ** 4,
 				displayOrder: 1,
 				highlighted: true,
-				prices: { monthly: usdPrice(2000), annual: usdPrice(20_000) }
+				prices: { monthly: usdPrice(500), annual: usdPrice(5000) }
 			},
 			{
 				id: 'ultra',
@@ -61,34 +61,17 @@ test('buildPlanCards prices plans and lists only what each tier adds', () => {
 		creditPacks: []
 	});
 
+	expect(cards.map((card) => card.id)).toEqual(['free', 'go']);
+	const [free, go] = cards;
 	expect(free.prices).toEqual({ monthly: '$0', annual: '$0' });
-	expect(free.previousPlanName).toBeNull();
-	expect(free.features.map(({ label }) => label)).toEqual([
-		'1 GB of file storage',
-		'Bring your own API keys and subscriptions',
-		'Limited context from the web',
-		'Source code',
-		'Self-host anytime'
-	]);
-	expect(pro).toMatchObject({
-		description: 'For daily work',
-		previousPlanName: 'Free',
-		prices: { monthly: '$20', annual: '$200' },
-		annualPerMonth: '$16.67',
+	expect(free.features).toContain('1 GB of file storage');
+	expect(go).toMatchObject({
+		prices: { monthly: '$5', annual: '$50' },
+		annualPerMonth: '$4.17',
 		annualDiscountPercent: 17
 	});
-	expect(pro.features.map(({ label }) => label)).toEqual([
-		'$50 of AI usage each month',
-		'1.5 TB of file storage',
-		'Unlimited context from the web',
-		'Frontier models'
-	]);
-	expect(ultra.previousPlanName).toBe('Pro');
-	expect(ultra.features.map(({ label }) => label)).toEqual([
-		'$300 of AI usage each month',
-		'Unlimited file storage',
-		'Priority support'
-	]);
+	expect(go.features).toContain('$2.50 of AI usage each month');
+	expect(go.features).toContain('1.5 TB of file storage');
 });
 
 test('buildCreditPackCards lists only packs with a synced price', () => {

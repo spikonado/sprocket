@@ -16,7 +16,6 @@ import {
 import {
 	buildCreditPackCards,
 	buildPlanCards,
-	isBillingInterval,
 	readPurchase,
 	type PlanCard,
 	type Purchase
@@ -71,7 +70,7 @@ function purchaseProps(purchase: Purchase) {
 }
 
 export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalog | null }) {
-	const [interval, setBillingInterval] = useState<BillingInterval>('monthly');
+	const [selectedInterval, setBillingInterval] = useState<BillingInterval>('monthly');
 	const [user, setUser] = useState<User | null>(null);
 	const [subscription, setSubscription] = useState<MySubscription | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -79,9 +78,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const [pending, setPending] = useState(false);
 
-	const cards = catalog ? buildPlanCards(catalog) : [];
+	const cards = buildPlanCards(catalog);
 	const packs = catalog ? buildCreditPackCards(catalog) : [];
-	const largestDiscount = Math.max(0, ...cards.map((card) => card.annualDiscountPercent));
+	const go = cards[1];
+	const interval = go.prices.annual ? selectedInterval : 'monthly';
 
 	const changesPlanInPortal =
 		subscription !== null && subscription.tier !== 'free' && subscription.billingManaged;
@@ -356,7 +356,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		const params = new URLSearchParams(url.search);
 		const requestedInterval = params.get('interval');
 
-		if (isBillingInterval(requestedInterval)) setBillingInterval(requestedInterval);
+		if (requestedInterval === 'annual') setBillingInterval('annual');
 		CHECKOUT_PARAMS.forEach((name) => url.searchParams.delete(name));
 		window.history.replaceState(window.history.state, '', url);
 
@@ -379,27 +379,29 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		<>
 			<section aria-label="Plans" data-ph-capture-attribute-section="pricing_plans">
 				<div className="flex flex-col items-center text-center">
-					<fieldset className="border-border/70 bg-surface inline-flex min-w-0 rounded-full border p-1">
-						<legend className="sr-only">Billing interval</legend>
-						{INTERVALS.map((value) => (
-							<label key={value} className="cursor-pointer">
-								<input
-									className="peer sr-only"
-									type="radio"
-									name="billing-interval"
-									value={value}
-									checked={interval === value}
-									onChange={() => selectInterval(value)}
-								/>
-								<span className="text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-accent-strong flex flex-wrap items-center justify-center gap-x-2 rounded-full px-4 py-2 text-sm font-medium transition-colors peer-focus-visible:ring-2 sm:px-5">
-									{value === 'monthly' ? 'Monthly' : 'Yearly'}
-									{value === 'annual' && largestDiscount > 0 && (
-										<span className="text-xs opacity-75">Up to {largestDiscount}% off</span>
-									)}
-								</span>
-							</label>
-						))}
-					</fieldset>
+					{go.prices.annual && (
+						<fieldset className="border-border/70 bg-surface inline-flex min-w-0 rounded-full border p-1">
+							<legend className="sr-only">Billing interval</legend>
+							{INTERVALS.map((value) => (
+								<label key={value} className="cursor-pointer">
+									<input
+										className="peer sr-only"
+										type="radio"
+										name="billing-interval"
+										value={value}
+										checked={interval === value}
+										onChange={() => selectInterval(value)}
+									/>
+									<span className="text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-accent-strong flex flex-wrap items-center justify-center gap-x-2 rounded-full px-4 py-2 text-sm font-medium transition-colors peer-focus-visible:ring-2 sm:px-5">
+										{value === 'monthly' ? 'Monthly' : 'Yearly'}
+										{value === 'annual' && go.annualDiscountPercent > 0 && (
+											<span className="text-xs">Save {go.annualDiscountPercent}%</span>
+										)}
+									</span>
+								</label>
+							))}
+						</fieldset>
+					)}
 
 					{notice && (
 						<p
@@ -486,90 +488,85 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 					)}
 				</div>
 
-				{cards.length === 0 ? (
-					<p className="text-muted-foreground mt-12 text-center text-sm" role="alert">
-						Could not load plans. Reload to try again.
-					</p>
-				) : (
-					<div className="mt-10 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-						{cards.map((card) => {
-							const price = card.prices[interval];
-							const yearly = interval === 'annual';
+				<div className="bg-surface mt-8 grid overflow-hidden rounded-3xl border md:grid-cols-2">
+					{cards.map((card) => {
+						const price = card.prices[interval];
+						const yearly = interval === 'annual';
 
-							return (
-								<article
-									key={card.id}
+						return (
+							<article
+								key={card.id}
+								className={cn(
+									'relative row-span-4 grid min-w-0 grid-rows-subgrid gap-y-5 p-6 lg:p-10',
+									!card.isFree && 'bg-accent-soft/60 border-t md:border-t-0 md:border-l'
+								)}
+							>
+								<svg
+									aria-hidden="true"
+									viewBox="0 0 160 100"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="2"
 									className={cn(
-										'border-border/70 bg-surface/90 row-span-4 grid min-w-0 grid-rows-subgrid gap-y-5 rounded-2xl border p-6',
-										card.highlighted && 'border-accent/40 ring-accent/30 ring-2'
+										'absolute top-0 right-0 w-1/3',
+										card.isFree ? 'text-foreground/20' : 'text-accent-strong/55'
 									)}
 								>
-									<div className="flex flex-wrap items-center justify-between gap-2 self-start">
-										<h2 className="text-xl font-[550] tracking-tight">{card.name}</h2>
-										{card.highlighted && (
-											<span className="bg-accent-soft text-accent-strong rounded-md px-2 py-1 text-xs font-medium">
-												Most popular
+									<path d="M160 24h-46L84 54H46M160 36h-40L90 66H72M126 0l-12 12H80L60 32H26" />
+									<circle cx="42" cy="54" r="4" />
+									<circle cx="68" cy="66" r="4" />
+									<circle cx="22" cy="32" r="4" />
+									{!card.isFree && (
+										<path d="M160 48h-34L96 78h-8m-8 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M76 0 56 20H44m-8 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0" />
+									)}
+								</svg>
+								<h2 className="text-3xl font-[550] tracking-tight">{card.name}</h2>
+								<div>
+									<p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+										<span className="text-5xl font-[550] tracking-[-0.05em]">
+											{(yearly ? card.annualPerMonth : price) ?? '$5'}
+										</span>
+										<span className="text-muted-foreground text-sm">
+											{card.isFree ? 'No credit card required' : 'per month'}
+											{!card.isFree && yearly && `, billed ${price} yearly`}
+										</span>
+									</p>
+									<p className="mt-4">{card.description}</p>
+								</div>
+								<button
+									type="button"
+									className={cn(
+										ctaClass,
+										card.isFree
+											? 'border-foreground/35 hover:bg-foreground/5 border'
+											: 'bg-foreground text-background hover:bg-foreground/90'
+									)}
+									disabled={buttonDisabled(card)}
+									onClick={() => selectPlan(card)}
+								>
+									{buttonLabel(card)}
+								</button>
+								<ul className="space-y-3 pt-2 text-[15px]">
+									{card.features.map((label) => (
+										<li key={label} className="flex gap-2.5">
+											<span className="text-accent-strong shrink-0" aria-hidden="true">
+												✓
 											</span>
-										)}
-									</div>
-									<div>
-										<p className="text-4xl font-[550] tracking-[-0.04em]">
-											{(yearly ? card.annualPerMonth : price) ?? 'Unavailable'}
-										</p>
-										{price && (
-											<p className="text-muted-foreground mt-1 text-sm">
-												{card.isFree ? 'No credit card required' : 'per month'}
-												{!card.isFree && yearly && `, billed ${price} yearly`}
-											</p>
-										)}
-										{card.description && (
-											<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-												{card.description}
-											</p>
-										)}
-									</div>
-									<button
-										type="button"
-										className={cn(
-											ctaClass,
-											card.primaryCta
-												? 'bg-foreground text-background hover:bg-foreground/90'
-												: secondaryCtaClass
-										)}
-										disabled={buttonDisabled(card)}
-										onClick={() => selectPlan(card)}
-									>
-										{buttonLabel(card)}
-									</button>
-									<div className="border-border border-t pt-5 text-sm">
-										{card.previousPlanName && (
-											<p className="mb-3 font-medium">
-												Everything in {card.previousPlanName}
-												{card.features.length ? ', plus:' : ''}
-											</p>
-										)}
-										<ul className="space-y-3">
-											{card.features.map(({ label, href }) => (
-												<li key={label} className="flex gap-2.5">
-													<span className="text-accent-strong shrink-0" aria-hidden="true">
-														✓
-													</span>
-													{href ? (
-														<a className={linkClass} href={href} target="_blank" rel="noopener">
-															{label}
-														</a>
-													) : (
-														<span>{label}</span>
-													)}
-												</li>
-											))}
-										</ul>
-									</div>
-								</article>
-							);
-						})}
-					</div>
-				)}
+											<span>{label}</span>
+										</li>
+									))}
+								</ul>
+							</article>
+						);
+					})}
+				</div>
+				<p className="text-muted-foreground mx-auto mt-5 max-w-2xl text-center text-sm text-balance">
+					Both plans work in the desktop app, browser and terminal. You can also{' '}
+					<a className={linkClass} href="/#open-source">
+						build Sprocket from source
+					</a>{' '}
+					and self-host.
+				</p>
 			</section>
 
 			{packs.length > 0 && (
@@ -583,8 +580,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 						Credit packs
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-						Packs add AI usage to any plan, including Free. Sprocket uses them after your monthly
-						allowance runs out, until each pack expires.
+						Buy AI usage without a subscription on Free, or top up Go. Packs are one-time purchases.
 					</p>
 					<ul className="border-border divide-border mt-6 divide-y border-y" role="list">
 						{packs.map((pack) => (
