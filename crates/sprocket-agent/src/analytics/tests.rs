@@ -198,6 +198,9 @@ fn model_failures_are_reported_only_when_sprocket_is_at_fault() {
             "error decoding response body",
         ))),
         ProviderError::from_provider_body(r#"{"error":{"type":"server_error"}}"#),
+        ProviderError::from_provider_body(
+            r#"{"type":"error","error":{"type":"too_many_requests","code":"no_capacity","headers":{"skip-error-remapping":"true","retry-after":"30"},"message":"The system is currently experiencing high demand and cannot process your request."}}"#,
+        ),
         ProviderError::ProviderResponse(rig::ProviderResponseError::new(
             http::StatusCode::SERVICE_UNAVAILABLE,
             r#"{"error":{"code":"spikonado_at_capacity","message":"We are currently at capacity, please try again later."}}"#,

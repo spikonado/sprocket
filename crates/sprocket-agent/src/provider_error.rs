@@ -319,6 +319,9 @@ fn is_empty_error_event(doc: Option<&Value>) -> bool {
 }
 
 fn classify_by_specific_code(code: &str) -> Option<ProviderErrorKind> {
+    if code.eq_ignore_ascii_case("no_capacity") {
+        return Some(ProviderErrorKind::Unavailable);
+    }
     if crate::chatgpt::usage_limit_message(code).is_some() {
         return Some(ProviderErrorKind::RateLimit);
     }
