@@ -60,6 +60,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 		],
 		creditPacks: []
 	};
+
 	const cards = buildPlanCards(catalog);
 
 	expect(cards.map((card) => card.id)).toEqual(['free', 'go']);
