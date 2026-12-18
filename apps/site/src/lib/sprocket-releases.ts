@@ -1,9 +1,9 @@
-import { name as npmPackageName } from '../../../../npm/sprocket/package.json';
+import { SITE_URL } from './seo';
 
-export const SPROCKET_NPM_COMMAND = `npx ${npmPackageName}`;
+export const SPROCKET_INSTALL_COMMAND = `curl -fsSL ${SITE_URL}/install.sh | sh`;
+export const SPROCKET_POWERSHELL_COMMAND = `irm ${SITE_URL}/install.ps1 | iex`;
 export const SPROCKET_GITHUB_URL = 'https://github.com/spikonado/sprocket';
 export const SPROCKET_RELEASES_LATEST_URL = `${SPROCKET_GITHUB_URL}/releases/latest`;
-export const SPROCKET_NPM_URL = `https://www.npmjs.com/package/${npmPackageName}`;
 
 export type SprocketDesktopPlatform =
 	'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x86_64' | 'linux-arm64';

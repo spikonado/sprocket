@@ -18,12 +18,12 @@ The user names the new version. The previous version is the latest stable releas
 
 Collect every commit in `v<previous>..origin/main`. Read PR bodies when a title doesn't say what users see, or when a PR might break older clients.
 
-Write for users. Merge related PRs into one bullet that describes the change, followed by its PR links. Leave out refactors, dependency updates, CI, docs, tests, and internal chores unless users notice them. Use this layout, and follow the previous release's notes for bullet style and the rest of `Use it now`:
+Write for users. Merge related PRs into one bullet that describes the change, followed by its PR links. Leave out refactors, dependency updates, CI, docs, tests, and internal chores unless users notice them. Use this layout and follow the previous release's bullet style:
 
 ```markdown
 ## Use it now
 
-(install snippet from README.md)
+(Copy README.md's Get started section up to the first subheading, including platform requirements, launch and update commands, and alternatives.)
 
 ## What's changed
 

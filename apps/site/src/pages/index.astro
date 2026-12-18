@@ -6,7 +6,6 @@ import Footer from '@/components/footer.astro';
 import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
 import SprocketDownload from '@/components/sprocket-download';
 import FieldWatch from '@/components/sprocket/field-watch.astro';
-import InstallRow from '@/components/sprocket/install-row.astro';
 import Integrations from '@/components/sprocket/integrations.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
 import ProductHuntBadge from '@/components/sprocket/product-hunt-badge.astro';
@@ -15,7 +14,7 @@ import Suppliers from '@/components/sprocket/suppliers.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
-import { SPROCKET_GITHUB_URL, SPROCKET_NPM_URL } from '@/lib/sprocket-releases';
+import { SPROCKET_GITHUB_URL, SPROCKET_INSTALL_COMMAND, SPROCKET_POWERSHELL_COMMAND } from '@/lib/sprocket-releases';
 import {
 	marketingButtonPrimaryClass,
 	marketingSectionBodyClass,
@@ -23,6 +22,24 @@ import {
 } from '@/styles/marketing';
 
 const release = await fetchLatestSprocketRelease();
+
+const installers = [
+	{
+		id: 'mac-install',
+		os: 'macOS',
+		instructions: 'Run this command in Terminal. The installer picks the right version for Apple Silicon or Intel.',
+		command: SPROCKET_INSTALL_COMMAND,
+		script: '/install.sh'
+	},
+	{
+		id: 'windows-install',
+		os: 'Windows',
+		instructions: 'Open PowerShell on Windows x64 and run this command.',
+		command: SPROCKET_POWERSHELL_COMMAND,
+		script: '/install.ps1',
+		desktop: release.assets.find((asset) => asset.platform === 'win-x64')
+	}
+];
 
 const capabilities = [
 	{
@@ -122,7 +139,7 @@ const softwareLd = {
 	url: `${SITE_URL}/`,
 	description: DEFAULT_DESCRIPTION,
 	downloadUrl: release.htmlUrl,
-	installUrl: SPROCKET_NPM_URL,
+	installUrl: `${SITE_URL}/#download`,
 	codeRepository: SPROCKET_GITHUB_URL,
 	featureList: capabilities.map(({ name, body }) => `${name}: ${body}`),
 	softwareVersion: release.version,
@@ -148,7 +165,7 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 						Design circuit boards and enclosures, write firmware, build apps, websites and games, and animate 3D models.
 					</p>
 					<div class="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8 min-[900px]:justify-start">
-						<SprocketDownload client:load {release} showAlternates={false} className="h-12 px-6 text-[15px] max-sm:hidden" />
+						<SprocketDownload client:load {release} className="h-12 px-6 text-[15px] max-sm:hidden" />
 						<a class:list={[chipClass, 'h-12 px-6 text-[15px]']} href="#demo">
 							<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linejoin="round" d="M5 3 17 10 5 17Z" /></svg>
 							Try live demo
@@ -216,7 +233,9 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 			<p class:list={[marketingSectionBodyClass, 'mx-auto mt-5']}>
 				Use the desktop app, browser or terminal. Bring your own AI API keys and subscriptions, or use a <a class={marketingTextLinkClass} href="/pricing">Sprocket plan</a>.
 			</p>
-			<InstallRow {release} class="mt-8" />
+			<div class="mx-auto mt-8 flex max-w-xl flex-col items-center gap-3">
+				<SprocketDownload client:idle {release} showInstallOptions className="h-12 w-full sm:w-auto" />
+			</div>
 			<p class="mt-6 text-sm text-muted-foreground">
 				<a href="/docs/install" class={linkClass}>Installation guide</a>
 				<span class="mx-2" aria-hidden="true">/</span>
@@ -224,17 +243,22 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 			</p>
 		</section>
 	</main>
-	<dialog id="mac-install" aria-labelledby="mac-install-title" closedby="any" class="m-auto w-[calc(100%-2rem)] max-w-xl overscroll-contain rounded-2xl bg-surface p-6 text-foreground shadow-xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-foreground/40 sm:p-8">
-		<h2 id="mac-install-title" class="text-2xl font-semibold tracking-tight">Install Sprocket on macOS</h2>
-		<p class="mt-3 text-muted-foreground">Run this command in Terminal. The installer picks the right version for Apple Silicon or Intel.</p>
-		<CopyCommand client:load command={`curl -fsSL ${SITE_URL}/install.sh | sh`} className="my-5 sm:text-sm [&>span]:whitespace-normal [&>span]:wrap-anywhere" />
-		<p class="text-muted-foreground">Then launch Sprocket in your browser:</p>
-		<CopyCommand client:load command="~/.local/bin/sprocket --web" className="mt-3 sm:text-sm" />
-		<form method="dialog" class="mt-6 flex items-center justify-between">
-			<a href="/install.sh" class={marketingTextLinkClass} target="_blank">View install script</a>
-			<button class={marketingButtonPrimaryClass}>Close</button>
-		</form>
-	</dialog>
+	{installers.map(({ id, os, instructions, command, script, desktop }) => (
+		<dialog id={id} aria-labelledby={`${id}-title`} closedby="any" class="m-auto w-[calc(100%-2rem)] max-w-xl overscroll-contain rounded-2xl bg-surface p-6 text-foreground shadow-xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-foreground/40 sm:p-8">
+			<h2 id={`${id}-title`} class="text-2xl font-semibold tracking-tight">Install Sprocket on {os}</h2>
+			<p class="mt-3 text-muted-foreground">{instructions}</p>
+			<CopyCommand client:load command={command} className="my-5" />
+			<p class="text-muted-foreground">Then launch Sprocket:</p>
+			<CopyCommand client:load command="sprocket" className="mt-3" />
+			<form method="dialog" class="mt-6 flex items-center justify-between gap-3 text-sm">
+				<div class="flex flex-wrap gap-x-5 gap-y-2">
+					<a href={script} class={marketingTextLinkClass} target="_blank">View install script</a>
+					{desktop && <a href={desktop.url} download={desktop.filename} class={marketingTextLinkClass}>Download desktop app (.exe)</a>}
+				</div>
+				<button class={marketingButtonPrimaryClass}>Close</button>
+			</form>
+		</dialog>
+	))}
 	<Footer />
 </BaseLayout>
 

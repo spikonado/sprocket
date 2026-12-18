@@ -5,8 +5,8 @@ The home page at `/` shows Meridian One, the integrations marquee, the demo app,
 ## Sub-features
 
 - `home-hero` shows the Product Hunt badge, the heading `The best AI agent for building real products.`, the download button, `Try live demo`, and the watch render with its `Exploded` and `Assembled` views.
-- `home-download` offers Terminal instructions on macOS and direct downloads on Windows and Linux.
-- `home-copy` copies `npx usesprocket` in `#download` and flips the button to `Copied`.
+- `home-download` offers Terminal instructions on macOS, PowerShell on Windows, and direct downloads on Linux.
+- `home-copy` copies the CLI command for the visitor's platform in `#download`.
 - `home-demo` loads `/demo/demo.html` in an iframe at `#demo`. Each `Sample threads` link replays a thread live from one chapter with `?thread=<id>&chapter=<chapter>`. Every thread is completed until a replay starts.
 - `home-integrations` pins KiCad, SolidCraft, Blender and Godot above the shuffled integrations marquee.
 - `home-sections` renders `What will you build?`, the project gallery, suppliers, source code, FAQ and `#download`.
@@ -24,8 +24,8 @@ Preconditions:
 
 - **Hero.** Run `agent-browser snapshot -i -u`. It lists `heading "The best AI agent for building real products."`, `link "Find us on Product Hunt"` pointing to `https://www.producthunt.com/products/sprocket-2` with campaign parameters, and `link "Source on GitHub"`. Choose `Assembled` and `Exploded` in turn and check the watch render in each screenshot.
 - **Download, desktop.** Wait for hydration with `agent-browser wait --text "Download for Linux"`, since the headless browser reports Linux. Its `url=` is the latest release's Linux asset. Check the href; clicking downloads a large installer.
-- **Mac install.** At `#download`, choose `Apple Silicon` and `Intel Mac` in turn. Both open the same dialog as `Download for macOS` on a Mac. Copy the curl command, check for `Copied`, then press Escape and check focus returns to the trigger.
-- **Copy command.** Run `agent-browser click $($R 'button "Copy command"')`. The next `snapshot -i` shows `button "Copied"`, which turns back after about 2 seconds.
+- **Copy command.** Choose `Other platforms and CLI`. At `#download`, expect `curl -fsSL https://usesprocket.dev/install.sh | sh` on macOS and Linux. On Windows, expect `irm https://usesprocket.dev/install.ps1 | iex` labeled PowerShell. Click `Copy command` and check that `Copied` appears for about 2 seconds. On mobile, check that the full curl command wraps beside the copy button.
+- **Install dialogs.** At `#download`, choose `Apple Silicon` and `Intel Mac` in turn. Both open the same curl dialog as `Download for macOS` on a Mac. `Windows` and `Download for Windows` show the PowerShell command and a separate `.exe` link. Each dialog shows `sprocket` alone as the launch command. Copy each command and check for `Copied`, then press Escape and check focus returns to the trigger.
 - **Demo.** Choose `Try live demo`. Threads start completed and no chapter is selected. Choose `Route the watch board` to see the watch electronics replay. Choose `Order boards` and wait for the simulated PCBWay approval. Approve advances to the receipt, Stop cancels, and leaving the replay alone continues after nine seconds. Check that `Open full demo` follows the selected chapter and the host page stays put. On iPhone 14 a poster replaces the iframe and each link navigates to `/demo/demo.html?thread=<id>&chapter=<chapter>`.
 - **Fullscreen.** During a replay, choose `Fullscreen` and check that the iframe fills the screen without restarting the replay. Exit with Escape. `Read the pull request` points to #1501.
 - **Integrations and suppliers.** The four design tools stay visible with logos no larger than the marquee logos and do not repeat in the marquee. Hover to pause the marquee. After `Projects`, check that `Source parts across the web` lists four categories and links to `/docs/use/purchases`. On desktop and mobile, check that all 16 suppliers have a recognizable logo beside a readable name.

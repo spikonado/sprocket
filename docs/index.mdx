@@ -9,15 +9,23 @@ It works in a folder on your computer, using your tools and connected accounts.
 
 <Steps>
   <Step title="Install Sprocket">
-    Download and open the desktop app for macOS, Windows, or Linux from the [latest release](https://github.com/spikonado/sprocket/releases/latest).
+    **macOS or Linux (x64 or arm64)**
 
-    Or run the web app with [Node.js](https://nodejs.org/) 20.11 or newer:
+    Linux requires glibc, `curl`, `tar`, and `python3`.
 
     ```sh
-    npx usesprocket --web
+    curl -fsSL https://usesprocket.dev/install.sh | sh
+    sprocket
     ```
 
-    See [Install](/install) for supported platforms and updates.
+    **Windows x64 (PowerShell)**
+
+    ```powershell
+    irm https://usesprocket.dev/install.ps1 | iex
+    sprocket
+    ```
+
+    You can also [install with npm](/install#optional-npm-installation) or download the desktop app from the [latest release](https://github.com/spikonado/sprocket/releases/latest).
 
   </Step>
   <Step title="Sign in">
@@ -47,10 +55,9 @@ It works in a folder on your computer, using your tools and connected accounts.
 
 ## Run a task from your terminal
 
-Run these commands in your project folder:
+[Install the CLI](/install#cli-and-web-app), then run these commands in your project folder:
 
 ```sh
-npm install -g usesprocket
 sprocket login
 sprocket run "Fix the failing tests"
 ```

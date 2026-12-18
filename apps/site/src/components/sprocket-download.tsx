@@ -1,9 +1,12 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import CopyCommand from '@/components/copy-command';
 import { track } from '@/lib/analytics/client';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
 import {
 	detectBrowserDesktopTarget,
 	OS_LABELS,
+	SPROCKET_INSTALL_COMMAND,
+	SPROCKET_POWERSHELL_COMMAND,
 	SPROCKET_RELEASES_LATEST_URL,
 	type DetectedDesktopTarget,
 	type SprocketDesktopAsset,
@@ -15,11 +18,11 @@ import { cn } from '@/utils';
 
 interface Props {
 	release: SprocketRelease;
-	showAlternates: boolean;
+	showInstallOptions?: boolean;
 	className: string;
 }
 
-export default function SprocketDownload({ release, showAlternates, className }: Props) {
+export default function SprocketDownload({ release, showInstallOptions, className }: Props) {
 	const [target, setTarget] = useState<DetectedDesktopTarget | null>(null);
 
 	useEffect(() => {
@@ -34,8 +37,13 @@ export default function SprocketDownload({ release, showAlternates, className }:
 		asset: SprocketDesktopAsset | undefined,
 		content: ReactNode
 	) {
-		const isMac =
-			variant === 'primary' ? target?.osFamily === 'mac' : asset?.platform.startsWith('mac-');
+		const platform = variant === 'primary' ? target?.osFamily : asset?.platform;
+
+		const dialog = platform?.startsWith('mac')
+			? '#mac-install'
+			: platform?.startsWith('win')
+				? '#windows-install'
+				: null;
 
 		const style =
 			variant === 'primary'
@@ -43,7 +51,7 @@ export default function SprocketDownload({ release, showAlternates, className }:
 				: cn(marketingTextLinkClass, 'text-xs');
 
 		function onClick(event: MouseEvent<HTMLElement>) {
-			if (isMac) document.querySelector<HTMLDialogElement>('#mac-install')?.showModal();
+			if (dialog) document.querySelector<HTMLDialogElement>(dialog)?.showModal();
 			track(
 				'sprocket_download_clicked',
 				{
@@ -56,7 +64,7 @@ export default function SprocketDownload({ release, showAlternates, className }:
 			);
 		}
 
-		return isMac ? (
+		return dialog ? (
 			<button type="button" aria-haspopup="dialog" className={style} onClick={onClick}>
 				{content}
 			</button>
@@ -95,8 +103,8 @@ export default function SprocketDownload({ release, showAlternates, className }:
 				</>
 			)}
 
-			{showAlternates && target && alternateAssets.length > 0 && (
-				<p className="text-muted-foreground order-last mt-1 basis-full text-center font-sans text-xs leading-relaxed">
+			{showInstallOptions && target && alternateAssets.length > 0 && (
+				<p className="text-muted-foreground mt-1 text-center font-sans text-xs leading-relaxed">
 					<span className="sr-only">Other platforms: </span>
 					Also{' '}
 					{alternateAssets.map((asset, index) => (
@@ -110,6 +118,23 @@ export default function SprocketDownload({ release, showAlternates, className }:
 						</span>
 					))}
 				</p>
+			)}
+			{showInstallOptions && (
+				<div className="mt-3 w-full sm:w-auto">
+					<p className="text-muted-foreground mb-2 text-sm">
+						{target?.osFamily === 'windows'
+							? 'Install the CLI in PowerShell'
+							: 'Install the CLI on macOS or Linux'}
+					</p>
+					<CopyCommand
+						command={
+							target?.osFamily === 'windows'
+								? SPROCKET_POWERSHELL_COMMAND
+								: SPROCKET_INSTALL_COMMAND
+						}
+						className="border-foreground/12 bg-surface py-1.5 pr-1.5 text-left shadow-[0_10px_28px_-16px_oklch(0.2_0.02_260/0.55)]"
+					/>
+				</div>
 			)}
 		</>
 	);
