@@ -168,20 +168,23 @@ describe('remote MCP servers', () => {
 		expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([]);
 	});
 
-	it('requires sign-in for a catalog server that also answers anonymous requests', async () => {
-		stubVault((url) =>
-			url.pathname === '/.well-known/oauth-protected-resource'
-				? Response.json({ resource: url.origin, authorization_servers: [ISSUER] })
-				: new Response('{}', { status: 200 })
-		);
-		const asUser = initConvexTest().withIdentity({ subject: USER });
+	it.each(['built-in:context-dev', 'built-in:product-hunt'])(
+		'requires sign-in for %s even when it answers anonymous requests',
+		async (integrationId) => {
+			stubVault((url) =>
+				url.pathname === '/.well-known/oauth-protected-resource'
+					? Response.json({ resource: url.origin, authorization_servers: [ISSUER] })
+					: new Response('{}', { status: 200 })
+			);
+			const asUser = initConvexTest().withIdentity({ subject: USER });
 
-		await asUser.action(api.mcpServers.add, { integrationId: 'built-in:context-dev' });
+			await asUser.action(api.mcpServers.add, { integrationId });
 
-		expect(await asUser.query(api.mcpServers.listMine, {})).toMatchObject([
-			{ integrationId: 'built-in:context-dev', status: 'needs_auth' }
-		]);
-	});
+			expect(await asUser.query(api.mcpServers.listMine, {})).toMatchObject([
+				{ integrationId, status: 'needs_auth' }
+			]);
+		}
+	);
 
 	it('preserves shared enablement when removing remote MCP for a hybrid integration', async () => {
 		stubVault();

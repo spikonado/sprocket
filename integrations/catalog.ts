@@ -42,6 +42,7 @@ import planetscale from './planetscale/integration.json' with { type: 'json' };
 import polar from './polar/integration.json' with { type: 'json' };
 import posthog from './posthog/integration.json' with { type: 'json' };
 import postman from './postman/integration.json' with { type: 'json' };
+import productHunt from './product-hunt/integration.json' with { type: 'json' };
 import railway from './railway/integration.json' with { type: 'json' };
 import resend from './resend/integration.json' with { type: 'json' };
 import sanity from './sanity/integration.json' with { type: 'json' };
@@ -121,6 +122,7 @@ export const integrationCatalog = [
 	polar,
 	posthog,
 	postman,
+	productHunt,
 	railway,
 	resend,
 	sanity,
