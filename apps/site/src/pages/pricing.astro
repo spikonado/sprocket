@@ -4,18 +4,17 @@ import Footer from '@/components/footer.astro';
 import PricingPlans from '@/components/pricing-plans';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchPricingCatalog } from '@/lib/pricing/billing';
-import { pricingFaqs } from '@/lib/pricing/catalog';
+import { planLineup, pricingFaqs } from '@/lib/pricing/catalog';
 import { faqSchema, ORGANIZATION_NAME, SITE_URL } from '@/lib/seo';
 
-// Plans live in Convex and change without a site deploy, so each visit renders the current ones.
 export const prerender = false;
 
 const description =
-	'Compare free and paid Sprocket plans, monthly AI usage, file storage and credit packs. You can also use your own AI subscriptions or API keys.';
+	'Compare Sprocket Free and Go. Bring your own AI subscription or API key, get monthly AI usage with Go, or buy one-time credit packs.';
 
 const catalog = await fetchPricingCatalog().catch(() => null);
 
-const freePlan = catalog?.plans.find((plan) => plan.id === 'free');
+const monthly = planLineup(catalog)?.go.prices.monthly;
 
 const productLd = {
 	'@type': 'Product',
@@ -23,9 +22,17 @@ const productLd = {
 	description,
 	brand: { '@type': 'Brand', name: ORGANIZATION_NAME },
 	url: `${SITE_URL}/pricing`,
-	offers: freePlan
-		? [{ '@type': 'Offer', name: `Sprocket ${freePlan.label}`, price: '0', priceCurrency: 'USD' }]
-		: []
+	offers: [
+		{ '@type': 'Offer', name: 'Sprocket Free', price: 0, priceCurrency: 'USD' },
+		...(monthly?.currency === 'USD'
+			? [{
+				'@type': 'Offer',
+				name: 'Sprocket Go (monthly)',
+				price: monthly.amountMinor / 100,
+				priceCurrency: monthly.currency
+			}]
+			: [])
+	]
 };
 ---
 
@@ -34,13 +41,16 @@ const productLd = {
 	description={description}
 	jsonLd={[productLd, faqSchema(pricingFaqs)]}
 >
-	<main id="main" class="atmosphere min-h-svh pt-32 wrap-anywhere sm:pt-40">
-		<article class="wrap-site">
+	<main id="main" class="atmosphere min-h-svh pt-28 wrap-anywhere sm:pt-32">
+		<article class="wrap-site max-w-5xl">
 			<h1
-				class="mb-8 text-center text-5xl leading-none font-[550] tracking-[-0.05em] sm:text-7xl"
+				class="text-center text-5xl leading-none font-[550] tracking-[-0.05em] sm:text-7xl"
 			>
 				Pricing
 			</h1>
+			<p class="mx-auto mt-4 mb-6 max-w-xl text-center text-lg text-balance text-muted-foreground">
+				Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.
+			</p>
 			<PricingPlans client:load {catalog} />
 
 			<div class="mt-20" data-ph-capture-attribute-section="pricing_faq">

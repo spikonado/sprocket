@@ -4,17 +4,12 @@ export type PlanCard = {
 	id: string;
 	name: string;
 	description: string;
-	highlighted: boolean;
-	primaryCta: boolean;
-	previousPlanName: string | null;
-	features: PlanFeature[];
+	features: string[];
 	isFree: boolean;
 	prices: Record<BillingInterval, string | null>;
 	annualPerMonth: string | null;
 	annualDiscountPercent: number;
 };
-
-export type PlanFeature = { label: string; href?: string };
 
 export type CreditPackCard = {
 	productId: string;
@@ -46,42 +41,21 @@ function storageSize(bytes: number): string {
 	return `${Number(size.toFixed(1))} ${units[unit]}`;
 }
 
-function planFeatures(plan: PublicPricingCatalog['plans'][number], isFree: boolean): PlanFeature[] {
-	return [
-		...(plan.monthlyUsageDollars > 0
-			? [{ label: `${usd(plan.monthlyUsageDollars)} of AI usage each month` }]
-			: []),
-		{
-			label: plan.storageBytes
-				? `${storageSize(plan.storageBytes)} of file storage`
-				: 'Unlimited file storage'
-		},
-		{ label: 'Bring your own API keys and subscriptions' },
-		{ label: `${isFree ? 'Limited' : 'Unlimited'} context from the web` },
-		{ label: 'Source code', href: 'https://github.com/spikonado/sprocket' },
-		{ label: 'Self-host anytime' },
-		...plan.features.map((feature) => ({ label: feature.trim() }))
-	].filter(
-		(feature, index, all) =>
-			feature.label && all.findIndex(({ label }) => label === feature.label) === index
-	);
-}
-
 export const pricingFaqs = [
 	{
-		question: 'Are there other limits on AI usage?',
+		question: 'Can I use Free without an API key?',
 		answer:
-			"No. Your plan's monthly AI usage is the only limit, with no session, daily, or weekly caps on top of it. To keep responses reliable, Sprocket switches to backup providers when one goes down. The Free plan doesn't include AI usage, so bring your own API keys and subscriptions or buy a credit pack."
+			'Yes. Connect a supported subscription such as ChatGPT, Claude or Grok, or buy a credit pack. Free does not include a monthly AI allowance.'
 	},
 	{
-		question: 'Which AI models can I use?',
+		question: 'What happens when I use up my Go allowance?',
 		answer:
-			"Sprocket offers a focused set of models that we've assessed as the best value for your time and money, rather than every model available. We review the list with every new model release. To request a model we don't include, email its name and why you think it would be a good fit to aarav@spikonado.com, and we'll look into it."
+			'Sprocket uses any unexpired credits you have next. You can buy more credits, switch to your own provider or wait for your monthly allowance to renew. There are no separate daily or weekly caps on your Sprocket allowance.'
 	},
 	{
-		question: 'How does using my own API keys or subscriptions work?',
+		question: 'Can I use my own provider on Go?',
 		answer:
-			"Add API keys from providers like OpenAI and Anthropic, or connect a supported subscription such as ChatGPT, Claude or Grok. Requests through that provider use its allowance and don't count against your Sprocket AI usage."
+			"Yes. On either plan, requests you send through your own subscription or API key count toward that provider's limits and charges. They don't use your Sprocket allowance or credit packs."
 	},
 	{
 		question: 'What are my payment options?',
@@ -128,32 +102,53 @@ function annualDiscountPercent(monthly: DodoPrice | null, annual: DodoPrice | nu
 	return Math.max(0, Math.round(((yearOfMonthly - annual.amountMinor) / yearOfMonthly) * 100));
 }
 
-export function buildPlanCards(catalog: PublicPricingCatalog): PlanCard[] {
-	const free = formatPrice({ amountMinor: 0, currency: 'USD' });
-	let previous: { name: string; labels: Set<string> } | null = null;
+export function planLineup(catalog: PublicPricingCatalog | null) {
+	const go = catalog?.plans.find((plan) => plan.id === 'go');
+	const free = catalog?.plans.find((plan) => plan.id === 'free');
 
-	return catalog.plans.map((plan) => {
-		const isFree = plan.id === 'free';
-		const { monthly, annual } = plan.prices;
-		const features = planFeatures(plan, isFree);
-		const inherited = previous;
-		previous = { name: plan.label, labels: new Set(features.map(({ label }) => label)) };
+	// An incomplete catalog may describe a different lineup. Never enable checkout from defaults.
+	return free && go ? { free, go } : null;
+}
+
+export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[] {
+	const lineup = planLineup(catalog);
+
+	return (['free', 'go'] as const).map((id) => {
+		const isFree = id === 'free';
+		const plan = lineup?.[id];
+		const { monthly, annual } = plan?.prices ?? { monthly: null, annual: null };
+		const storage = plan?.storageBytes;
+		const usage = plan?.monthlyUsageDollars;
+
+		const features = [
+			usage
+				? `${usd(usage)} of AI usage each month`
+				: isFree
+					? 'Optional one-time AI credit packs'
+					: 'Monthly AI allowance',
+			...(plan
+				? [storage ? `${storageSize(storage)} of file storage` : 'Unlimited file storage']
+				: []),
+			isFree
+				? 'Web search where your provider supports it'
+				: 'Built-in web search and page scraping',
+			...(plan?.features.map((feature) => feature.trim()).filter(Boolean) ?? [])
+		];
 
 		return {
-			id: plan.id,
-			name: plan.label,
-			description: plan.description?.trim() ?? '',
-			highlighted: plan.highlighted,
-			primaryCta: plan.highlighted || isFree,
+			id,
+			name: isFree ? 'Free' : 'Go',
+			description: isFree
+				? 'Use your own AI subscription or API key.'
+				: 'Start building without a separate AI subscription.',
 			isFree,
-			previousPlanName: inherited?.name ?? null,
-			features: inherited ? features.filter(({ label }) => !inherited.labels.has(label)) : features,
+			features: [...new Set(features)],
 			prices: {
-				monthly: isFree ? free : monthly && formatPrice(monthly),
-				annual: isFree ? free : annual && formatPrice(annual)
+				monthly: isFree ? usd(0) : monthly && formatPrice(monthly),
+				annual: isFree ? usd(0) : annual && formatPrice(annual)
 			},
 			annualPerMonth: isFree
-				? free
+				? usd(0)
 				: annual &&
 					formatPrice({
 						amountMinor: Math.round(annual.amountMinor / 12),
