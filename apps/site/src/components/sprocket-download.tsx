@@ -37,13 +37,8 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 		asset: SprocketDesktopAsset | undefined,
 		content: ReactNode
 	) {
-		const platform = variant === 'primary' ? target?.osFamily : asset?.platform;
-
-		const dialog = platform?.startsWith('mac')
-			? '#mac-install'
-			: platform?.startsWith('win')
-				? '#windows-install'
-				: null;
+		const isMac =
+			variant === 'primary' ? target?.osFamily === 'mac' : asset?.platform.startsWith('mac-');
 
 		const style =
 			variant === 'primary'
@@ -51,7 +46,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 				: cn(marketingTextLinkClass, 'text-xs');
 
 		function onClick(event: MouseEvent<HTMLElement>) {
-			if (dialog) document.querySelector<HTMLDialogElement>(dialog)?.showModal();
+			if (isMac) document.querySelector<HTMLDialogElement>('#mac-install')?.showModal();
 			track(
 				'sprocket_download_clicked',
 				{
@@ -64,7 +59,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 			);
 		}
 
-		return dialog ? (
+		return isMac ? (
 			<button type="button" aria-haspopup="dialog" className={style} onClick={onClick}>
 				{content}
 			</button>

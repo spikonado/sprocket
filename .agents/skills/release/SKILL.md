@@ -23,7 +23,7 @@ Write for users. Merge related PRs into one bullet that describes the change, fo
 ```markdown
 ## Use it now
 
-(Copy README.md's Get started section up to the first subheading, including platform requirements, launch and update commands, and alternatives.)
+(Copy README.md's Get started section up to the first subheading.)
 
 ## What's changed
 

@@ -3,6 +3,21 @@ title: Installation
 description: Install and update the Sprocket CLI, web app, or desktop app on macOS, Windows, or Linux.
 ---
 
+## Desktop app
+
+On Windows and Linux, [download the desktop app](https://usesprocket.dev/#download). On macOS, use the [Terminal installer](#cli-and-web-app) below for Apple Silicon or Intel.
+
+| OS      | Architectures | File             |
+| ------- | ------------- | ---------------- |
+| Windows | x64           | `.exe` installer |
+| Linux   | x64, arm64    | `.AppImage`      |
+
+The [latest release](https://github.com/spikonado/sprocket/releases/latest) includes `SHA256SUMS` for checking downloads. Windows SmartScreen may warn you about unsigned builds.
+
+### Updates
+
+The desktop app checks for updates when it starts and every hour after that. It asks before downloading and installing an update, then restarts. On Linux, updates work only when you run the AppImage itself.
+
 ## CLI and web app
 
 `sprocket` opens the desktop app if installed, or your browser otherwise. Use `sprocket --web` to always open the browser. See the [CLI reference](/reference/cli) for commands and options.
@@ -43,27 +58,6 @@ sprocket update
 ```
 
 This updates the CLI and web app on their current channel. It works with both installers and global npm, bun, pnpm, or yarn installs. Use `sprocket update --check` to check without installing.
-
-## Desktop app
-
-Download the installer from the [latest release](https://github.com/spikonado/sprocket/releases/latest).
-
-| OS      | Architectures        | File             |
-| ------- | -------------------- | ---------------- |
-| macOS   | Apple silicon, Intel | `.dmg`           |
-| Windows | x64                  | `.exe` installer |
-| Linux   | x64, arm64           | `.AppImage`      |
-
-Each release also has a `SHA256SUMS` file for checking downloads.
-
-<Warning>
-	Unsigned macOS and Windows builds may need a Gatekeeper or SmartScreen override the first time you
-	open them.
-</Warning>
-
-### Updates
-
-The desktop app checks for updates when it starts and every hour after that. It asks before downloading and installing an update, then restarts. On Linux, updates work only when you run the AppImage itself.
 
 ## Release channels
 

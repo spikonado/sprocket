@@ -32,31 +32,20 @@
 
 ## Get started
 
-**macOS or Linux (x64 or arm64)**
+**Windows and Linux:** [Download the desktop app](https://usesprocket.dev/#download) and open the `.exe` installer or `.AppImage`.
 
-Linux requires glibc, `curl`, `tar`, and `python3`.
+**macOS:** Run this in Terminal on Apple Silicon or Intel:
 
 ```sh
 curl -fsSL https://usesprocket.dev/install.sh | sh
 sprocket
 ```
 
-**Windows x64 (PowerShell)**
-
-```powershell
-irm https://usesprocket.dev/install.ps1 | iex
-sprocket
-```
-
-`sprocket` opens the desktop app if installed, or your browser otherwise. Run `sprocket update` to update the CLI.
-
-If you prefer npm, use `npm install -g usesprocket` with [Node.js](https://nodejs.org/) 20.11 or newer. To try the browser app without installing, run `npx usesprocket --web`.
-
-You can also download the desktop app for macOS, Windows, or Linux from the [latest release](https://github.com/spikonado/sprocket/releases/latest).
+For the [CLI and web app](https://usesprocket.dev/docs/install#cli-and-web-app) on any supported platform, see the installation guide.
 
 ### Run a task from your terminal
 
-From your project folder:
+After installing the CLI, run these commands from your project folder:
 
 ```sh
 sprocket login

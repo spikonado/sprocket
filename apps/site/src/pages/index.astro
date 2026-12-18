@@ -14,7 +14,7 @@ import Suppliers from '@/components/sprocket/suppliers.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
-import { SPROCKET_GITHUB_URL, SPROCKET_INSTALL_COMMAND, SPROCKET_POWERSHELL_COMMAND } from '@/lib/sprocket-releases';
+import { SPROCKET_GITHUB_URL, SPROCKET_INSTALL_COMMAND } from '@/lib/sprocket-releases';
 import {
 	marketingButtonPrimaryClass,
 	marketingSectionBodyClass,
@@ -22,24 +22,6 @@ import {
 } from '@/styles/marketing';
 
 const release = await fetchLatestSprocketRelease();
-
-const installers = [
-	{
-		id: 'mac-install',
-		os: 'macOS',
-		instructions: 'Run this command in Terminal. The installer picks the right version for Apple Silicon or Intel.',
-		command: SPROCKET_INSTALL_COMMAND,
-		script: '/install.sh'
-	},
-	{
-		id: 'windows-install',
-		os: 'Windows',
-		instructions: 'Open PowerShell on Windows x64 and run this command.',
-		command: SPROCKET_POWERSHELL_COMMAND,
-		script: '/install.ps1',
-		desktop: release.assets.find((asset) => asset.platform === 'win-x64')
-	}
-];
 
 const capabilities = [
 	{
@@ -243,22 +225,17 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 			</p>
 		</section>
 	</main>
-	{installers.map(({ id, os, instructions, command, script, desktop }) => (
-		<dialog id={id} aria-labelledby={`${id}-title`} closedby="any" class="m-auto w-[calc(100%-2rem)] max-w-xl overscroll-contain rounded-2xl bg-surface p-6 text-foreground shadow-xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-foreground/40 sm:p-8">
-			<h2 id={`${id}-title`} class="text-2xl font-semibold tracking-tight">Install Sprocket on {os}</h2>
-			<p class="mt-3 text-muted-foreground">{instructions}</p>
-			<CopyCommand client:load command={command} className="my-5" />
-			<p class="text-muted-foreground">Then launch Sprocket:</p>
-			<CopyCommand client:load command="sprocket" className="mt-3" />
-			<form method="dialog" class="mt-6 flex items-center justify-between gap-3 text-sm">
-				<div class="flex flex-wrap gap-x-5 gap-y-2">
-					<a href={script} class={marketingTextLinkClass} target="_blank">View install script</a>
-					{desktop && <a href={desktop.url} download={desktop.filename} class={marketingTextLinkClass}>Download desktop app (.exe)</a>}
-				</div>
-				<button class={marketingButtonPrimaryClass}>Close</button>
-			</form>
-		</dialog>
-	))}
+	<dialog id="mac-install" aria-labelledby="mac-install-title" closedby="any" class="m-auto w-[calc(100%-2rem)] max-w-xl overscroll-contain rounded-2xl bg-surface p-6 text-foreground shadow-xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-foreground/40 sm:p-8">
+		<h2 id="mac-install-title" class="text-2xl font-semibold tracking-tight">Install Sprocket on macOS</h2>
+		<p class="mt-3 text-muted-foreground">Run this command in Terminal. The installer picks the right version for Apple Silicon or Intel.</p>
+		<CopyCommand client:load command={SPROCKET_INSTALL_COMMAND} className="my-5" />
+		<p class="text-muted-foreground">Then launch Sprocket:</p>
+		<CopyCommand client:load command="sprocket" className="mt-3" />
+		<form method="dialog" class="mt-6 flex items-center justify-between gap-3 text-sm">
+			<a href="/install.sh" class={marketingTextLinkClass} target="_blank">View install script</a>
+			<button class={marketingButtonPrimaryClass}>Close</button>
+		</form>
+	</dialog>
 	<Footer />
 </BaseLayout>
 
