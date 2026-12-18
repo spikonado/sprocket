@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   prepare:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.value }}
       channel: ${{ steps.version.outputs.channel }}
@@ -64,7 +64,7 @@ jobs:
             runner: ubuntu-latest
             electron_args: --linux AppImage --x64
           - id: linux-arm64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2604-arm
             electron_args: --linux AppImage --arm64
           - id: darwin-arm64
             runner: blacksmith-6vcpu-macos-latest
