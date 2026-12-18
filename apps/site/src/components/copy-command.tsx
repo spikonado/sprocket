@@ -43,13 +43,11 @@ export default function CopyCommand({
 	return (
 		<div
 			className={cn(
-				'border-border bg-background text-foreground flex min-w-0 items-center gap-2 rounded-xl border px-3 py-3 font-mono text-sm sm:text-[0.95rem]',
+				'border-border bg-background text-foreground flex min-w-0 items-center gap-2 rounded-xl border px-3 py-3 font-mono text-sm',
 				className
 			)}
 		>
-			<span className="scrollbar-thumb-border min-w-0 flex-1 scrollbar-thin scrollbar-track-transparent overflow-x-auto whitespace-nowrap">
-				{command}
-			</span>
+			<span className="min-w-0 flex-1 wrap-anywhere">{command}</span>
 			<button
 				type="button"
 				className="border-border bg-surface text-foreground hover:bg-accent-soft focus-visible:ring-ring/50 inline-flex shrink-0 items-center justify-center rounded-lg border p-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"

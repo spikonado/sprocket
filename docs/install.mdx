@@ -1,26 +1,18 @@
 ---
 title: Installation
-description: Install Sprocket on macOS, Windows, or Linux. Download the desktop app or use the usesprocket npm package for the CLI and browser app.
+description: Install and update the Sprocket CLI, web app, or desktop app on macOS, Windows, or Linux.
 ---
-
-Install the desktop app or the `usesprocket` npm package for terminal and browser access. Both run the agent on your computer.
 
 ## Desktop app
 
-Download the installer from the [latest release](https://github.com/spikonado/sprocket/releases/latest).
+On Windows and Linux, [download the desktop app](https://usesprocket.dev/#download). On macOS, use the [Terminal installer](#cli-and-web-app) below for Apple Silicon or Intel.
 
-| OS      | Architectures        | File             |
-| ------- | -------------------- | ---------------- |
-| macOS   | Apple silicon, Intel | `.dmg`           |
-| Windows | x64                  | `.exe` installer |
-| Linux   | x64, arm64           | `.AppImage`      |
+| OS      | Architectures | File             |
+| ------- | ------------- | ---------------- |
+| Windows | x64           | `.exe` installer |
+| Linux   | x64, arm64    | `.AppImage`      |
 
-Each release also has a `SHA256SUMS` file for checking downloads.
-
-<Warning>
-	Unsigned macOS and Windows builds may need a Gatekeeper or SmartScreen override the first time you
-	open them.
-</Warning>
+The [latest release](https://github.com/spikonado/sprocket/releases/latest) includes `SHA256SUMS` for checking downloads. Windows SmartScreen may warn you about unsigned builds.
 
 ### Updates
 
@@ -28,37 +20,50 @@ The desktop app checks for updates when it starts and every hour after that. It 
 
 ## CLI and web app
 
-The `usesprocket` npm package has the `sprocket` CLI and the web app. It needs Node.js 20.11 or newer.
+`sprocket` opens the desktop app if installed, or your browser otherwise. Use `sprocket --web` to always open the browser. See the [CLI reference](/reference/cli) for commands and options.
 
-Run it once without installing:
+### macOS or Linux (x64 or arm64)
+
+Linux requires glibc, `curl`, `tar`, and `python3`.
 
 ```sh
-npx usesprocket
+curl -fsSL https://usesprocket.dev/install.sh | sh
+sprocket
 ```
 
-Or install it globally:
+If your shell can't find `sprocket`, follow the installer's instructions to add `~/.local/bin` to your `PATH`.
+
+### Windows x64 (PowerShell)
+
+```powershell
+irm https://usesprocket.dev/install.ps1 | iex
+sprocket
+```
+
+### Optional npm installation
+
+If you prefer npm, install [Node.js](https://nodejs.org/) 20.11 or newer, then run:
 
 ```sh
 npm install -g usesprocket
+sprocket
 ```
 
-The package supports Linux x64 and arm64 with glibc, macOS on Apple silicon and Intel, and Windows x64. It doesn't support musl Linux or Windows on Arm.
+To run once without a global install, use `npx usesprocket`. The CLI doesn't support musl Linux or Windows on Arm.
 
-`sprocket` opens the desktop app if installed, or your browser otherwise. Use `sprocket --web` to always open the browser. See the [CLI reference](/reference/cli) for commands and options.
-
-### Updates
+### CLI updates
 
 ```sh
 sprocket update
 ```
 
-This updates a global npm, bun, pnpm, or yarn install on its current channel. Use `sprocket update --check` to check without installing.
+This updates the CLI and web app on their current channel. It works with both installers and global npm, bun, pnpm, or yarn installs. Use `sprocket update --check` to check without installing.
 
 ## Release channels
 
 | Channel | What it is                             | CLI                                 | Desktop app                                                             |
 | ------- | -------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| Stable  | Tagged releases                        | `npm install -g usesprocket`        | [Latest release](https://github.com/spikonado/sprocket/releases/latest) |
+| Stable  | Tagged releases                        | [Install the CLI](#cli-and-web-app) | [Latest release](https://github.com/spikonado/sprocket/releases/latest) |
 | Canary  | Prereleases before a stable release    | `npm install -g usesprocket@canary` | [Prereleases](https://github.com/spikonado/sprocket/releases)           |
 | Dev     | Builds of `main` after its checks pass | `npm install -g usesprocket@dev`    | Not available                                                           |
 

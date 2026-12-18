@@ -11,6 +11,14 @@
 	},
 	"headers": [
 		{
+			"source": "/install.ps1",
+			"headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }]
+		},
+		{
+			"source": "/install.sh",
+			"headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }]
+		},
+		{
 			"source": "/demo/kicanvas/(.*)",
 			"headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }]
 		}

@@ -1,11 +1,15 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import CopyCommand from '@/components/copy-command';
 import { track } from '@/lib/analytics/client';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
 import {
 	detectBrowserDesktopTarget,
 	OS_LABELS,
+	SPROCKET_INSTALL_COMMAND,
+	SPROCKET_POWERSHELL_COMMAND,
 	SPROCKET_RELEASES_LATEST_URL,
 	type DetectedDesktopTarget,
+	type SprocketDesktopAsset,
 	type SprocketOsFamily,
 	type SprocketRelease
 } from '@/lib/sprocket-releases';
@@ -14,11 +18,11 @@ import { cn } from '@/utils';
 
 interface Props {
 	release: SprocketRelease;
-	showAlternates: boolean;
+	showInstallOptions?: boolean;
 	className: string;
 }
 
-export default function SprocketDownload({ release, showAlternates, className }: Props) {
+export default function SprocketDownload({ release, showInstallOptions, className }: Props) {
 	const [target, setTarget] = useState<DetectedDesktopTarget | null>(null);
 
 	useEffect(() => {
@@ -28,43 +32,74 @@ export default function SprocketDownload({ release, showAlternates, className }:
 	const primaryAsset = release.assets.find((asset) => asset.platform === target?.platform);
 	const alternateAssets = release.assets.filter((asset) => asset.platform !== target?.platform);
 
-	function trackDownload(
-		event: MouseEvent<HTMLAnchorElement>,
-		download: Pick<AnalyticsEvents['sprocket_download_clicked'], 'variant' | 'platform'>
+	function downloadControl(
+		variant: AnalyticsEvents['sprocket_download_clicked']['variant'],
+		asset: SprocketDesktopAsset | undefined,
+		content: ReactNode
 	) {
-		track(
-			'sprocket_download_clicked',
-			{ ...download, os: target?.osFamily ?? 'unknown', release_tag: release.tagName },
-			event.currentTarget
+		const isMac =
+			variant === 'primary' ? target?.osFamily === 'mac' : asset?.platform.startsWith('mac-');
+
+		const style =
+			variant === 'primary'
+				? cn(marketingButtonSecondaryClass, 'gap-3', className)
+				: cn(marketingTextLinkClass, 'text-xs');
+
+		function onClick(event: MouseEvent<HTMLElement>) {
+			if (isMac) document.querySelector<HTMLDialogElement>('#mac-install')?.showModal();
+			track(
+				'sprocket_download_clicked',
+				{
+					variant,
+					platform: asset?.platform,
+					os: target?.osFamily ?? 'unknown',
+					release_tag: release.tagName
+				},
+				event.currentTarget
+			);
+		}
+
+		return isMac ? (
+			<button type="button" aria-haspopup="dialog" className={style} onClick={onClick}>
+				{content}
+			</button>
+		) : (
+			<a
+				href={asset?.url ?? SPROCKET_RELEASES_LATEST_URL}
+				className={style}
+				download={asset?.filename}
+				onClick={onClick}
+			>
+				{content}
+			</a>
 		);
 	}
 
 	return (
 		<>
-			<a
-				href={primaryAsset?.url ?? SPROCKET_RELEASES_LATEST_URL}
-				className={cn(marketingButtonSecondaryClass, 'gap-3', className)}
-				download={primaryAsset?.filename}
-				onClick={(event) =>
-					trackDownload(event, { variant: 'primary', platform: primaryAsset?.platform })
-				}
-			>
-				{target?.osFamily ? (
-					<OsIcon family={target.osFamily} />
-				) : (
-					<span className="inline-flex items-center gap-1.5" aria-hidden="true">
-						<OsIcon family="mac" />
-						<OsIcon family="windows" />
-						<OsIcon family="linux" />
+			{downloadControl(
+				'primary',
+				primaryAsset,
+				<>
+					{target?.osFamily ? (
+						<OsIcon family={target.osFamily} />
+					) : (
+						<span className="inline-flex items-center gap-1.5" aria-hidden="true">
+							<OsIcon family="mac" />
+							<OsIcon family="windows" />
+							<OsIcon family="linux" />
+						</span>
+					)}
+					<span>
+						{target?.osFamily
+							? `Download for ${OS_LABELS[target.osFamily]}`
+							: 'Download desktop app'}
 					</span>
-				)}
-				<span>
-					{target?.osFamily ? `Download for ${OS_LABELS[target.osFamily]}` : 'Download desktop app'}
-				</span>
-			</a>
+				</>
+			)}
 
-			{showAlternates && target && alternateAssets.length > 0 && (
-				<p className="text-muted-foreground order-last mt-1 basis-full text-center font-sans text-xs leading-relaxed">
+			{showInstallOptions && target && alternateAssets.length > 0 && (
+				<p className="text-muted-foreground mt-1 text-center font-sans text-xs leading-relaxed">
 					<span className="sr-only">Other platforms: </span>
 					Also{' '}
 					{alternateAssets.map((asset, index) => (
@@ -74,19 +109,27 @@ export default function SprocketDownload({ release, showAlternates, className }:
 									·
 								</span>
 							)}
-							<a
-								href={asset.url}
-								className={cn(marketingTextLinkClass, 'text-xs')}
-								download={asset.filename}
-								onClick={(event) =>
-									trackDownload(event, { variant: 'alternate', platform: asset.platform })
-								}
-							>
-								{asset.shortLabel}
-							</a>
+							{downloadControl('alternate', asset, asset.shortLabel)}
 						</span>
 					))}
 				</p>
+			)}
+			{showInstallOptions && (
+				<div className="mt-3 w-full sm:w-auto">
+					<p className="text-muted-foreground mb-2 text-sm">
+						{target?.osFamily === 'windows'
+							? 'Install the CLI in PowerShell'
+							: 'Install the CLI on macOS or Linux'}
+					</p>
+					<CopyCommand
+						command={
+							target?.osFamily === 'windows'
+								? SPROCKET_POWERSHELL_COMMAND
+								: SPROCKET_INSTALL_COMMAND
+						}
+						className="border-foreground/12 bg-surface py-1.5 pr-1.5 text-left shadow-[0_10px_28px_-16px_oklch(0.2_0.02_260/0.55)]"
+					/>
+				</div>
 			)}
 		</>
 	);

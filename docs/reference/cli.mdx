@@ -3,7 +3,7 @@ title: CLI reference
 description: Commands and options for opening Sprocket, running agent tasks, signing in, starting the server, and updating. Includes exit codes.
 ---
 
-The `sprocket` CLI opens the app or runs AI agent tasks from your terminal. Install it with `npm install -g usesprocket`. Run `sprocket --help` or `sprocket <command> --help` to list commands and options.
+The [`sprocket` CLI](/install#cli-and-web-app) opens the app or runs AI agent tasks from your terminal. Run `sprocket --help` or `sprocket <command> --help` to list commands and options.
 
 ## Open Sprocket
 
@@ -99,4 +99,4 @@ The server only accepts connections from this machine, whatever `--host` is. For
 sprocket update [--check]
 ```
 
-Updates a global npm, bun, pnpm, or yarn install on its current [release channel](/install#release-channels). `--check` reports whether an update is available without installing it. `sprocket upgrade` does the same thing.
+Updates the CLI on its current [release channel](/install#release-channels). It works with the shell and PowerShell installers and global npm, bun, pnpm, or yarn installs. `--check` reports whether an update is available without installing it. `sprocket upgrade` does the same thing.
