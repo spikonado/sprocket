@@ -36,6 +36,7 @@ export default function SprocketDownload({ release, showAlternates, className }:
 	) {
 		const isMac =
 			variant === 'primary' ? target?.osFamily === 'mac' : asset?.platform.startsWith('mac-');
+
 		const style =
 			variant === 'primary'
 				? cn(marketingButtonSecondaryClass, 'gap-3', className)
