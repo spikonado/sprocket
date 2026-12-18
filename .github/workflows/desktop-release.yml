@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:
       version: ${{ steps.version.outputs.value }}
       channel: ${{ steps.version.outputs.channel }}
