@@ -1,5 +1,6 @@
 ---
 import githubLogo from '@/assets/github_logo.svg';
+import CopyCommand from '@/components/copy-command';
 import Faq from '@/components/faq.astro';
 import Footer from '@/components/footer.astro';
 import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
@@ -223,6 +224,17 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 			</p>
 		</section>
 	</main>
+	<dialog id="mac-install" aria-labelledby="mac-install-title" closedby="any" class="m-auto w-[calc(100%-2rem)] max-w-xl overscroll-contain rounded-2xl bg-surface p-6 text-foreground shadow-xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-foreground/40 sm:p-8">
+		<h2 id="mac-install-title" class="text-2xl font-semibold tracking-tight">Install Sprocket on macOS</h2>
+		<p class="mt-3 text-muted-foreground">Run this command in Terminal. The installer picks the right version for Apple Silicon or Intel.</p>
+		<CopyCommand client:load command={`curl -fsSL ${SITE_URL}/install.sh | sh`} className="my-5 sm:text-sm [&>span]:whitespace-normal [&>span]:wrap-anywhere" />
+		<p class="text-muted-foreground">Then launch Sprocket in your browser:</p>
+		<CopyCommand client:load command="~/.local/bin/sprocket --web" className="mt-3 sm:text-sm" />
+		<form method="dialog" class="mt-6 flex items-center justify-between">
+			<a href="/install.sh" class={marketingTextLinkClass} target="_blank">View install script</a>
+			<button class={marketingButtonPrimaryClass}>Close</button>
+		</form>
+	</dialog>
 	<Footer />
 </BaseLayout>
 

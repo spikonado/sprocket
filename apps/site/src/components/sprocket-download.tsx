@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { track } from '@/lib/analytics/client';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
 import {
@@ -6,6 +6,7 @@ import {
 	OS_LABELS,
 	SPROCKET_RELEASES_LATEST_URL,
 	type DetectedDesktopTarget,
+	type SprocketDesktopAsset,
 	type SprocketOsFamily,
 	type SprocketRelease
 } from '@/lib/sprocket-releases';
@@ -28,40 +29,70 @@ export default function SprocketDownload({ release, showAlternates, className }:
 	const primaryAsset = release.assets.find((asset) => asset.platform === target?.platform);
 	const alternateAssets = release.assets.filter((asset) => asset.platform !== target?.platform);
 
-	function trackDownload(
-		event: MouseEvent<HTMLAnchorElement>,
-		download: Pick<AnalyticsEvents['sprocket_download_clicked'], 'variant' | 'platform'>
+	function downloadControl(
+		variant: AnalyticsEvents['sprocket_download_clicked']['variant'],
+		asset: SprocketDesktopAsset | undefined,
+		content: ReactNode
 	) {
-		track(
-			'sprocket_download_clicked',
-			{ ...download, os: target?.osFamily ?? 'unknown', release_tag: release.tagName },
-			event.currentTarget
+		const isMac =
+			variant === 'primary' ? target?.osFamily === 'mac' : asset?.platform.startsWith('mac-');
+		const style =
+			variant === 'primary'
+				? cn(marketingButtonSecondaryClass, 'gap-3', className)
+				: cn(marketingTextLinkClass, 'text-xs');
+
+		function onClick(event: MouseEvent<HTMLElement>) {
+			if (isMac) document.querySelector<HTMLDialogElement>('#mac-install')?.showModal();
+			track(
+				'sprocket_download_clicked',
+				{
+					variant,
+					platform: asset?.platform,
+					os: target?.osFamily ?? 'unknown',
+					release_tag: release.tagName
+				},
+				event.currentTarget
+			);
+		}
+
+		return isMac ? (
+			<button type="button" aria-haspopup="dialog" className={style} onClick={onClick}>
+				{content}
+			</button>
+		) : (
+			<a
+				href={asset?.url ?? SPROCKET_RELEASES_LATEST_URL}
+				className={style}
+				download={asset?.filename}
+				onClick={onClick}
+			>
+				{content}
+			</a>
 		);
 	}
 
 	return (
 		<>
-			<a
-				href={primaryAsset?.url ?? SPROCKET_RELEASES_LATEST_URL}
-				className={cn(marketingButtonSecondaryClass, 'gap-3', className)}
-				download={primaryAsset?.filename}
-				onClick={(event) =>
-					trackDownload(event, { variant: 'primary', platform: primaryAsset?.platform })
-				}
-			>
-				{target?.osFamily ? (
-					<OsIcon family={target.osFamily} />
-				) : (
-					<span className="inline-flex items-center gap-1.5" aria-hidden="true">
-						<OsIcon family="mac" />
-						<OsIcon family="windows" />
-						<OsIcon family="linux" />
+			{downloadControl(
+				'primary',
+				primaryAsset,
+				<>
+					{target?.osFamily ? (
+						<OsIcon family={target.osFamily} />
+					) : (
+						<span className="inline-flex items-center gap-1.5" aria-hidden="true">
+							<OsIcon family="mac" />
+							<OsIcon family="windows" />
+							<OsIcon family="linux" />
+						</span>
+					)}
+					<span>
+						{target?.osFamily
+							? `Download for ${OS_LABELS[target.osFamily]}`
+							: 'Download desktop app'}
 					</span>
-				)}
-				<span>
-					{target?.osFamily ? `Download for ${OS_LABELS[target.osFamily]}` : 'Download desktop app'}
-				</span>
-			</a>
+				</>
+			)}
 
 			{showAlternates && target && alternateAssets.length > 0 && (
 				<p className="text-muted-foreground order-last mt-1 basis-full text-center font-sans text-xs leading-relaxed">
@@ -74,16 +105,7 @@ export default function SprocketDownload({ release, showAlternates, className }:
 									·
 								</span>
 							)}
-							<a
-								href={asset.url}
-								className={cn(marketingTextLinkClass, 'text-xs')}
-								download={asset.filename}
-								onClick={(event) =>
-									trackDownload(event, { variant: 'alternate', platform: asset.platform })
-								}
-							>
-								{asset.shortLabel}
-							</a>
+							{downloadControl('alternate', asset, asset.shortLabel)}
 						</span>
 					))}
 				</p>
