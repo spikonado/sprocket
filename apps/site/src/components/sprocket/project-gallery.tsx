@@ -4,38 +4,35 @@ import './project-gallery.css';
 
 function ProjectPreview({ project, playing }: { project: Project; playing: boolean }) {
 	const [index, setIndex] = useState(0);
-	const video = useRef<HTMLVideoElement>(null);
+	const videoRef = useRef<HTMLVideoElement>(null);
 	const { views, name } = project;
-	const { image, label, motion } = views[index];
+	const { image, label, motion, video } = views[index];
 
 	useEffect(() => {
-		const player = video.current;
+		const player = videoRef.current;
 
 		if (!player) return;
 
 		if (playing) void player.play().catch(() => {});
 		else player.pause();
-	}, [playing]);
+	}, [playing, video]);
 
 	const next = () => setIndex((current) => (current + 1) % views.length);
 
-	if (project.video) {
-		return (
-			<video
-				ref={video}
-				aria-label={`${name}: ${label}`}
-				className="aspect-square w-full rounded-2xl object-cover"
-				src={project.video}
-				poster={image.src}
-				muted
-				loop
-				playsInline
-				preload="none"
-			/>
-		);
-	}
-
-	const preview = (
+	const preview = video ? (
+		<video
+			ref={videoRef}
+			aria-label={`${name}: ${label}`}
+			className="size-full object-cover"
+			src={video}
+			poster={image.src}
+			muted
+			loop={views.length === 1}
+			onEnded={next}
+			playsInline
+			preload="none"
+		/>
+	) : (
 		<img
 			src={image.src}
 			alt={`${name}: ${label}`}
@@ -118,7 +115,7 @@ export default function ProjectGallery() {
 		<>
 			<div className="flex flex-wrap items-center justify-between gap-5">
 				<h2 id="projects-heading" className="section-title">
-					Designed with Sprocket
+					Created with the help of Sprocket
 				</h2>
 				<div className="flex gap-2">
 					<button

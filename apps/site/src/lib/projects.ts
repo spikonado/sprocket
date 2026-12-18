@@ -9,6 +9,10 @@ import controller from '@/assets/robot-controller.webp';
 import lidar from '@/assets/robot-lidar.webp';
 import wheels from '@/assets/robot-mobility.webp';
 import power from '@/assets/robot-power.webp';
+import chassis from '@/assets/soccer-chassis.webp';
+import match from '@/assets/soccer.mp4';
+import soccer from '@/assets/soccer.webp';
+import uecg from '@/assets/uecg.webp';
 import inside from '@/assets/watch-inside.webp';
 import mainboard from '@/assets/watch-mainboard.webp';
 import routing from '@/assets/watch-routing.webp';
@@ -16,14 +20,14 @@ import watch from '@/assets/watch-studio.webp';
 
 const amronos = { name: '@amronos', href: 'https://github.com/Amronos' };
 const daksh = { name: '@kermitsgonnakermicide', href: 'https://github.com/kermitsgonnakermicide' };
+const ishaan = { name: '@TTF-fog', href: 'https://github.com/TTF-fog' };
 
 export type Project = {
 	name: string;
 	description: string;
 	creator: { name: string; href: string };
 	href?: string;
-	video?: string;
-	views: { image: ImageMetadata; label: string; motion?: 'inspect' | 'traces' }[];
+	views: { image: ImageMetadata; label: string; video?: string; motion?: 'inspect' | 'traces' }[];
 };
 
 export const projects: Project[] = [
@@ -38,6 +42,23 @@ export const projects: Project[] = [
 			{ image: power, label: 'Battery tray' },
 			{ image: controller, label: 'Controller' },
 			{ image: wheels, label: 'Drivetrain' }
+		]
+	},
+	{
+		name: 'uECG',
+		description:
+			'A tiny board that sends ECG readings wirelessly. It measures just 18.92 × 18.60 mm.',
+		creator: ishaan,
+		href: `${ishaan.href}/uECG`,
+		views: [{ image: uecg, label: 'Wireless ECG board' }]
+	},
+	{
+		name: 'CyberKickers soccer robot',
+		description: 'Four omni wheels let the robot move sideways while it faces the ball.',
+		creator: { name: '@cyberkickers', href: 'https://www.instagram.com/cyberkickers/' },
+		views: [
+			{ image: soccer, video: match, label: 'On the field' },
+			{ image: chassis, label: 'Four-wheel chassis' }
 		]
 	},
 	{
@@ -58,8 +79,7 @@ export const projects: Project[] = [
 			'A desktop simulator for testing Python robot controllers on RoboCupJunior Rescue Line courses.',
 		creator: daksh,
 		href: `${daksh.href}/rcj-line-sim`,
-		video: simulation,
-		views: [{ image: course, label: 'Simulated course' }]
+		views: [{ image: course, video: simulation, label: 'Simulated course' }]
 	},
 	{
 		name: 'RP2350 dev board',
