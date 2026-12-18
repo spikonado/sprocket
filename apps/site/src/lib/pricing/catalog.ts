@@ -102,17 +102,38 @@ function annualDiscountPercent(monthly: DodoPrice | null, annual: DodoPrice | nu
 	return Math.max(0, Math.round(((yearOfMonthly - annual.amountMinor) / yearOfMonthly) * 100));
 }
 
-export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[] {
+export function planLineup(catalog: PublicPricingCatalog | null) {
 	const go = catalog?.plans.find((plan) => plan.id === 'go');
 	const free = catalog?.plans.find((plan) => plan.id === 'free');
 
+	// An incomplete catalog may describe a different lineup. Never enable checkout from defaults.
+	return free && go ? { free, go } : null;
+}
+
+export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[] {
+	const lineup = planLineup(catalog);
+
 	return (['free', 'go'] as const).map((id) => {
 		const isFree = id === 'free';
-		// An incomplete catalog may describe a different lineup. Never enable checkout from defaults.
-		const plan = free && go ? (isFree ? free : go) : null;
+		const plan = lineup?.[id];
 		const { monthly, annual } = plan?.prices ?? { monthly: null, annual: null };
 		const storage = plan?.storageBytes;
 		const usage = plan?.monthlyUsageDollars;
+
+		const features = [
+			usage
+				? `${usd(usage)} of AI usage each month`
+				: isFree
+					? 'Optional one-time AI credit packs'
+					: 'Monthly AI allowance',
+			...(plan
+				? [storage ? `${storageSize(storage)} of file storage` : 'Unlimited file storage']
+				: []),
+			isFree
+				? 'Web search where your provider supports it'
+				: 'Built-in web search and page scraping',
+			...(plan?.features.map((feature) => feature.trim()).filter(Boolean) ?? [])
+		];
 
 		return {
 			id,
@@ -121,20 +142,7 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 				? 'Use your own AI subscription or API key.'
 				: 'Start building without a separate AI subscription.',
 			isFree,
-			features: [
-				usage
-					? `${usd(usage)} of AI usage each month`
-					: isFree
-						? 'Optional one-time AI credit packs'
-						: 'Monthly AI allowance',
-				...(plan
-					? [storage ? `${storageSize(storage)} of file storage` : 'Unlimited file storage']
-					: []),
-				isFree
-					? 'Web search where your provider supports it'
-					: 'Built-in web search and page scraping',
-				...(plan?.features.map((feature) => feature.trim()).filter(Boolean) ?? [])
-			],
+			features: [...new Set(features)],
 			prices: {
 				monthly: isFree ? usd(0) : monthly && formatPrice(monthly),
 				annual: isFree ? usd(0) : annual && formatPrice(annual)

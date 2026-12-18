@@ -4,7 +4,7 @@ import Footer from '@/components/footer.astro';
 import PricingPlans from '@/components/pricing-plans';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchPricingCatalog } from '@/lib/pricing/billing';
-import { pricingFaqs } from '@/lib/pricing/catalog';
+import { planLineup, pricingFaqs } from '@/lib/pricing/catalog';
 import { faqSchema, ORGANIZATION_NAME, SITE_URL } from '@/lib/seo';
 
 export const prerender = false;
@@ -14,7 +14,7 @@ const description =
 
 const catalog = await fetchPricingCatalog().catch(() => null);
 
-const monthly = catalog?.plans.find((plan) => plan.id === 'go')?.prices.monthly;
+const monthly = planLineup(catalog)?.go.prices.monthly;
 
 const productLd = {
 	'@type': 'Product',

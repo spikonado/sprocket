@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildCreditPackCards, buildPlanCards, formatPrice } from './catalog';
+import { buildCreditPackCards, buildPlanCards, formatPrice, planLineup } from './catalog';
 
 function usdPrice(amountMinor: number) {
 	return {
@@ -22,14 +22,14 @@ describe('formatPrice', () => {
 });
 
 test('compares Free and Go even when the catalog also contains older tiers', () => {
-	const cards = buildPlanCards({
+	const catalog = {
 		plans: [
 			{
 				id: 'free',
 				label: 'Free',
 				monthlyUsageDollars: 0,
 				description: null,
-				features: [],
+				features: [' 1 GB of file storage '],
 				storageBytes: 1024 ** 3,
 				displayOrder: 0,
 				highlighted: false,
@@ -59,12 +59,13 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 			}
 		],
 		creditPacks: []
-	});
+	};
+	const cards = buildPlanCards(catalog);
 
 	expect(cards.map((card) => card.id)).toEqual(['free', 'go']);
 	const [free, go] = cards;
 	expect(free.prices).toEqual({ monthly: '$0', annual: '$0' });
-	expect(free.features).toContain('1 GB of file storage');
+	expect(free.features.filter((label) => label === '1 GB of file storage')).toHaveLength(1);
 	expect(go).toMatchObject({
 		prices: { monthly: '$5', annual: '$50' },
 		annualPerMonth: '$4.17',
@@ -72,6 +73,10 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 	});
 	expect(go.features).toContain('$2.50 of AI usage each month');
 	expect(go.features).toContain('1.5 TB of file storage');
+
+	const missingFree = { ...catalog, plans: catalog.plans.slice(1) };
+	expect(planLineup(missingFree)).toBeNull();
+	expect(buildPlanCards(missingFree)[1].prices).toEqual({ monthly: null, annual: null });
 });
 
 test('buildCreditPackCards lists only packs with a synced price', () => {
