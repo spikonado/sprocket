@@ -1,0 +1,46 @@
+---
+import { Font } from 'astro:assets';
+import logo from '@/assets/logo.svg';
+import '@/styles/global.css';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex,nofollow" />
+		<meta name="referrer" content="same-origin" />
+		<title>Signed in | Sprocket</title>
+		<Font cssVariable="--font-geist-sans" />
+	</head>
+	<body>
+		<main class="atmosphere grid min-h-dvh place-content-center justify-items-center px-6 text-center">
+			<img src={logo.src} width="56" height="56" alt="Sprocket" />
+			<h1 class="mt-5 text-3xl font-semibold tracking-tight">You're signed in</h1>
+			<p class="mt-2 text-muted-foreground">Return to Sprocket. You can close this tab.</p>
+			<p id="file-notice" hidden class="mt-6 max-w-md text-sm">
+				Your session is stored unencrypted in a private file for this Sprocket profile.
+				To require the operating system keyring, run <code>sprocket logout</code>, then <code>sprocket login --credential-store keyring</code>.
+			</p>
+		</main>
+		<script>
+			import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
+			import { acquisitionCookie, allowsAcquisition } from '@/lib/analytics/acquisition';
+
+			// Deliberately no analytics, replay or third-party scripts on this page.
+			const fragment = location.hash.slice(1);
+
+			history.replaceState(null, '', location.pathname);
+
+			if (fragment.endsWith(':file')) document.getElementById('file-notice')?.removeAttribute('hidden');
+
+			if (PUBLIC_POSTHOG_KEY?.trim() && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(document.referrer) &&
+				allowsAcquisition() && document.cookie.split('; ').some(c => c.startsWith(`${acquisitionCookie}=`))) {
+				void fetch('/api/acquisition', {
+					method: 'POST', keepalive: true, body: fragment.replace(/:file$/, '')
+				}).catch(() => {});
+			}
+		</script>
+	</body>
+</html>

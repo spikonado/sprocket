@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
+import { posthog } from '@convex/lib/analytics';
 import { chargeUsage, gatewayQuotaStatus } from '@convex/lib/quota';
 import { MODEL_USAGE_UNITS_PER_DOLLAR, RENEWAL_GRACE_MS } from '@convex/lib/tiers';
 import { initConvexTest, insertUser, seedTiers, type ConvexTestInstance } from './test.setup';
@@ -38,7 +39,10 @@ function readTier(t: ConvexTestInstance, userId: string, now = Date.now()) {
 
 describe('subscription and usage backend', () => {
 	beforeEach(() => vi.useFakeTimers());
-	afterEach(() => vi.useRealTimers());
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
 
 	it('blocks a zero monthly allowance at zero usage and permits a positive allowance', async () => {
 		const t = initConvexTest();
@@ -242,5 +246,53 @@ describe('subscription and usage backend', () => {
 
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({ subject: userId });
+	});
+
+	it('attributes only a new signup, once, even when the browser returns first or retries', async () => {
+		const t = initConvexTest();
+		const capture = vi.spyOn(posthog, 'capture');
+		const token = crypto.randomUUID();
+		const acquisitionId = crypto.randomUUID();
+		const signup = { token, expectedSubject: 'alice', client: 'desktop' as const };
+		const alice = t.withIdentity({ subject: 'alice', email: 'alice@example.com' });
+		const bob = t.withIdentity({ subject: 'bob', email: 'bob@example.com' });
+
+		const redeem = (key = token, id = acquisitionId) =>
+			t.mutation(api.acquisition.redeem, { token: key, acquisitionId: id });
+
+		expect(await redeem()).toBe(false);
+		await alice.mutation(api.billing.ensureMySubscription, { signup });
+		const later = crypto.randomUUID();
+		await alice.mutation(api.billing.ensureMySubscription, { signup: { ...signup, token: later } });
+		expect(await redeem(later)).toBe(false);
+		await Promise.all([redeem(), redeem()]);
+		await redeem(token, crypto.randomUUID());
+		await bob.mutation(api.billing.ensureMySubscription, {
+			signup: { ...signup, token: later, expectedSubject: 'bob' }
+		});
+		await redeem(later);
+		vi.advanceTimersByTime(6 * 60_000);
+		await redeem(later, crypto.randomUUID());
+		const events = capture.mock.calls.map(([, payload]) => payload);
+		expect(events.filter(({ event }) => event === 'user_signed_up')).toHaveLength(2);
+		expect(events.filter(({ event }) => event === 'signup_attributed')).toEqual([
+			{
+				distinctId: 'alice',
+				event: 'signup_attributed',
+				properties: { acquisition_id: acquisitionId, client: 'desktop' }
+			}
+		]);
+	});
+
+	it('drops stale account metadata without blocking signup', async () => {
+		const t = initConvexTest();
+		const token = crypto.randomUUID();
+		const bob = t.withIdentity({ subject: 'bob', email: 'bob@example.com' });
+		await bob.mutation(api.billing.ensureMySubscription, {
+			signup: { token, expectedSubject: 'alice', client: 'web' }
+		});
+		expect(
+			await t.mutation(api.acquisition.redeem, { token, acquisitionId: crypto.randomUUID() })
+		).toBe(false);
 	});
 });

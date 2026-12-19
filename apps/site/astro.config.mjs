@@ -47,7 +47,7 @@ export default defineConfig({
 	},
 	integrations: [
 		sitemap({
-			filter: (page) => !page.includes('/api/')
+			filter: (page) => !page.includes('/api/') && !page.endsWith('/signed-in')
 		}),
 		react()
 	],

@@ -20,6 +20,7 @@ import type { FunctionArgs, FunctionReference } from 'convex/server';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { api } from '@convex/_generated/api';
 import { convexId } from '$lib/convex-id';
+import { analyticsClient } from '$lib/analytics';
 import {
 	advanceConvexAuthRetryPending,
 	authState,
@@ -453,8 +454,18 @@ export default function App({
 
 		if (!signedInUserId || ensureSubscriptionAttemptedFor.current === signedInUserId) return;
 		ensureSubscriptionAttemptedFor.current = signedInUserId;
-		void ensureMySubscription({}).catch(() => {});
-	}, [authReady, signedInUserId, ensureMySubscription]);
+		void ensureMySubscription(
+			auth.user?.signupToken
+				? {
+						signup: {
+							token: auth.user.signupToken,
+							expectedSubject: auth.user.id,
+							client: analyticsClient()
+						}
+					}
+				: {}
+		).catch(() => {});
+	}, [authReady, signedInUserId, auth.user, ensureMySubscription]);
 
 	const [currentWorkspacePath, setCurrentWorkspacePath] = useState<string | null>(null);
 	const [currentRepositoryKey, setCurrentRepositoryKey] = useState<string | null>(null);

@@ -5,6 +5,8 @@ import type {
 	UserIdentity
 } from 'convex/server';
 import type { DataModel } from '@convex/_generated/dataModel';
+import type { Infer } from 'convex/values';
+import { registerSignup, type vSignup } from '@convex/acquisition';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { withRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
 import { posthog } from '@convex/lib/analytics';
@@ -43,7 +45,10 @@ export async function getUserBySubject(
 		.unique();
 }
 
-export async function ensureCurrentUser(ctx: GenericMutationCtx<DataModel>): Promise<Doc<'users'>> {
+export async function ensureCurrentUser(
+	ctx: GenericMutationCtx<DataModel>,
+	signup?: Infer<typeof vSignup>
+): Promise<Doc<'users'>> {
 	const identity = await requireIdentity(ctx);
 	const email = identity.email!;
 	const existing = await getUserBySubject(ctx.db, identity.subject);
@@ -65,6 +70,8 @@ export async function ensureCurrentUser(ctx: GenericMutationCtx<DataModel>): Pro
 	const created = await ctx.db.get('users', id);
 
 	if (!created) throw new Error('Failed to create the user record.');
+
+	if (signup) await registerSignup(ctx, identity.subject, signup);
 
 	await posthog.capture(ctx, {
 		distinctId: identity.subject,

@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as acquisition from "../acquisition.js";
 import type * as agentQuestions from "../agentQuestions.js";
 import type * as agentRuntime from "../agentRuntime.js";
 import type * as aiUsage from "../aiUsage.js";
@@ -131,6 +132,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  acquisition: typeof acquisition;
   agentQuestions: typeof agentQuestions;
   agentRuntime: typeof agentRuntime;
   aiUsage: typeof aiUsage;

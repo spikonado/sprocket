@@ -9,6 +9,7 @@ import {
 	type ActionCtx
 } from '@convex/_generated/server';
 import type { UserIdentity } from 'convex/server';
+import { vSignup } from '@convex/acquisition';
 import { ensureCurrentUser, getUserBySubject, getUserId, requireIdentity } from '@convex/lib/auth';
 import { grantForPayment } from '@convex/lib/credits';
 import { readDodoEnvironment } from '@convex/lib/dodoProducts';
@@ -125,10 +126,10 @@ export const getMySubscription = query({
 });
 
 export const ensureMySubscription = mutation({
-	args: {},
+	args: { signup: v.optional(vSignup) },
 	returns: v.null(),
-	handler: async (ctx) => {
-		await ensureCurrentUser(ctx);
+	handler: async (ctx, { signup }) => {
+		await ensureCurrentUser(ctx, signup);
 
 		return null;
 	}

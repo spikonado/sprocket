@@ -2,6 +2,7 @@ import { dropExceptionsOutsideApp } from '@sprocket/error-tracking';
 import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
 import posthog from 'posthog-js';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
+import { allowsAcquisition, isInstallAction, rememberAcquisition } from './acquisition';
 
 const POSTHOG_KEY = PUBLIC_POSTHOG_KEY?.trim();
 
@@ -60,7 +61,33 @@ export function track<E extends keyof AnalyticsEvents>(
 	source?: Element
 ): void {
 	const section = source?.closest(`[${SECTION_ATTRIBUTE}]`)?.getAttribute(SECTION_ATTRIBUTE);
-	ensurePosthog()?.capture(event, section ? { ...properties, section } : properties);
+	const ph = ensurePosthog();
+	const props = section ? { ...properties, section } : properties;
+
+	if (!isInstallAction(event, properties)) {
+		ph?.capture(event, props);
+
+		return;
+	}
+
+	// Keep only the last explicit action. Never forward a PostHog identity to the app.
+	rememberAcquisition();
+
+	if (!ph || ph.has_opted_out_capturing()) return;
+
+	if (
+		ph.get_property('$user_state') !== 'anonymous' ||
+		!allowsAcquisition() ||
+		!crypto.randomUUID
+	) {
+		ph.capture(event, props);
+
+		return;
+	}
+
+	const id = crypto.randomUUID();
+
+	if (ph.capture(event, { ...props, acquisition_id: id })) rememberAcquisition(id);
 }
 
 export function captureException(cause: unknown, context: string): void {
@@ -76,6 +103,8 @@ export function observeSection(section: Element): () => void {
 
 export function setAnalyticsUser(user: { id: string; email: string } | null): void {
 	const ph = ensurePosthog();
+
+	if (user) rememberAcquisition();
 
 	if (!ph) return;
 
