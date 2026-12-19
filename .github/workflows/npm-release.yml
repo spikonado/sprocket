@@ -158,7 +158,7 @@ jobs:
           - id: win32-x64-msvc
             runner: windows-2022
             executable: sprocket.exe
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ needs.prepare.outputs.npm-tag == 'dev' && startsWith(matrix.id, 'darwin-') && 'macos-latest' || matrix.runner }}
     env:
       # Dev builds publish on every main push, and LTO triples their build time.
       CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.npm-tag == 'dev' && 'false' || 'true' }}
