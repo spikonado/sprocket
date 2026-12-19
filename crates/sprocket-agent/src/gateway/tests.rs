@@ -112,7 +112,7 @@ async fn completion_and_stream_use_the_refreshed_credential() {
     };
     let credential = issue_credential().await.unwrap();
     let client = GatewayClient::new(base_url, credential, issue_credential);
-    let model = client.completion_model("test-model", "Base instructions.");
+    let model = client.completion_model("test-model", "Base instructions.", Some("user"));
     timeout(TEST_TIMEOUT, model.call(request()))
         .await
         .unwrap()
@@ -273,7 +273,7 @@ async fn credential_failures_reach_both_inference_paths() {
     let client = GatewayClient::new("http://127.0.0.1:1/v1".to_string(), expired, || async {
         Err::<BearerCredential, _>(anyhow::anyhow!("Run is no longer active."))
     });
-    let model = client.completion_model("test-model", "Base instructions.");
+    let model = client.completion_model("test-model", "Base instructions.", Some("user"));
     let error = model.call(request()).await.unwrap_err();
     assert!(error.to_string().contains("Run is no longer active."));
     let mut stream = model.stream(request()).unwrap();
