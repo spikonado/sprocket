@@ -355,7 +355,7 @@ async fn remote_browser_can_revoke_itself_but_cannot_sign_out_the_host() {
 async fn production_callback_hands_off_only_the_signup_fragment_and_keeps_the_fallback() {
     let token = Uuid::new_v4();
     let production = compile_time_env_var("PUBLIC_CONVEX_URL").unwrap();
-    for (file_credentials, suffix) in [(false, ""), (true, ":file")] {
+    for file_credentials in [false, true] {
         let response = desktop_login_success_response(
             production,
             NativeLoginCompletion {
@@ -367,9 +367,14 @@ async fn production_callback_hands_off_only_the_signup_fragment_and_keeps_the_fa
         assert_eq!(response.headers()[header::REFERRER_POLICY], "origin");
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         let html = read_text(response).await;
-        assert!(html.contains(&format!(
-            r#"location.replace("https://usesprocket.dev/signed-in#{token}{suffix}")"#
-        )));
+        if file_credentials {
+            assert!(!html.contains("<script>"));
+            assert!(!html.contains(&token.to_string()));
+        } else {
+            assert!(html.contains(&format!(
+                r#"location.replace("https://usesprocket.dev/signed-in#{token}")"#
+            )));
+        }
         assert!(html.contains("Return to Sprocket"));
         assert_eq!(
             html.contains(UNENCRYPTED_CREDENTIALS_NOTICE),
@@ -380,11 +385,11 @@ async fn production_callback_hands_off_only_the_signup_fragment_and_keeps_the_fa
         &format!("{production}.example.org"),
         NativeLoginCompletion {
             signup_token: token,
-            file_credentials: true,
+            file_credentials: false,
         },
     );
     let html = read_text(response).await;
-    assert!(html.contains(UNENCRYPTED_CREDENTIALS_NOTICE));
+    assert!(html.contains("Return to Sprocket"));
     assert!(!html.contains("<script>"));
     assert!(!html.contains(&token.to_string()));
 }

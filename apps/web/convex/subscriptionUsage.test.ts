@@ -253,7 +253,7 @@ describe('subscription and usage backend', () => {
 		const capture = vi.spyOn(posthog, 'capture');
 		const token = crypto.randomUUID();
 		const acquisitionId = crypto.randomUUID();
-		const signup = { token, expectedSubject: 'alice', client: 'desktop' as const };
+		const signup = { token, client: 'desktop' as const };
 		const alice = t.withIdentity({ subject: 'alice', email: 'alice@example.com' });
 		const bob = t.withIdentity({ subject: 'bob', email: 'bob@example.com' });
 
@@ -261,14 +261,21 @@ describe('subscription and usage backend', () => {
 			t.mutation(api.acquisition.redeem, { token: key, acquisitionId: id });
 
 		expect(await redeem()).toBe(false);
-		await alice.mutation(api.billing.ensureMySubscription, { signup });
+		await alice.mutation(api.billing.ensureMySubscription, { expectedSubject: 'alice', signup });
 		const later = crypto.randomUUID();
-		await alice.mutation(api.billing.ensureMySubscription, { signup: { ...signup, token: later } });
+		await alice.mutation(api.billing.ensureMySubscription, {
+			expectedSubject: 'alice',
+			signup: { ...signup, token: later }
+		});
 		expect(await redeem(later)).toBe(false);
 		await Promise.all([redeem(), redeem()]);
 		await redeem(token, crypto.randomUUID());
+		// A second browser request can retry after the cookie expires.
+		vi.advanceTimersByTime(30 * 60_000 + 1000);
+		await t.finishInProgressScheduledFunctions();
 		await bob.mutation(api.billing.ensureMySubscription, {
-			signup: { ...signup, token: later, expectedSubject: 'bob' }
+			expectedSubject: 'bob',
+			signup: { ...signup, token: later }
 		});
 		await redeem(later);
 		vi.advanceTimersByTime(6 * 60_000);
@@ -284,13 +291,26 @@ describe('subscription and usage backend', () => {
 		]);
 	});
 
-	it('drops stale account metadata without blocking signup', async () => {
+	it('leaves signup to the new account after a stale request and its fallback', async () => {
 		const t = initConvexTest();
 		const token = crypto.randomUUID();
 		const bob = t.withIdentity({ subject: 'bob', email: 'bob@example.com' });
 		await bob.mutation(api.billing.ensureMySubscription, {
-			signup: { token, expectedSubject: 'alice', client: 'web' }
+			expectedSubject: 'alice',
+			signup: { token, client: 'web' }
 		});
+		await bob.mutation(api.billing.ensureMySubscription, { expectedSubject: 'alice' });
+		const bobToken = crypto.randomUUID();
+		await bob.mutation(api.billing.ensureMySubscription, {
+			expectedSubject: 'bob',
+			signup: { token: bobToken, client: 'web' }
+		});
+		expect(
+			await t.mutation(api.acquisition.redeem, {
+				token: bobToken,
+				acquisitionId: crypto.randomUUID()
+			})
+		).toBe(true);
 		expect(
 			await t.mutation(api.acquisition.redeem, { token, acquisitionId: crypto.randomUUID() })
 		).toBe(false);

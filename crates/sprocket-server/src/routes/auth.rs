@@ -507,20 +507,29 @@ fn desktop_login_error_response(status: StatusCode, error: &anyhow::Error) -> Re
 }
 
 fn desktop_login_success_response(deployment_url: &str, login: NativeLoginCompletion) -> Response {
-    let mut message = "Return to Sprocket. You can close this tab.".to_string();
+    let message = "Return to Sprocket. You can close this tab.";
     if login.file_credentials {
-        message = format!("{message} {UNENCRYPTED_CREDENTIALS_NOTICE}");
+        // Keep the storage warning visible even if the site is unavailable.
+        return desktop_login_html_response(
+            StatusCode::OK,
+            &format!("{message} {UNENCRYPTED_CREDENTIALS_NOTICE}"),
+            None,
+        );
     }
     // Only the deployment bundled with Sprocket shares signups with usesprocket.dev.
     let production =
         compile_time_env_var("PUBLIC_CONVEX_URL") == Some(deployment_url.trim_end_matches('/'));
-    desktop_login_html_response(StatusCode::OK, &message, production.then_some(login))
+    desktop_login_html_response(
+        StatusCode::OK,
+        message,
+        production.then_some(login.signup_token),
+    )
 }
 
 fn desktop_login_html_response(
     status: StatusCode,
     message: &str,
-    handoff: Option<NativeLoginCompletion>,
+    handoff: Option<uuid::Uuid>,
 ) -> Response {
     let title = if status.is_success() {
         "Signed in"
@@ -528,13 +537,9 @@ fn desktop_login_html_response(
         "Sign-in failed"
     };
     let script = match handoff {
-        Some(login) => {
-            let suffix = if login.file_credentials { ":file" } else { "" };
-            format!(
-                r#"<script>location.replace("https://usesprocket.dev/signed-in#{}{suffix}");</script>"#,
-                login.signup_token
-            )
-        }
+        Some(token) => format!(
+            r#"<script>location.replace("https://usesprocket.dev/signed-in#{token}");</script>"#
+        ),
         None => String::new(),
     };
     let message = html_escape(message);

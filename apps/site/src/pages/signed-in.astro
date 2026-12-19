@@ -19,10 +19,6 @@ import '@/styles/global.css';
 			<img src={logo.src} width="56" height="56" alt="Sprocket" />
 			<h1 class="mt-5 text-3xl font-semibold tracking-tight">You're signed in</h1>
 			<p class="mt-2 text-muted-foreground">Return to Sprocket. You can close this tab.</p>
-			<p id="file-notice" hidden class="mt-6 max-w-md text-sm">
-				Your session is stored unencrypted in a private file for this Sprocket profile.
-				To require the operating system keyring, run <code>sprocket logout</code>, then <code>sprocket login --credential-store keyring</code>.
-			</p>
 		</main>
 		<script>
 			import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
@@ -30,14 +26,11 @@ import '@/styles/global.css';
 			import { hasPendingAcquisition } from '@/lib/analytics/acquisition';
 
 			// Keep this page outside the analytics layout so replay never sees the fragment.
-			const fragment = location.hash.slice(1);
+			const token = location.hash.slice(1);
 
 			history.replaceState(null, '', location.pathname);
 
-			const token = fragment.replace(/:file$/, '');
 			const projectKey = PUBLIC_POSTHOG_KEY?.trim();
-
-			if (token !== fragment) document.getElementById('file-notice')?.removeAttribute('hidden');
 
 			if (
 				projectKey &&

@@ -126,10 +126,10 @@ export const getMySubscription = query({
 });
 
 export const ensureMySubscription = mutation({
-	args: { signup: v.optional(vSignup) },
+	args: { expectedSubject: v.optional(v.string()), signup: v.optional(vSignup) },
 	returns: v.null(),
-	handler: async (ctx, { signup }) => {
-		await ensureCurrentUser(ctx, signup);
+	handler: async (ctx, args) => {
+		await ensureCurrentUser(ctx, args);
 
 		return null;
 	}

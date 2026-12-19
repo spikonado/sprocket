@@ -93,7 +93,6 @@ export function observeSection(section: Element): () => void {
 }
 
 export function setAnalyticsUser(user: { id: string; email: string } | null): void {
-	if (user) setAcquisitionCookie();
 	const ph = ensurePosthog();
 
 	if (!ph) return;

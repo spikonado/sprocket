@@ -455,13 +455,11 @@ export default function App({
 		const { id, signupToken } = auth.user;
 		ensureSubscriptionAttemptedFor.current = id;
 
-		const signup = signupToken
-			? { token: signupToken, expectedSubject: id, client: analyticsClient() }
-			: undefined;
+		const signup = signupToken ? { token: signupToken, client: analyticsClient() } : undefined;
 
-		void ensureMySubscription({ signup }).catch(() => {
+		void ensureMySubscription({ expectedSubject: id, signup }).catch(() => {
 			// Optional attribution must not block account creation.
-			if (signup) return ensureMySubscription({}).catch(() => {});
+			if (signup) return ensureMySubscription({ expectedSubject: id }).catch(() => {});
 		});
 	}, [authReady, auth.user, ensureMySubscription]);
 

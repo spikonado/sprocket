@@ -9,7 +9,6 @@ const HANDOFF_LIFETIME_MS = 5 * 60_000;
 
 export const vSignup = v.object({
 	token: v.string(),
-	expectedSubject: v.string(),
 	client: vAnalyticsClient
 });
 
@@ -27,7 +26,7 @@ function handoffByHash(ctx: MutationCtx, hash: ArrayBuffer) {
 }
 
 export async function registerSignup(ctx: MutationCtx, subject: string, signup: Signup) {
-	if (signup.expectedSubject !== subject || !regexes.uuid4.test(signup.token)) return;
+	if (!regexes.uuid4.test(signup.token)) return;
 	const hash = await tokenHash(signup.token);
 
 	if (await handoffByHash(ctx, hash)) return;
@@ -38,8 +37,9 @@ export async function registerSignup(ctx: MutationCtx, subject: string, signup: 
 		client: signup.client
 	});
 
-	// Retain replay protection until the site's acquisition cookie has expired.
-	await ctx.scheduler.runAfter(30 * 60_000, internal.acquisition.expire, { id });
+	// Allow a full handoff window for retries started just before the 30-minute cookie expires.
+	const retention = 30 * 60_000 + HANDOFF_LIFETIME_MS;
+	await ctx.scheduler.runAfter(retention, internal.acquisition.expire, { id });
 }
 
 export const expire = internalMutation({

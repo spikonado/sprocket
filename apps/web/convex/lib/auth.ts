@@ -45,17 +45,19 @@ export async function getUserBySubject(
 
 export async function ensureCurrentUser(
 	ctx: GenericMutationCtx<DataModel>,
-	signup?: Signup
-): Promise<Doc<'users'>> {
+	{ expectedSubject, signup }: { expectedSubject?: string; signup?: Signup }
+) {
 	const identity = await requireIdentity(ctx);
+
+	if (expectedSubject !== undefined && expectedSubject !== identity.subject) return;
+
 	const email = identity.email!;
 	const existing = await getUserBySubject(ctx.db, identity.subject);
 
 	if (existing) {
-		if (email === existing.email) return existing;
-		await ctx.db.patch('users', existing._id, { email });
+		if (email !== existing.email) await ctx.db.patch('users', existing._id, { email });
 
-		return { ...existing, email };
+		return;
 	}
 
 	const newUser = {
@@ -64,12 +66,11 @@ export async function ensureCurrentUser(
 		email
 	};
 
-	const id = await ctx.db.insert('users', newUser);
-	const created = await ctx.db.get('users', id);
+	await ctx.db.insert('users', newUser);
 
-	if (!created) throw new Error('Failed to create the user record.');
-
-	if (signup) await registerSignup(ctx, identity.subject, signup);
+	if (signup && expectedSubject === identity.subject) {
+		await registerSignup(ctx, identity.subject, signup);
+	}
 
 	await posthog.capture(ctx, {
 		distinctId: identity.subject,
@@ -79,8 +80,6 @@ export async function ensureCurrentUser(
 			$set_once: { signed_up_at: new Date().toISOString() }
 		}
 	});
-
-	return created;
 }
 
 export async function requireOwner<T extends { userId: string }>(
