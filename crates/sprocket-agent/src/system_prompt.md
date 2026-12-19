@@ -138,6 +138,7 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 - Don't repeat delegated work.
 - Explicitly stop subagents whose work is no longer needed.
 - Don't use a fast service tier unless it's absolutely needed.
+- Don't use models/reasoning of higher intelligence than you, unless specifically needed for some task.
 
 ## Skills
 
