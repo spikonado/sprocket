@@ -16,6 +16,8 @@ use crate::openai::{developer_messages, transport_auth_config};
 use crate::request_compression::ZstdResponsesRequests;
 use crate::types::BearerCredential;
 
+mod tool_images;
+
 const REFRESH_HEADROOM_MS: u64 = 60_000;
 pub(crate) const AT_CAPACITY_CODE: &str = "spikonado_at_capacity";
 
@@ -156,11 +158,16 @@ impl GatewayClient {
         &self,
         model: impl Into<String>,
         instructions: &str,
+        user_id: Option<&str>,
     ) -> DynModel<Completion> {
+        let mut http = self.http();
+        if let Some(user_id) = user_id {
+            http = DynHttpClient::new(tool_images::ToolImages::new(http, &self.base_url, user_id));
+        }
         let model = transport_auth_config()
             .with_base_url(&self.base_url)
             .with_instructions(instructions)
-            .connect(self.http.clone())
+            .connect(http)
             .responses(model);
         Model::new(developer_messages(model.wire), model.transport).erase()
     }

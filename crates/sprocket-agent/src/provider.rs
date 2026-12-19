@@ -198,6 +198,7 @@ pub(crate) struct AgentProvider {
     completion_provider: CompletionProvider,
     fallback_providers: VecDeque<CompletionProvider>,
     gateway_url: String,
+    user_id: Option<String>,
     thread_id: String,
     model: String,
     model_route: ModelRoute,
@@ -311,6 +312,7 @@ impl AgentProvider {
             completion_provider: provider,
             fallback_providers: VecDeque::new(),
             gateway_url,
+            user_id: None,
             thread_id: session_id,
             model: model.id.clone(),
             model_route: model.route.clone(),
@@ -358,6 +360,7 @@ impl AgentProvider {
             completion_provider,
             fallback_providers,
             gateway_url: gateway_url.to_string(),
+            user_id: Some(context.run.user_id.clone()),
             thread_id: context.run.thread_id.clone(),
             model: capabilities.model_id.clone(),
             model_route: capabilities.route.clone(),
@@ -472,6 +475,7 @@ impl AgentProvider {
             completion_provider: switch.handoff.completion_provider,
             fallback_providers: VecDeque::new(),
             gateway_url: self.gateway_url.clone(),
+            user_id: self.user_id.clone(),
             thread_id: self.thread_id.clone(),
             model: switch.handoff.selected_model.clone(),
             model_route: switch.route.clone(),
@@ -609,7 +613,11 @@ impl AgentProvider {
                             async move { credentials.gateway().await }
                         }
                     });
-                Ok(completion_client.completion_model(model, base_instructions))
+                Ok(completion_client.completion_model(
+                    model,
+                    base_instructions,
+                    self.user_id.as_deref(),
+                ))
             }
             CompletionProvider::Openai => {
                 let credential = credentials.api_key(provider).await?;
