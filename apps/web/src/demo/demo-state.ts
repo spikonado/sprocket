@@ -193,7 +193,7 @@ export class DemoState implements Store<number> {
 		this.#setCatalog({ status: 'loading' });
 
 		try {
-			const catalog = await fetchGatewayModelCatalog(import.meta.env.PUBLIC_MODEL_GATEWAY_URL);
+			const catalog = await fetchGatewayModelCatalog();
 
 			this.#setCatalog({ status: 'ready', catalog });
 		} catch {

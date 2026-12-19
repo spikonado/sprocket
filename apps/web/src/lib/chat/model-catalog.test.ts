@@ -53,8 +53,9 @@ describe('gateway model catalog', () => {
 			.mockResolvedValueOnce(Response.json(catalogPayload));
 
 		vi.stubGlobal('fetch', request);
-		const catalog = fetchGatewayModelCatalog('https://gateway.test');
+		const catalog = fetchGatewayModelCatalog();
 		await vi.runAllTimersAsync();
+		expect(request).toHaveBeenCalledWith('/api/model-catalog', expect.anything());
 		await expect(catalog).resolves.toMatchObject({ defaultModelId: 'model-small' });
 	});
 
@@ -69,9 +70,7 @@ describe('gateway model catalog', () => {
 
 		vi.stubGlobal('fetch', request);
 
-		const failure = expect(fetchGatewayModelCatalog('https://gateway.test')).rejects.toThrow(
-			'unavailable'
-		);
+		const failure = expect(fetchGatewayModelCatalog()).rejects.toThrow('unavailable');
 
 		await vi.runAllTimersAsync();
 		await failure;
@@ -83,7 +82,7 @@ describe('gateway model catalog', () => {
 		const request = vi.fn().mockResolvedValue(new Response(null, { status: 429 }));
 		vi.stubGlobal('fetch', request);
 		const controller = new AbortController();
-		const catalog = fetchGatewayModelCatalog('https://gateway.test', controller.signal);
+		const catalog = fetchGatewayModelCatalog(controller.signal);
 		await vi.advanceTimersByTimeAsync(0);
 		controller.abort();
 		await expect(catalog).rejects.toBe(controller.signal.reason);
@@ -99,9 +98,7 @@ describe('gateway model catalog', () => {
 		const request = vi.fn().mockResolvedValue(response);
 		vi.stubGlobal('fetch', request);
 
-		const failure = expect(fetchGatewayModelCatalog('https://gateway.test')).rejects.toThrow(
-			'unavailable'
-		);
+		const failure = expect(fetchGatewayModelCatalog()).rejects.toThrow('unavailable');
 
 		await vi.runAllTimersAsync();
 		await failure;
@@ -113,7 +110,7 @@ describe('gateway model catalog', () => {
 			'fetch',
 			vi.fn(async () => new Response(JSON.stringify(catalogPayload), { status: 200 }))
 		);
-		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
+		const catalog = await fetchGatewayModelCatalog();
 		expect(catalog.models.map((model) => model.autoHandoffTokenLimit)).toEqual(
 			catalogPayload.sprocket.models.map((model) => model.autoCompactTokenLimit)
 		);
@@ -135,7 +132,7 @@ describe('gateway model catalog', () => {
 			'fetch',
 			vi.fn(async () => Response.json(payload))
 		);
-		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
+		const catalog = await fetchGatewayModelCatalog();
 		expect(resolveCatalogModel(catalog, 'unknown')).toBe('model-large');
 		expect(resolveCatalogModel(catalog, 'model-small')).toBe('model-small');
 	});
@@ -149,7 +146,7 @@ describe('gateway model catalog', () => {
 			vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }))
 		);
 
-		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
+		const catalog = await fetchGatewayModelCatalog();
 		expect(catalog.models[0].serviceTiers).toEqual(['standard']);
 		expect(catalog.models[0].byokServiceTiers).toEqual(['fast', 'ultrafast']);
 		expect(modelServiceTiers(catalog.models[0])).toEqual(['standard', 'fast', 'ultrafast']);
@@ -193,7 +190,7 @@ describe('gateway model catalog', () => {
 			vi.fn(async () => Response.json(payload))
 		);
 
-		const catalog = await fetchGatewayModelCatalog('https://ai-gateway.spikonado.com');
+		const catalog = await fetchGatewayModelCatalog();
 		expect(catalog.featuredModelIds).toEqual(['claude-opus-5-5', 'gemini-4-neon']);
 		expect(resolveCatalogModel(catalog, 'opus-5.5')).toBe('claude-opus-5-5');
 		expect(resolveCatalogModel(catalog, 'claude-opus-5.5')).toBe('claude-opus-5-5');

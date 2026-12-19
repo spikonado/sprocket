@@ -43,7 +43,7 @@ async function start() {
 		root.render(
 			<ErrorBoundary>
 				<AuthProvider client={client} machine={config.machine}>
-					{window.location.pathname === '/callback' ? <Callback /> : <App config={config} />}
+					{window.location.pathname === '/callback' ? <Callback /> : <App />}
 				</AuthProvider>
 			</ErrorBoundary>
 		);
