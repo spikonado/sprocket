@@ -965,7 +965,7 @@ export default function App({
 
 		if (!model || isSubmittingPrompt || sprocketUsage?.available === false) return null;
 
-		if (conversationError || auth.error) return null;
+		if (auth.error || queryError) return null;
 
 		if (requiresOwnProvider) {
 			const canSwitchTier = !model.byokOnly && model.serviceTiers.includes('standard');
@@ -989,7 +989,7 @@ export default function App({
 			);
 		}
 
-		return canSend && sprocketUsage?.available && !composerAttachments.items.length
+		return !currentError && canSend && sprocketUsage?.available && !composerAttachments.items.length
 			? 'Sprocket AI is ready. No API key needed.'
 			: null;
 	}
