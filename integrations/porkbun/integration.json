@@ -1,0 +1,7 @@
+{
+	"id": "porkbun",
+	"name": "Porkbun",
+	"description": "Check domain availability and manage domains and DNS records.",
+	"keywords": ["porkbun", "domains", "registrar", "dns", "nameservers", "records"],
+	"components": [{ "type": "mcp", "url": "https://mcp.porkbun.com/mcp", "oauth": true }]
+}
