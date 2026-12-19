@@ -4,6 +4,7 @@ import posthog from 'posthog-js';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
 
 const POSTHOG_KEY = PUBLIC_POSTHOG_KEY?.trim();
+const SITE_PROPERTIES = { site: 'usesprocket' };
 
 /**
  * PostHog autocapture adds `data-ph-capture-attribute-*` values from a clicked element and its
@@ -43,7 +44,7 @@ function ensurePosthog(): typeof posthog | undefined {
 			// Links API route events and errors to the browser's person and session replay.
 			tracing_headers: [window.location.hostname]
 		});
-		posthog.register({ site: 'usesprocket' });
+		posthog.register(SITE_PROPERTIES);
 		trackSectionViews();
 	}
 
@@ -79,8 +80,12 @@ export function setAnalyticsUser(user: { id: string; email: string } | null): vo
 
 	if (!ph) return;
 
+	if (ph.get_property('$user_state') === 'identified' && ph.get_distinct_id() !== user?.id) {
+		ph.reset();
+		ph.register(SITE_PROPERTIES);
+	}
+
 	if (user) ph.identify(user.id, { email: user.email });
-	else if (ph.get_property('$user_state') === 'identified') ph.reset();
 }
 
 function trackSectionViews(): void {

@@ -50,12 +50,16 @@ function registerSuperProperties(config: RuntimeConfig): void {
 function syncAnalyticsUser(config: RuntimeConfig): void {
 	const { user, isReady, isLoading } = authState.getSnapshot();
 
-	if (user) {
-		if (posthog.get_distinct_id() !== user.id) posthog.identify(user.id, { email: user.email });
-	} else if (isReady && !isLoading && posthog.get_property('$user_state') === 'identified') {
+	if (!user && (!isReady || isLoading)) return;
+
+	if (user && posthog.get_distinct_id() === user.id) return;
+
+	if (posthog.get_property('$user_state') === 'identified') {
 		posthog.reset();
 		registerSuperProperties(config);
 	}
+
+	if (user) posthog.identify(user.id, { email: user.email });
 }
 
 export function captureRenderError(error: Error, componentStack: string | null | undefined): void {
