@@ -66,6 +66,13 @@ export function analyticsSessionId(): string | undefined {
 	return initialized ? posthog.get_session_id() : undefined;
 }
 
+export function captureThreadStart(
+	stage: 'attempted' | 'workspace_timeout' | 'workspace_error' | 'launch_error',
+	httpStatus?: number
+) {
+	if (initialized) posthog.capture('thread_start', { stage, http_status: httpStatus });
+}
+
 export function captureDesktopUpdate(
 	stage: 'available' | 'downloaded' | 'installed' | 'error',
 	props: {
