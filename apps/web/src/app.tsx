@@ -105,7 +105,6 @@ import {
 } from '$lib/home/submission-tracker';
 import type { CompletionProvider } from '@convex/lib/validators';
 import {
-	CATALOG_UNAVAILABLE_MESSAGE,
 	fetchGatewayModelCatalog,
 	getCatalogModel,
 	serviceTierLabel,
@@ -264,7 +263,7 @@ function ExpandedThreadChildren({
 
 export type AppRuntime = {
 	resolveLocalApi: () => Promise<LocalApi>;
-	fetchGatewayModelCatalog: (origin: string) => Promise<ModelCatalog>;
+	fetchGatewayModelCatalog: (origin: string, signal: AbortSignal) => Promise<ModelCatalog>;
 };
 
 const productionAppRuntime: AppRuntime = { resolveLocalApi, fetchGatewayModelCatalog };
@@ -284,9 +283,6 @@ export default function App({
 	config: RuntimeConfig;
 	runtime?: AppRuntime;
 }) {
-	const configRef = useLatest(config);
-	const runtimeRef = useLatest(runtime);
-
 	const convexAuth = useConvexAuth();
 	const convexClient = useConvex();
 	const auth = useStore(authState);
@@ -358,9 +354,11 @@ export default function App({
 	const ensureMySubscription = useMutation(api.billing.ensureMySubscription);
 	const updatePullRequestStates = useMutation(api.pullRequests.updateStates);
 
-	const [modelCatalog, setModelCatalog] = useState<ModelCatalog | undefined>(undefined);
-	const [catalogError, setCatalogError] = useState<string | null>(null);
-	const [catalogLoading, setCatalogLoading] = useState(true);
+	const [catalog, setCatalog] = useState<
+		{ status: 'loading' | 'failed' | 'retrying' } | { status: 'loaded'; value: ModelCatalog }
+	>({ status: 'loading' });
+
+	const modelCatalog = catalog.status === 'loaded' ? catalog.value : undefined;
 
 	const [providerConfiguration, setProviderConfiguration] = useAsyncResource(
 		authReady ? signedInUserId : null,
@@ -435,21 +433,6 @@ export default function App({
 		grokStatusResource.status === 'failed'
 			? loadErrorMessage(grokStatusResource.error, 'Couldn’t load Grok connection status.')
 			: (grokStatus?.error ?? null);
-
-	async function loadModelCatalog() {
-		setCatalogLoading(true);
-
-		try {
-			const origin = configRef.current.env.PUBLIC_MODEL_GATEWAY_URL?.trim() ?? '';
-			setModelCatalog(await runtimeRef.current.fetchGatewayModelCatalog(origin));
-			setCatalogError(null);
-		} catch {
-			setCatalogError(CATALOG_UNAVAILABLE_MESSAGE);
-			setModelCatalog(undefined);
-		} finally {
-			setCatalogLoading(false);
-		}
-	}
 
 	const ensureSubscriptionAttemptedFor = useRef<string | null>(null);
 
@@ -2464,8 +2447,28 @@ export default function App({
 		return () => window.removeEventListener('resize', updateViewportWidth);
 	}, []);
 
-	const loadInitialModelCatalog = useEffectEvent(() => void loadModelCatalog());
-	useEffect(() => loadInitialModelCatalog(), []);
+	const gatewayOrigin = config.env.PUBLIC_MODEL_GATEWAY_URL?.trim() ?? '';
+
+	useEffect(() => {
+		if (catalog.status !== 'loading' && catalog.status !== 'retrying') return;
+
+		const request = new AbortController();
+		const { signal } = request;
+
+		async function load() {
+			try {
+				const value = await runtime.fetchGatewayModelCatalog(gatewayOrigin, signal);
+
+				if (!signal.aborted) setCatalog({ status: 'loaded', value });
+			} catch {
+				if (!signal.aborted) setCatalog({ status: 'failed' });
+			}
+		}
+
+		void load();
+
+		return () => request.abort();
+	}, [catalog.status, gatewayOrigin, runtime]);
 
 	const watchProjectLaunches = useEffectEvent(() => {
 		const bridge = window.sprocketDesktopBridge;
@@ -2842,7 +2845,7 @@ export default function App({
 												</>
 											)}
 
-											{!catalogError && catalogLoading && !modelCatalog ? (
+											{catalog.status === 'loading' ? (
 												<div className="text-muted-foreground mb-3 text-sm">Loading models…</div>
 											) : null}
 
@@ -2883,9 +2886,11 @@ export default function App({
 																	transcript.threadId === currentThreadId &&
 																	transcript.history === 'downloading'
 																)}
-																catalogError={catalogError !== null}
-																catalogLoading={catalogLoading}
-																onRetryCatalog={() => void loadModelCatalog()}
+																catalogError={
+																	catalog.status === 'failed' || catalog.status === 'retrying'
+																}
+																catalogLoading={catalog.status === 'retrying'}
+																onRetryCatalog={() => setCatalog({ status: 'retrying' })}
 																onOpenProviderSettings={() => openSettings('providers')}
 															/>
 														</>

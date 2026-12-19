@@ -354,6 +354,17 @@ afterEach(() => {
 	resetAuthRuntime();
 });
 
+it('aborts an in-flight model catalog request on unmount', async () => {
+	const runtime = createRuntime(createLocalApi());
+	const request = vi.fn<AppRuntime['fetchGatewayModelCatalog']>(() => new Promise(() => {}));
+	runtime.fetchGatewayModelCatalog = request;
+	await renderApp(createConvexFixtures(), runtime);
+	const signal = request.mock.calls[0][1];
+	expect(signal.aborted).toBe(false);
+	cleanup();
+	expect(signal.aborted).toBe(true);
+});
+
 it.each(['sidebar', 'heading'])(
 	'removes the current project from project lists and inbox queries through the %s',
 	async (picker) => {

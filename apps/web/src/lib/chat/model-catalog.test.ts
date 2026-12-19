@@ -39,7 +39,73 @@ const catalogPayload = {
 
 describe('gateway model catalog', () => {
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
+	});
+
+	it('recovers from network and gateway failures before surfacing a catalog error', async () => {
+		vi.useFakeTimers();
+
+		const request = vi
+			.fn()
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockResolvedValueOnce(new Response(null, { status: 503 }))
+			.mockResolvedValueOnce(Response.json(catalogPayload));
+
+		vi.stubGlobal('fetch', request);
+		const catalog = fetchGatewayModelCatalog('https://gateway.test');
+		await vi.runAllTimersAsync();
+		await expect(catalog).resolves.toMatchObject({ defaultModelId: 'model-small' });
+	});
+
+	it('bounds retries when the gateway stalls while sending the body', async () => {
+		vi.useFakeTimers();
+
+		const request = vi.fn((_url, { signal }) => ({
+			ok: true,
+			json: () =>
+				new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+		}));
+
+		vi.stubGlobal('fetch', request);
+
+		const failure = expect(fetchGatewayModelCatalog('https://gateway.test')).rejects.toThrow(
+			'unavailable'
+		);
+
+		await vi.runAllTimersAsync();
+		await failure;
+		expect(request).toHaveBeenCalledTimes(3);
+	});
+
+	it('cancels pending retries when the caller aborts', async () => {
+		vi.useFakeTimers();
+		const request = vi.fn().mockResolvedValue(new Response(null, { status: 429 }));
+		vi.stubGlobal('fetch', request);
+		const controller = new AbortController();
+		const catalog = fetchGatewayModelCatalog('https://gateway.test', controller.signal);
+		await vi.advanceTimersByTimeAsync(0);
+		controller.abort();
+		await expect(catalog).rejects.toBe(controller.signal.reason);
+		expect(request).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		new Response(null, { status: 403 }),
+		Response.json({ sprocket: {} }),
+		Response.json({ sprocket: { ...catalogPayload.sprocket, protocolVersion: 999 } })
+	])('rejects permanent catalog failures without retrying (%#)', async (response) => {
+		vi.useFakeTimers();
+		const request = vi.fn().mockResolvedValue(response);
+		vi.stubGlobal('fetch', request);
+
+		const failure = expect(fetchGatewayModelCatalog('https://gateway.test')).rejects.toThrow(
+			'unavailable'
+		);
+
+		await vi.runAllTimersAsync();
+		await failure;
+		expect(request).toHaveBeenCalledTimes(1);
 	});
 
 	it('maps gateway autoCompactTokenLimit onto autoHandoffTokenLimit', async () => {
