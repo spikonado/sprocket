@@ -74,6 +74,7 @@ export type PromptComposerProps = {
 	onAnswerQuestion?: (optionId: string) => void;
 	questionConnectorSetup?: QuestionConnectorSetup | null;
 	canSend: boolean;
+	restoredDraft?: boolean;
 	submitting: 'request' | 'agentLaunch' | null;
 	isRunning: boolean;
 	isWorking: boolean;
@@ -127,6 +128,7 @@ export default function PromptComposer({
 	onAnswerQuestion,
 	questionConnectorSetup = null,
 	canSend,
+	restoredDraft = false,
 	submitting,
 	isRunning,
 	isWorking,
@@ -790,15 +792,15 @@ export default function PromptComposer({
 										) : (
 											<button
 												type="button"
-												className="bg-primary/90 text-primary-foreground hover:bg-primary flex size-11 items-center justify-center rounded-full transition-all duration-150 hover:scale-105 enabled:cursor-pointer disabled:pointer-events-none disabled:opacity-30 disabled:hover:scale-100 sm:size-10"
+												className={`bg-primary/90 text-primary-foreground hover:bg-primary flex h-11 items-center justify-center rounded-full transition-all duration-150 hover:scale-105 enabled:cursor-pointer disabled:pointer-events-none disabled:opacity-30 disabled:hover:scale-100 sm:h-10 ${restoredDraft ? 'px-4 text-[13px]' : 'w-11 sm:w-10'}`}
 												onClick={onSubmit}
 												disabled={
 													!canSend || isSubmitting || !canSubmitContent || attachmentsPending
 												}
-												aria-label="Send message"
+												aria-label={restoredDraft ? undefined : 'Send message'}
 												data-ph-capture-attribute-action="send_message"
 											>
-												<ArrowUp className="size-4" />
+												{restoredDraft ? 'Send again' : <ArrowUp className="size-4" />}
 											</button>
 										)}
 									</div>

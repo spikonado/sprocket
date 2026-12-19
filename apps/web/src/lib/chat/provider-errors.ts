@@ -339,6 +339,22 @@ export function formatRunError(raw: string): FormattedRunError {
 	return { category, message, action: CATEGORY_ACTIONS[category] };
 }
 
+export function launchErrorMessage(error: Error, model: string, tier: string): string {
+	if (error.message === 'No enabled provider offers this model.') {
+		return `No enabled provider offers ${model}. Choose another model or connect a provider that supports it.`;
+	}
+
+	if (error.message === `No enabled provider offers this model at the ${tier} service tier.`) {
+		return `No enabled provider offers ${model} at the ${tier} service tier. Choose a different tier or model.`;
+	}
+
+	if (error instanceof TypeError && error.message === 'Failed to fetch') {
+		return 'Lost contact with the Sprocket server. Check that it is running before sending again.';
+	}
+
+	return error.message;
+}
+
 const URL_PATTERN = /https:\/\/[^\s<>()]+/g;
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
 
