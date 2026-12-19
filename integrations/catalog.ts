@@ -40,6 +40,7 @@ import notion from './notion/integration.json' with { type: 'json' };
 import paypal from './paypal/integration.json' with { type: 'json' };
 import planetscale from './planetscale/integration.json' with { type: 'json' };
 import polar from './polar/integration.json' with { type: 'json' };
+import porkbun from './porkbun/integration.json' with { type: 'json' };
 import posthog from './posthog/integration.json' with { type: 'json' };
 import postman from './postman/integration.json' with { type: 'json' };
 import productHunt from './product-hunt/integration.json' with { type: 'json' };
@@ -120,6 +121,7 @@ export const integrationCatalog = [
 	paypal,
 	planetscale,
 	polar,
+	porkbun,
 	posthog,
 	postman,
 	productHunt,
