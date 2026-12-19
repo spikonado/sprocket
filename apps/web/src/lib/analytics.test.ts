@@ -12,7 +12,7 @@ const user: AuthUser = {
 	profilePictureUrl: null
 };
 
-it('keeps the super properties after signing out', () => {
+it('separates account sessions and keeps super properties through account changes', () => {
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(() => new Promise(() => {}))
@@ -21,9 +21,24 @@ it('keeps the super properties after signing out', () => {
 	initAnalytics({ env: { PUBLIC_POSTHOG_KEY: 'phc_test' }, machine: false, version: '1.2.3' });
 	expect(posthog.get_distinct_id()).toBe(user.id);
 
+	const nextUser = { ...user, id: 'user-b', email: 'b@example.com' };
+	const firstSession = posthog.get_session_id();
+	const identified: string[] = [];
+
+	const unsubscribe = posthog.on('eventCaptured', ({ event, properties }) => {
+		if (event === '$identify') identified.push(properties.distinct_id);
+	});
+
+	authState.update((state) => ({ ...state, user: nextUser }));
+	unsubscribe();
+
+	expect(identified).toEqual([nextUser.id]);
+	expect(posthog.get_session_id()).not.toBe(firstSession);
+	expect(posthog.get_property('site')).toBe('sprocket_app');
+
 	authState.update((state) => ({ ...state, user: null }));
 
-	expect(posthog.get_distinct_id()).not.toBe(user.id);
+	expect(posthog.get_distinct_id()).not.toBe(nextUser.id);
 	expect(posthog.get_property('site')).toBe('sprocket_app');
 	expect(posthog.get_property('app_version')).toBe('1.2.3');
 });
