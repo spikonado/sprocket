@@ -3,6 +3,7 @@ import amplitude from './amplitude/integration.json' with { type: 'json' };
 import atlassian from './atlassian/integration.json' with { type: 'json' };
 import aws from './aws/integration.json' with { type: 'json' };
 import azure from './azure/integration.json' with { type: 'json' };
+import blacksmith from './blacksmith/integration.json' with { type: 'json' };
 import blender from './blender/integration.json' with { type: 'json' };
 import calCom from './cal-com/integration.json' with { type: 'json' };
 import calendly from './calendly/integration.json' with { type: 'json' };
@@ -14,6 +15,7 @@ import composio from './composio/integration.json' with { type: 'json' };
 import contextDev from './context-dev/integration.json' with { type: 'json' };
 import convex from './convex/integration.json' with { type: 'json' };
 import datadog from './datadog/integration.json' with { type: 'json' };
+import depot from './depot/integration.json' with { type: 'json' };
 import digitalocean from './digitalocean/integration.json' with { type: 'json' };
 import dodoPayments from './dodo-payments/integration.json' with { type: 'json' };
 import elevenlabs from './elevenlabs/integration.json' with { type: 'json' };
@@ -53,6 +55,7 @@ import solidcraft from './solidcraft/integration.json' with { type: 'json' };
 import statsig from './statsig/integration.json' with { type: 'json' };
 import stripe from './stripe/integration.json' with { type: 'json' };
 import supabase from './supabase/integration.json' with { type: 'json' };
+import tailscale from './tailscale/integration.json' with { type: 'json' };
 import treg from './treg/integration.json' with { type: 'json' };
 import vercel from './vercel/integration.json' with { type: 'json' };
 import webflow from './webflow/integration.json' with { type: 'json' };
@@ -84,6 +87,7 @@ export const integrationCatalog = [
 	atlassian,
 	aws,
 	azure,
+	blacksmith,
 	blender,
 	calCom,
 	calendly,
@@ -95,6 +99,7 @@ export const integrationCatalog = [
 	contextDev,
 	convex,
 	datadog,
+	depot,
 	digitalocean,
 	dodoPayments,
 	elevenlabs,
@@ -134,6 +139,7 @@ export const integrationCatalog = [
 	statsig,
 	stripe,
 	supabase,
+	tailscale,
 	treg,
 	vercel,
 	webflow,
