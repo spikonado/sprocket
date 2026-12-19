@@ -459,7 +459,10 @@ export default function App({
 			? { token: signupToken, expectedSubject: id, client: analyticsClient() }
 			: undefined;
 
-		void ensureMySubscription({ signup }).catch(() => {});
+		void ensureMySubscription({ signup }).catch(() => {
+			// Optional attribution must not block account creation.
+			if (signup) return ensureMySubscription({}).catch(() => {});
+		});
 	}, [authReady, auth.user, ensureMySubscription]);
 
 	const [currentWorkspacePath, setCurrentWorkspacePath] = useState<string | null>(null);

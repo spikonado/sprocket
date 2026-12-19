@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 	const token = await request.text();
 
 	if (!regexes.uuid4.test(token)) return response;
-	cookies.delete(ACQUISITION_COOKIE, { path: '/', secure: true });
+	// Let the cookie expire. Another tab may have recorded a newer install action.
 	waitUntil(redeem(url, token, acquisitionId));
 
 	return response;
