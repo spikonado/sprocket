@@ -4,8 +4,8 @@ import type {
 	GenericQueryCtx,
 	UserIdentity
 } from 'convex/server';
-import type { DataModel } from '@convex/_generated/dataModel';
-import type { Doc, Id } from '@convex/_generated/dataModel';
+import type { DataModel, Doc, Id } from '@convex/_generated/dataModel';
+import { registerSignup, type Signup } from '@convex/acquisition';
 import { withRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
 import { posthog } from '@convex/lib/analytics';
 
@@ -43,16 +43,21 @@ export async function getUserBySubject(
 		.unique();
 }
 
-export async function ensureCurrentUser(ctx: GenericMutationCtx<DataModel>): Promise<Doc<'users'>> {
+export async function ensureCurrentUser(
+	ctx: GenericMutationCtx<DataModel>,
+	{ expectedSubject, signup }: { expectedSubject?: string; signup?: Signup }
+) {
 	const identity = await requireIdentity(ctx);
+
+	if (expectedSubject !== undefined && expectedSubject !== identity.subject) return;
+
 	const email = identity.email!;
 	const existing = await getUserBySubject(ctx.db, identity.subject);
 
 	if (existing) {
-		if (email === existing.email) return existing;
-		await ctx.db.patch('users', existing._id, { email });
+		if (email !== existing.email) await ctx.db.patch('users', existing._id, { email });
 
-		return { ...existing, email };
+		return;
 	}
 
 	const newUser = {
@@ -61,10 +66,11 @@ export async function ensureCurrentUser(ctx: GenericMutationCtx<DataModel>): Pro
 		email
 	};
 
-	const id = await ctx.db.insert('users', newUser);
-	const created = await ctx.db.get('users', id);
+	await ctx.db.insert('users', newUser);
 
-	if (!created) throw new Error('Failed to create the user record.');
+	if (signup && expectedSubject === identity.subject) {
+		await registerSignup(ctx, identity.subject, signup);
+	}
 
 	await posthog.capture(ctx, {
 		distinctId: identity.subject,
@@ -74,8 +80,6 @@ export async function ensureCurrentUser(ctx: GenericMutationCtx<DataModel>): Pro
 			$set_once: { signed_up_at: new Date().toISOString() }
 		}
 	});
-
-	return created;
 }
 
 export async function requireOwner<T extends { userId: string }>(

@@ -20,6 +20,7 @@ import type { FunctionArgs, FunctionReference } from 'convex/server';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { api } from '@convex/_generated/api';
 import { convexId } from '$lib/convex-id';
+import { analyticsClient } from '$lib/analytics';
 import {
 	advanceConvexAuthRetryPending,
 	authState,
@@ -450,12 +451,17 @@ export default function App({
 	const ensureSubscriptionAttemptedFor = useRef<string | null>(null);
 
 	useEffect(() => {
-		if (!authReady) return;
+		if (!authReady || !auth.user || ensureSubscriptionAttemptedFor.current === auth.user.id) return;
+		const { id, signupToken } = auth.user;
+		ensureSubscriptionAttemptedFor.current = id;
 
-		if (!signedInUserId || ensureSubscriptionAttemptedFor.current === signedInUserId) return;
-		ensureSubscriptionAttemptedFor.current = signedInUserId;
-		void ensureMySubscription({}).catch(() => {});
-	}, [authReady, signedInUserId, ensureMySubscription]);
+		const signup = signupToken ? { token: signupToken, client: analyticsClient() } : undefined;
+
+		void ensureMySubscription({ expectedSubject: id, signup }).catch(() => {
+			// Optional attribution must not block account creation.
+			if (signup) return ensureMySubscription({ expectedSubject: id }).catch(() => {});
+		});
+	}, [authReady, auth.user, ensureMySubscription]);
 
 	const [currentWorkspacePath, setCurrentWorkspacePath] = useState<string | null>(null);
 	const [currentRepositoryKey, setCurrentRepositoryKey] = useState<string | null>(null);

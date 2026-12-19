@@ -1,0 +1,45 @@
+---
+import { Font } from 'astro:assets';
+import logo from '@/assets/logo.svg';
+import '@/styles/global.css';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex,nofollow" />
+		<meta name="referrer" content="same-origin" />
+		<title>Signed in | Sprocket</title>
+		<Font cssVariable="--font-geist-sans" />
+	</head>
+	<body>
+		<main class="atmosphere grid min-h-dvh place-content-center justify-items-center px-6 text-center">
+			<img src={logo.src} width="56" height="56" alt="Sprocket" />
+			<h1 class="mt-5 text-3xl font-semibold tracking-tight">You're signed in</h1>
+			<p class="mt-2 text-muted-foreground">Return to Sprocket. You can close this tab.</p>
+		</main>
+		<script>
+			import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
+			import { regexes } from 'zod/mini';
+			import { hasPendingAcquisition } from '@/lib/analytics/acquisition';
+
+			// Keep this page outside the analytics layout so replay never sees the fragment.
+			const token = location.hash.slice(1);
+
+			history.replaceState(null, '', location.pathname);
+
+			const projectKey = PUBLIC_POSTHOG_KEY?.trim();
+
+			if (
+				projectKey &&
+				regexes.uuid4.test(token) &&
+				/^http:\/\/127\.0\.0\.1:\d+\/$/.test(document.referrer) &&
+				hasPendingAcquisition(projectKey)
+			) {
+				void fetch('/api/acquisition', { method: 'POST', keepalive: true, body: token }).catch(() => {});
+			}
+		</script>
+	</body>
+</html>

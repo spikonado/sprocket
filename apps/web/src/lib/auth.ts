@@ -8,7 +8,12 @@ import { isServerRejection } from '$lib/local/transport';
 import type { SubscriptionHandlers } from '$lib/types/sprocket';
 import { createStore, selectStore } from './store';
 
-export type AuthUser = Pick<User, 'id' | 'email' | 'firstName' | 'lastName' | 'profilePictureUrl'>;
+export type AuthUser = Pick<
+	User,
+	'id' | 'email' | 'firstName' | 'lastName' | 'profilePictureUrl'
+> & {
+	signupToken?: string;
+};
 
 type AuthStatus = {
 	isLoading: boolean;
@@ -174,6 +179,7 @@ const nativeAuthUserSchema = z.object({
 const nativeSessionTokenSchema = z
 	.object({
 		accessToken: z.string(),
+		signupToken: z.uuidv4().optional().catch(undefined),
 		user: nativeAuthUserSchema
 	})
 	.nullable();
@@ -723,7 +729,7 @@ async function fetchNativeSessionToken(forceRefreshToken: boolean): Promise<Nati
 	return {
 		kind: 'session',
 		accessToken: parsed.data.accessToken,
-		user: toAuthUser(parsed.data.user)
+		user: { ...toAuthUser(parsed.data.user), signupToken: parsed.data.signupToken }
 	};
 }
 

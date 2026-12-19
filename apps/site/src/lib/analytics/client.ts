@@ -2,6 +2,7 @@ import { dropExceptionsOutsideApp } from '@sprocket/error-tracking';
 import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
 import posthog from 'posthog-js';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
+import { allowsAcquisition, isInstallAction, setAcquisitionCookie } from './acquisition';
 
 const POSTHOG_KEY = PUBLIC_POSTHOG_KEY?.trim();
 const SITE_PROPERTIES = { site: 'usesprocket' };
@@ -61,7 +62,23 @@ export function track<E extends keyof AnalyticsEvents>(
 	source?: Element
 ): void {
 	const section = source?.closest(`[${SECTION_ATTRIBUTE}]`)?.getAttribute(SECTION_ATTRIBUTE);
-	ensurePosthog()?.capture(event, section ? { ...properties, section } : properties);
+	const ph = ensurePosthog();
+	const props = section ? { ...properties, section } : properties;
+
+	const install = isInstallAction(event, properties);
+
+	const id =
+		install &&
+		ph?.get_property('$user_state') === 'anonymous' &&
+		!ph.has_opted_out_capturing() &&
+		allowsAcquisition()
+			? crypto.randomUUID?.()
+			: undefined;
+
+	const captured = ph?.capture(event, id ? { ...props, acquisition_id: id } : props);
+
+	// A skipped install action must also replace any earlier attribution.
+	if (install) setAcquisitionCookie(captured ? id : undefined);
 }
 
 export function captureException(cause: unknown, context: string): void {

@@ -352,6 +352,49 @@ async fn remote_browser_can_revoke_itself_but_cannot_sign_out_the_host() {
 }
 
 #[tokio::test]
+async fn production_callback_hands_off_only_the_signup_fragment_and_keeps_the_fallback() {
+    let token = Uuid::new_v4();
+    let production = compile_time_env_var("PUBLIC_CONVEX_URL").unwrap();
+    for file_credentials in [false, true] {
+        let response = desktop_login_success_response(
+            production,
+            NativeLoginCompletion {
+                signup_token: token,
+                file_credentials,
+            },
+        );
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::REFERRER_POLICY], "origin");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let html = read_text(response).await;
+        if file_credentials {
+            assert!(!html.contains("<script>"));
+            assert!(!html.contains(&token.to_string()));
+        } else {
+            assert!(html.contains(&format!(
+                r#"location.replace("https://usesprocket.dev/signed-in#{token}")"#
+            )));
+        }
+        assert!(html.contains("Return to Sprocket"));
+        assert_eq!(
+            html.contains(UNENCRYPTED_CREDENTIALS_NOTICE),
+            file_credentials
+        );
+    }
+    let response = desktop_login_success_response(
+        &format!("{production}.example.org"),
+        NativeLoginCompletion {
+            signup_token: token,
+            file_credentials: false,
+        },
+    );
+    let html = read_text(response).await;
+    assert!(html.contains("Return to Sprocket"));
+    assert!(!html.contains("<script>"));
+    assert!(!html.contains(&token.to_string()));
+}
+
+#[tokio::test]
 async fn login_error_preserves_credential_store_causes_and_escapes_html() {
     let error = anyhow::Error::new(keyring::Error::NoStorageAccess(
         std::io::Error::other("keyring <login> is locked & cannot be unlocked").into(),
@@ -640,6 +683,7 @@ async fn provider_error_terminates_pending_attempt() {
     assert_eq!(callback.status(), StatusCode::BAD_REQUEST);
     let html = read_text(callback).await;
     assert!(html.contains("access_denied"));
+    assert!(!html.contains("<script>"));
 
     let payload = login_result(&app, &session_token, &login_id).await;
     assert_eq!(payload["status"], "failed");

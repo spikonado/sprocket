@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use sprocket_convex::{AuthSignedOut, AuthTokenFetcher, Client as ConvexClient};
 use tokio::sync::{Mutex, OnceCell, watch};
 use tokio::time::timeout;
+use uuid::Uuid;
 use workos::helpers::AuthKitAuthorizationUrlParams;
 use workos::resources::user_management::{
     AuthenticateWithCodeParams, AuthenticateWithRefreshTokenParams,
@@ -29,6 +30,7 @@ use credentials::{ProfileCredentials, RefreshTokenStore};
 const CLIENT_CONFIG_QUERY: &str = "authBootstrap:getClientConfig";
 const CLIENT_CONFIG_TIMEOUT: Duration = Duration::from_secs(15);
 const LOGIN_ATTEMPT_TTL: Duration = Duration::from_secs(5 * 60);
+const SIGNUP_TOKEN_TTL: Duration = Duration::from_secs(5 * 60);
 const ACCESS_TOKEN_REFRESH_MARGIN_SECS: u64 = 60;
 const NATIVE_SESSION_SIGNED_OUT: &str = "native WorkOS session is signed out";
 const NATIVE_SESSION_EXPIRED: &str = "native WorkOS session expired";
@@ -81,6 +83,8 @@ pub struct NativeUser {
 pub struct NativeBrowserSession {
     pub access_token: String,
     pub user: NativeUser,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signup_token: Option<String>,
 }
 
 impl std::fmt::Debug for NativeBrowserSession {
@@ -117,6 +121,11 @@ pub struct NativeLoginStart {
     pub login_id: String,
 }
 
+pub struct NativeLoginCompletion {
+    pub signup_token: Uuid,
+    pub file_credentials: bool,
+}
+
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum NativeLoginFlow {
@@ -151,11 +160,18 @@ struct AccessToken {
     expires_at: u64,
 }
 
+struct SignupToken {
+    value: Uuid,
+    session_token: String,
+    issued_at: Instant,
+}
+
 struct NativeSession {
     devices: HashMap<String, device::PendingDeviceLogin>,
     remote_devices: HashMap<String, device::RemoteDeviceLogin>,
     logins: HashMap<String, LoginAttempt>,
     access_token: Option<AccessToken>,
+    signup_token: Option<SignupToken>,
     refresh_token: Option<String>,
     refresh_token_persisted: bool,
     credential_store: Option<CredentialStore>,
@@ -172,6 +188,7 @@ impl Default for NativeSession {
             remote_devices: HashMap::new(),
             logins: HashMap::new(),
             access_token: None,
+            signup_token: None,
             refresh_token: None,
             refresh_token_persisted: true,
             credential_store: None,
@@ -184,8 +201,18 @@ impl Default for NativeSession {
 }
 
 impl NativeSession {
+    fn signup_token_for(&mut self, browser: &str) -> Option<String> {
+        self.signup_token
+            .take_if(|token| token.issued_at.elapsed() >= SIGNUP_TOKEN_TTL);
+        self.signup_token
+            .as_ref()
+            .filter(|token| token.session_token == browser)
+            .map(|token| token.value.to_string())
+    }
+
     fn clear_authenticated_state(&mut self) {
         self.access_token = None;
+        self.signup_token = None;
         self.refresh_token = None;
         self.refresh_token_persisted = true;
         self.credential_store = None;
@@ -297,7 +324,7 @@ impl NativeAuthManager {
         self: &Arc<Self>,
         code: &str,
         state: &str,
-    ) -> anyhow::Result<(NativeUser, String)> {
+    ) -> anyhow::Result<NativeLoginCompletion> {
         let manager = Arc::clone(self);
         let code = code.to_string();
         let state = state.to_string();
@@ -310,13 +337,14 @@ impl NativeAuthManager {
         &self,
         code: &str,
         state: &str,
-    ) -> anyhow::Result<(NativeUser, String)> {
+    ) -> anyhow::Result<NativeLoginCompletion> {
         let code = required_callback_value(code, "authorization code")?;
         let state = required_callback_value(state, "desktop login state")?;
-        let (session_token, code_verifier, login_generation) = {
+        // A logout or another login must not interleave with the exchange and browser binding.
+        let _credential_operation = self.credential_operation.lock().await;
+        let (session_token, code_verifier) = {
             let mut session = self.session.lock().await;
             session.purge_expired_logins();
-            let login_generation = session.login_generation;
             let attempt = session
                 .logins
                 .get_mut(state)
@@ -326,38 +354,39 @@ impl NativeAuthManager {
             };
             let code_verifier = std::mem::take(code_verifier);
             attempt.state = LoginState::Exchanging;
-            (
-                attempt.session_token.clone(),
-                code_verifier,
-                login_generation,
-            )
+            (attempt.session_token.clone(), code_verifier)
         };
 
-        let _credential_operation = self.credential_operation.lock().await;
         let result = self
-            .exchange_code(code, code_verifier, login_generation, state)
+            .exchange_code(code, code_verifier, state, &session_token)
             .await;
-        if let Err(error) = &result {
-            let mut session = self.session.lock().await;
-            if let Some(attempt) = session.logins.get_mut(state)
-                && matches!(attempt.state, LoginState::Exchanging)
-            {
-                attempt.state = LoginState::Failed(login_failure_message(error));
+        let mut session = self.session.lock().await;
+        if let Err(error) = result {
+            if let Some(attempt) = session.logins.get_mut(state) {
+                attempt.state = LoginState::Failed(login_failure_message(&error));
             }
+            return Err(error);
         }
-        result.map(|user| (user, session_token))
+        session.logins.remove(state);
+        let signup_token = Uuid::new_v4();
+        session.signup_token = Some(SignupToken {
+            value: signup_token,
+            session_token,
+            issued_at: Instant::now(),
+        });
+        Ok(NativeLoginCompletion {
+            signup_token,
+            file_credentials: session.credential_store == Some(CredentialStore::File),
+        })
     }
 
     async fn exchange_code(
         &self,
         code: &str,
         code_verifier: String,
-        login_generation: u64,
         login_id: &str,
-    ) -> anyhow::Result<NativeUser> {
-        if self.session.lock().await.login_generation != login_generation {
-            anyhow::bail!("desktop login attempt was invalidated by another sign-in or sign-out");
-        }
+        session_token: &str,
+    ) -> anyhow::Result<()> {
         let mut params = AuthenticateWithCodeParams::new(code);
         params.code_verifier = Some(code_verifier.into());
         let response = self
@@ -367,7 +396,12 @@ impl NativeAuthManager {
             .authenticate_with_code(params)
             .await
             .context("WorkOS authorization-code exchange failed")?;
-        self.accept_login(response, Some(login_id)).await
+        let user = self.accept_login(response, Some(login_id)).await?;
+        self.browser_sessions
+            .as_ref()
+            .context("local browser sessions are unavailable")?
+            .bind_user(session_token, &user.id)
+            .await
     }
 
     pub async fn fail_login(&self, state: &str, error: &str) -> anyhow::Result<()> {
@@ -497,10 +531,23 @@ impl NativeAuthManager {
         self: &Arc<Self>,
         force_refresh: bool,
     ) -> anyhow::Result<Option<NativeBrowserSession>> {
+        self.browser_session_for(force_refresh, None).await
+    }
+
+    pub async fn browser_session_for(
+        self: &Arc<Self>,
+        force_refresh: bool,
+        session_token: Option<&str>,
+    ) -> anyhow::Result<Option<NativeBrowserSession>> {
         let manager = Arc::clone(self);
-        crate::run_to_completion(async move { manager.browser_session_inner(force_refresh).await })
-            .await
-            .context("native session task failed")?
+        let session_token = session_token.map(str::to_owned);
+        crate::run_to_completion(async move {
+            manager
+                .browser_session_inner(force_refresh, session_token.as_deref())
+                .await
+        })
+        .await
+        .context("native session task failed")?
     }
 
     pub async fn signed_in_as(&self, user_id: &str) -> bool {
@@ -515,6 +562,7 @@ impl NativeAuthManager {
     async fn browser_session_inner(
         &self,
         force_refresh: bool,
+        session_token: Option<&str>,
     ) -> anyhow::Result<Option<NativeBrowserSession>> {
         let refresh_generation = self.session.lock().await.refresh_generation;
         let _credential_operation = self.credential_operation.lock().await;
@@ -523,14 +571,17 @@ impl NativeAuthManager {
             .await
         {
             Ok(access_token) => {
-                let user = self
-                    .session
-                    .lock()
-                    .await
+                let mut session = self.session.lock().await;
+                let user = session
                     .user
                     .clone()
                     .context("native WorkOS session has no user")?;
-                Ok(Some(NativeBrowserSession { access_token, user }))
+                Ok(Some(NativeBrowserSession {
+                    access_token,
+                    user,
+                    signup_token: session_token
+                        .and_then(|browser| session.signup_token_for(browser)),
+                }))
             }
             Err(error) if is_authoritative_unauthenticated(&error) => Ok(None),
             Err(error) => Err(error),
@@ -644,19 +695,22 @@ impl NativeAuthManager {
     async fn accept_login(
         &self,
         response: AuthenticateResponse,
-        completed_login: Option<&str>,
+        current_login: Option<&str>,
     ) -> anyhow::Result<NativeUser> {
         let user = self.accept_new_login(response).await?;
         let mut session = self.session.lock().await;
         session.login_generation = session.login_generation.wrapping_add(1);
         let invalidated =
             "Another sign-in completed. Start sign-in again if you want to switch accounts.";
-        session
-            .logins
-            .retain(|id, attempt| attempt.in_progress() && Some(id.as_str()) != completed_login);
-        for attempt in session.logins.values_mut() {
-            attempt.state = LoginState::Failed(invalidated.into());
-        }
+        session.logins.retain(|id, attempt| {
+            if !attempt.in_progress() {
+                return false;
+            }
+            if Some(id.as_str()) != current_login {
+                attempt.state = LoginState::Failed(invalidated.into());
+            }
+            true
+        });
         for attempt in session.devices.values_mut() {
             attempt.cancel.cancel();
             attempt.result = Some(Err(invalidated.into()));
@@ -684,7 +738,7 @@ impl NativeAuthManager {
     async fn accept_authentication_with_persistence(
         &self,
         response: AuthenticateResponse,
-        persist_before_acceptance: bool,
+        new_login: bool,
     ) -> anyhow::Result<NativeUser> {
         let user = NativeUser {
             id: response.user.id,
@@ -696,29 +750,26 @@ impl NativeAuthManager {
         let access_token = response.access_token.into_inner();
         let expires_at = jwt_expiration(&access_token)?;
         let refresh_token = response.refresh_token.into_inner();
-        if persist_before_acceptance {
+        if new_login {
             self.save_refresh_token(refresh_token.clone()).await?;
         }
-        let changed = self
-            .session
-            .lock()
-            .await
-            .user
-            .as_ref()
-            .map(|user| user.id.as_str())
-            != Some(user.id.as_str());
-        {
+        let changed = {
             let mut session = self.session.lock().await;
+            let changed = session.user.as_ref().map(|user| &user.id) != Some(&user.id);
+            if changed || new_login {
+                session.signup_token = None;
+            }
             session.access_token = Some(AccessToken {
                 value: access_token,
                 expires_at,
             });
             session.refresh_token = Some(refresh_token);
-            session.refresh_token_persisted = persist_before_acceptance;
+            session.refresh_token_persisted = new_login;
             session.refresh_generation = session.refresh_generation.wrapping_add(1);
             session.user = Some(user.clone());
             session.suppress_persisted_resume = false;
-        }
+            changed
+        };
         self.flush_refresh_token().await;
         if changed {
             self.publish_session_change(Some(&user.id)).await?;

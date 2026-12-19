@@ -44,6 +44,14 @@ const transcriptContextFields = {
 };
 
 export default defineSchema({
+	signupHandoffs: defineTable({
+		tokenHash: v.bytes(),
+		userId: v.string(),
+		client: vAnalyticsClient,
+		acquisitionId: v.optional(v.string())
+	})
+		.index('by_tokenHash', ['tokenHash'])
+		.index('by_acquisitionId', ['acquisitionId']),
 	users: defineTable({
 		subject: v.string(),
 		tokenIdentifier: v.string(),

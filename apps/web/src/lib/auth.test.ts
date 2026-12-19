@@ -38,6 +38,7 @@ type TestJsonPayload =
 	| NativeSessionTokenRequest
 	| {
 			accessToken: string;
+			signupToken?: string;
 			user: {
 				id: string;
 				email: string;
@@ -619,6 +620,7 @@ describe('installed and hosted auth', () => {
 
 	it('ignores a native token that finishes after an account switch', async () => {
 		stubInstalledWindow();
+		const signupToken = crypto.randomUUID();
 		const pending = deferred<Response>();
 		let tokenCalls = 0;
 		stubFetch({
@@ -641,6 +643,7 @@ describe('installed and hosted auth', () => {
 
 				return jsonResponse(200, {
 					accessToken: 'b-token',
+					signupToken,
 					user: {
 						id: 'user-b',
 						email: 'b@example.com',
@@ -654,10 +657,20 @@ describe('installed and hosted auth', () => {
 
 		const previousToken = getAccessToken();
 		await signIn();
-		pending.resolve(jsonResponse(200, { accessToken: 'late-token', user: nativeUser }));
+		pending.resolve(
+			jsonResponse(200, {
+				accessToken: 'late-token',
+				signupToken: crypto.randomUUID(),
+				user: nativeUser
+			})
+		);
 
 		expect(await previousToken).toBeNull();
-		expect(get(authState).user).toMatchObject({ id: 'user-b', email: 'b@example.com' });
+		expect(get(authState).user).toMatchObject({
+			id: 'user-b',
+			email: 'b@example.com',
+			signupToken
+		});
 	});
 
 	it('settles a Convex retry that a native auth change supersedes', async () => {

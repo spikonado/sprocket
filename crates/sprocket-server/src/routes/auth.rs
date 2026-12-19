@@ -12,11 +12,12 @@ use crate::auth::{
     DesktopLoginStartResponse, browser_connection, extract_session_token,
     require_bootstrap_session,
 };
+use crate::repo_env::compile_time_env_var;
 use crate::routes::api_error::{ApiError, no_store};
 use crate::routes::events::Authorized;
 use crate::{AppState, PairingProofRequest, PairingProofResponse};
 use sprocket_host::native_auth::{
-    CredentialStore, NativeLoginFlow, NativeLoginStart, NativeLoginStatus,
+    NativeLoginCompletion, NativeLoginFlow, NativeLoginStart, NativeLoginStatus,
     UNENCRYPTED_CREDENTIALS_NOTICE,
 };
 
@@ -270,7 +271,7 @@ async fn desktop_login_callback(
             return desktop_login_error_response(StatusCode::BAD_REQUEST, &fail_error);
         }
 
-        return desktop_login_html_response(StatusCode::BAD_REQUEST, "Sign-in failed", &message);
+        return desktop_login_html_response(StatusCode::BAD_REQUEST, &message, None);
     }
 
     let Some(code) = query
@@ -281,15 +282,15 @@ async fn desktop_login_callback(
     else {
         return desktop_login_html_response(
             StatusCode::BAD_REQUEST,
-            "Sign-in failed",
             "Authorization code is missing.",
+            None,
         );
     };
     let Some(callback_state) = callback_state else {
         return desktop_login_html_response(
             StatusCode::BAD_REQUEST,
-            "Sign-in failed",
             "Desktop login state is missing.",
+            None,
         );
     };
 
@@ -299,16 +300,7 @@ async fn desktop_login_callback(
         .complete_login(code, callback_state)
         .await
     {
-        Ok((user, session_token)) => {
-            if let Err(error) = state.auth.bind_session_user(&session_token, &user.id).await {
-                return desktop_login_error_response(StatusCode::INTERNAL_SERVER_ERROR, &error);
-            }
-            let mut message = "Return to Sprocket. You can close this tab.".to_string();
-            if state.host.native_auth.credential_store().await == Some(CredentialStore::File) {
-                message = format!("{message} {UNENCRYPTED_CREDENTIALS_NOTICE}");
-            }
-            desktop_login_html_response(StatusCode::OK, "Signed in", &message)
-        }
+        Ok(login) => desktop_login_success_response(state.host.convex.deployment_url(), login),
         Err(error) => desktop_login_error_response(StatusCode::BAD_REQUEST, &error),
     }
 }
@@ -446,7 +438,7 @@ async fn native_session_token_response(
     let session = state
         .host
         .native_auth
-        .browser_session(payload.force_refresh_token)
+        .browser_session_for(payload.force_refresh_token, Some(&session_token))
         .await
         .map_err(|error| {
             tracing::warn!("native browser session unavailable: {error:#}");
@@ -511,11 +503,45 @@ fn desktop_login_error_response(status: StatusCode, error: &anyhow::Error) -> Re
     } else {
         error.to_string()
     };
-    desktop_login_html_response(status, "Sign-in failed", &message)
+    desktop_login_html_response(status, &message, None)
 }
 
-fn desktop_login_html_response(status: StatusCode, title: &str, message: &str) -> Response {
-    let title = html_escape(title);
+fn desktop_login_success_response(deployment_url: &str, login: NativeLoginCompletion) -> Response {
+    let message = "Return to Sprocket. You can close this tab.";
+    if login.file_credentials {
+        // Keep the storage warning visible even if the site is unavailable.
+        return desktop_login_html_response(
+            StatusCode::OK,
+            &format!("{message} {UNENCRYPTED_CREDENTIALS_NOTICE}"),
+            None,
+        );
+    }
+    // Only the deployment bundled with Sprocket shares signups with usesprocket.dev.
+    let production =
+        compile_time_env_var("PUBLIC_CONVEX_URL") == Some(deployment_url.trim_end_matches('/'));
+    desktop_login_html_response(
+        StatusCode::OK,
+        message,
+        production.then_some(login.signup_token),
+    )
+}
+
+fn desktop_login_html_response(
+    status: StatusCode,
+    message: &str,
+    handoff: Option<uuid::Uuid>,
+) -> Response {
+    let title = if status.is_success() {
+        "Signed in"
+    } else {
+        "Sign-in failed"
+    };
+    let script = match handoff {
+        Some(token) => format!(
+            r#"<script>location.replace("https://usesprocket.dev/signed-in#{token}");</script>"#
+        ),
+        None => String::new(),
+    };
     let message = html_escape(message);
     let body = format!(
         r#"<!doctype html>
@@ -547,13 +573,18 @@ fn desktop_login_html_response(status: StatusCode, title: &str, message: &str) -
     <h1>{title}</h1>
     <p>{message}</p>
   </div>
+  {script}
 </body>
 </html>"#
     );
 
     (
         status,
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        [
+            (header::CACHE_CONTROL, "no-store"),
+            // The site checks for the loopback origin. Never send the OAuth path or query.
+            (header::REFERRER_POLICY, "origin"),
+        ],
         Html(body),
     )
         .into_response()
