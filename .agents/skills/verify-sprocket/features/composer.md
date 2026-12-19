@@ -20,7 +20,7 @@ The controls around the prompt box: the model and reasoning picker, file attachm
 
 Precondition: the composer is idle, on project `verify-sprocket-scratch`.
 
-- **Readiness.** With only Sprocket AI enabled and usage remaining, select an included model. Check the no-key hint. Select a BYOK-only model and type a draft. Send should be disabled. Open provider settings from the hint, return and check that the draft remains. For a BYOK-only tier on an included model, use `Use Standard` and check that Send becomes available.
+- **Readiness.** With only Sprocket AI enabled and usage remaining, select an included model. Check the no-key hint. Select a BYOK-only model and type a draft. Check that the hint offers provider settings and Send stays enabled. Open provider settings, return and check that the draft remains. For a BYOK-only tier on an included model, use `Use Standard` and check that the no-key hint returns.
 - **Rejected launch.** When an enabled external provider does not support the selected model and no other provider can serve it, check the error names the model after sending. Switch to a supported model, verify the restored text, then click `Send again`. Check for one accepted `/api/agent/run` request and one reply.
 
 - **Model menu.** Click `button "Select model"`. Its title reads `<model> · <effort> · <tier>`, including Standard; models without a reasoning control omit the effort. In `dialog "Model"`, click a model to select it and show `group "Reasoning for <model>"`. Click an effort and check that the trigger title reflects the model, effort and tier. Press Escape to close the dialog before restoring the selection.

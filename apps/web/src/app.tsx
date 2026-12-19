@@ -946,12 +946,9 @@ export default function App({
 	const requiresOwnProvider =
 		model && (model.byokOnly || !model.serviceTiers.includes(serviceTier));
 
-	const needsProvider = !currentThreadId && sprocketUsage?.available && requiresOwnProvider;
-
 	const canSend = Boolean(
 		currentProjectPath &&
 		(currentThreadId || localApi) &&
-		!needsProvider &&
 		sprocketUsage?.available !== false &&
 		(pendingAgentQuestion || (selectedModel && selectedReasoningEffort)) &&
 		currentProject?.localAttachmentAvailability === 'available' &&
@@ -968,7 +965,7 @@ export default function App({
 
 		if (!model || isSubmittingPrompt || sprocketUsage?.available === false) return null;
 
-		if (!needsProvider && (conversationError || auth.error)) return null;
+		if (conversationError || auth.error) return null;
 
 		if (requiresOwnProvider) {
 			const canSwitchTier = !model.byokOnly && model.serviceTiers.includes('standard');
@@ -985,7 +982,7 @@ export default function App({
 					)}{' '}
 					or{' '}
 					<button type="button" onClick={() => openSettings('providers')}>
-						{needsProvider ? 'connect a provider' : 'check providers'}
+						{sprocketUsage?.available ? 'connect a provider' : 'check providers'}
 					</button>
 					.
 				</>
