@@ -5,12 +5,6 @@ description: Local and cloud storage, model provider access, secret redaction, a
 
 Sprocket's agent reads and edits project files on your computer. Sprocket syncs thread content, artifacts, and attachments to the cloud. Model providers also receive the context sent with model requests, which can include file contents and tool output.
 
-## Images from tools
-
-When you use the Spikonado provider, Sprocket can upload images from `parse_file` and `scrape_url` to the Spikonado gateway. It uploads the version prepared for the model only when a request needs it, including when you resume a thread.
-
-The gateway caches each image for your account. Sprocket keeps the file ID in memory, not in the transcript. Reusing an image doesn't extend its expiration. After it expires, Sprocket can upload it again. If the cache is unavailable, Sprocket sends the image in the model request instead.
-
 ## Encryption
 
 - Connections to Sprocket's hosted services use TLS.
