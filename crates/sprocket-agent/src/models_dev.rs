@@ -39,6 +39,7 @@ struct Provider {
 #[derive(Deserialize)]
 struct Entry {
     canonical_model_id: Option<String>,
+    status: Option<String>,
 }
 
 struct Cache {
@@ -113,8 +114,18 @@ fn index(api: Api) -> Index {
         ("vercel", api.vercel),
     ];
     let mut index = Index::new();
-    for (provider, models) in providers {
-        for (model_id, entry) in models.into_iter().flat_map(|models| models.models) {
+    for (provider, catalog) in providers {
+        let Some(Provider { models }) = catalog else {
+            continue;
+        };
+        let is_opencode = matches!(provider, "opencode" | "opencode-go");
+        for (model_id, entry) in models {
+            // OpenCode restricts free models to its own client.
+            if is_opencode
+                && (model_id.ends_with("-free") || entry.status.as_deref() == Some("deprecated"))
+            {
+                continue;
+            }
             let Some(canonical) = entry.canonical_model_id else {
                 continue;
             };

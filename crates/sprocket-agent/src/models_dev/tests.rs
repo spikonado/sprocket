@@ -1,14 +1,20 @@
 use super::*;
 
 #[test]
-fn maps_each_provider_to_the_model_and_not_its_variants() {
+fn selects_the_shortest_eligible_id_per_provider() {
     let api: Api = serde_json::from_value(serde_json::json!({
         "vercel": {"models": {
             "openai/gpt-6.1-sol-fast": {"canonical_model_id": "openai/gpt-6.1-sol"},
             "openai/gpt-6.1-sol": {"canonical_model_id": "openai/gpt-6.1-sol"},
         }},
+        "opencode": {"models": {
+            "flash-free": {"canonical_model_id": "deepseek/flash"},
+            "old": {"canonical_model_id": "deepseek/flash", "status": "deprecated"},
+            "deepseek-flash": {"canonical_model_id": "deepseek/flash"},
+        }},
         "opencode-go": {"models": {
-            "deepseek-v4.1-flash": {"canonical_model_id": "deepseek/deepseek-v4.1-flash"},
+            "flash-free": {"canonical_model_id": "deepseek/flash"},
+            "old": {"canonical_model_id": "deepseek/flash", "status": "deprecated"},
             "glm-5.2": {"canonical_model_id": null},
         }},
     }))
@@ -19,8 +25,8 @@ fn maps_each_provider_to_the_model_and_not_its_variants() {
         HashMap::from([("vercel", "openai/gpt-6.1-sol".to_string())])
     );
     assert_eq!(
-        index["deepseek/deepseek-v4.1-flash"],
-        HashMap::from([("opencode-go", "deepseek-v4.1-flash".to_string())])
+        index["deepseek/flash"],
+        HashMap::from([("opencode", "deepseek-flash".to_string())])
     );
     assert_eq!(index.len(), 2);
 }
