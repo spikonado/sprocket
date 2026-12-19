@@ -1,0 +1,20 @@
+{
+	"id": "depot",
+	"name": "Depot",
+	"description": "Investigate container builds and CI failures, manage runs, and compare Depot usage.",
+	"keywords": [
+		"depot",
+		"ci/cd",
+		"docker",
+		"containers",
+		"builds",
+		"buildkit",
+		"github actions",
+		"runners",
+		"jobs",
+		"logs",
+		"cache",
+		"usage"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.depot.dev/mcp", "oauth": true }]
+}

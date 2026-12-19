@@ -1,0 +1,19 @@
+{
+	"id": "blacksmith",
+	"name": "Blacksmith",
+	"description": "Debug CI jobs, inspect test results, and track Blacksmith usage and spend.",
+	"keywords": [
+		"blacksmith",
+		"ci/cd",
+		"github actions",
+		"runners",
+		"jobs",
+		"logs",
+		"tests",
+		"caches",
+		"spend",
+		"proof",
+		"codesmith"
+	],
+	"components": [{ "type": "mcp", "url": "https://mcp.blacksmith.sh/mcp", "oauth": true }]
+}
