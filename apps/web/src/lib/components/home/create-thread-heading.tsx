@@ -106,7 +106,7 @@ export default function CreateThreadHeading({
 				<>
 					<h1>What should we work on?</h1>
 					<p className="text-muted-foreground mt-3 text-sm">
-						Add a project to start your first thread.
+						Choose a folder for Sprocket to work in. An empty folder works too.
 					</p>
 					<button
 						ref={triggerElement}

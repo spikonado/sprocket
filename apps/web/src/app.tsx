@@ -44,7 +44,7 @@ import CalmCentered from '$lib/components/home/calm-centered';
 import PromptComposer from '$lib/components/home/prompt-composer';
 import ConversationNotices from '$lib/components/home/conversation-notices';
 import SpikonadoUnavailableNotice, {
-	useSpikonadoUnavailableMessage
+	useSprocketUsage
 } from '$lib/components/home/spikonado-unavailable-notice';
 import PurchaseApprovals from '$lib/components/home/purchase-approvals';
 import CreateThreadHeading from '$lib/components/home/create-thread-heading';
@@ -97,6 +97,7 @@ import {
 	type MarkdownFileLinks
 } from '$lib/chat/markdown-file-links';
 import { useComposerAttachments } from '$lib/home/composer-attachments';
+import { launchErrorMessage } from '$lib/chat/provider-errors';
 import {
 	getComposerRecoveryKey,
 	useSubmissionTracker,
@@ -106,6 +107,8 @@ import type { CompletionProvider } from '@convex/lib/validators';
 import {
 	CATALOG_UNAVAILABLE_MESSAGE,
 	fetchGatewayModelCatalog,
+	getCatalogModel,
+	serviceTierLabel,
 	type CatalogModelId,
 	type ModelCatalog
 } from '$lib/chat/model-catalog';
@@ -594,7 +597,7 @@ export default function App({
 
 	const uiPreferencesQuery = usePageQuery(api.uiPreferences.getMine, authenticatedQueryArgs);
 
-	const spikonadoUnavailableMessage = useSpikonadoUnavailableMessage(
+	const sprocketUsage = useSprocketUsage(
 		uiPreferencesQuery.data?.providerOrder,
 		uiPreferencesQuery.data !== undefined
 	);
@@ -938,9 +941,18 @@ export default function App({
 			? (runState?.lastError ?? null)
 			: null;
 
+	const model = selectedModel ? getCatalogModel(modelCatalog, selectedModel) : undefined;
+
+	const requiresOwnProvider =
+		model && (model.byokOnly || !model.serviceTiers.includes(serviceTier));
+
+	const needsProvider = !currentThreadId && sprocketUsage?.available && requiresOwnProvider;
+
 	const canSend = Boolean(
 		currentProjectPath &&
-		!spikonadoUnavailableMessage &&
+		(currentThreadId || localApi) &&
+		!needsProvider &&
+		sprocketUsage?.available !== false &&
 		(pendingAgentQuestion || (selectedModel && selectedReasoningEffort)) &&
 		currentProject?.localAttachmentAvailability === 'available' &&
 		!isSubmittingPrompt &&
@@ -948,6 +960,44 @@ export default function App({
 		!hasPendingAgentLaunch &&
 		((!isRunInProgress && isLatestRunReady) || pendingAgentQuestion)
 	);
+
+	function newThreadHint() {
+		if (currentThreadId || currentProject?.localAttachmentAvailability !== 'available') return null;
+
+		if (!localApi) return localServerRequiredMessage;
+
+		if (!model || isSubmittingPrompt || sprocketUsage?.available === false) return null;
+
+		if (!needsProvider && (conversationError || auth.error)) return null;
+
+		if (requiresOwnProvider) {
+			const canSwitchTier = !model.byokOnly && model.serviceTiers.includes('standard');
+
+			return (
+				<>
+					{model.byokOnly ? model.label : serviceTierLabel(serviceTier)} requires your own provider.{' '}
+					{canSwitchTier ? (
+						<button type="button" onClick={() => setServiceTier('standard')}>
+							Use Standard
+						</button>
+					) : (
+						'Choose another model'
+					)}{' '}
+					or{' '}
+					<button type="button" onClick={() => openSettings('providers')}>
+						{needsProvider ? 'connect a provider' : 'check providers'}
+					</button>
+					.
+				</>
+			);
+		}
+
+		return canSend && sprocketUsage?.available && !composerAttachments.items.length
+			? 'Sprocket AI is ready. No API key needed.'
+			: null;
+	}
+
+	const threadHint = newThreadHint();
 
 	async function handleRetrySessionRefresh() {
 		if (retryingSession) return;
@@ -1936,7 +1986,10 @@ export default function App({
 					if (!isSubmissionCurrent() || !isSubmittedUserCurrent()) return;
 					captureStartError(isServerRejection(error) ? error.status : undefined);
 					clearLaunch();
-					recoverSubmission(error.message, { freshSubmission: isServerRejection(error) });
+					recoverSubmission(
+						launchErrorMessage(error, model?.label ?? submittedModel, submittedServiceTier),
+						{ freshSubmission: isServerRejection(error) }
+					);
 				},
 				onStarted: (runId, createdThreadId) => {
 					if (isSubmittedUserCurrent()) {
@@ -1998,7 +2051,11 @@ export default function App({
 			}
 
 			captureStartError(isServerRejection(error) ? error.status : undefined);
-			recoverSubmission(error instanceof Error ? error.message : 'Failed to send prompt.');
+			recoverSubmission(
+				error instanceof Error
+					? launchErrorMessage(error, model?.label ?? submittedModel, submittedServiceTier)
+					: 'Failed to send prompt.'
+			);
 			void refreshDesktopProjectAttachments().catch(() => {});
 		} finally {
 			window.clearTimeout(submissionTimeoutId);
@@ -2800,9 +2857,9 @@ export default function App({
 													notices={
 														<>
 															<PurchaseApprovals purchases={pendingApprovals} />
-															{spikonadoUnavailableMessage ? (
+															{sprocketUsage?.available === false ? (
 																<SpikonadoUnavailableNotice
-																	message={spikonadoUnavailableMessage}
+																	message={sprocketUsage.message}
 																	onOpenProviderSettings={() => openSettings('providers')}
 																/>
 															) : null}
@@ -2880,6 +2937,11 @@ export default function App({
 														signedInUserId ? { userId: signedInUserId, localApi } : null
 													}
 													canSend={canSend}
+													restoredDraft={Boolean(
+														currentRecoveredSubmission &&
+														currentRecoveredSubmission.prompt === prompt.trim() &&
+														(currentError || runError)
+													)}
 													submitting={
 														hasPendingAgentLaunch
 															? 'agentLaunch'
@@ -2895,6 +2957,11 @@ export default function App({
 													onCancel={() => void cancelRun()}
 													onSkipQuestion={() => void settleAgentQuestion('skip')}
 												/>
+												{threadHint && (
+													<p role="status" className="create-thread-message">
+														{threadHint}
+													</p>
+												)}
 											</div>
 										</div>
 									</>

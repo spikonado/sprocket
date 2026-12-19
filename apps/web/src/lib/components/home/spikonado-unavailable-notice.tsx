@@ -11,10 +11,10 @@ import { formatRemainingDuration } from '$lib/format';
 import { useMinuteClock } from '$lib/use-minute-clock';
 import ComposerNotice, { COMPOSER_ACTION_CLASS } from './composer-notice';
 
-export function useSpikonadoUnavailableMessage(
+export function useSprocketUsage(
 	providerOrder: readonly ProviderOrderEntry[] | undefined,
 	enabled: boolean
-): string | null {
+) {
 	const now = useMinuteClock();
 
 	const spikonadoOnly =
@@ -28,16 +28,19 @@ export function useSpikonadoUnavailableMessage(
 		args: spikonadoOnly ? { now } : 'skip'
 	});
 
-	if (usage.status !== 'success' || !usage.data.exhausted) return null;
+	if (!spikonadoOnly || usage.status !== 'success') return null;
+
+	if (!usage.data.exhausted) return { available: true } as const;
 
 	const { meters, resetsAt } = usage.data;
 
-	if (!meters.some((meter) => meter.limit > 0))
-		return "Your plan doesn't include Sprocket AI usage.";
+	const message = !meters.some((meter) => meter.limit > 0)
+		? "Your plan doesn't include Sprocket AI usage."
+		: resetsAt === null
+			? "You've used your plan's Sprocket AI usage."
+			: `You've used your plan's Sprocket AI usage. It resets in ${formatRemainingDuration(resetsAt - now)}.`;
 
-	return resetsAt === null
-		? "You've used your plan's Sprocket AI usage."
-		: `You've used your plan's Sprocket AI usage. It resets in ${formatRemainingDuration(resetsAt - now)}.`;
+	return { available: false, message } as const;
 }
 
 export default function SpikonadoUnavailableNotice({
