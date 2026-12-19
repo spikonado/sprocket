@@ -1,14 +1,10 @@
 {
 	"id": "tailscale",
 	"name": "Tailscale",
-	"description": "Manage tailnet devices, DNS, and access policies, and troubleshoot local connections.",
+	"description": "Manage tailnet devices, DNS, and access policies. Troubleshoot local connections.",
 	"keywords": [
-		"tailscale",
-		"tailnet",
 		"vpn",
-		"devices",
 		"users",
-		"dns",
 		"magicdns",
 		"acl",
 		"grants",
@@ -22,7 +18,6 @@
 	],
 	"components": [
 		{ "type": "cli", "command": "tailscale" },
-		{ "type": "mcp", "url": "https://tailscale.mcp.kapa.ai/", "oauth": true },
 		{ "type": "skill", "name": "managing-tailscale" }
 	]
 }
