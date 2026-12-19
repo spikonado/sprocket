@@ -151,26 +151,71 @@ function catalogFromGatewayPayload(
 	};
 }
 
-export async function fetchGatewayModelCatalog(gatewayOrigin: string): Promise<ModelCatalog> {
+function waitForRetry(delay: number, signal?: AbortSignal) {
+	return new Promise<void>((resolve) => {
+		const timer = setTimeout(done, delay);
+
+		function done() {
+			clearTimeout(timer);
+			signal?.removeEventListener('abort', done);
+			resolve();
+		}
+
+		signal?.addEventListener('abort', done);
+	});
+}
+
+export async function fetchGatewayModelCatalog(
+	gatewayOrigin: string,
+	signal?: AbortSignal
+): Promise<ModelCatalog> {
 	const origin = gatewayOrigin.replace(/\/+$/, '');
 
-	if (!origin) {
-		throw new Error(CATALOG_UNAVAILABLE_MESSAGE);
+	if (!origin) throw new Error(CATALOG_UNAVAILABLE_MESSAGE);
+
+	const url = `${origin}${GATEWAY_API_PREFIX}/v1/models`;
+
+	for (const delay of [0, 300, 1_000]) {
+		if (delay && !signal?.aborted) await waitForRetry(delay, signal);
+
+		signal?.throwIfAborted();
+
+		const timeout = new AbortController();
+		const timer = setTimeout(() => timeout.abort(), 5_000);
+		let payload: unknown;
+
+		try {
+			const response = await fetch(url, {
+				headers: { accept: 'application/json' },
+				signal: signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal
+			});
+
+			if (!response.ok) {
+				const { status } = response;
+				timeout.abort();
+
+				if (status === 408 || status === 429 || status >= 500) continue;
+
+				break;
+			}
+
+			payload = await response.json();
+		} catch (error) {
+			signal?.throwIfAborted();
+
+			if (timeout.signal.aborted || error instanceof TypeError) continue;
+
+			throw error;
+		} finally {
+			clearTimeout(timer);
+		}
+
+		const parsed = gatewayModelsResponseSchema.safeParse(payload);
+
+		if (!parsed.success) break;
+
+		return catalogFromGatewayPayload(parsed.data);
 	}
 
-	const response = await fetch(`${origin}${GATEWAY_API_PREFIX}/v1/models`, {
-		headers: { accept: 'application/json' }
-	});
-
-	if (!response.ok) {
-		throw new Error(CATALOG_UNAVAILABLE_MESSAGE);
-	}
-
-	const parsed = gatewayModelsResponseSchema.safeParse(await response.json());
-
-	if (!parsed.success) {
-		throw new Error(CATALOG_UNAVAILABLE_MESSAGE);
-	}
-
-	return catalogFromGatewayPayload(parsed.data);
+	throw new Error(CATALOG_UNAVAILABLE_MESSAGE);
 }
