@@ -354,6 +354,7 @@ export default function App({
 	const [catalog, setCatalog] = useState<
 		{ status: 'loading' | 'failed' | 'retrying' } | { status: 'loaded'; value: ModelCatalog }
 	>({ status: 'loading' });
+
 	const modelCatalog = catalog.status === 'loaded' ? catalog.value : undefined;
 
 	const [providerConfiguration, setProviderConfiguration] = useAsyncResource(
@@ -2403,6 +2404,7 @@ export default function App({
 		async function load() {
 			try {
 				const value = await runtime.fetchGatewayModelCatalog(gatewayOrigin, signal);
+
 				if (!signal.aborted) setCatalog({ status: 'loaded', value });
 			} catch {
 				if (!signal.aborted) setCatalog({ status: 'failed' });
@@ -2410,6 +2412,7 @@ export default function App({
 		}
 
 		void load();
+
 		return () => request.abort();
 	}, [catalog.status, gatewayOrigin, runtime]);
 
