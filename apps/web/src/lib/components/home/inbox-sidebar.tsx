@@ -12,6 +12,7 @@ import {
 	Folder,
 	FolderInput,
 	FolderPlus,
+	Network,
 	RotateCcw,
 	Search,
 	Settings,
@@ -67,17 +68,27 @@ function useSectionMoves(sections: InboxSectionData[]) {
 		const arrivals = new Set<HTMLElement>();
 
 		for (const { state, rows } of sections) {
+			// Pagination appends unseen rows, while new threads enter at the top.
+			let receivedThread = rows.length > 0 && !previous.current.has(rows[0]._id);
+
 			for (const row of rows) {
 				next.set(row._id, state);
 				const from = previous.current.get(row._id);
 
 				if (!from || from === state) continue;
+				receivedThread = true;
 
 				const target =
 					list.current?.querySelector<HTMLElement>(`[data-inbox-thread="${row._id}"]`) ??
 					list.current?.querySelector<HTMLElement>(`#inbox-${state} .inbox-section-heading`);
 
 				if (target) arrivals.add(target);
+			}
+
+			if (receivedThread) {
+				const threads = list.current?.querySelector<HTMLElement>(`#inbox-${state}-threads`);
+
+				if (threads) threads.scrollTop = 0;
 			}
 		}
 
@@ -210,6 +221,20 @@ const labels = {
 	snoozed: 'Snoozed',
 	settled: 'Settled'
 } satisfies Record<InboxState, string>;
+
+function SectionLabel({ section }: { section: InboxSectionData }) {
+	return (
+		<>
+			{labels[section.state]}
+			{section.rows.length > 0 && (
+				<span className="text-muted-foreground text-xs font-normal">
+					{section.rows.length}
+					{section.canLoadMore ? '+' : ''}
+				</span>
+			)}
+		</>
+	);
+}
 
 export type SidebarChildrenResolver = (args: {
 	threadId: Id<'threadRecords'>;
@@ -747,7 +772,11 @@ export default function InboxSidebar({
 							className="inbox-section"
 							aria-label={labels[section.state]}
 						>
-							{section.state !== 'unsettled' && (
+							{section.state === 'unsettled' ? (
+								<h2 className="inbox-section-heading">
+									<SectionLabel section={section} />
+								</h2>
+							) : (
 								<button
 									className="inbox-section-heading inbox-primary-navigation"
 									type="button"
@@ -755,8 +784,8 @@ export default function InboxSidebar({
 									aria-controls={`inbox-${section.state}-threads`}
 									onClick={() => toggleSection(section.state)}
 								>
-									<span>{labels[section.state]}</span>
 									<ChevronDown size={14} />
+									<SectionLabel section={section} />
 								</button>
 							)}
 							<div
@@ -1090,11 +1119,18 @@ function ThreadTreeRow({
 						</button>
 					)}
 					<div className="inbox-row-footer">
+						{model && (
+							<span className="inbox-row-model" title={model.label}>
+								<ProviderLogo provider={model.provider} className="size-3.5 shrink-0" />
+								<span className="truncate">{model.label}</span>
+							</span>
+						)}
 						{descendantCount > 0 && !renaming && (
 							<button
 								className="inbox-subagents"
 								type="button"
 								aria-expanded={expanded}
+								title={subagentSummary ?? undefined}
 								aria-label={`${expanded ? 'Collapse' : 'Expand'} subagents of ${thread.title ?? 'thread'}${subagentSummary ? `: ${subagentSummary}` : ''}`}
 								data-ph-capture-attribute-action="toggle_subagents"
 								onClick={() => {
@@ -1102,28 +1138,17 @@ function ThreadTreeRow({
 									else expansion.expand(thread._id);
 								}}
 							>
-								{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+								<Network size={15} />
 								<span
 									className={cn('inbox-row-subagents truncate', {
 										'inbox-working': workingCount > 0
 									})}
 								>
-									{subagentSummary}
+									{workingCount || descendantCount}
 								</span>
 							</button>
 						)}
-						{summary?.descendantCount === 0 && !renaming && (
-							<span className="inbox-subagents">
-								<ChevronRight size={13} />
-								<span className="truncate">No subagents</span>
-							</span>
-						)}
 						<LinkedPullRequests pullRequests={thread.pullRequests ?? []} />
-						{model && (
-							<span role="img" aria-label={model.label} className="shrink-0">
-								<ProviderLogo provider={model.provider} className="size-3.5" />
-							</span>
-						)}
 					</div>
 				</div>
 				{!renaming && isRoot && (
