@@ -151,6 +151,7 @@ import type { Settlement } from '@convex/lib/inboxState';
 import { useTranscriptStore } from '$lib/home/transcript-store';
 import { clearLaunchHash, readWorkspaceLaunchFromHash, resolveLocalApi } from '$lib/local/client';
 import { isServerRejection } from '$lib/local/transport';
+import { captureThreadStart } from '$lib/analytics';
 import { applyTheme, resolveTheme, type SprocketTheme } from '$lib/theme';
 import { useLocalCliStatus } from '$lib/home/local-cli-status';
 import type { LocalApi, ThreadSummary, ProjectAttachment } from '$lib/types/sprocket';
@@ -1778,6 +1779,12 @@ export default function App({
 		submissions.clearRecovery(submittedUserId, originatingRecoveryScope);
 		let launchedThreadId: Id<'threadRecords'> | null = null;
 		let agentLaunchId: number | null = null;
+
+		const captureStartError = (httpStatus?: number) => {
+			if (selectedThreadId || launchedThreadId) return;
+			captureThreadStart(agentLaunchId === null ? 'workspace_error' : 'launch_error', httpStatus);
+		};
+
 		const submissionSequence = ++nextSubmissionSequence.current;
 		let submissionTrackingKey = getComposerRecoveryKey(submittedUserId, originatingRecoveryScope);
 		latestSubmissionSequencesByRecoveryScope.set(submissionTrackingKey, submissionSequence);
@@ -1835,6 +1842,7 @@ export default function App({
 				return;
 			}
 
+			if (!selectedThreadId && isSubmittedUserCurrent()) captureThreadStart('workspace_timeout');
 			recoverSubmission(submissionDelayMessage);
 			submissions.finishSubmitting(submissionScope, submissionSequence);
 			latestSubmissionSequencesByRecoveryScope.delete(submissionTrackingKey);
@@ -1846,6 +1854,7 @@ export default function App({
 
 		try {
 			if (!selectedThreadId) {
+				captureThreadStart('attempted');
 				const resolution = await localApi.resolveWorkspacePath({ workspacePath });
 
 				if (!isSubmissionCurrent()) return;
@@ -1924,6 +1933,7 @@ export default function App({
 				localApi,
 				onError: (error) => {
 					if (!isSubmissionCurrent() || !isSubmittedUserCurrent()) return;
+					captureStartError(isServerRejection(error) ? error.status : undefined);
 					clearLaunch();
 					recoverSubmission(error.message, { freshSubmission: isServerRejection(error) });
 				},
@@ -1986,6 +1996,7 @@ export default function App({
 				return;
 			}
 
+			captureStartError(isServerRejection(error) ? error.status : undefined);
 			recoverSubmission(error instanceof Error ? error.message : 'Failed to send prompt.');
 			void refreshDesktopProjectAttachments().catch(() => {});
 		} finally {
