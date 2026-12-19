@@ -7,14 +7,13 @@ type Checkout = { plan: string; interval: BillingInterval } | { pack: string };
 export type AnalyticsEvents = {
 	section_viewed: { section: string };
 	sprocket_download_clicked: {
-		acquisition_id?: string;
 		variant: 'primary' | 'alternate';
 		os: SprocketOsFamily | 'unknown';
 		/** Absent when the link opens the releases page instead of a download. */
 		platform?: SprocketDesktopPlatform;
 		release_tag: string;
 	};
-	install_command_copied: { command: string; acquisition_id?: string };
+	install_command_copied: { command: string };
 	pricing_interval_selected: { interval: BillingInterval };
 	pricing_plan_selected: { plan: string; interval: BillingInterval; signed_in: boolean };
 	pricing_credit_pack_selected: { pack: string; signed_in: boolean };

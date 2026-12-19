@@ -450,22 +450,16 @@ export default function App({
 	const ensureSubscriptionAttemptedFor = useRef<string | null>(null);
 
 	useEffect(() => {
-		if (!authReady) return;
+		if (!authReady || !auth.user || ensureSubscriptionAttemptedFor.current === auth.user.id) return;
+		const { id, signupToken } = auth.user;
+		ensureSubscriptionAttemptedFor.current = id;
 
-		if (!signedInUserId || ensureSubscriptionAttemptedFor.current === signedInUserId) return;
-		ensureSubscriptionAttemptedFor.current = signedInUserId;
-		void ensureMySubscription(
-			auth.user?.signupToken
-				? {
-						signup: {
-							token: auth.user.signupToken,
-							expectedSubject: auth.user.id,
-							client: analyticsClient()
-						}
-					}
-				: {}
-		).catch(() => {});
-	}, [authReady, signedInUserId, auth.user, ensureMySubscription]);
+		const signup = signupToken
+			? { token: signupToken, expectedSubject: id, client: analyticsClient() }
+			: undefined;
+
+		void ensureMySubscription({ signup }).catch(() => {});
+	}, [authReady, auth.user, ensureMySubscription]);
 
 	const [currentWorkspacePath, setCurrentWorkspacePath] = useState<string | null>(null);
 	const [currentRepositoryKey, setCurrentRepositoryKey] = useState<string | null>(null);

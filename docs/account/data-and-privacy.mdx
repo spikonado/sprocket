@@ -23,7 +23,7 @@ Detection can miss secrets. Redaction does not prevent secrets from reaching mod
 
 Sprocket sends usage events, such as token counts and run durations, to [PostHog](https://posthog.com). The app also identifies signed-in users by user ID and email and captures errors. Session replay is configured to mask text and inputs.
 
-When you click a download or copy an install command on usesprocket.dev, the site can keep a random event ID in a first-party cookie for 30 minutes. If you sign up in the installed app using that browser, Sprocket can link the signup to the most recent action. The browser returns to the site with a one-time code, not your sign-in credentials. This does not merge your browser and app profiles.
+When you click a download or copy an install command on usesprocket.dev, the site may save a random event ID in a first-party cookie for 30 minutes. If you sign up in the installed app using the same browser, Sprocket can link your signup to the most recent download click or command copy. Your browser sends the site a one-time code, not your sign-in credentials. Your browser and app profiles stay separate.
 
 ## Deleting data
 

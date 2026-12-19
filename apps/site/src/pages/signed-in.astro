@@ -26,20 +26,26 @@ import '@/styles/global.css';
 		</main>
 		<script>
 			import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
-			import { acquisitionCookie, allowsAcquisition } from '@/lib/analytics/acquisition';
+			import { regexes } from 'zod/mini';
+			import { hasPendingAcquisition } from '@/lib/analytics/acquisition';
 
-			// Deliberately no analytics, replay or third-party scripts on this page.
+			// Keep this page outside the analytics layout so replay never sees the fragment.
 			const fragment = location.hash.slice(1);
 
 			history.replaceState(null, '', location.pathname);
 
-			if (fragment.endsWith(':file')) document.getElementById('file-notice')?.removeAttribute('hidden');
+			const token = fragment.replace(/:file$/, '');
+			const projectKey = PUBLIC_POSTHOG_KEY?.trim();
 
-			if (PUBLIC_POSTHOG_KEY?.trim() && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(document.referrer) &&
-				allowsAcquisition() && document.cookie.split('; ').some(c => c.startsWith(`${acquisitionCookie}=`))) {
-				void fetch('/api/acquisition', {
-					method: 'POST', keepalive: true, body: fragment.replace(/:file$/, '')
-				}).catch(() => {});
+			if (token !== fragment) document.getElementById('file-notice')?.removeAttribute('hidden');
+
+			if (
+				projectKey &&
+				regexes.uuid4.test(token) &&
+				/^http:\/\/127\.0\.0\.1:\d+\/$/.test(document.referrer) &&
+				hasPendingAcquisition(projectKey)
+			) {
+				void fetch('/api/acquisition', { method: 'POST', keepalive: true, body: token }).catch(() => {});
 			}
 		</script>
 	</body>

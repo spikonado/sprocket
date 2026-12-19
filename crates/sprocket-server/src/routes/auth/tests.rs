@@ -354,9 +354,10 @@ async fn remote_browser_can_revoke_itself_but_cannot_sign_out_the_host() {
 #[tokio::test]
 async fn production_callback_hands_off_only_the_signup_fragment_and_keeps_the_fallback() {
     let token = Uuid::new_v4();
+    let production = compile_time_env_var("PUBLIC_CONVEX_URL").unwrap();
     for (file_credentials, suffix) in [(false, ""), (true, ":file")] {
         let response = desktop_login_success_response(
-            "https://original-jaguar-930.convex.cloud",
+            production,
             NativeLoginCompletion {
                 signup_token: token,
                 file_credentials,
@@ -376,7 +377,7 @@ async fn production_callback_hands_off_only_the_signup_fragment_and_keeps_the_fa
         );
     }
     let response = desktop_login_success_response(
-        "https://original-jaguar-930.convex.cloud.example.org",
+        &format!("{production}.example.org"),
         NativeLoginCompletion {
             signup_token: token,
             file_credentials: true,

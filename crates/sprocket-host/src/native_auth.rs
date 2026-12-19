@@ -201,6 +201,15 @@ impl Default for NativeSession {
 }
 
 impl NativeSession {
+    fn signup_token_for(&mut self, browser: &str) -> Option<String> {
+        self.signup_token
+            .take_if(|token| token.issued_at.elapsed() >= SIGNUP_TOKEN_TTL);
+        self.signup_token
+            .as_ref()
+            .filter(|token| token.session_token == browser)
+            .map(|token| token.value.to_string())
+    }
+
     fn clear_authenticated_state(&mut self) {
         self.access_token = None;
         self.signup_token = None;
@@ -331,10 +340,11 @@ impl NativeAuthManager {
     ) -> anyhow::Result<NativeLoginCompletion> {
         let code = required_callback_value(code, "authorization code")?;
         let state = required_callback_value(state, "desktop login state")?;
-        let (session_token, code_verifier, login_generation) = {
+        // A logout or another login must not interleave with the exchange and browser binding.
+        let _credential_operation = self.credential_operation.lock().await;
+        let (session_token, code_verifier) = {
             let mut session = self.session.lock().await;
             session.purge_expired_logins();
-            let login_generation = session.login_generation;
             let attempt = session
                 .logins
                 .get_mut(state)
@@ -344,23 +354,15 @@ impl NativeAuthManager {
             };
             let code_verifier = std::mem::take(code_verifier);
             attempt.state = LoginState::Exchanging;
-            (
-                attempt.session_token.clone(),
-                code_verifier,
-                login_generation,
-            )
+            (attempt.session_token.clone(), code_verifier)
         };
 
-        // Keep binding and the callback snapshot serialized with refresh, logout and other logins.
-        let _credential_operation = self.credential_operation.lock().await;
         let result = self
-            .exchange_code(code, code_verifier, login_generation, state, &session_token)
+            .exchange_code(code, code_verifier, state, &session_token)
             .await;
         let mut session = self.session.lock().await;
         if let Err(error) = result {
-            if let Some(attempt) = session.logins.get_mut(state)
-                && matches!(attempt.state, LoginState::Exchanging)
-            {
+            if let Some(attempt) = session.logins.get_mut(state) {
                 attempt.state = LoginState::Failed(login_failure_message(&error));
             }
             return Err(error);
@@ -382,13 +384,9 @@ impl NativeAuthManager {
         &self,
         code: &str,
         code_verifier: String,
-        login_generation: u64,
         login_id: &str,
         session_token: &str,
     ) -> anyhow::Result<()> {
-        if self.session.lock().await.login_generation != login_generation {
-            anyhow::bail!("desktop login attempt was invalidated by another sign-in or sign-out");
-        }
         let mut params = AuthenticateWithCodeParams::new(code);
         params.code_verifier = Some(code_verifier.into());
         let response = self
@@ -578,18 +576,11 @@ impl NativeAuthManager {
                     .user
                     .clone()
                     .context("native WorkOS session has no user")?;
-                session
-                    .signup_token
-                    .take_if(|token| token.issued_at.elapsed() >= SIGNUP_TOKEN_TTL);
-                let signup_token = session
-                    .signup_token
-                    .as_ref()
-                    .filter(|token| Some(token.session_token.as_str()) == session_token)
-                    .map(|token| token.value.to_string());
                 Ok(Some(NativeBrowserSession {
                     access_token,
                     user,
-                    signup_token,
+                    signup_token: session_token
+                        .and_then(|browser| session.signup_token_for(browser)),
                 }))
             }
             Err(error) if is_authoritative_unauthenticated(&error) => Ok(None),

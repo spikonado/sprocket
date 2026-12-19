@@ -256,6 +256,17 @@ async fn manager_with_response(
     manager_with_handler(store, move |_| (status, body.clone())).await
 }
 
+async fn browser_login_manager(
+    store: Arc<MemoryRefreshTokenStore>,
+    response: AuthenticateResponse,
+) -> (Arc<NativeAuthManager>, Arc<FakeBrowserSessions>, String) {
+    let body = serde_json::to_value(response).unwrap();
+    let mut manager = manager_with_response(store, StatusCode::OK, body).await;
+    let (local, browser) = FakeBrowserSessions::with_session();
+    Arc::get_mut(&mut manager).unwrap().browser_sessions = Some(local.clone());
+    (manager, local, browser)
+}
+
 async fn wait_for_remote_device_status(
     manager: &Arc<NativeAuthManager>,
     login_id: &str,
@@ -710,18 +721,11 @@ async fn authorization_code_exchange_installs_the_native_session() {
     let store = MemoryRefreshTokenStore::with_token("refresh-old");
     store.save_to_file.store(true, Ordering::SeqCst);
     let expected_access_token = access_token(unix_time_secs() + 3_600);
-    let mut manager = manager_with_response(
+    let (manager, local, browser) = browser_login_manager(
         Arc::clone(&store),
-        StatusCode::OK,
-        serde_json::to_value(authentication_response(
-            expected_access_token.clone(),
-            "refresh-new",
-        ))
-        .unwrap(),
+        authentication_response(expected_access_token.clone(), "refresh-new"),
     )
     .await;
-    let (local, browser) = FakeBrowserSessions::with_session();
-    Arc::get_mut(&mut manager).unwrap().browser_sessions = Some(local.clone());
     let login = manager
         .start_login(&browser, NativeLoginFlow::SignIn)
         .await
@@ -748,7 +752,7 @@ async fn authorization_code_exchange_installs_the_native_session() {
     assert_eq!(refreshed.signup_token, Some(token));
     {
         let mut state = manager.session.lock().await;
-        state.signup_token.as_mut().unwrap().issued_at -= Duration::from_secs(300);
+        state.signup_token.as_mut().unwrap().issued_at -= SIGNUP_TOKEN_TTL;
     }
     let expired = manager.session_for(&browser, false).await;
     assert!(expired.signup_token.is_none());
@@ -757,14 +761,8 @@ async fn authorization_code_exchange_installs_the_native_session() {
 #[tokio::test]
 async fn signup_token_is_replaced_on_login_and_cleared_on_account_change() {
     let response = || authentication_response(access_token(unix_time_secs() + 3600), "refresh");
-    let mut manager = manager_with_response(
-        MemoryRefreshTokenStore::empty(),
-        StatusCode::OK,
-        serde_json::to_value(response()).unwrap(),
-    )
-    .await;
-    let (local, browser) = FakeBrowserSessions::with_session();
-    Arc::get_mut(&mut manager).unwrap().browser_sessions = Some(local);
+    let (manager, _, browser) =
+        browser_login_manager(MemoryRefreshTokenStore::empty(), response()).await;
     let login = async || {
         let start = manager
             .start_login(&browser, NativeLoginFlow::SignUp)
@@ -795,14 +793,8 @@ async fn signup_token_is_replaced_on_login_and_cleared_on_account_change() {
 #[tokio::test]
 async fn vanished_browser_session_fails_the_callback_without_issuing_a_signup_token() {
     let response = authentication_response(access_token(unix_time_secs() + 3600), "refresh");
-    let mut manager = manager_with_response(
-        MemoryRefreshTokenStore::empty(),
-        StatusCode::OK,
-        serde_json::to_value(response).unwrap(),
-    )
-    .await;
-    let (local, browser) = FakeBrowserSessions::with_session();
-    Arc::get_mut(&mut manager).unwrap().browser_sessions = Some(local.clone());
+    let (manager, local, browser) =
+        browser_login_manager(MemoryRefreshTokenStore::empty(), response).await;
     let login = manager
         .start_login(&browser, NativeLoginFlow::SignIn)
         .await

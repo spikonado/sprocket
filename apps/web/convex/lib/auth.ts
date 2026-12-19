@@ -4,10 +4,8 @@ import type {
 	GenericQueryCtx,
 	UserIdentity
 } from 'convex/server';
-import type { DataModel } from '@convex/_generated/dataModel';
-import type { Infer } from 'convex/values';
-import { registerSignup, type vSignup } from '@convex/acquisition';
-import type { Doc, Id } from '@convex/_generated/dataModel';
+import type { DataModel, Doc, Id } from '@convex/_generated/dataModel';
+import { registerSignup, type Signup } from '@convex/acquisition';
 import { withRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
 import { posthog } from '@convex/lib/analytics';
 
@@ -47,7 +45,7 @@ export async function getUserBySubject(
 
 export async function ensureCurrentUser(
 	ctx: GenericMutationCtx<DataModel>,
-	signup?: Infer<typeof vSignup>
+	signup?: Signup
 ): Promise<Doc<'users'>> {
 	const identity = await requireIdentity(ctx);
 	const email = identity.email!;

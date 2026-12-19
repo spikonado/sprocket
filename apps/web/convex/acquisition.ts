@@ -1,11 +1,11 @@
 import { v, type Infer } from 'convex/values';
+import { regexes } from 'zod/mini';
 import { internal } from '@convex/_generated/api';
 import { internalMutation, mutation, type MutationCtx } from '@convex/_generated/server';
 import { posthog } from '@convex/lib/analytics';
 import { vAnalyticsClient } from '@convex/lib/validators';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const handoffLifetime = 5 * 60_000;
+const HANDOFF_LIFETIME_MS = 5 * 60_000;
 
 export const vSignup = v.object({
 	token: v.string(),
@@ -13,26 +13,24 @@ export const vSignup = v.object({
 	client: vAnalyticsClient
 });
 
-async function tokenHash(token: string) {
-	const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+export type Signup = Infer<typeof vSignup>;
 
-	return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+function tokenHash(token: string) {
+	return crypto.subtle.digest('SHA-256', new TextEncoder().encode(token.toLowerCase()));
 }
 
-export async function registerSignup(
-	ctx: MutationCtx,
-	subject: string,
-	signup: Infer<typeof vSignup>
-) {
-	if (signup.expectedSubject !== subject || !uuid.test(signup.token)) return;
-	const hash = await tokenHash(signup.token);
-
-	const existing = await ctx.db
+function handoffByHash(ctx: MutationCtx, hash: ArrayBuffer) {
+	return ctx.db
 		.query('signupHandoffs')
 		.withIndex('by_tokenHash', (q) => q.eq('tokenHash', hash))
 		.unique();
+}
 
-	if (existing) return;
+export async function registerSignup(ctx: MutationCtx, subject: string, signup: Signup) {
+	if (signup.expectedSubject !== subject || !regexes.uuid4.test(signup.token)) return;
+	const hash = await tokenHash(signup.token);
+
+	if (await handoffByHash(ctx, hash)) return;
 
 	const id = await ctx.db.insert('signupHandoffs', {
 		tokenHash: hash,
@@ -54,23 +52,21 @@ export const expire = internalMutation({
 	}
 });
 
-// The anonymous browser can only redeem an existing capability. It cannot create
-// records, choose a user, or learn anything about the account.
+// The browser can arrive before the app registers the signup. Only a missing handoff needs a retry.
 export const redeem = mutation({
 	args: { token: v.string(), acquisitionId: v.string() },
 	returns: v.boolean(),
-	handler: async (ctx, { token, acquisitionId }) => {
-		if (!uuid.test(token) || !uuid.test(acquisitionId)) return false;
-		const hash = await tokenHash(token);
-
-		const signup = await ctx.db
-			.query('signupHandoffs')
-			.withIndex('by_tokenHash', (q) => q.eq('tokenHash', hash))
-			.unique();
+	handler: async (ctx, args) => {
+		if (!regexes.uuid4.test(args.token) || !regexes.uuid4.test(args.acquisitionId)) return false;
+		const signup = await handoffByHash(ctx, await tokenHash(args.token));
 
 		if (!signup) return false;
 
-		if (signup.acquisitionId || Date.now() >= signup._creationTime + handoffLifetime) return true;
+		if (signup.acquisitionId || Date.now() - signup._creationTime >= HANDOFF_LIFETIME_MS) {
+			return true;
+		}
+
+		const acquisitionId = args.acquisitionId.toLowerCase();
 
 		const claimed = await ctx.db
 			.query('signupHandoffs')

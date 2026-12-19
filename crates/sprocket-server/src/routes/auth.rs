@@ -12,6 +12,7 @@ use crate::auth::{
     DesktopLoginStartResponse, browser_connection, extract_session_token,
     require_bootstrap_session,
 };
+use crate::repo_env::compile_time_env_var;
 use crate::routes::api_error::{ApiError, no_store};
 use crate::routes::events::Authorized;
 use crate::{AppState, PairingProofRequest, PairingProofResponse};
@@ -21,7 +22,6 @@ use sprocket_host::native_auth::{
 };
 
 const DESKTOP_BOOTSTRAP_TOKEN_HEADER: &str = "x-sprocket-desktop-bootstrap-token";
-const PRODUCTION_DEPLOYMENT: &str = "https://original-jaguar-930.convex.cloud";
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -511,7 +511,9 @@ fn desktop_login_success_response(deployment_url: &str, login: NativeLoginComple
     if login.file_credentials {
         message = format!("{message} {UNENCRYPTED_CREDENTIALS_NOTICE}");
     }
-    let production = deployment_url.trim_end_matches('/') == PRODUCTION_DEPLOYMENT;
+    // Only the deployment bundled with Sprocket shares signups with usesprocket.dev.
+    let production =
+        compile_time_env_var("PUBLIC_CONVEX_URL") == Some(deployment_url.trim_end_matches('/'));
     desktop_login_html_response(StatusCode::OK, &message, production.then_some(login))
 }
 

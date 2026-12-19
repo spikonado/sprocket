@@ -2,7 +2,7 @@ import { dropExceptionsOutsideApp } from '@sprocket/error-tracking';
 import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
 import posthog from 'posthog-js';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
-import { allowsAcquisition, isInstallAction, rememberAcquisition } from './acquisition';
+import { allowsAcquisition, isInstallAction, setAcquisitionCookie } from './acquisition';
 
 const POSTHOG_KEY = PUBLIC_POSTHOG_KEY?.trim();
 
@@ -64,30 +64,20 @@ export function track<E extends keyof AnalyticsEvents>(
 	const ph = ensurePosthog();
 	const props = section ? { ...properties, section } : properties;
 
-	if (!isInstallAction(event, properties)) {
-		ph?.capture(event, props);
+	const install = isInstallAction(event, properties);
 
-		return;
-	}
+	const id =
+		install &&
+		ph?.get_property('$user_state') === 'anonymous' &&
+		!ph.has_opted_out_capturing() &&
+		allowsAcquisition()
+			? crypto.randomUUID?.()
+			: undefined;
 
-	// Keep only the last explicit action. Never forward a PostHog identity to the app.
-	rememberAcquisition();
+	const captured = ph?.capture(event, id ? { ...props, acquisition_id: id } : props);
 
-	if (!ph || ph.has_opted_out_capturing()) return;
-
-	if (
-		ph.get_property('$user_state') !== 'anonymous' ||
-		!allowsAcquisition() ||
-		!crypto.randomUUID
-	) {
-		ph.capture(event, props);
-
-		return;
-	}
-
-	const id = crypto.randomUUID();
-
-	if (ph.capture(event, { ...props, acquisition_id: id })) rememberAcquisition(id);
+	// A skipped install action must also replace any earlier attribution.
+	if (install) setAcquisitionCookie(captured ? id : undefined);
 }
 
 export function captureException(cause: unknown, context: string): void {
@@ -102,9 +92,8 @@ export function observeSection(section: Element): () => void {
 }
 
 export function setAnalyticsUser(user: { id: string; email: string } | null): void {
+	if (user) setAcquisitionCookie();
 	const ph = ensurePosthog();
-
-	if (user) rememberAcquisition();
 
 	if (!ph) return;
 
