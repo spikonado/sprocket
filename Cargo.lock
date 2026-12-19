@@ -2707,7 +2707,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6f3693d0282f0db67b1a113d74ea641e530fbe7b5e535c200b6ebcba5e6b2ab5"
 dependencies = [
  "bstr",
- "lru",
+ "lru 0.14.0",
  "positioned-io",
  "serde",
  "sha2 0.10.9",
@@ -6355,6 +6355,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lru"
+version = "0.16.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
+dependencies = [
+ "hashbrown 0.16.1",
+]
+
+[[package]]
 name = "lru-slab"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9461,7 +9470,7 @@ dependencies = [
  "http",
  "image",
  "lopdf 0.46.0",
- "lru",
+ "lru 0.16.4",
  "pdf-inspector",
  "percent-encoding",
  "posthog-rs",
