@@ -17,6 +17,8 @@ export function initAnalytics(config: RuntimeConfig): void {
 		api_host: config.env.PUBLIC_POSTHOG_HOST || 'https://kpg.spikonado.com',
 		ui_host: 'https://eu.posthog.com',
 		defaults: '2026-08-30',
+		// The installed app serves its production UI on loopback.
+		...(config.machine && import.meta.env.PROD && { internal_or_test_user_hostname: null }),
 		capture_exceptions: true,
 		before_send: dropExceptionsOutsideApp,
 		mask_all_text: true,

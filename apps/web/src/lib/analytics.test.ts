@@ -13,12 +13,16 @@ const user: AuthUser = {
 };
 
 it('separates account sessions and keeps super properties through account changes', () => {
+	vi.stubEnv('PROD', true);
+	const markInternal = vi.spyOn(posthog, 'setInternalOrTestUser');
+
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(() => new Promise(() => {}))
 	);
 	authState.set({ ...authState.getSnapshot(), isReady: true, isLoading: false, user });
-	initAnalytics({ env: { PUBLIC_POSTHOG_KEY: 'phc_test' }, machine: false, version: '1.2.3' });
+	initAnalytics({ env: { PUBLIC_POSTHOG_KEY: 'phc_test' }, machine: true, version: '1.2.3' });
+	expect(markInternal).not.toHaveBeenCalled();
 	expect(posthog.get_distinct_id()).toBe(user.id);
 
 	const nextUser = { ...user, id: 'user-b', email: 'b@example.com' };
