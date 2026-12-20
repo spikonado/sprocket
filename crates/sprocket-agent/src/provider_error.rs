@@ -620,7 +620,7 @@ fn format_classified(
         {
             return Some(message);
         }
-        // Preserve Spikonado's curated rate-limit messages verbatim.
+        // Preserve Sprocket's curated rate-limit messages verbatim.
         if matches!(provider, None | Some(CompletionProvider::Spikonado))
             && (code.eq_ignore_ascii_case("rate_limit_exceeded")
                 || code.eq_ignore_ascii_case("rate_limit_error"))
