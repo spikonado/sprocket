@@ -37,12 +37,6 @@ When you connect an integration, we store settings such as its address, connecti
 
 If you ask Sprocket to shop for you, the store can receive order details, including contact and shipping information. Agentcard stores the cards you save for agent purchases and handles payment with the store's processor. Sprocket doesn't receive the full card number through that flow. We keep purchase details such as the merchant, amount, currency, authorization status, order number and tracking link so you can follow the purchase.
 
-## Google Workspace
-
-Depending on what you connect, Sprocket can read and change mail, chats, calendar events, tasks and files to carry out your requests. Drive access includes all files you can access, including shared drives. Contacts, profile and directory access is read-only.
-
-We can send relevant Google data to [AI providers](#what-ai-providers-receive) and save it in local and synced threads. Uninstalling an integration removes its Google tokens from WorkOS Vault. You can also [revoke access at Google](https://myaccount.google.com/connections). Neither action [deletes existing threads](#retention-and-deletion).
-
 ## Accounts, devices and billing
 
 > We use account, device and payment information to sign you in, find your machines, track usage and help with billing.

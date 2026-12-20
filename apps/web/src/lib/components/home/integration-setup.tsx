@@ -438,9 +438,7 @@ export function IntegrationSetupAction({
 					Google data may appear in synced and local thread history. Disconnecting does not delete
 					that history.
 				</p>
-				<ExternalTextLink href="https://usesprocket.dev/privacy#google-workspace">
-					Google Workspace privacy policy
-				</ExternalTextLink>
+				<ExternalTextLink href="https://usesprocket.dev/privacy">Privacy policy</ExternalTextLink>
 				<div className="flex flex-wrap items-center gap-3">
 					<button
 						type="button"
