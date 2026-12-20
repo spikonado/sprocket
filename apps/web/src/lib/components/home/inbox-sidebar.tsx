@@ -74,12 +74,16 @@ function precedes(row: Doc<'threadRecords'>, end: Doc<'threadRecords'>) {
 	return activity > 0;
 }
 
-function useSectionMoves(sections: InboxSectionData[], searching: boolean) {
+function useSectionMoves(sections: InboxSectionData[], scope: string | null, searching: boolean) {
+	const previousScope = useRef<string | null>(null);
 	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
 	const partial = useRef(new Map<InboxState, Doc<'threadRecords'>>());
 	const list = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
+		const sameScope = scope !== null && scope === previousScope.current;
+		previousScope.current = scope;
+
 		const next = new Map<Id<'threadRecords'>, InboxState>();
 		const arrivals = new Set<HTMLElement>();
 
@@ -99,6 +103,9 @@ function useSectionMoves(sections: InboxSectionData[], searching: boolean) {
 
 			for (const [index, row] of rows.entries()) {
 				next.set(row._id, state);
+
+				if (!sameScope) continue;
+
 				const from = previous.current.get(row._id);
 
 				if (from === state) continue;
@@ -139,7 +146,7 @@ function useSectionMoves(sections: InboxSectionData[], searching: boolean) {
 				{ duration: 380, easing: 'ease-out' }
 			);
 		}
-	}, [sections, searching]);
+	}, [sections, scope, searching]);
 
 	return list;
 }
@@ -306,6 +313,7 @@ type ThreadTreeRowProps = {
 
 type InboxSidebarProps = {
 	sections: InboxSectionData[];
+	resultScope?: string | null;
 	readPausedRows?: () => readonly Thread[];
 	signedInUserId: string | null;
 	localApi: IntegrationUpdatesApi | null;
@@ -351,6 +359,7 @@ export default function InboxSidebar({
 	openSections,
 	onOpenSectionsChange,
 	search,
+	resultScope = search.trim(),
 	onSearchChange,
 	mutationsEnabled,
 	theme,
@@ -396,7 +405,7 @@ export default function InboxSidebar({
 	const sectionOpen = (state: InboxState) => inboxSectionOpen(openSections, state);
 	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
-	const list = useSectionMoves(sections, !!search.trim());
+	const list = useSectionMoves(sections, resultScope, !!search.trim());
 	const toggleSection = useSectionToggle(list, openSections, onOpenSectionsChange);
 
 	const visibleSections = sections.filter(

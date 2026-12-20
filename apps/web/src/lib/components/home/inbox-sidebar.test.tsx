@@ -303,6 +303,11 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 	view.rerender(<Harness {...props([archived, older, first, backfill, saved])} />);
 	expect(unsettled.scrollTop).toBe(60);
 	expect(settled.scrollTop).toBe(0);
+
+	view.rerender(<Harness {...props([newest])} search="new" />);
+	expect(unsettled.scrollTop).toBe(60);
+	view.rerender(<Harness {...props([older])} search="old" />);
+	expect(unsettled.scrollTop).toBe(60);
 });
 
 it('scrolls Snoozed when a previously unseen thread arrives after the first wake time', () => {
