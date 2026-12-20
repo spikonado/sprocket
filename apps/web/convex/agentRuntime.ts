@@ -253,7 +253,7 @@ export const issueGatewayCredential = mutation({
 			run.completionProvider !== 'spikonado' &&
 			(await getProviderHandoff(ctx, run))?.completionProvider !== 'spikonado'
 		) {
-			throw new ConvexError('Run is not configured to use the Spikonado gateway.');
+			throw new ConvexError('Run is not configured to use the Sprocket gateway.');
 		}
 
 		return await issueGatewayCredentialFor(ctx, run.userId);

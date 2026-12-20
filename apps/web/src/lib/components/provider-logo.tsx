@@ -1,8 +1,10 @@
+import { builtInProvider } from '@convex/lib/providerOrder';
+import { completionProviderLabels } from '$lib/chat/providers';
 import OpenAiBlossom from '$lib/components/openai-blossom';
 import { cn } from '$lib/utils';
 
 const PROVIDER_LABELS = new Map([
-	['spikonado', 'Spikonado'],
+	[builtInProvider, completionProviderLabels[builtInProvider]],
 	['openai', 'OpenAI'],
 	['chatgpt', 'OpenAI'],
 	['anthropic', 'Anthropic'],
@@ -36,9 +38,7 @@ export default function ProviderLogo({
 	provider: string;
 	className?: string;
 }) {
-	const label = providerLabel(provider);
-
-	if (label === 'Spikonado') {
+	if (provider === builtInProvider) {
 		return (
 			<img
 				src={`${import.meta.env.BASE_URL}logo.svg`}
@@ -47,6 +47,8 @@ export default function ProviderLogo({
 			/>
 		);
 	}
+
+	const label = providerLabel(provider);
 
 	if (label === 'OpenAI') {
 		return <OpenAiBlossom className={cn('text-foreground size-4', className)} />;

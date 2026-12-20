@@ -119,7 +119,7 @@ fn every_failed_provider_is_shown() {
     ]));
     assert_eq!(
         error.to_string(),
-        "Every provider failed.\nChatGPT Subscription is temporarily unavailable. Try again in a moment, or switch to another provider.\nSpikonado: We are currently at capacity, please try again later.\nOpenAI API: Incorrect API key provided."
+        "Every provider failed.\nChatGPT Subscription is temporarily unavailable. Try again in a moment, or switch to another provider.\nSprocket: We are currently at capacity, please try again later.\nOpenAI API: Incorrect API key provided."
     );
 }
 

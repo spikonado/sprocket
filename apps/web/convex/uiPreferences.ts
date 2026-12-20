@@ -121,7 +121,7 @@ export const removeProvider = mutation({
 	args: { provider: vCompletionProvider },
 	returns: v.null(),
 	handler: async (ctx, args) => {
-		if (args.provider === builtInProvider) throw new Error('Spikonado cannot be removed.');
+		if (args.provider === builtInProvider) throw new Error('Sprocket cannot be removed.');
 		const userId = await getUserId(ctx);
 		const preferences = await getUiPreferences(ctx.db, userId);
 

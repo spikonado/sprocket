@@ -60,7 +60,7 @@ describe('theme preferences', () => {
 		await expect(t.query(api.uiPreferences.getMine, {})).rejects.toThrow('Authentication required');
 	});
 
-	it('enables only Spikonado until the user enables more providers', async () => {
+	it('enables only Sprocket until the user enables more providers', async () => {
 		const alice = initConvexTest().withIdentity({ subject: 'alice' });
 		expect(await alice.query(api.uiPreferences.getMyEnabledProviders, { knownProviders })).toEqual([
 			'spikonado'
@@ -92,7 +92,7 @@ describe('theme preferences', () => {
 		).toEqual(['chatgpt', 'openai', 'anthropic']);
 	});
 
-	it('removes providers and falls back to Spikonado when none stay enabled', async () => {
+	it('removes providers and falls back to Sprocket when none stay enabled', async () => {
 		const alice = initConvexTest().withIdentity({ subject: 'alice' });
 		await alice.mutation(api.uiPreferences.setProviderOrder, {
 			providerOrder: [
@@ -107,7 +107,7 @@ describe('theme preferences', () => {
 		]);
 		await expect(
 			alice.mutation(api.uiPreferences.removeProvider, { provider: 'spikonado' })
-		).rejects.toThrow('Spikonado cannot be removed');
+		).rejects.toThrow('Sprocket cannot be removed');
 	});
 
 	it('rejects a provider order that disables every provider', async () => {

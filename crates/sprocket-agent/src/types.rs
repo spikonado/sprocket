@@ -151,7 +151,7 @@ impl CompletionProvider {
     /// Matches `completionProviderLabels` in the web app.
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::Spikonado => "Spikonado",
+            Self::Spikonado => "Sprocket",
             Self::Openai => "OpenAI API",
             Self::Chatgpt => "ChatGPT Subscription",
             Self::Grok => "Grok Subscription",

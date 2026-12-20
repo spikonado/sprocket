@@ -38,7 +38,7 @@ it('lists the saved provider order and saves toggles', async () => {
 	];
 
 	const mutation = await mount(order);
-	expect(providerNames()).toEqual(['OpenAI API', 'Spikonado', 'Muse Code Subscription']);
+	expect(providerNames()).toEqual(['OpenAI API', 'Sprocket', 'Muse Code Subscription']);
 
 	await act(async () => {
 		fireEvent.click(screen.getByRole('switch', { name: 'OpenAI API' }));
@@ -56,10 +56,10 @@ it('lists the saved provider order and saves toggles', async () => {
 	expect(screen.getByRole('switch', { name: 'OpenAI API' }).getAttribute('aria-checked')).toBe(
 		'false'
 	);
-	expect(screen.getByRole('switch', { name: 'Spikonado' })).toHaveProperty('disabled', true);
+	expect(screen.getByRole('switch', { name: 'Sprocket' })).toHaveProperty('disabled', true);
 });
 
-it('removes a provider after confirmation, shows its warning, and keeps Spikonado and Muse', async () => {
+it('removes a provider after confirmation, shows its warning, and keeps Sprocket and Muse', async () => {
 	const onRemove = vi.fn(async (): Promise<string | null> => 'Revoke access at chatgpt.com.');
 	await mount(
 		[
@@ -70,7 +70,7 @@ it('removes a provider after confirmation, shows its warning, and keeps Spikonad
 		onRemove
 	);
 
-	expect(screen.queryByRole('button', { name: 'Remove Spikonado' })).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Remove Sprocket' })).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Remove Muse Code Subscription' })).toBeNull();
 	fireEvent.click(screen.getByRole('button', { name: 'Remove ChatGPT Subscription' }));
 	await act(async () => {
