@@ -52,7 +52,10 @@ function syncAnalyticsUser(config: RuntimeConfig): void {
 
 	if (!user && (!isReady || isLoading)) return;
 
-	if (posthog.get_distinct_id() !== user?.id && posthog.get_property('$user_state') === 'identified') {
+	if (
+		posthog.get_distinct_id() !== user?.id &&
+		posthog.get_property('$user_state') === 'identified'
+	) {
 		posthog.reset();
 		registerSuperProperties(config);
 	}
