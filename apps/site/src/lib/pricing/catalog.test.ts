@@ -33,6 +33,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 		highlighted: false,
 		prices: { monthly: null, annual: null }
 	};
+
 	const goPlan = {
 		id: 'go',
 		label: 'Go',
@@ -44,6 +45,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 		highlighted: true,
 		prices: { monthly: usdPrice(500), annual: usdPrice(5000) }
 	};
+
 	const cards = buildPlanCards({
 		creditPacks: [],
 		plans: [freePlan, goPlan, { ...goPlan, id: 'ultra', label: 'Ultra' }]
