@@ -1,8 +1,7 @@
 import { useConvexAuth, useQuery_experimental as useConvexQueryResult } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '@convex/_generated/api';
-import { usageMeters } from '@convex/lib/usageMeters';
-import { MODEL_USAGE_UNITS_PER_DOLLAR, PRICING_URL } from '@convex/lib/tiers';
+import { MODEL_USAGE_UNITS_PER_DOLLAR, PRICING_URL, usageMeters } from '@convex/lib/usageMeters';
 import { formatExpiresIn, formatRemainingDuration } from '$lib/format';
 import { useMinuteClock } from '$lib/use-minute-clock';
 

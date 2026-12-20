@@ -150,6 +150,8 @@ Released hosts install and update the KiCad connector from `tools/kicad/{release
 
 ## Permanent history formats
 
+MCP OAuth clients and pending sign-ins without `customOrigin` use the original `CONVEX_SITE_URL`. Providers bind grants to exact client IDs and callback URLs. Keep the original metadata and callback endpoints available and set `MCP_OAUTH_ORIGIN` for new registrations.
+
 Stored executor jobs, transcripts and local data files keep accepting these historical shapes so history stays readable. No lossless rewrite exists, so they have no removal gate:
 
 - Tool parts with `status: 'started'`. Readers skip them, but retain their part numbers so transcript ranges stay contiguous.

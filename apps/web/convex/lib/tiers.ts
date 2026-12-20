@@ -5,9 +5,7 @@ import type { BillingInterval } from '@convex/lib/dodoProducts';
 
 export type SubscriptionTier = string;
 
-export const MODEL_USAGE_UNITS_PER_DOLLAR = 1_000_000_000;
-
-export const PRICING_URL = 'https://usesprocket.dev/pricing';
+export { MODEL_USAGE_UNITS_PER_DOLLAR, PRICING_URL } from '@convex/lib/usageMeters';
 
 export const RENEWAL_GRACE_MS = 60 * 60 * 1_000;
 
