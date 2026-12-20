@@ -41,6 +41,7 @@ type Env = {
   readonly FIRECRAWL_API_KEY: string;
   readonly GOOGLE_WORKSPACE_CLIENT_ID: string | undefined;
   readonly GOOGLE_WORKSPACE_CLIENT_SECRET: string | undefined;
+  readonly GOOGLE_WORKSPACE_PREVIEW_USERS: string | undefined;
   readonly MCP_OAUTH_ORIGIN: string | undefined;
   readonly MODEL_GATEWAY_TOKEN_SECRET: string | undefined;
   readonly MODEL_GATEWAY_URL: string | undefined;

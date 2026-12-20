@@ -16,8 +16,13 @@ manifests for the host.
 ## Google Workspace preview
 
 Run `VITE_INTEGRATION_PREVIEW=1 bun dev` to include preview integrations in Settings and
-agent search. Existing connections remain removable without the flag. Leave the production
-OAuth credentials unset until the public rollout.
+agent search. Existing connections remain removable without the flag.
+
+OAuth credentials alone don't grant preview access. Set `GOOGLE_WORKSPACE_PREVIEW_USERS`
+on dev Convex to a comma-separated list of WorkOS user IDs. Convex checks this list at
+install, sign-in, callback and credential issuance. Leave it unset in production to deny
+preview access. After Google approves a product, remove `preview` from its manifest and
+release the updated catalog and clients.
 
 For [Google Workspace MCP](https://developers.google.com/workspace/guides/configure-mcp-servers),
 enable the APIs and MCP services for the products you want to test in the OAuth client's project.

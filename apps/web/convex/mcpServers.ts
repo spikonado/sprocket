@@ -1,5 +1,6 @@
 import {
 	action,
+	env,
 	httpAction,
 	internalAction,
 	internalMutation,
@@ -258,6 +259,20 @@ function newServer(args: { integrationId: string; name?: string; url?: string })
 	return { name, url: args.url };
 }
 
+function googleWorkspaceForUser(userId: string, integrationId: string, url: string) {
+	const google = googleWorkspace(integrationId, url);
+
+	if (
+		google &&
+		remoteMcpIntegration(integrationId)?.preview &&
+		!env.GOOGLE_WORKSPACE_PREVIEW_USERS?.split(',').some((id) => id.trim() === userId)
+	) {
+		throw new ConvexError('The Google Workspace preview is not available for your account.');
+	}
+
+	return google;
+}
+
 export const add = action({
 	args: {
 		integrationId: v.string(),
@@ -276,7 +291,7 @@ export const add = action({
 		const headerNames = Object.keys(headers);
 		let auth: Doc<'mcpServers'>['auth'] = 'headers';
 
-		if (googleWorkspace(integrationId, rawUrl)) {
+		if (googleWorkspaceForUser(userId, integrationId, rawUrl)) {
 			if (headerNames.length) throw new ConvexError('Google Workspace requires sign-in.');
 			auth = 'oauth';
 		} else if (headerNames.length === 0) {
@@ -629,7 +644,7 @@ export const startOAuth = action({
 		if (server.auth === 'headers')
 			throw new ConvexError(`${serverName(server)} uses headers, not sign-in.`);
 
-		const google = googleWorkspace(server.integrationId, server.url);
+		const google = googleWorkspaceForUser(userId, server.integrationId, server.url);
 
 		if (google && args.client) {
 			throw new ConvexError('Google Workspace uses the built-in OAuth client.');
@@ -738,7 +753,7 @@ async function completeAuthorization(
 	serverUrl: string,
 	code: string
 ): Promise<void> {
-	const google = googleWorkspace(pending.integrationId, serverUrl);
+	const google = googleWorkspaceForUser(pending.userId, pending.integrationId, serverUrl);
 	let clientSecret: string | undefined;
 
 	if (pending.clientVaultName) {
@@ -904,7 +919,7 @@ async function freshOAuthCredential(
 	server: Doc<'mcpServers'>,
 	forceRefresh: boolean
 ): Promise<OAuthCredential> {
-	const google = googleWorkspace(server.integrationId, server.url);
+	const google = googleWorkspaceForUser(server.userId, server.integrationId, server.url);
 	const name = await credentialVaultName(server.userId, server.integrationId);
 	let object = await readVaultObject(name);
 	let refresh = forceRefresh;

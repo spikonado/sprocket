@@ -886,66 +886,76 @@ it('uninstalls a catalog server when its OAuth client form is canceled', async (
 	);
 });
 
-it.each(['oauth', 'none'] as const)(
-	'settles a catalog request after its %s connection completes',
-	async (auth) => {
-		const entry = remoteMcpIntegration('built-in:linear');
+it.each([
+	['linear', 'oauth'],
+	['linear', 'none'],
+	['gmail', 'oauth']
+] as const)('settles a %s catalog request after its %s connection completes', async (id, auth) => {
+	const entry = remoteMcpIntegration(`built-in:${id}`);
 
-		if (!entry) throw new Error('Missing catalog entry.');
+	if (!entry) throw new Error('Missing catalog entry.');
 
-		const server = remoteServer({
-			integrationId: entry.integrationId,
-			name: undefined,
-			url: entry.url,
-			auth,
-			status: auth === 'none' ? 'connected' : 'needs_auth'
-		});
+	const server = remoteServer({
+		integrationId: entry.integrationId,
+		name: undefined,
+		url: entry.url,
+		auth,
+		status: auth === 'none' ? 'connected' : 'needs_auth'
+	});
 
-		const convex = client();
-		const onAnswer = vi.fn();
+	const convex = client();
+	const onAnswer = vi.fn();
 
-		const addRemote = vi.fn(async () => null);
+	const addRemote = vi.fn(async () => null);
 
-		convex.handleAction(api.mcpServers.add, addRemote);
+	convex.handleAction(api.mcpServers.add, addRemote);
 
-		const startOAuth = vi.fn(async () => ({
-			authorizationUrl: 'https://auth.linear.test/authorize'
-		}));
+	const startOAuth = vi.fn(async () => ({
+		authorizationUrl: `https://auth.${id}.test/authorize`
+	}));
 
-		convex.handleAction(api.mcpServers.startOAuth, startOAuth);
-		vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
+	convex.handleAction(api.mcpServers.startOAuth, startOAuth);
+	vi.stubGlobal('sprocketDesktopBridge', { openExternal: vi.fn(async () => {}) });
 
-		render(
-			<ConvexTestProvider client={convex}>
-				<AgentQuestion
-					question="Connect Linear"
-					options={[{ id: 'connected', label: 'Connected' }]}
-					detail={{
-						type: 'connector',
-						connector: { type: 'known', id: entry.integrationId }
-					}}
-					runEnded={false}
-					selectedOptionId={null}
-					onToggleOption={vi.fn()}
-					onAnswer={onAnswer}
-					connectorSetup={{ userId: 'user-a', localApi: null }}
-				/>
-			</ConvexTestProvider>
-		);
+	render(
+		<ConvexTestProvider client={convex}>
+			<AgentQuestion
+				question={`Connect ${entry.name}`}
+				options={[{ id: 'connected', label: 'Connected' }]}
+				detail={{
+					type: 'connector',
+					connector: { type: 'known', id: entry.integrationId }
+				}}
+				runEnded={false}
+				selectedOptionId={null}
+				onToggleOption={vi.fn()}
+				onAnswer={onAnswer}
+				connectorSetup={{ userId: 'user-a', localApi: null }}
+			/>
+		</ConvexTestProvider>
+	);
+	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+
+	if (id === 'gmail') {
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-		await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
-		await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
-
-		if (auth === 'oauth') {
-			await waitFor(() =>
-				expect(startOAuth).toHaveBeenCalledWith({ integrationId: server.integrationId })
-			);
-			expect(onAnswer).not.toHaveBeenCalled();
-			await act(async () =>
-				convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }])
-			);
-		}
-
-		await waitFor(() => expect(onAnswer).toHaveBeenCalledWith('connected'));
+		expect(addRemote).not.toHaveBeenCalled();
+		expect(onAnswer).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole('button', { name: 'Continue to Google' }));
 	}
-);
+
+	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
+	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
+
+	if (auth === 'oauth') {
+		await waitFor(() =>
+			expect(startOAuth).toHaveBeenCalledWith({ integrationId: server.integrationId })
+		);
+		expect(onAnswer).not.toHaveBeenCalled();
+		await act(async () =>
+			convex.registerQuery(api.mcpServers.listMine, [{ ...server, status: 'connected' }])
+		);
+	}
+
+	await waitFor(() => expect(onAnswer).toHaveBeenCalledWith('connected'));
+});
