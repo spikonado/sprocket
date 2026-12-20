@@ -6,7 +6,9 @@ disable-model-invocation: true
 
 # Release
 
-The user names the new version. The previous version is the latest stable release (`gh release list --exclude-pre-releases --exclude-drafts -L 1`), so canary prereleases never become the baseline.
+Before editing files, find the latest stable release with `gh release list --exclude-pre-releases --exclude-drafts -L 1`. Use it as the previous version.
+
+Proceed if the requested version is the next patch, minor, or major release. Otherwise, show the latest stable version, suggest the next patch, and wait for the user to confirm the target. For example, after `v0.6.2`, ask whether they meant `v0.6.3` before preparing `v0.6.4`.
 
 ## 1. Version bump PR
 
