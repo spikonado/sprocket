@@ -131,6 +131,7 @@ jobs:
           if-no-files-found: error
 
   native:
+    name: native (${{ matrix.id }})
     needs: prepare
     if: needs.prepare.outputs.release == 'true'
     strategy:
