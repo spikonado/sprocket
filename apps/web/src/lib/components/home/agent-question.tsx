@@ -75,6 +75,14 @@ export default function AgentQuestion({
 				</button>
 			</div>
 			{expanded && detail?.type === 'approval' && <ApprovalDetail detail={detail} />}
+			{expanded && detail?.type === 'serviceApproval' && (
+				<div className="border-border mt-2 rounded-lg border px-3 py-2 text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap">
+					{detail.message}
+					<p className="text-muted-foreground mt-2">
+						Your choice applies to Google only. It won't change your Sprocket settings.
+					</p>
+				</div>
+			)}
 			{expanded && detail?.type === 'connector' && (
 				<ConnectorRequest
 					detail={detail}
@@ -99,8 +107,12 @@ export default function AgentQuestion({
 												? 'border-border/70 text-muted-foreground/80 hover:text-muted-foreground hover:bg-hover-fill'
 												: 'border-border text-muted-foreground hover:text-foreground hover:bg-hover-fill'
 									}`}
-									aria-pressed={isSelected}
-									onClick={() => onToggleOption(option.id)}
+									aria-pressed={detail?.type === 'serviceApproval' ? undefined : isSelected}
+									onClick={() =>
+										detail?.type === 'serviceApproval'
+											? onAnswer(option.id)
+											: onToggleOption(option.id)
+									}
 								>
 									{option.label}
 								</button>

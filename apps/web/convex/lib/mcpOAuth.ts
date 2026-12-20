@@ -334,6 +334,121 @@ export type OAuthClient = {
 	tokenEndpointAuthMethod: TokenEndpointAuthMethod;
 };
 
+const googleAuthorizationServer: AuthorizationServer = {
+	issuer: 'https://accounts.google.com',
+	authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+	token_endpoint: 'https://oauth2.googleapis.com/token'
+};
+
+const googleWorkspaceServers = new Map([
+	[
+		'built-in:gmail',
+		{
+			url: 'https://gmailmcp.googleapis.com/mcp/v1',
+			scopes: [
+				'https://www.googleapis.com/auth/gmail.modify',
+				'https://www.googleapis.com/auth/gmail.settings.filters'
+			]
+		}
+	],
+	[
+		'built-in:google-calendar',
+		{
+			url: 'https://calendarmcp.googleapis.com/mcp/v1',
+			scopes: [
+				'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+				'https://www.googleapis.com/auth/calendar.events'
+			]
+		}
+	],
+	[
+		'built-in:google-chat',
+		{
+			url: 'https://chatmcp.googleapis.com/mcp/v1',
+			scopes: [
+				// create_conversation with historyOn requires more than chat.spaces.create.
+				'https://www.googleapis.com/auth/chat.spaces',
+				'https://www.googleapis.com/auth/chat.memberships',
+				'https://www.googleapis.com/auth/chat.messages.readonly',
+				'https://www.googleapis.com/auth/chat.messages.create',
+				'https://www.googleapis.com/auth/chat.messages.reactions.create',
+				'https://www.googleapis.com/auth/chat.users.readstate',
+				'https://www.googleapis.com/auth/chat.users.spacesettings'
+			]
+		}
+	],
+	[
+		'built-in:google-contacts',
+		{
+			url: 'https://people.googleapis.com/mcp/v1',
+			scopes: [
+				'https://www.googleapis.com/auth/contacts.readonly',
+				'https://www.googleapis.com/auth/directory.readonly',
+				'https://www.googleapis.com/auth/userinfo.profile'
+			]
+		}
+	],
+	[
+		'built-in:google-docs',
+		{
+			url: 'https://docsmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/documents']
+		}
+	],
+	[
+		'built-in:google-drive',
+		{
+			url: 'https://drivemcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/drive']
+		}
+	],
+	[
+		'built-in:google-sheets',
+		{
+			url: 'https://sheetsmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/spreadsheets']
+		}
+	],
+	[
+		'built-in:google-slides',
+		{
+			url: 'https://slidesmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/presentations']
+		}
+	],
+	[
+		'built-in:google-tasks',
+		{
+			url: 'https://tasksmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/tasks']
+		}
+	]
+]);
+
+export function googleWorkspace(integrationId: string, url: string) {
+	const server = googleWorkspaceServers.get(integrationId);
+
+	if (!server) return null;
+
+	if (server.url !== url) {
+		throw new ConvexError(
+			'Unexpected Google Workspace server URL. Uninstall and reinstall this integration in Settings → Integrations.'
+		);
+	}
+
+	const clientId = env.GOOGLE_WORKSPACE_CLIENT_ID?.trim();
+	const clientSecret = env.GOOGLE_WORKSPACE_CLIENT_SECRET?.trim();
+
+	if (!clientId || !clientSecret)
+		throw new ConvexError('Google Workspace OAuth is not configured.');
+
+	return {
+		...server,
+		authorizationServer: googleAuthorizationServer,
+		client: { clientId, clientSecret, tokenEndpointAuthMethod: 'client_secret_post' as const }
+	};
+}
+
 /** Returns `null` when the server refuses, as Meta does for clients it hasn't approved. */
 export async function registerClient(
 	registrationEndpoint: string,
@@ -406,13 +521,35 @@ type TokenResult =
 	| { kind: 'tokens'; tokens: z.infer<typeof tokenResponseSchema> }
 	| { kind: 'error'; error: string };
 
+type OAuthGrant = OAuthClient & { tokenEndpoint: string; issuer: string; resource: string };
+
+export function validateGoogleGrant(
+	google: ReturnType<typeof googleWorkspace>,
+	grant: OAuthGrant
+): void {
+	if (!google) return;
+
+	if (
+		grant.resource !== google.url ||
+		grant.issuer !== google.authorizationServer.issuer ||
+		grant.tokenEndpoint !== google.authorizationServer.token_endpoint ||
+		grant.clientId !== google.client.clientId
+	) {
+		throw new ConvexError('Google Workspace OAuth configuration changed. Connect again.');
+	}
+}
+
 export async function requestTokens(
-	tokenEndpoint: string,
-	client: OAuthClient,
+	google: ReturnType<typeof googleWorkspace>,
+	grant: OAuthGrant,
 	params: Record<string, string>
 ): Promise<TokenResult> {
-	const url = publicHttpsUrl(tokenEndpoint);
+	validateGoogleGrant(google, grant);
+	const client = google?.client ?? grant;
+	const url = publicHttpsUrl(grant.tokenEndpoint);
 	const body = new URLSearchParams(params);
+
+	if (!google) body.set('resource', grant.resource);
 
 	const headers = new Headers({
 		accept: 'application/json',
@@ -433,10 +570,20 @@ export async function requestTokens(
 	const response = await fetchPublic(url, { method: 'POST', headers, body });
 
 	if (response.ok) {
-		return {
-			kind: 'tokens',
-			tokens: await responseJson(response, url.origin, tokenResponseSchema)
-		};
+		const tokens = await responseJson(response, url.origin, tokenResponseSchema);
+
+		if (google && tokens.scope !== undefined) {
+			const granted = new Set(tokens.scope.split(/\s+/));
+
+			if (
+				granted.size !== google.scopes.length ||
+				!google.scopes.every((scope) => granted.has(scope))
+			) {
+				throw new ConvexError('Google did not grant the requested permissions.');
+			}
+		}
+
+		return { kind: 'tokens', tokens };
 	}
 
 	if (response.status === 400 || response.status === 401) {

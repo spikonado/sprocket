@@ -6,7 +6,7 @@ const logos = import.meta.glob<ImageMetadata>('../../../../../integrations/*/log
 	import: 'default'
 });
 
-const tools = integrationCatalog.map(({ id, name }) => {
+const tools = integrationCatalog.filter((entry) => !entry.preview).map(({ id, name }) => {
 	const logo = Object.entries(logos).find(([path]) => path.includes(`/integrations/${id}/`));
 
 	if (!logo) throw new Error(`Integration ${id} has no logo.`);

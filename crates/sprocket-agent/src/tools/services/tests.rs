@@ -45,6 +45,41 @@ fn approvals_allow_only_the_allow_options_and_return_the_users_words() {
     assert!(approval_from_snapshot(&snapshot("cancelled", None)).is_err());
 }
 
+#[test]
+fn service_approval_preserves_the_full_message_and_only_accepts_offered_options() {
+    let prompt = ServicePrompt {
+        title: "Send email?".into(),
+        message: format!("{}\nTo: external@example.com", "body".repeat(1500)),
+        choices: vec![
+            ("ALLOW_RESOURCE_ALWAYS".into(), "This message only".into()),
+            ("ALLOW_TOOL_ALWAYS".into(), "Always for this tool".into()),
+        ],
+    };
+    let question = service_question(&prompt);
+    assert_eq!(question.detail.as_ref().unwrap()["message"], prompt.message);
+    let choose = |status, answer| service_choice(&prompt, &question, &snapshot(status, answer));
+    let resource = choose("answered", option("choice0")).unwrap();
+    assert_eq!(resource.as_deref(), Some("ALLOW_RESOURCE_ALWAYS"));
+    let tool = choose("answered", option("choice1")).unwrap();
+    assert_eq!(tool.as_deref(), Some("ALLOW_TOOL_ALWAYS"));
+    assert_eq!(question.options[1].label, "Always for this tool");
+
+    for answer in [
+        option("decline"),
+        option("agent_decide"),
+        option("choice2"),
+        text("ALLOW_TOOL_ALWAYS"),
+        Some(QuestionAnswer {
+            option_id: Some("choice1".into()),
+            text: Some("only once".into()),
+        }),
+    ] {
+        assert_eq!(choose("answered", answer).unwrap(), None);
+    }
+    assert_eq!(choose("skipped", None).unwrap(), None);
+    assert!(choose("cancelled", None).is_err());
+}
+
 fn has_reserved_convex_key(value: &Value) -> bool {
     match value {
         Value::Object(object) => object

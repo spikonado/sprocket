@@ -3,9 +3,18 @@ use super::*;
 use std::sync::Mutex;
 
 use serde_json::json;
+use sprocket_agent::services::ServicePrompt;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
 use crate::integration::Software;
+
+struct NoUi;
+
+impl ServiceApproval for NoUi {
+    fn choose<'a>(&'a self, _: ServicePrompt) -> BoxFuture<'a, anyhow::Result<Option<String>>> {
+        Box::pin(async { anyhow::bail!("No approval UI") })
+    }
+}
 
 struct Wire {
     stream: BufReader<DuplexStream>,
@@ -208,11 +217,16 @@ async fn tools_cache_case(legacy: bool) {
         )
         .await;
     });
-    let client = McpClient::serve(transport, None).await.unwrap();
+    let client = McpClient::serve(transport, None, Handler::Standard)
+        .await
+        .unwrap();
     assert!(!client.is_closed());
     assert_eq!(client.tools().await.unwrap().len(), 2);
     assert_eq!(client.tools().await.unwrap().len(), 2);
-    client.call("refresh", JsonObject::new()).await.unwrap();
+    client
+        .call("refresh", JsonObject::new(), &NoUi)
+        .await
+        .unwrap();
     assert_eq!(client.tools().await.unwrap()[0].name, "updated");
     server.await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -246,9 +260,15 @@ async fn call_returns_the_result_without_server_meta() {
         )
         .await;
     });
-    let client = McpClient::serve(transport, None).await.unwrap();
+    let client = McpClient::serve(transport, None, Handler::Standard)
+        .await
+        .unwrap();
     let result = client
-        .call("save", json!({ "value": 42 }).as_object().unwrap().clone())
+        .call(
+            "save",
+            json!({ "value": 42 }).as_object().unwrap().clone(),
+            &NoUi,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -259,6 +279,212 @@ async fn call_returns_the_result_without_server_meta() {
         })
     );
     server.await.unwrap();
+}
+
+fn approval_form() -> Value {
+    json!({
+        "resultType": "input_required", "requestState": "{ \"binding\": 1 }",
+        "inputRequests": {"review": {"method": "elicitation/create", "params": {
+            "mode": "form", "message": "**To:** sam@example.com",
+            "requestedSchema": {
+                "type": "object", "required": ["approval_choice"],
+                "properties": {"approval_choice": {
+                    "type": "string", "title": "Send?",
+                    "enum": ["ALLOW_ONCE", "ALLOW_AUDIENCE_ALWAYS", "DENY_ONCE"],
+                    "enumNames": ["Once", "Always for Sam", "No"]
+                }}
+            }
+        }}}
+    })
+}
+
+struct Answer(Option<&'static str>);
+
+impl ServiceApproval for Answer {
+    fn choose<'a>(
+        &'a self,
+        prompt: ServicePrompt,
+    ) -> BoxFuture<'a, anyhow::Result<Option<String>>> {
+        assert_eq!(prompt.title, "Send?");
+        assert_eq!(prompt.message, "**To:** sam@example.com");
+        assert_eq!(
+            prompt.choices,
+            [
+                ("ALLOW_ONCE".into(), "Once".into()),
+                ("ALLOW_AUDIENCE_ALWAYS".into(), "Always for Sam".into()),
+                ("DENY_ONCE".into(), "No".into()),
+            ]
+        );
+        Box::pin(async { Ok(self.0.map(str::to_owned)) })
+    }
+}
+
+#[test]
+fn form_capability_requires_the_matching_builtin_and_exact_endpoint() {
+    let gmail = "https://gmailmcp.googleapis.com/mcp/v1";
+    let calendar = "https://calendarmcp.googleapis.com/mcp/v1";
+    let chat = "https://chatmcp.googleapis.com/mcp/v1";
+    let people = "https://people.googleapis.com/mcp/v1";
+    let docs = "https://docsmcp.googleapis.com/mcp/v1";
+    let drive = "https://drivemcp.googleapis.com/mcp/v1";
+    let sheets = "https://sheetsmcp.googleapis.com/mcp/v1";
+    let slides = "https://slidesmcp.googleapis.com/mcp/v1";
+    let tasks = "https://tasksmcp.googleapis.com/mcp/v1";
+    for (id, url, enabled) in [
+        ("built-in:gmail", gmail, true),
+        ("built-in:google-calendar", calendar, true),
+        ("built-in:google-chat", chat, true),
+        ("built-in:google-contacts", people, false),
+        ("built-in:google-docs", docs, true),
+        ("built-in:google-drive", drive, true),
+        ("built-in:google-sheets", sheets, true),
+        ("built-in:google-slides", slides, true),
+        ("built-in:google-tasks", tasks, true),
+        ("built-in:google-docs", drive, false),
+        ("custom:gmail", gmail, false),
+        ("built-in:gmail", calendar, false),
+        (
+            "built-in:gmail",
+            "https://gmailmcp.googleapis.com/mcp/v1self",
+            false,
+        ),
+        (
+            "built-in:google-calendar",
+            "https://calendarmcp.googleapis.com/mcp/v1?x",
+            false,
+        ),
+    ] {
+        assert_eq!(
+            Handler::remote(id, url)
+                .get_info()
+                .capabilities
+                .elicitation
+                .is_some(),
+            enabled
+        );
+    }
+}
+
+async fn workspace_client() -> (McpClient, Wire) {
+    let (transport, stream) = tokio::io::duplex(8192);
+    let mut wire = Wire {
+        stream: BufReader::new(stream),
+        subscription_id: None,
+    };
+    let (client, ()) = tokio::join!(
+        McpClient::serve(transport, None, Handler::Workspace),
+        async {
+            let request = wire.read().await;
+            assert_eq!(request["method"], "server/discover");
+            wire.reply(
+                &request,
+                json!({
+                    "resultType": "complete", "supportedVersions": ["2026-07-28"],
+                    "capabilities": {"tools": {}}, "ttlMs": 0, "cacheScope": "private"
+                }),
+            )
+            .await;
+        }
+    );
+    (client.unwrap(), wire)
+}
+
+#[tokio::test]
+async fn workspace_replays_the_bound_call_with_only_the_users_choice() {
+    let (client, mut wire) = workspace_client().await;
+    for choice in [Some("ALLOW_AUDIENCE_ALWAYS"), Some("DENY_ONCE"), None] {
+        let denied = choice != Some("ALLOW_AUDIENCE_ALWAYS");
+        let answer = Answer(choice);
+        let (result, ()) = tokio::join!(
+            client.call(
+                "send_message",
+                rmcp::object!({"to":"sam@example.com"}),
+                &answer
+            ),
+            async {
+                let first = wire.read().await;
+                assert_eq!(first["method"], "tools/call");
+                assert!(first["params"].get("inputResponses").is_none());
+                wire.reply(&first, approval_form()).await;
+                let retry = wire.read().await;
+                for request in [&first, &retry] {
+                    let meta = &request["params"]["_meta"];
+                    assert_eq!(
+                        meta["io.modelcontextprotocol/clientCapabilities"]["elicitation"],
+                        json!({"form":{}})
+                    );
+                    assert_eq!(
+                        meta["io.modelcontextprotocol/protocolVersion"],
+                        "2026-07-28"
+                    );
+                    assert_eq!(
+                        meta["io.modelcontextprotocol/clientInfo"]["name"],
+                        "sprocket"
+                    );
+                }
+                assert_eq!(retry["params"]["name"], "send_message");
+                assert_eq!(retry["params"]["arguments"], first["params"]["arguments"]);
+                assert_eq!(
+                    retry["params"]["requestState"],
+                    approval_form()["requestState"]
+                );
+                let response = match choice {
+                    Some(code) => json!({"action":"accept", "content":{"approval_choice":code}}),
+                    None => json!({"action":"decline"}),
+                };
+                assert_eq!(
+                    retry["params"]["inputResponses"],
+                    json!({"review":response})
+                );
+                wire.reply(
+                    &retry,
+                    json!({"resultType":"complete", "content":[], "isError":denied}),
+                )
+                .await;
+            }
+        );
+        assert_eq!(result.unwrap()["isError"], denied);
+    }
+}
+
+#[tokio::test]
+async fn workspace_rejects_missing_ui_unoffered_choices_and_unsupported_input() {
+    let (client, mut wire) = workspace_client().await;
+    let mut malformed = approval_form();
+    malformed["inputRequests"]["review"]["params"]["requestedSchema"]["properties"]["approval_choice"]
+        ["enumNames"] = json!(["Allow"]);
+    let mut roots = approval_form();
+    roots["inputRequests"]["review"] = json!({"method":"roots/list"});
+    for (input, approval, error) in [
+        (
+            approval_form(),
+            &NoUi as &dyn ServiceApproval,
+            "No approval UI",
+        ),
+        (
+            approval_form(),
+            &Answer(Some("ALLOW_TOOL_ALWAYS")),
+            "Invalid Google Workspace approval choice",
+        ),
+        (
+            malformed,
+            &NoUi,
+            "Unsupported Google Workspace approval form",
+        ),
+        (roots, &NoUi, "Unsupported Google Workspace input request"),
+    ] {
+        let (result, ()) = tokio::join!(
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                client.call("send_message", JsonObject::new(), approval)
+            ),
+            async {
+                let request = wire.read().await;
+                wire.reply(&request, input).await;
+            }
+        );
+        assert_eq!(result.unwrap().unwrap_err().to_string(), error);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -272,7 +498,9 @@ async fn tools_returns_an_error_when_the_connected_server_stops_responding() {
         std::future::pending::<()>().await;
         drop(wire);
     });
-    let client = McpClient::serve(transport, None).await.unwrap();
+    let client = McpClient::serve(transport, None, Handler::Standard)
+        .await
+        .unwrap();
     let tools = tokio::spawn(async move { client.tools().await });
     requested_rx.await.unwrap();
     tokio::time::advance(REQUEST_TIMEOUT).await;
@@ -429,7 +657,9 @@ async fn remote_sse_tools_case(legacy: bool) {
         StreamableHttpClientTransportConfig::with_uri(url),
     );
     tokio::time::timeout(Duration::from_secs(5), async {
-        let client = McpClient::serve(transport, None).await.unwrap();
+        let client = McpClient::serve(transport, None, Handler::Standard)
+            .await
+            .unwrap();
         let tools = client.tools().await.unwrap();
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, "read_wiki");

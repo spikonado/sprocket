@@ -1,0 +1,8 @@
+{
+	"id": "google-sheets",
+	"name": "Google Sheets",
+	"preview": true,
+	"description": "Read and update spreadsheets, append rows, and edit formulas in Google Sheets.",
+	"keywords": ["google workspace", "cells", "columns", "ranges", "values"],
+	"components": [{ "type": "mcp", "url": "https://sheetsmcp.googleapis.com/mcp/v1", "oauth": true }]
+}

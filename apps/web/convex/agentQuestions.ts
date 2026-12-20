@@ -245,6 +245,10 @@ export async function answerPendingQuestion(
 
 	await assertHeadPendingQuestion(ctx, question);
 
+	if (question.detail?.type === 'serviceApproval' && args.text !== undefined) {
+		throw new Error('Service approvals require an explicit option without free text.');
+	}
+
 	const answer = normalizeQuestionAnswer({
 		options: question.options,
 		optionId: args.optionId,

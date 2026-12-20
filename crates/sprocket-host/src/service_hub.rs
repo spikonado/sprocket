@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sprocket_agent::services::{
     IntegrationAccess, IntegrationCli, IntegrationRequest, IntegrationStatus, JsonObject,
-    McpServerTool, McpServerTools, SearchHit, SearchResults, ServiceHub, ServiceTool,
-    SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy, loopback_http_url,
-    mcp_http_url, split_tool_path,
+    McpServerTool, McpServerTools, SearchHit, SearchResults, ServiceApproval, ServiceHub,
+    ServiceTool, SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy,
+    loopback_http_url, mcp_http_url, split_tool_path,
 };
 
 use crate::Host;
@@ -756,6 +756,7 @@ impl ServiceHub for RunServiceHub {
         &'a self,
         path: &'a str,
         arguments: JsonObject,
+        approval: &'a dyn ServiceApproval,
     ) -> BoxFuture<'a, anyhow::Result<Value>> {
         Box::pin(async move {
             let preferences = self.preferences().await?;
@@ -764,7 +765,7 @@ impl ServiceHub for RunServiceHub {
                 effective_policy(&server, &tool) != ToolPolicy::Disabled,
                 "This service tool is disabled in Settings."
             );
-            client.call(&tool.name, arguments).await
+            client.call(&tool.name, arguments, approval).await
         })
     }
 

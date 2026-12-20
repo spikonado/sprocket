@@ -1,0 +1,8 @@
+{
+	"id": "google-docs",
+	"name": "Google Docs",
+	"preview": true,
+	"description": "Read, edit, and format Google Docs documents.",
+	"keywords": ["google workspace", "text", "styles", "tables"],
+	"components": [{ "type": "mcp", "url": "https://docsmcp.googleapis.com/mcp/v1", "oauth": true }]
+}

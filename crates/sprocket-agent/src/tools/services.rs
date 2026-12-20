@@ -1,3 +1,4 @@
+use futures::future::BoxFuture;
 use rig::tool::{Tool, ToolExecutionError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,13 +8,13 @@ use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms};
 use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
 use super::job::{execute_serialized_tool_job, execute_tool_job_with_id};
 use super::questions::{
-    MAX_QUESTION_CHARS, NewQuestion, QuestionConnector, QuestionSnapshot, ask_and_observe,
-    ask_and_settle, with_question_waits,
+    AskQuestionOption, MAX_QUESTION_CHARS, NewQuestion, QuestionConnector, QuestionSnapshot,
+    ask_and_observe, ask_and_settle, with_question_waits,
 };
 use crate::secret_redaction::redact_secrets;
 use crate::services::{
-    IntegrationRequest, JsonObject, SearchResults, ServiceHub, ServiceTool, SharedServiceHub,
-    ToolPolicy, split_tool_path,
+    IntegrationRequest, JsonObject, SearchResults, ServiceApproval, ServiceHub, ServicePrompt,
+    ServiceTool, SharedServiceHub, ToolPolicy, split_tool_path,
 };
 
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
@@ -302,9 +303,94 @@ async fn call_service(
             }
         },
     }
-    hub.call(&args.path, args.arguments)
+    let approval = CallApproval {
+        context: &context,
+        job_id: &job_id,
+        path: &args.path,
+        hub: hub.as_ref(),
+        initial_policy: tool.policy,
+    };
+    hub.call(&args.path, args.arguments, &approval)
         .await
         .map_err(tool_error)
+}
+
+struct CallApproval<'a> {
+    context: &'a AgentToolContext,
+    job_id: &'a str,
+    path: &'a str,
+    hub: &'a dyn ServiceHub,
+    initial_policy: ToolPolicy,
+}
+
+impl ServiceApproval for CallApproval<'_> {
+    fn choose<'a>(
+        &'a self,
+        prompt: ServicePrompt,
+    ) -> BoxFuture<'a, anyhow::Result<Option<String>>> {
+        Box::pin(async move {
+            anyhow::ensure!(
+                self.context.can_ask_user,
+                "This run can't ask for service approval."
+            );
+            let question = service_question(&prompt);
+            let snapshot = ask_and_settle(self.context, self.job_id, &question).await?;
+            let choice = service_choice(&prompt, &question, &snapshot)?;
+            if choice
+                .as_deref()
+                .is_some_and(|code| code.starts_with("ALLOW_"))
+            {
+                let current = self.hub.tool(self.path).await?.policy;
+                anyhow::ensure!(
+                    current == ToolPolicy::Enabled
+                        || (current == ToolPolicy::Ask && self.initial_policy == ToolPolicy::Ask),
+                    "Tool permissions changed while waiting for approval. Check Settings > Integrations."
+                );
+            }
+            Ok(choice)
+        })
+    }
+}
+
+fn service_question(prompt: &ServicePrompt) -> NewQuestion {
+    let options = prompt
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(index, (_, label))| AskQuestionOption {
+            id: format!("choice{index}"),
+            label: label.clone(),
+        })
+        .collect();
+    NewQuestion {
+        question: prompt.title.clone(),
+        options,
+        timeout_ms: None,
+        detail: Some(json!({ "type": "serviceApproval", "message": prompt.message })),
+    }
+}
+
+fn service_choice(
+    prompt: &ServicePrompt,
+    question: &NewQuestion,
+    snapshot: &QuestionSnapshot,
+) -> anyhow::Result<Option<String>> {
+    match snapshot.status.as_str() {
+        "answered" => {}
+        "skipped" | "timedOut" => return Ok(None),
+        status => anyhow::bail!("Service approval ended with status '{status}'."),
+    }
+    let id = snapshot
+        .answer
+        .as_ref()
+        .filter(|answer| answer.text.is_none())
+        .and_then(|answer| answer.option_id.as_deref());
+    Ok(question
+        .options
+        .iter()
+        .zip(&prompt.choices)
+        .find(|(option, _)| Some(option.id.as_str()) == id)
+        .map(|(_, (code, _))| code.clone()))
 }
 
 #[derive(Debug, PartialEq)]
@@ -355,7 +441,7 @@ fn approval_from_snapshot(snapshot: &QuestionSnapshot) -> Result<Approval, ToolE
     }
 }
 
-/// Convex gives questions with a `detail` that kind's fixed options.
+/// Convex supplies the fixed options for connector and local approval questions.
 fn blocking_question(question: &str, detail: Value) -> NewQuestion {
     NewQuestion {
         question: truncate_chars(question, MAX_QUESTION_CHARS),

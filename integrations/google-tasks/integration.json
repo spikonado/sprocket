@@ -1,0 +1,8 @@
+{
+	"id": "google-tasks",
+	"name": "Google Tasks",
+	"preview": true,
+	"description": "Find, create, move, complete, and delete tasks and organize task lists.",
+	"keywords": ["google workspace", "to-do", "todo", "due dates", "subtasks", "restore"],
+	"components": [{ "type": "mcp", "url": "https://tasksmcp.googleapis.com/mcp/v1", "oauth": true }]
+}

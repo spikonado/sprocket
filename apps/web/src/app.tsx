@@ -1576,6 +1576,10 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 		if (!question || !threadId || !userId || answeringAgentQuestion) return;
 
+		const serviceApproval = question.detail?.type === 'serviceApproval';
+
+		if (serviceApproval && action === 'answer' && !optionId) return;
+
 		const answerOptionId = optionId ?? selectedQuestionOptionId;
 
 		if (action === 'answer' && !answerOptionId && !prompt.trim()) return;
@@ -1584,7 +1588,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		setCurrentError(null);
 		const submittedPrompt = prompt;
 		const submittedOptionId = selectedQuestionOptionId;
-		const answerText = submittedPrompt.trim();
+		const answerText = serviceApproval ? undefined : submittedPrompt.trim();
 		const submittedAttachments = composerAttachments.snapshot();
 
 		const submittedFileIds = submittedAttachments.flatMap((attachment) =>
@@ -1596,7 +1600,8 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		const submittedServiceTier = serviceTier;
 		let continuationPrompt: string | null = null;
 		let continuationOfRunId: Id<'runs'> | undefined;
-		setPrompt('');
+
+		if (!serviceApproval) setPrompt('');
 		setSelectedQuestionOptionId(null);
 
 		try {

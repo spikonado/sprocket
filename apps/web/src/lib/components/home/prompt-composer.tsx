@@ -157,14 +157,17 @@ export default function PromptComposer({
 	const [trackedPendingQuestionId, setTrackedPendingQuestionId] = useState<string | null>(null);
 
 	const answeringQuestion = pendingQuestion != null;
+	const serviceApproval = pendingQuestion?.detail?.type === 'serviceApproval';
 	const composerLocked = (isRunning && !answeringQuestion) || isSubmitting;
 
 	const hasMessageContent = Boolean(prompt.trim()) || attachments.length > 0;
 
-	const canAnswerQuestion = canSubmitQuestionAnswer({
-		selectedOptionId: selectedQuestionOptionId,
-		text: prompt
-	});
+	const canAnswerQuestion =
+		!serviceApproval &&
+		canSubmitQuestionAnswer({
+			selectedOptionId: selectedQuestionOptionId,
+			text: prompt
+		});
 
 	const canSubmitContent = answeringQuestion ? canAnswerQuestion : hasMessageContent;
 	const attachmentsPending = attachments.some((attachment) => attachment.status !== 'ready');
@@ -671,6 +674,7 @@ export default function PromptComposer({
 										/>
 									) : null}
 									<textarea
+										hidden={serviceApproval}
 										ref={composerTextarea}
 										value={prompt}
 										rows={1}

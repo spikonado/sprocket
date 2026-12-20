@@ -1,0 +1,8 @@
+{
+	"id": "gmail",
+	"name": "Gmail",
+	"preview": true,
+	"description": "Search, draft, and send email. Manage Gmail threads, labels, and filters.",
+	"keywords": ["google workspace", "inbox", "messages", "labels", "filters", "reply", "forward"],
+	"components": [{ "type": "mcp", "url": "https://gmailmcp.googleapis.com/mcp/v1", "oauth": true }]
+}

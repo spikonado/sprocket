@@ -76,14 +76,15 @@ function oauthServer(
 async function seedServer(
 	t: ConvexTestInstance,
 	integrationId: string,
-	status: 'needs_auth' | 'connected' = 'needs_auth'
+	status: 'needs_auth' | 'connected' = 'needs_auth',
+	url = SERVER_URL
 ) {
 	await t.run((ctx) =>
 		ctx.db.insert('mcpServers', {
 			userId: USER,
 			integrationId,
 			name: 'Linear',
-			url: SERVER_URL,
+			url,
 			auth: 'oauth',
 			headerNames: [],
 			status
@@ -210,6 +211,195 @@ describe('remote MCP servers', () => {
 		expect(await asUser.query(api.integrations.listMine, {})).toEqual([
 			{ id: integrationId, enabled: false }
 		]);
+	});
+
+	describe('Google Workspace', () => {
+		beforeEach(() => {
+			vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_ID', 'workspace-client');
+			vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_SECRET', 'workspace-secret');
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', `user_bob, ${USER} `);
+		});
+
+		it('requires preview access at install, sign-in and callback even with a configured client', async () => {
+			const t = initConvexTest();
+			const asUser = t.withIdentity({ subject: USER });
+			const integrationId = 'built-in:gmail';
+			const exchange = vi.fn(() => new Response(null, { status: 500 }));
+			stubVault(exchange);
+
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', undefined);
+			await expect(asUser.action(api.mcpServers.add, { integrationId })).rejects.toThrow(
+				'Google Workspace preview'
+			);
+
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', USER);
+			await asUser.action(api.mcpServers.add, { integrationId });
+			const state = (await startOAuth(t, integrationId)).get('state');
+
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', `user_bob,${USER}2`);
+			await expect(startOAuth(t, integrationId)).rejects.toThrow('Google Workspace preview');
+			const response = await t.fetch(`/oauth/mcp/callback?state=${state}&code=code-1`);
+			expect(await response.text()).toContain('Google Workspace preview');
+			expect(exchange).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			['built-in:gmail', ['gmail.modify', 'gmail.settings.filters'], undefined],
+			[
+				'built-in:google-calendar',
+				['calendar.calendarlist.readonly', 'calendar.events'],
+				'https://api.example.com'
+			],
+			[
+				'built-in:google-chat',
+				[
+					'chat.spaces',
+					'chat.memberships',
+					'chat.messages.readonly',
+					'chat.messages.create',
+					'chat.messages.reactions.create',
+					'chat.users.readstate',
+					'chat.users.spacesettings'
+				],
+				undefined
+			],
+			[
+				'built-in:google-contacts',
+				['contacts.readonly', 'directory.readonly', 'userinfo.profile'],
+				undefined
+			],
+			['built-in:google-docs', ['documents'], undefined],
+			['built-in:google-drive', ['drive'], undefined],
+			['built-in:google-sheets', ['spreadsheets'], undefined],
+			['built-in:google-slides', ['presentations'], undefined],
+			['built-in:google-tasks', ['tasks'], undefined]
+		] as const)(
+			'reinstalls and refreshes %s without discovery or sharing grants',
+			async (integrationId, scopes, origin) => {
+				vi.stubEnv('MCP_OAUTH_ORIGIN', origin);
+				const redirectUri = `${origin ?? SITE_URL}/oauth/mcp/callback`;
+				const scope = scopes.map((name) => `https://www.googleapis.com/auth/${name}`).join(' ');
+				const requests: URLSearchParams[] = [];
+
+				const vault = stubVault((url, init) => {
+					expect(url.href).toBe('https://oauth2.googleapis.com/token');
+					requests.push(new URLSearchParams(String(init?.body)));
+
+					return requests.length === 1
+						? Response.json({ access_token: 'first', refresh_token: 'refresh', scope })
+						: Response.json({ access_token: 'second', expires_in: 3600 });
+				});
+
+				const t = initConvexTest();
+				const asUser = t.withIdentity({ subject: USER });
+				const service = integrationId.replace(/^built-in:(google-)?/, '');
+				const host = service === 'contacts' ? 'people' : `${service}mcp`;
+				const endpoint = `https://${host}.googleapis.com/mcp/v1`;
+				await seedServer(t, integrationId, 'connected', `${endpoint}self`);
+				await expect(startOAuth(t, integrationId)).rejects.toThrow('Uninstall and reinstall');
+				await asUser.action(api.mcpServers.remove, { integrationId });
+				await asUser.action(api.mcpServers.add, { integrationId });
+
+				const { authorizationUrl } = await asUser.action(api.mcpServers.startOAuth, {
+					integrationId
+				});
+
+				const url = new URL(authorizationUrl);
+				expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+				const params = url.searchParams;
+				expect(Object.fromEntries(params)).toMatchObject({
+					client_id: 'workspace-client',
+					redirect_uri: redirectUri,
+					access_type: 'offline',
+					prompt: 'consent',
+					code_challenge_method: 'S256',
+					scope
+				});
+				expect(params.has('resource')).toBe(false);
+				expect(authorizationUrl).not.toContain('workspace-secret');
+
+				vi.stubEnv('MCP_OAUTH_ORIGIN', undefined);
+
+				const callback = await t.fetch(
+					`/oauth/mcp/callback?state=${params.get('state')}&code=code-1`
+				);
+
+				expect(callback.status).toBe(200);
+				vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_SECRET', 'rotated-secret');
+				const processId = 'process-a';
+				await asUser.mutation(api.machines.registerProcess, { ...machine, processId });
+
+				const ownerProcess = { integrationId, machineId: machine.machineId, processId };
+
+				const issued = await asUser.action(api.mcpServers.issueCredential, {
+					...ownerProcess,
+					forceRefresh: true
+				});
+
+				expect(issued.headers).toEqual({ Authorization: 'Bearer second' });
+				vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', 'user_bob');
+				await expect(asUser.action(api.mcpServers.issueCredential, ownerProcess)).rejects.toThrow(
+					'Google Workspace preview'
+				);
+				expect(requests.map((body) => Object.fromEntries(body))).toEqual([
+					{
+						grant_type: 'authorization_code',
+						code: 'code-1',
+						code_verifier: expect.any(String),
+						redirect_uri: redirectUri,
+						client_id: 'workspace-client',
+						client_secret: 'workspace-secret'
+					},
+					{
+						grant_type: 'refresh_token',
+						refresh_token: 'refresh',
+						client_id: 'workspace-client',
+						client_secret: 'rotated-secret'
+					}
+				]);
+				const stored = vault.get(await credentialName('sprocket-mcp-', `${USER}/${integrationId}`));
+				expect(JSON.parse(stored!.value)).toMatchObject({
+					refreshToken: 'refresh',
+					resource: endpoint,
+					scope
+				});
+				expect(JSON.parse(stored!.value)).not.toHaveProperty('clientSecret');
+			}
+		);
+
+		it('does not save a partial Calendar grant as connected', async () => {
+			const vault = stubVault(() =>
+				Response.json({
+					access_token: 'partial',
+					scope: 'https://www.googleapis.com/auth/calendar.events'
+				})
+			);
+
+			const t = initConvexTest();
+			const asUser = t.withIdentity({ subject: USER });
+			const integrationId = 'built-in:google-calendar';
+			await asUser.action(api.mcpServers.add, { integrationId });
+			const state = (await startOAuth(t, integrationId)).get('state');
+			const response = await t.fetch(`/oauth/mcp/callback?state=${state}&code=partial`);
+			expect(await response.text()).toContain('requested permissions');
+			expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([]);
+			expect(vault.size).toBe(0);
+		});
+
+		it('rejects a mismatched built-in URL and keeps custom servers on discovery', async () => {
+			const t = initConvexTest();
+			await seedServer(t, 'built-in:gmail');
+			await expect(startOAuth(t, 'built-in:gmail')).rejects.toThrow('Unexpected Google Workspace');
+			const asUser = t.withIdentity({ subject: USER });
+			stubVault(() => new Response(null, { status: 503 }));
+			await expect(
+				asUser.action(api.mcpServers.add, {
+					integrationId: 'custom:gmail',
+					name: 'Gmail',
+					url: 'https://gmailmcp.googleapis.com/mcp/v1'
+				})
+			).rejects.toThrow('unavailable');
+		});
 	});
 
 	it('picks the pasted client, then CIMD, then DCR, then asks for a client', async () => {

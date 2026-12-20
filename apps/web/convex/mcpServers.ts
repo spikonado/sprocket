@@ -1,5 +1,6 @@
 import {
 	action,
+	env,
 	httpAction,
 	internalAction,
 	internalMutation,
@@ -31,6 +32,7 @@ import {
 	codeChallenge,
 	discoverAuthorizationServer,
 	discoverProtectedResource,
+	googleWorkspace,
 	MAX_CLIENT_ID_LENGTH,
 	MAX_SECRET_LENGTH,
 	customOAuthOrigin,
@@ -39,6 +41,7 @@ import {
 	registerClient,
 	requestTokens,
 	secretAuthMethod,
+	validateGoogleGrant,
 	withOfflineAccess,
 	type AuthorizationServer,
 	type OAuthClient
@@ -256,6 +259,20 @@ function newServer(args: { integrationId: string; name?: string; url?: string })
 	return { name, url: args.url };
 }
 
+function googleWorkspaceForUser(userId: string, integrationId: string, url: string) {
+	const google = googleWorkspace(integrationId, url);
+
+	if (
+		google &&
+		remoteMcpIntegration(integrationId)?.preview &&
+		!env.GOOGLE_WORKSPACE_PREVIEW_USERS?.split(',').some((id) => id.trim() === userId)
+	) {
+		throw new ConvexError('The Google Workspace preview is not available for your account.');
+	}
+
+	return google;
+}
+
 export const add = action({
 	args: {
 		integrationId: v.string(),
@@ -274,7 +291,10 @@ export const add = action({
 		const headerNames = Object.keys(headers);
 		let auth: Doc<'mcpServers'>['auth'] = 'headers';
 
-		if (headerNames.length === 0) {
+		if (googleWorkspaceForUser(userId, integrationId, rawUrl)) {
+			if (headerNames.length) throw new ConvexError('Google Workspace requires sign-in.');
+			auth = 'oauth';
+		} else if (headerNames.length === 0) {
 			const oauthRequired = remoteMcpIntegration(integrationId)?.oauth === true;
 
 			auth = (await discoverProtectedResource(url, oauthRequired)) ? 'oauth' : 'none';
@@ -581,6 +601,30 @@ export const expireOAuthState = internalMutation({
 	}
 });
 
+async function discoverOAuth(
+	ctx: ActionCtx,
+	server: Doc<'mcpServers'>,
+	pasted: { clientId: string; clientSecret?: string } | undefined
+) {
+	const resource = await discoverProtectedResource(
+		new URL(server.url),
+		remoteMcpIntegration(server.integrationId)?.oauth === true
+	);
+
+	if (!resource) throw new ConvexError(`${serverName(server)} doesn't ask for sign-in.`);
+	const authorizationServer = await discoverAuthorizationServer(resource.authorizationServer);
+
+	return {
+		url: resource.resource,
+		authorizationServer,
+		client: await selectClient(ctx, server, authorizationServer, pasted),
+		scopes: withOfflineAccess(
+			resource.scope?.split(' ').filter(Boolean) ?? [],
+			authorizationServer.scopes_supported
+		)
+	};
+}
+
 export const startOAuth = action({
 	args: {
 		integrationId: v.string(),
@@ -600,14 +644,19 @@ export const startOAuth = action({
 		if (server.auth === 'headers')
 			throw new ConvexError(`${serverName(server)} uses headers, not sign-in.`);
 
-		const resource = await discoverProtectedResource(
-			new URL(server.url),
-			remoteMcpIntegration(server.integrationId)?.oauth === true
-		);
+		const google = googleWorkspaceForUser(userId, server.integrationId, server.url);
 
-		if (!resource) throw new ConvexError(`${serverName(server)} doesn't ask for sign-in.`);
-		const authorizationServer = await discoverAuthorizationServer(resource.authorizationServer);
-		const client = await selectClient(ctx, server, authorizationServer, args.client);
+		if (google && args.client) {
+			throw new ConvexError('Google Workspace uses the built-in OAuth client.');
+		}
+
+		const oauth = google ?? (await discoverOAuth(ctx, server, args.client));
+		const { url: resource, authorizationServer, scopes } = oauth;
+
+		const client: SelectedClient = google
+			? { ...google.client, customOrigin: customOAuthOrigin() }
+			: oauth.client;
+
 		const state = randomToken();
 		const codeVerifier = randomToken();
 
@@ -624,7 +673,7 @@ export const startOAuth = action({
 			issuerParameterRequired:
 				authorizationServer.authorization_response_iss_parameter_supported === true,
 			tokenEndpoint: authorizationServer.token_endpoint,
-			resource: resource.resource,
+			resource,
 			expiresAt: Date.now() + OAUTH_STATE_TTL_MS
 		});
 
@@ -635,12 +684,13 @@ export const startOAuth = action({
 		url.searchParams.set('state', state);
 		url.searchParams.set('code_challenge', await codeChallenge(codeVerifier));
 		url.searchParams.set('code_challenge_method', 'S256');
-		url.searchParams.set('resource', resource.resource);
 
-		const scopes = withOfflineAccess(
-			resource.scope?.split(' ').filter(Boolean) ?? [],
-			authorizationServer.scopes_supported
-		);
+		if (google) {
+			url.searchParams.set('access_type', 'offline');
+			url.searchParams.set('prompt', 'consent');
+		} else {
+			url.searchParams.set('resource', resource);
+		}
 
 		if (scopes.length > 0) url.searchParams.set('scope', scopes.join(' '));
 
@@ -663,7 +713,7 @@ export const consumeOAuthState = internalMutation({
 		// A server added after this sign-in started is a reinstall, which a stale callback must
 		// neither connect nor remove.
 		return pending.expiresAt > Date.now() && server && server._creationTime < pending._creationTime
-			? { pending, serverName: serverName(server) }
+			? { pending, serverName: serverName(server), serverUrl: server.url }
 			: null;
 	}
 });
@@ -700,8 +750,10 @@ function expiresAt(expiresIn: number | undefined): number | undefined {
 async function completeAuthorization(
 	ctx: ActionCtx,
 	pending: Doc<'mcpOAuthStates'>,
+	serverUrl: string,
 	code: string
 ): Promise<void> {
+	const google = googleWorkspaceForUser(pending.userId, pending.integrationId, serverUrl);
 	let clientSecret: string | undefined;
 
 	if (pending.clientVaultName) {
@@ -715,19 +767,16 @@ async function completeAuthorization(
 		clientSecret = stored.clientSecret;
 	}
 
-	const client = {
-		clientId: pending.clientId,
-		clientSecret,
-		tokenEndpointAuthMethod: pending.tokenEndpointAuthMethod
-	};
-
-	const result = await requestTokens(pending.tokenEndpoint, client, {
-		grant_type: 'authorization_code',
-		code,
-		redirect_uri: callbackUrl(pending.customOrigin),
-		code_verifier: pending.codeVerifier,
-		resource: pending.resource
-	});
+	const result = await requestTokens(
+		google,
+		{ ...pending, clientSecret },
+		{
+			grant_type: 'authorization_code',
+			code,
+			redirect_uri: callbackUrl(pending.customOrigin),
+			code_verifier: pending.codeVerifier
+		}
+	);
 
 	if (result.kind === 'error') {
 		throw new ConvexError(`The authorization server rejected the sign-in (${result.error}).`);
@@ -744,7 +793,9 @@ async function completeAuthorization(
 		issuer: pending.issuer,
 		tokenEndpoint: pending.tokenEndpoint,
 		resource: pending.resource,
-		...client
+		clientId: pending.clientId,
+		clientSecret,
+		tokenEndpointAuthMethod: pending.tokenEndpointAuthMethod
 	};
 
 	const name = await credentialVaultName(pending.userId, pending.integrationId);
@@ -789,7 +840,7 @@ export const oauthCallback = httpAction(async (ctx, request) => {
 
 	if (!state || state.length > 128) return callbackPage(400, expired);
 
-	const consumed: { pending: Doc<'mcpOAuthStates'>; serverName: string } | null =
+	const consumed: { pending: Doc<'mcpOAuthStates'>; serverName: string; serverUrl: string } | null =
 		await ctx.runMutation(internal.mcpServers.consumeOAuthState, { state });
 
 	if (!consumed) return callbackPage(400, expired);
@@ -819,7 +870,7 @@ export const oauthCallback = httpAction(async (ctx, request) => {
 	if (!code) return fail(400, `Signing in to ${serverName} was canceled or failed.`);
 
 	try {
-		await completeAuthorization(ctx, pending, code);
+		await completeAuthorization(ctx, pending, consumed.serverUrl, code);
 	} catch (error) {
 		const reason = error instanceof ConvexError ? ` ${String(error.data)}` : '';
 
@@ -868,6 +919,7 @@ async function freshOAuthCredential(
 	server: Doc<'mcpServers'>,
 	forceRefresh: boolean
 ): Promise<OAuthCredential> {
+	const google = googleWorkspaceForUser(server.userId, server.integrationId, server.url);
 	const name = await credentialVaultName(server.userId, server.integrationId);
 	let object = await readVaultObject(name);
 	let refresh = forceRefresh;
@@ -876,17 +928,20 @@ async function freshOAuthCredential(
 	for (let attempt = 0; attempt < 3 && object; attempt++) {
 		const credential = parseVaultJson(object, oauthCredentialSchema);
 
-		if (!refresh && isFresh(credential)) return credential;
+		if (!refresh && isFresh(credential)) {
+			validateGoogleGrant(google, credential);
+
+			return credential;
+		}
 
 		if (!credential.refreshToken) {
 			await ctx.runMutation(internal.mcpServers.markNeedsAuth, owner);
 			throw needsAuthError(server);
 		}
 
-		const result = await requestTokens(credential.tokenEndpoint, credential, {
+		const result = await requestTokens(google, credential, {
 			grant_type: 'refresh_token',
-			refresh_token: credential.refreshToken,
-			resource: credential.resource
+			refresh_token: credential.refreshToken
 		});
 
 		if (result.kind === 'tokens') {

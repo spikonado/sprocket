@@ -235,10 +235,17 @@ function ConnectorList({
 	const loading =
 		mcp.remote === undefined || (localApi !== null && bundles === null && loadError === null);
 
-	const catalog = integrationCatalog.map((entry) => ({
-		entry,
-		bundle: bundles?.find((bundle) => bundle.id === entry.id)
-	}));
+	const catalog = integrationCatalog
+		.map((entry) => ({
+			entry,
+			bundle: bundles?.find((bundle) => bundle.id === entry.id)
+		}))
+		.filter(
+			({ entry, bundle }) =>
+				!entry.preview ||
+				import.meta.env.VITE_INTEGRATION_PREVIEW === '1' ||
+				isAdded(entry, bundle, mcp.remote)
+		);
 
 	const added = catalog.filter(({ entry, bundle }) => isAdded(entry, bundle, mcp.remote));
 
@@ -350,7 +357,7 @@ function ConnectorList({
 						type="search"
 						className={cn(inputClass, 'flex-1 basis-56')}
 						aria-label="Search integrations"
-						placeholder={`Search ${integrationCatalog.length} integrations`}
+						placeholder={`Search ${catalog.length} integrations`}
 						value={query}
 						onChange={(event) => setQuery(event.currentTarget.value)}
 					/>

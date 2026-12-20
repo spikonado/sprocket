@@ -172,6 +172,20 @@ pub struct ServiceTool {
     pub policy: ToolPolicy,
 }
 
+#[derive(Debug)]
+pub struct ServicePrompt {
+    pub title: String,
+    pub message: String,
+    /// Service code and user-facing label, in display order.
+    pub choices: Vec<(String, String)>,
+}
+
+pub trait ServiceApproval: Send + Sync {
+    /// Returns the selected service code, or `None` if the user declined.
+    fn choose<'a>(&'a self, prompt: ServicePrompt)
+    -> BoxFuture<'a, anyhow::Result<Option<String>>>;
+}
+
 /// The machine's connected services for one run. Dropping it disconnects them.
 pub trait ServiceHub: Send + Sync {
     fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults>;
@@ -192,6 +206,7 @@ pub trait ServiceHub: Send + Sync {
         &'a self,
         path: &'a str,
         arguments: JsonObject,
+        approval: &'a dyn ServiceApproval,
     ) -> BoxFuture<'a, anyhow::Result<Value>>;
 
     fn save_policy<'a>(
@@ -207,6 +222,21 @@ pub trait ServiceHub: Send + Sync {
         &'a self,
         request: &'a IntegrationRequest,
     ) -> BoxFuture<'a, anyhow::Result<IntegrationAccess>>;
+}
+
+/// Only servers that use Workspace approval forms. People uses standard MCP.
+pub fn google_workspace_endpoint(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "built-in:gmail" => "https://gmailmcp.googleapis.com/mcp/v1",
+        "built-in:google-calendar" => "https://calendarmcp.googleapis.com/mcp/v1",
+        "built-in:google-chat" => "https://chatmcp.googleapis.com/mcp/v1",
+        "built-in:google-docs" => "https://docsmcp.googleapis.com/mcp/v1",
+        "built-in:google-drive" => "https://drivemcp.googleapis.com/mcp/v1",
+        "built-in:google-sheets" => "https://sheetsmcp.googleapis.com/mcp/v1",
+        "built-in:google-slides" => "https://slidesmcp.googleapis.com/mcp/v1",
+        "built-in:google-tasks" => "https://tasksmcp.googleapis.com/mcp/v1",
+        _ => return None,
+    })
 }
 
 /// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.
