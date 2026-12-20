@@ -1,0 +1,52 @@
+---
+import type { MarkdownLayoutProps } from 'astro';
+import Footer from '@/components/footer.astro';
+import BaseLayout from '@/layouts/base-layout.astro';
+
+type Props = MarkdownLayoutProps<{ title: string; description: string; updated: string }>;
+const { frontmatter, headings } = Astro.props;
+const { title, description, updated } = frontmatter;
+---
+
+<BaseLayout title={`${title} | Sprocket`} {description}>
+	<main id="main" class="wrap-site grid max-w-5xl items-start gap-10 pt-28 pb-24 sm:pt-36 lg:grid-cols-[15rem_1fr] lg:gap-16">
+		<nav aria-label="On this page" class="sticky top-24 hidden text-sm lg:block">
+			<p class="mb-4 font-medium">On this page</p>
+			<ul class="space-y-3 text-muted-foreground">
+				{headings.map(({ slug, text }) => (
+					<li><a class="hover:text-accent-strong" href={`#${slug}`}>{text}</a></li>
+				))}
+			</ul>
+		</nav>
+		<article class="mx-auto max-w-[68ch] leading-7 wrap-anywhere">
+			<h1 class="text-5xl font-[550] tracking-[-0.05em] sm:text-6xl">{title}</h1>
+			<p class="mt-4 mb-8 text-sm text-muted-foreground">Last updated {updated}</p>
+			<slot />
+		</article>
+	</main>
+	<Footer />
+</BaseLayout>
+
+<style>
+	article :global(h2) {
+		margin-top: 2.5rem;
+		font-size: 1.5rem;
+		font-weight: 550;
+		letter-spacing: -0.025em;
+	}
+	article :global(:is(p, ul, ol)) {
+		margin-top: 1rem;
+	}
+	article :global(:is(ul, ol)) {
+		padding-left: 1.25rem;
+		list-style: revert;
+	}
+	article :global(li + li) {
+		margin-top: 0.5rem;
+	}
+	article :global(a) {
+		color: var(--accent-strong);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+</style>

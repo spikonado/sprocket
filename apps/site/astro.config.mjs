@@ -25,6 +25,18 @@ const posthogSourceMaps =
 export default defineConfig({
 	site: SITE_URL,
 	trailingSlash: 'never',
+	redirects: {
+		'/tos': '/terms',
+		'/terms-of-service': '/terms',
+		'/terms-of-use': '/terms',
+		'/terms-and-conditions': '/terms',
+		'/privacy-policy': '/privacy',
+		'/privacy-notice': '/privacy',
+		'/refund': '/refunds',
+		'/refund-policy': '/refunds',
+		'/refunds-policy': '/refunds',
+		'/cancellation-policy': '/refunds'
+	},
 	session: false,
 	security: {
 		csp: {

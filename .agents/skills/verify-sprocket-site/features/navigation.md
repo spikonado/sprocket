@@ -26,6 +26,7 @@ Preconditions:
 - **Mobile menu.** Run `agent-browser set device "iPhone 14"`, reopen `/`, hide the toolbar, then `agent-browser click $($R 'button "Menu" [expanded')`. The snapshot shows `button "Menu" [expanded=true]` and `navigation "Mobile"` with the desktop links. `agent-browser eval "document.getElementById('mobile-nav').matches(':popover-open')"` prints `true`.
 - **Menu closes on a link.** Choose `Download` in `navigation "Mobile"`. The popover check prints `false` and the page scrolls to `#download`.
 - **Footer.** `snapshot -i -u` lists the links from `apps/site/src/components/footer.astro` and the socials from `ORGANIZATION_SOCIALS` in `apps/site/src/lib/seo.ts`, each at its `href`.
+- **Policies.** Follow the Company links to `/terms`, `/privacy` and `/refunds`. Check the title and last update on each page. On desktop, choose a section from `On this page` and check the heading clears the navbar. Open the aliases in `apps/site/astro.config.mjs` and check each lands on its canonical URL.
 - **Skip link.** Reload, run `agent-browser press Tab`, then `agent-browser screenshot`. `Skip to content` shows top left; `press Enter` moves the URL to `#main`.
 - **Proof.** Screenshot each viewport with the menu open and closed.
 
