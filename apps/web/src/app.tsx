@@ -2541,7 +2541,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 	if (!shellReady) {
 		return (
-			<div className="bg-background h-dvh overflow-y-auto">
+			<div className="bg-background h-dvh overflow-hidden">
 				<AuthGate
 					authState={{
 						isLoading:
@@ -2559,7 +2559,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 					onSignIn={() => void signIn()}
 					onSignOut={() => void signOut()}
 					onRetry={() => void (nativeSignInRequired ? signIn() : retryConvexAuthentication())}
-					nativeSignInRequired={nativeSignInRequired}
+					retryLabel={nativeSignInRequired ? 'Finish sign-in' : 'Retry'}
 					onSignUp={() => void signUp()}
 				/>
 				<BrowserSignInOverlay

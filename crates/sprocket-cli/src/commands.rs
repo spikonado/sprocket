@@ -322,9 +322,7 @@ async fn login_connected(connection: &Connection, args: LoginArgs) -> anyhow::Re
         .await?;
     let _ = writeln!(
         std::io::stderr().lock(),
-        "By signing in, you agree to the Terms (https://usesprocket.dev/terms)\n\
-         and acknowledge the Privacy Policy (https://usesprocket.dev/privacy).\n\
-         Open {} in a browser and approve code {}",
+        "Open {} in a browser and approve code {}",
         authorization.verification_uri,
         authorization.user_code
     );
