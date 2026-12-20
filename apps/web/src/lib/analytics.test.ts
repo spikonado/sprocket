@@ -21,17 +21,24 @@ it('separates account sessions and keeps super properties through account change
 	initAnalytics({ env: { PUBLIC_POSTHOG_KEY: 'phc_test' }, machine: false, version: '1.2.3' });
 	expect(posthog.get_distinct_id()).toBe(user.id);
 
-	const nextUser = { ...user, id: 'user-b', email: 'b@example.com' };
+	const nextUser = { ...user, id: 'user-b', email: 'b@example.com', firstName: '  Mary Jane  ' };
 	const firstSession = posthog.get_session_id();
 	const identified: string[] = [];
+	const firstNames: unknown[] = [];
 
-	const unsubscribe = posthog.on('eventCaptured', ({ event, properties }) => {
+	const unsubscribe = posthog.on('eventCaptured', ({ event, properties, $set }) => {
 		if (event === '$identify') identified.push(properties.distinct_id);
+
+		const updates = $set ?? properties.$set;
+
+		if (updates) firstNames.push(updates.first_name);
 	});
 
 	authState.update((state) => ({ ...state, user: nextUser }));
+	authState.update((state) => ({ ...state, user: { ...nextUser, firstName: ' ' } }));
 	unsubscribe();
 
+	expect(firstNames).toEqual(['Mary Jane', null]);
 	expect(identified).toEqual([nextUser.id]);
 	expect(posthog.get_session_id()).not.toBe(firstSession);
 	expect(posthog.get_property('site')).toBe('sprocket_app');

@@ -52,14 +52,14 @@ function syncAnalyticsUser(config: RuntimeConfig): void {
 
 	if (!user && (!isReady || isLoading)) return;
 
-	if (user && posthog.get_distinct_id() === user.id) return;
-
-	if (posthog.get_property('$user_state') === 'identified') {
+	if (posthog.get_distinct_id() !== user?.id && posthog.get_property('$user_state') === 'identified') {
 		posthog.reset();
 		registerSuperProperties(config);
 	}
 
-	if (user) posthog.identify(user.id, { email: user.email });
+	if (user) {
+		posthog.identify(user.id, { email: user.email, first_name: user.firstName?.trim() || null });
+	}
 }
 
 export function captureRenderError(error: Error, componentStack: string | null | undefined): void {
