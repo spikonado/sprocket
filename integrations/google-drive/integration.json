@@ -2,7 +2,7 @@
 	"id": "google-drive",
 	"name": "Google Drive",
 	"preview": true,
-	"description": "Create Drive files and search, edit, or share files authorized for Sprocket.",
+	"description": "Search, create, edit, share, and trash files across My Drive and shared drives.",
 	"keywords": ["google workspace", "folders", "upload", "download", "comments", "revisions"],
 	"components": [{ "type": "mcp", "url": "https://drivemcp.googleapis.com/mcp/v1", "oauth": true }]
 }

@@ -35,15 +35,14 @@ In Google Auth Platform → Data Access, add these scopes (prefix each with `htt
 
 - [Gmail](https://developers.google.com/workspace/gmail/api/reference/mcp): `gmail.modify` covers forwarding and other mail operations. `gmail.settings.filters` adds filter creation.
 - [Calendar](https://developers.google.com/workspace/calendar/api/v3/reference/mcp): `calendar.calendarlist.readonly` lists calendars. `calendar.events` covers event reads, writes, and availability.
-- [Drive](https://developers.google.com/workspace/drive/api/reference/mcp): `drive.file` limits search, reads, and writes to files created by or explicitly authorized for the app. Pasting a link doesn't grant access.
+- [Drive](https://developers.google.com/workspace/drive/api/reference/mcp): `drive` covers search, shared-drive discovery, and changes to existing files within the user's permissions.
 - [Docs](https://developers.google.com/workspace/docs/api/reference/mcp): `documents` reads and updates documents.
 - [Sheets](https://developers.google.com/workspace/sheets/api/reference/mcp): `spreadsheets` reads and updates spreadsheets, including formulas and formatting.
 - [Slides](https://developers.google.com/workspace/slides/api/reference/mcp): `presentations` reads presentations, pages, and thumbnails and updates presentations.
 
 Each editor requests only its own scope so it can edit existing files by ID without a file picker.
-Drive omits `list_shared_drives` and `get_shared_drive_metadata`. Both require `drive.readonly`
-or `drive`, which grant access across Drive and are [restricted scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
-Public use can require restricted-scope verification and an annual security assessment for server-side data flow.
+Drive requests a [restricted scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+If you connected with `drive.file`, reconnect Drive to grant full access.
 
 If you connected the read-only `/mcp/v1self` preview, go to Settings → Integrations.
 Uninstall Gmail and Google Calendar, then install each again and grant both permissions

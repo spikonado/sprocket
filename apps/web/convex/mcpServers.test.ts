@@ -251,7 +251,7 @@ describe('remote MCP servers', () => {
 				'https://api.example.com'
 			],
 			['built-in:google-docs', ['documents'], undefined],
-			['built-in:google-drive', ['drive.file'], undefined],
+			['built-in:google-drive', ['drive'], undefined],
 			['built-in:google-sheets', ['spreadsheets'], undefined],
 			['built-in:google-slides', ['presentations'], undefined]
 		] as const)(

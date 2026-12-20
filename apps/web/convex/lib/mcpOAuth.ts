@@ -372,7 +372,7 @@ const googleWorkspaceServers = new Map([
 		'built-in:google-drive',
 		{
 			url: 'https://drivemcp.googleapis.com/mcp/v1',
-			scopes: ['https://www.googleapis.com/auth/drive.file']
+			scopes: ['https://www.googleapis.com/auth/drive']
 		}
 	],
 	[

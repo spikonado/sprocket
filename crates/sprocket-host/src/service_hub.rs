@@ -457,13 +457,7 @@ impl RunServiceHub {
         server: &McpServer,
     ) -> anyhow::Result<(Arc<McpClient>, Vec<Tool>)> {
         let client = self.connection(server).await?;
-        let mut tools = client.tools().await?;
-        if server.connector.id == "built-in:google-drive" {
-            // Shared-drive discovery requires restricted scopes, even for read-only access.
-            tools.retain(|tool| {
-                tool.name != "list_shared_drives" && tool.name != "get_shared_drive_metadata"
-            });
-        }
+        let tools = client.tools().await?;
         Ok((client, tools))
     }
 
