@@ -37,7 +37,6 @@ import {
 } from '$lib/auth';
 import { useStore } from '$lib/store';
 import { useLatest } from '$lib/use-latest';
-import type { RuntimeConfig } from '$lib/runtime-config';
 import AuthGate from '$lib/components/home/auth-gate';
 import BrowserSignInOverlay from '$lib/components/home/browser-signin-overlay';
 import CalmCentered from '$lib/components/home/calm-centered';
@@ -263,7 +262,7 @@ function ExpandedThreadChildren({
 
 export type AppRuntime = {
 	resolveLocalApi: () => Promise<LocalApi>;
-	fetchGatewayModelCatalog: (origin: string, signal: AbortSignal) => Promise<ModelCatalog>;
+	fetchGatewayModelCatalog: (signal: AbortSignal) => Promise<ModelCatalog>;
 };
 
 const productionAppRuntime: AppRuntime = { resolveLocalApi, fetchGatewayModelCatalog };
@@ -276,13 +275,7 @@ function loadErrorMessage(error: Error, fallback: string) {
 	return convexClientErrorMessage(error) || fallback;
 }
 
-export default function App({
-	config,
-	runtime = productionAppRuntime
-}: {
-	config: RuntimeConfig;
-	runtime?: AppRuntime;
-}) {
+export default function App({ runtime = productionAppRuntime }: { runtime?: AppRuntime }) {
 	const convexAuth = useConvexAuth();
 	const convexClient = useConvex();
 	const auth = useStore(authState);
@@ -2447,8 +2440,6 @@ export default function App({
 		return () => window.removeEventListener('resize', updateViewportWidth);
 	}, []);
 
-	const gatewayOrigin = config.env.PUBLIC_MODEL_GATEWAY_URL?.trim() ?? '';
-
 	useEffect(() => {
 		if (catalog.status !== 'loading' && catalog.status !== 'retrying') return;
 
@@ -2457,7 +2448,7 @@ export default function App({
 
 		async function load() {
 			try {
-				const value = await runtime.fetchGatewayModelCatalog(gatewayOrigin, signal);
+				const value = await runtime.fetchGatewayModelCatalog(signal);
 
 				if (!signal.aborted) setCatalog({ status: 'loaded', value });
 			} catch {
@@ -2468,7 +2459,7 @@ export default function App({
 		void load();
 
 		return () => request.abort();
-	}, [catalog.status, gatewayOrigin, runtime]);
+	}, [catalog.status, runtime]);
 
 	const watchProjectLaunches = useEffectEvent(() => {
 		const bridge = window.sprocketDesktopBridge;

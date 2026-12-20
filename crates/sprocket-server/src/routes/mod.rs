@@ -14,6 +14,7 @@ pub(crate) mod grok;
 pub mod health;
 pub(crate) mod integrations;
 pub(crate) mod mcp;
+pub(crate) mod model_catalog;
 pub(crate) mod muse;
 pub mod pull_requests;
 mod run_settings;

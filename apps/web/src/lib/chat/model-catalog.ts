@@ -1,9 +1,5 @@
 import type { CatalogModel, ModelCatalog } from '@convex/lib/uiModelCatalog';
-import {
-	CATALOG_UNAVAILABLE_MESSAGE,
-	GATEWAY_API_PREFIX,
-	GATEWAY_PROTOCOL_VERSION
-} from '@convex/lib/gatewayProtocol';
+import { CATALOG_UNAVAILABLE_MESSAGE, GATEWAY_PROTOCOL_VERSION } from '@convex/lib/gatewayProtocol';
 import { z } from 'zod';
 
 export type { CatalogModel, ModelCatalog };
@@ -165,16 +161,7 @@ function waitForRetry(delay: number, signal?: AbortSignal) {
 	});
 }
 
-export async function fetchGatewayModelCatalog(
-	gatewayOrigin: string,
-	signal?: AbortSignal
-): Promise<ModelCatalog> {
-	const origin = gatewayOrigin.replace(/\/+$/, '');
-
-	if (!origin) throw new Error(CATALOG_UNAVAILABLE_MESSAGE);
-
-	const url = `${origin}${GATEWAY_API_PREFIX}/v1/models`;
-
+export async function fetchGatewayModelCatalog(signal?: AbortSignal): Promise<ModelCatalog> {
 	for (const delay of [0, 300, 1_000]) {
 		if (delay && !signal?.aborted) await waitForRetry(delay, signal);
 
@@ -185,7 +172,7 @@ export async function fetchGatewayModelCatalog(
 		let payload: unknown;
 
 		try {
-			const response = await fetch(url, {
+			const response = await fetch('/api/model-catalog', {
 				headers: { accept: 'application/json' },
 				signal: signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal
 			});

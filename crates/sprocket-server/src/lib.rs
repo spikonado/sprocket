@@ -104,6 +104,7 @@ pub fn build_router(state: AppState, static_dir: Option<PathBuf>) -> Router {
     let api = Router::new()
         .merge(routes::health::routes())
         .merge(routes::config::routes())
+        .merge(routes::model_catalog::routes())
         .merge(routes::auth::routes())
         .merge(routes::chatgpt::routes())
         .merge(routes::claude_code::routes())

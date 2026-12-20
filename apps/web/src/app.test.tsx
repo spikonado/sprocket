@@ -10,7 +10,6 @@ import type { AgentQuestionDetail } from '@convex/lib/agentQuestions';
 import { authState, resetAuthRuntime } from '$lib/auth';
 import type { ModelCatalog } from '$lib/chat/model-catalog';
 import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
-import type { RuntimeConfig } from '$lib/runtime-config';
 import { stubWebSocket } from '$lib/local/socket-test-support';
 import type {
 	ClaudeCodeStatus,
@@ -39,11 +38,6 @@ const modelCatalog: ModelCatalog = {
 			byokServiceTiers: []
 		}
 	]
-};
-
-const testConfig: RuntimeConfig = {
-	machine: false,
-	env: { PUBLIC_MODEL_GATEWAY_URL: 'https://gateway.test' }
 };
 
 function projectAttachment(
@@ -263,7 +257,7 @@ async function renderApp(client: ConvexTestClient, runtime: AppRuntime): Promise
 	await act(async () => {
 		render(
 			<ConvexTestProvider client={client}>
-				<App config={testConfig} runtime={runtime} />
+				<App runtime={runtime} />
 			</ConvexTestProvider>
 		);
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -359,7 +353,7 @@ it('aborts an in-flight model catalog request on unmount', async () => {
 	const request = vi.fn<AppRuntime['fetchGatewayModelCatalog']>(() => new Promise(() => {}));
 	runtime.fetchGatewayModelCatalog = request;
 	await renderApp(createConvexFixtures(), runtime);
-	const signal = request.mock.calls[0][1];
+	const signal = request.mock.calls[0][0];
 	expect(signal.aborted).toBe(false);
 	cleanup();
 	expect(signal.aborted).toBe(true);
