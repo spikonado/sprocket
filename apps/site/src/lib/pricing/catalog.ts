@@ -117,23 +117,30 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 		const isFree = id === 'free';
 		const plan = lineup?.[id];
 		const { monthly, annual } = plan?.prices ?? { monthly: null, annual: null };
-		const storage = plan?.storageBytes;
 		const usage = plan?.monthlyUsageDollars;
 
-		const features = [
-			usage
-				? `${usd(usage)} of AI usage each month`
-				: isFree
-					? 'Optional one-time AI credit packs'
-					: 'Monthly AI allowance',
-			...(plan
-				? [storage ? `${storageSize(storage)} of file storage` : 'Unlimited file storage']
-				: []),
+		const features = new Set<string>();
+		if (usage) features.add(`${usd(usage)} of AI usage each month`);
+		else features.add(isFree ? 'Optional one-time AI credit packs' : 'Monthly AI allowance');
+
+		if (plan) {
+			const { storageBytes } = plan;
+			features.add(
+				storageBytes === null
+					? 'Unlimited attachment storage'
+					: `${storageSize(storageBytes)} of attachment storage`
+			);
+		}
+
+		features.add(
 			isFree
 				? 'Web search where your provider supports it'
-				: 'Built-in web search and page scraping',
-			...(plan?.features.map((feature) => feature.trim()).filter(Boolean) ?? [])
-		];
+				: 'Built-in web search and page scraping'
+		);
+		for (const feature of plan?.features ?? []) {
+			const label = feature.trim().replaceAll(/\bfile storage\b/gi, 'attachment storage');
+			if (label) features.add(label);
+		}
 
 		return {
 			id,
@@ -142,7 +149,7 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 				? 'Use your own AI subscription or API key.'
 				: 'Start building without a separate AI subscription.',
 			isFree,
-			features: [...new Set(features)],
+			features: [...features],
 			prices: {
 				monthly: isFree ? usd(0) : monthly && formatPrice(monthly),
 				annual: isFree ? usd(0) : annual && formatPrice(annual)
