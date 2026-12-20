@@ -14,7 +14,17 @@ Review `unverified_commits`, missing issue links and empty digest lists manually
 
 In PostHog EU project `125772`, run `learn -s "error tracking workflows email"`, load the relevant skills and verify the live schema. Keep personal data, identifiers, raw errors and prompts inside PostHog.
 
-1. Count `$exception` events and distinct people by fingerprint. Match the helper's full SHA-256 hex digests against `properties.$exception_fingerprint` hashed in HogQL. Check the hash encoding before interpreting zero matches. Start 30 days before publication, or 30 days before now for a provisional preview. End at channel availability or now, whichever is earlier. Use UTC.
+1. Run this aggregate check with the helper's full quoted digests. In this project `SHA256` already returns hex. Use the 30 days before channel availability, or before now for a provisional preview. Use UTC.
+
+   ```sql
+   SELECT SHA256(properties.$exception_fingerprint) AS digest,
+          count() AS occurrences, uniqExact(person_id) AS people
+   FROM events
+   WHERE event = '$exception' AND timestamp >= '<start>' AND timestamp < '<end>'
+     AND SHA256(properties.$exception_fingerprint) IN (<digests>)
+   GROUP BY digest
+   ```
+
 2. Check `app_version` or `$app_version` against affected versions. Require direct evidence of impact. A resolved issue or blocked onboarding alone is insufficient.
 3. For agent failures, match `$exception` to `run_finished` by authenticated `distinct_id` and `run_id`. Require a failed final status. Use the finish event's `thread_id` to exclude accounts that later completed a run in that thread through now.
 4. Deduplicate across fixes by `person_id`. Match current `persons.id` profiles. Exclude unidentified, internal and test accounts, missing addresses, opt-outs and suppressions. Apply frequency caps, including onboarding mail.
