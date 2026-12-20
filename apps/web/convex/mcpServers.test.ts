@@ -217,6 +217,30 @@ describe('remote MCP servers', () => {
 		beforeEach(() => {
 			vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_ID', 'workspace-client');
 			vi.stubEnv('GOOGLE_WORKSPACE_CLIENT_SECRET', 'workspace-secret');
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', `user_bob, ${USER} `);
+		});
+
+		it('requires preview access at install, sign-in and callback even with a configured client', async () => {
+			const t = initConvexTest();
+			const asUser = t.withIdentity({ subject: USER });
+			const integrationId = 'built-in:gmail';
+			const exchange = vi.fn(() => new Response(null, { status: 500 }));
+			stubVault(exchange);
+
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', undefined);
+			await expect(asUser.action(api.mcpServers.add, { integrationId })).rejects.toThrow(
+				'Google Workspace preview'
+			);
+
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', USER);
+			await asUser.action(api.mcpServers.add, { integrationId });
+			const state = (await startOAuth(t, integrationId)).get('state');
+
+			vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', `user_bob,${USER}2`);
+			await expect(startOAuth(t, integrationId)).rejects.toThrow('Google Workspace preview');
+			const response = await t.fetch(`/oauth/mcp/callback?state=${state}&code=code-1`);
+			expect(await response.text()).toContain('Google Workspace preview');
+			expect(exchange).not.toHaveBeenCalled();
 		});
 
 		it.each([
@@ -281,14 +305,18 @@ describe('remote MCP servers', () => {
 				const processId = 'process-a';
 				await asUser.mutation(api.machines.registerProcess, { ...machine, processId });
 
+				const ownerProcess = { integrationId, machineId: machine.machineId, processId };
+
 				const issued = await asUser.action(api.mcpServers.issueCredential, {
-					integrationId,
-					machineId: machine.machineId,
-					processId,
+					...ownerProcess,
 					forceRefresh: true
 				});
 
 				expect(issued.headers).toEqual({ Authorization: 'Bearer second' });
+				vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', 'user_bob');
+				await expect(asUser.action(api.mcpServers.issueCredential, ownerProcess)).rejects.toThrow(
+					'Google Workspace preview'
+				);
 				expect(requests.map((body) => Object.fromEntries(body))).toEqual([
 					{
 						grant_type: 'authorization_code',

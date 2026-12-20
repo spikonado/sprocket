@@ -15,6 +15,7 @@ import { api } from '@convex/_generated/api';
 import {
 	builtInId,
 	hasRemoteMcp,
+	remoteMcpIntegration,
 	type IntegrationPackage
 } from '../../../../../../integrations/catalog';
 import type { IntegrationBundleStatus, LocalApi } from '$lib/types/sprocket';
@@ -65,6 +66,7 @@ const clientRequiredError = z.object({
 
 type Step =
 	| { step: 'idle' }
+	| { step: 'googlePrivacy' }
 	| { step: 'installing' }
 	| { step: 'uninstalling' }
 	| { step: 'authorizing'; url: string }
@@ -287,8 +289,16 @@ export function useIntegrationSetup({
 		if (target.remote) await removeServer({ integrationId });
 	}
 
-	async function install(options: { client?: OAuthClient } = {}) {
+	async function install(options: { client?: OAuthClient; googleConfirmed?: boolean } = {}) {
 		if (setups.running.has(key)) return;
+		const endpoint = remoteMcpIntegration(integrationId)?.url;
+
+		if (endpoint?.endsWith('mcp.googleapis.com/mcp/v1') && !options.googleConfirmed) {
+			update({ step: { step: 'googlePrivacy' }, error: null });
+
+			return;
+		}
+
 		const controller = new AbortController();
 		setups.running.set(key, controller);
 		const openSignIn = signInOpener();
@@ -341,6 +351,12 @@ export function useIntegrationSetup({
 	}
 
 	async function cancel() {
+		if (step.step === 'googlePrivacy') {
+			update(IDLE);
+
+			return;
+		}
+
 		const running = setups.running.get(key);
 		running?.abort();
 
@@ -406,6 +422,35 @@ export function IntegrationSetupAction({
 	enablement?: ReactNode;
 }) {
 	const { bundle, installed, loading, busy, step } = setup;
+
+	if (step.step === 'googlePrivacy' && !installed) {
+		return (
+			<div className="bg-hover-fill/60 max-w-80 space-y-2 rounded-lg p-3 text-left text-[13px]">
+				<p>
+					To carry out your requests, Sprocket can read and change {setup.target.name} data with
+					your permission and send relevant data to your selected AI provider.
+				</p>
+				<p>
+					Google data may appear in synced and local thread history. Disconnecting does not delete
+					that history.
+				</p>
+				<ExternalTextLink href="https://usesprocket.dev/docs/account/data-and-privacy">
+					Data and privacy
+				</ExternalTextLink>
+				<div className="flex flex-wrap items-center gap-3">
+					<button
+						type="button"
+						className={primaryButtonClass}
+						disabled={loading || busy}
+						onClick={() => void setup.install({ googleConfirmed: true })}
+					>
+						Continue to Google
+					</button>
+					<CancelLink onCancel={() => void setup.cancel()} />
+				</div>
+			</div>
+		);
+	}
 
 	const label =
 		step.step === 'uninstalling'
