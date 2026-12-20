@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { builtInProvider } from '@convex/lib/providerOrder';
 import { completionProviderIds, type CompletionProvider } from '@convex/lib/validators';
 import { completionProviderLabels } from './providers';
 
@@ -63,6 +64,9 @@ const labelToProvider = new Map<string, CompletionProvider>(
 		provider
 	])
 );
+
+// Older transcripts use the original provider name.
+labelToProvider.set('spikonado', builtInProvider);
 
 const RAW_PROVIDER_PREFIX = /^(?:Provider response error:\s*)?(?:status\s+(\d{3})[^:]*:\s*)/i;
 const TRAILING_DIAGNOSTIC_SUFFIX = /\s+\(request id:\s*[^)]+\)(?:\s+\[[^\]]+\])?$/i;
@@ -313,7 +317,7 @@ function parseMultiProviderFailure(raw: string): ProviderFailureEntry[] | null {
 		const provider = labelToProvider.get(label.toLowerCase()) ?? null;
 		entries.push({
 			provider,
-			label,
+			label: provider ? completionProviderLabels[provider] : label,
 			message: unwrapRawProviderError(detail).message
 		});
 	}

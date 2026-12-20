@@ -72,9 +72,9 @@ Released agents start `list_subagents` jobs and call `subagents:listChildren` fo
 
 ### Tool image URLs
 
-Released agents send `parse_file` and `scrape_url` images to models as Convex storage URLs. They look each image up with `imageUploads:toolImageUrlsForRun` and upload missing ones through `registerToolImageForRun`, and v0.5.x agents fail the image when either call fails. Current agents send images inline or by Spikonado gateway file ID and call neither. `migrations:deleteToolImages` deletes the tool-image rows, which are the ones with `sha256`, and their files, skipping threads with an active run because released agents reuse an image's URL until their run ends. The Convex Production workflow runs it after each deploy, and released agents upload an image again on their next turn. Once those agents age out, delete both mutations, the `by_threadId_and_sha256_and_storageDeletedAt` index, the `sha256` field and the migration, after deleting the tool-image rows added since. Remove the "Convex storage image URLs" shim in spikonado/ai-gateway's `BACKWARDS_COMPATIBILITY.md` at the same time.
+Released agents send `parse_file` and `scrape_url` images to models as Convex storage URLs. They look each image up with `imageUploads:toolImageUrlsForRun` and upload missing ones through `registerToolImageForRun`, and v0.5.x agents fail the image when either call fails. Current agents send images inline or by Sprocket gateway file ID and call neither. `migrations:deleteToolImages` deletes the tool-image rows, which are the ones with `sha256`, and their files, skipping threads with an active run because released agents reuse an image's URL until their run ends. The Convex Production workflow runs it after each deploy, and released agents upload an image again on their next turn. Once those agents age out, delete both mutations, the `by_threadId_and_sha256_and_storageDeletedAt` index, the `sha256` field and the migration, after deleting the tool-image rows added since. Remove the "Convex storage image URLs" shim in spikonado/ai-gateway's `BACKWARDS_COMPATIBILITY.md` at the same time.
 
-Older Spikonado gateways have no `/api/v1/files`. The desktop client stops trying uploads for that model instance after a 404, 405 or 501 and sends inline images. Remove this unsupported-route check once every supported gateway and rollback target serves the files endpoint. Keep inline fallback for cache outages.
+Older Sprocket gateways have no `/api/v1/files`. The desktop client stops trying uploads for that model instance after a 404, 405 or 501 and sends inline images. Remove this unsupported-route check once every supported gateway and rollback target serves the files endpoint. Keep inline fallback for cache outages.
 
 ### Convex storage attachments
 
@@ -184,6 +184,7 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - Completion items without `startedAt`, `completedAt` or `streamId`, and local parts without `createdAt`.
 - `completionProvider: 'chatgpt'` on threads and runs. Local SIWC runs use the same ID, so `chatgpt` stays in `completionProviderIds`.
 - Historical runs without `lastCompletionProvider`. Handoffs use the run's `completionProvider`, defaulting to `spikonado`, because the committed provider cannot be recovered reliably.
+- Saved multi-provider errors with the `Spikonado:` prefix. The UI displays these entries as Sprocket.
 - Settled-tool output and section assignments of jobs without section metadata, which reconciliation preserves.
 - Local readers of `scrape_url` and `read_skill` `truncated`, `jobId` pairing and command parts without input.
 - `project-attachments.json` records without `lastMessageSentAt`, which load as 0 so those projects sort by `lastUsedAt`.

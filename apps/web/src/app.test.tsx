@@ -1142,7 +1142,7 @@ it('restores the prompt and shows the usage limit when the run ends before sendi
 	expect(within(conversationNotices()).getByRole('alert').textContent).toContain(usageLimit);
 });
 
-it('blocks sending while Spikonado is the only provider and has no usage left', async () => {
+it('blocks sending while Sprocket is the only provider and has no usage left', async () => {
 	const { client } = await renderThreadLaunch();
 
 	await act(async () => {

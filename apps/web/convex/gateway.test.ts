@@ -177,6 +177,6 @@ describe('gateway quota', () => {
 				claimId,
 				executionSecret
 			})
-		).rejects.toThrow('Run is not configured to use the Spikonado gateway.');
+		).rejects.toThrow('Run is not configured to use the Sprocket gateway.');
 	});
 });
