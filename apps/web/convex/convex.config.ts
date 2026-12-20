@@ -15,6 +15,8 @@ const app = defineApp({
 		EXA_API_KEY: v.string(),
 		CONTEXT_DEV_API_KEY: v.string(),
 		FIRECRAWL_API_KEY: v.string(),
+		GOOGLE_WORKSPACE_CLIENT_ID: v.optional(v.string()),
+		GOOGLE_WORKSPACE_CLIENT_SECRET: v.optional(v.string()),
 		WORKOS_CLIENT_ID: v.string(),
 		WORKOS_API_KEY: v.optional(v.string()),
 		AGENTCARD_CLIENT_ID: v.optional(v.string()),

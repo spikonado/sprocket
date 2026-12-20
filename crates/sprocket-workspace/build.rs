@@ -26,6 +26,8 @@ fn main() {
     }
 
     let integrations_dir = manifest_dir.join("../../integrations");
+    println!("cargo:rerun-if-env-changed=VITE_INTEGRATION_PREVIEW");
+    let preview = env::var("VITE_INTEGRATION_PREVIEW").as_deref() == Ok("1");
     println!("cargo:rerun-if-changed={}", integrations_dir.display());
     let mut integration_paths = Vec::new();
     for integration_dir in directories(&integrations_dir) {
@@ -35,6 +37,9 @@ fn main() {
         let manifest: serde_json::Value = serde_json::from_str(&contents).unwrap_or_else(|error| {
             panic!("invalid manifest {}: {error}", manifest_path.display())
         });
+        if !preview && manifest["preview"] == true {
+            continue;
+        }
         let id = manifest["id"].as_str().expect("integration manifest id");
         assert_eq!(
             id,

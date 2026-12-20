@@ -1,0 +1,10 @@
+{
+	"id": "gmail",
+	"name": "Gmail",
+	"preview": true,
+	"description": "Search Gmail and read email threads.",
+	"keywords": ["google workspace", "inbox", "messages", "labels"],
+	"components": [
+		{ "type": "mcp", "url": "https://gmailmcp.googleapis.com/mcp/v1self", "oauth": true }
+	]
+}

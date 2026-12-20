@@ -481,6 +481,19 @@ async fn integration_search_returns_one_entry_per_bundle_and_configured_mcp_serv
 }
 
 #[test]
+fn workspace_tool_resolution_excludes_reads_outside_the_granted_scope() {
+    let read = |name: &'static str| {
+        let mut tool = Tool::new(name, "Read", JsonObject::new());
+        tool.annotations = Some(rmcp::model::ToolAnnotations::new().read_only(true));
+        tool
+    };
+    let mut tools = vec![read("get_message"), read("list_drafts")];
+    retain_scoped_tools("built-in:gmail", &mut tools);
+    assert!(find_tool(&tools, "built-in:gmail/get_message", "get_message").is_ok());
+    assert!(find_tool(&tools, "built-in:gmail/list_drafts", "list_drafts").is_err());
+}
+
+#[test]
 fn mcp_discovery_reports_disabled_tools_by_policy() {
     let mut server = remote_server("custom:files", Some("Files"), "connected").config();
     server

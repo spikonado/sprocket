@@ -25,7 +25,9 @@ import firecrawl from './firecrawl/integration.json' with { type: 'json' };
 import fly from './fly/integration.json' with { type: 'json' };
 import github from './github/integration.json' with { type: 'json' };
 import gitlab from './gitlab/integration.json' with { type: 'json' };
+import gmail from './gmail/integration.json' with { type: 'json' };
 import godot from './godot/integration.json' with { type: 'json' };
+import googleCalendar from './google-calendar/integration.json' with { type: 'json' };
 import googleCloud from './google-cloud/integration.json' with { type: 'json' };
 import huggingface from './huggingface/integration.json' with { type: 'json' };
 import kicad from './kicad/integration.json' with { type: 'json' };
@@ -77,6 +79,7 @@ export type IntegrationPackage = {
 	keywords: string[];
 	components: IntegrationComponent[];
 	installer?: string;
+	preview?: boolean;
 };
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- JSON imports widen component type tags to string.
@@ -108,7 +111,9 @@ export const integrationCatalog = [
 	fly,
 	github,
 	gitlab,
+	gmail,
 	godot,
+	googleCalendar,
 	googleCloud,
 	huggingface,
 	kicad,

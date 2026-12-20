@@ -457,7 +457,8 @@ impl RunServiceHub {
         server: &McpServer,
     ) -> anyhow::Result<(Arc<McpClient>, Vec<Tool>)> {
         let client = self.connection(server).await?;
-        let tools = client.tools().await?;
+        let mut tools = client.tools().await?;
+        retain_scoped_tools(&server.connector.id, &mut tools);
         Ok((client, tools))
     }
 
@@ -945,6 +946,22 @@ fn local_hits(
 
 fn tool_path(path: &str) -> anyhow::Result<(&str, &str)> {
     split_tool_path(path).context("Use an MCP tool path from service_describe.")
+}
+
+// Google's v1self catalog includes writes and reads outside the scopes in mcpOAuth.ts.
+fn retain_scoped_tools(id: &str, tools: &mut Vec<Tool>) {
+    let allowed: &[&str] = match id {
+        "built-in:gmail" => &["get_message", "get_thread", "search_threads"],
+        "built-in:google-calendar" => &[
+            "get_event",
+            "list_calendars",
+            "list_events",
+            "search_events",
+            "suggest_time",
+        ],
+        _ => return,
+    };
+    tools.retain(|tool| allowed.contains(&tool.name.as_ref()) && read_only(tool));
 }
 
 fn find_tool<'a>(tools: &'a [Tool], path: &str, name: &str) -> anyhow::Result<&'a Tool> {

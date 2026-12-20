@@ -13,6 +13,24 @@ Import the manifest in `integrations/catalog.ts` and add it to `integrationCatal
 The web app and `suggest-connectors.ts` read that catalog, and the workspace build embeds the
 manifests for the host.
 
+## Google Workspace preview
+
+Run `VITE_INTEGRATION_PREVIEW=1 bun dev` to include preview integrations in Settings and
+agent search. Existing connections remain removable without the flag. Leave the production
+OAuth credentials unset until the public rollout.
+
+For [Google Workspace MCP](https://developers.google.com/workspace/guides/configure-mcp-servers),
+enable the Gmail and Calendar APIs and their MCP services in the OAuth client's project.
+Create a web application client marked **Use this client for an AI-powered agent**. Register
+`<CONVEX_SITE_URL>/oauth/mcp/callback` and set `GOOGLE_WORKSPACE_CLIENT_ID` and
+`GOOGLE_WORKSPACE_CLIENT_SECRET` on the dev Convex deployment. Use designated test accounts.
+
+The preview uses `/mcp/v1self`, which omits results that require interactive approval.
+Google lists tools outside the granted scopes. Keep the host's `retain_scoped_tools` in sync
+with the scopes in `mcpOAuth.ts`.
+
+## Integration packages
+
 An integration's skills live in `integrations/<id>/skills/<name>/SKILL.md`, each with a `skill`
 component in the manifest. The agent sees them only while the integration is ready. Skills that
 need no integration live in `crates/sprocket-workspace/skills`. Integrations that download their
