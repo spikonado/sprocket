@@ -59,6 +59,17 @@ const ctaClass =
 
 const secondaryCtaClass = 'bg-foreground/6 hover:bg-foreground/10';
 
+function CheckoutNotice({ subscription = false }: { subscription?: boolean }) {
+	return (
+		<p className="text-muted-foreground text-sm leading-relaxed [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-3">
+			{subscription && 'Subscriptions renew automatically until canceled. '}
+			By continuing to checkout, you agree to the <a href="/terms">Terms of Service</a> and{' '}
+			<a href="/refunds">Refund Policy</a> and acknowledge the <a href="/privacy">Privacy Policy</a>
+			.
+		</p>
+	);
+}
+
 function purchaseId(purchase: Purchase): string {
 	return 'pack' in purchase ? purchase.pack : purchase.tier;
 }
@@ -546,6 +557,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 								>
 									{buttonLabel(card)}
 								</button>
+								{!card.isFree && !changesPlanInPortal && <CheckoutNotice subscription />}
 								<ul className="space-y-3 pt-2 text-[15px]">
 									{card.features.map((label) => (
 										<li key={label} className="flex gap-2.5">
@@ -582,6 +594,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
 						Buy AI usage without a subscription on Free, or top up Go. Packs are one-time purchases.
 					</p>
+					<CheckoutNotice />
 					<ul className="border-border divide-border mt-6 divide-y border-y" role="list">
 						{packs.map((pack) => (
 							<li

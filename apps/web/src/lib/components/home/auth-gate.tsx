@@ -16,7 +16,7 @@ export default function AuthGate({
 	onSignIn,
 	onSignOut,
 	onRetry,
-	retryLabel = 'Retry',
+	nativeSignInRequired = false,
 	onSignUp
 }: {
 	authState: AuthGateState;
@@ -24,13 +24,18 @@ export default function AuthGate({
 	onSignIn: () => void;
 	onSignOut: () => void;
 	onRetry: () => void;
-	retryLabel?: string;
+	nativeSignInRequired?: boolean;
 	onSignUp: () => void;
 }) {
 	const showConfirming =
 		authState.isAuthenticated && (authState.isLoading || !authState.connectionFailed);
 
 	const showPreparing = !authState.isAuthenticated && authState.isLoading;
+
+	const showSignIn =
+		authState.isConfigured && !authState.isAuthenticated && !authState.connectionFailed;
+
+	const showNotice = showSignIn || (authState.isConfigured && nativeSignInRequired);
 
 	const headline = !authState.isConfigured
 		? 'Sign-in unavailable'
@@ -61,25 +66,46 @@ export default function AuthGate({
 					<>
 						{authState.connectionFailed && authState.isConfigured && (
 							<Button onclick={onRetry} disabled={authState.isLoading}>
-								{retryLabel}
+								{nativeSignInRequired ? 'Finish sign-in' : 'Retry'}
 							</Button>
 						)}
-						{authState.isAuthenticated ? (
+						{authState.isAuthenticated && (
 							<Button variant="outline" onclick={onSignOut}>
 								Sign Out
 							</Button>
-						) : (
-							authState.isConfigured &&
-							!authState.connectionFailed && (
-								<>
-									<Button onclick={onSignIn} disabled={authState.isLoading}>
-										Sign In
-									</Button>
-									<Button variant="outline" onclick={onSignUp} disabled={authState.isLoading}>
-										Create Account
-									</Button>
-								</>
-							)
+						)}
+						{showSignIn && (
+							<>
+								<Button onclick={onSignIn} disabled={authState.isLoading}>
+									Sign In
+								</Button>
+								<Button variant="outline" onclick={onSignUp} disabled={authState.isLoading}>
+									Create Account
+								</Button>
+							</>
+						)}
+						{showNotice && (
+							<p className="text-muted-foreground basis-full text-xs leading-5 text-balance">
+								By creating an account or signing in, you agree to the{' '}
+								<a
+									href="https://usesprocket.dev/terms"
+									target="_blank"
+									rel="noopener noreferrer"
+									className="underline underline-offset-2"
+								>
+									Terms of Service
+								</a>{' '}
+								and acknowledge the{' '}
+								<a
+									href="https://usesprocket.dev/privacy"
+									target="_blank"
+									rel="noopener noreferrer"
+									className="underline underline-offset-2"
+								>
+									Privacy Policy
+								</a>
+								.
+							</p>
 						)}
 					</>
 				}

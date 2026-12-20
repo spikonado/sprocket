@@ -48,14 +48,18 @@ const policies = [
 						</label>
 					</div>
 				</header>
+				<aside class="mt-6 text-base leading-relaxed print:hidden">
+					<span class="hidden md:inline">The <strong>left column</strong> is the official legal text. The <strong>right column</strong>, “What it means,” explains it in plain language.</span>
+					<span class="md:hidden">The text below each “What it means” box is the official legal text. The boxes explain it in plain language.</span>{' '}
+					The explanations aren't legally binding. If the two differ, the legal text controls.
+				</aside>
 				<div class="columns-header mt-8 hidden grid-cols-2 text-xl font-semibold tracking-tight md:grid print:hidden">
-					<p>Full text</p>
+					<p>Legal text</p>
 					<p class="pl-8">What it means</p>
 				</div>
 				<article class="flow-root pt-5 text-[15px] leading-7 wrap-anywhere">
 					<slot />
 				</article>
-				<aside class="mt-8 text-sm text-muted-foreground print:hidden">The explanations are a guide. The full text takes precedence.</aside>
 				<a class="mt-10 inline-block text-sm underline underline-offset-4 print:hidden" href="#main">Back to the top</a>
 			</div>
 		</div>
