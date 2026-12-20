@@ -11,6 +11,7 @@ const app = defineApp({
 		DODO_PAYMENTS_ENVIRONMENT: v.optional(v.string()),
 		DODO_PAYMENTS_WEBHOOK_SECRET: v.optional(v.string()),
 		SPROCKET_MARKETING_ORIGIN: v.optional(v.string()),
+		MCP_OAUTH_ORIGIN: v.optional(v.string()),
 		EXA_API_KEY: v.string(),
 		CONTEXT_DEV_API_KEY: v.string(),
 		FIRECRAWL_API_KEY: v.string(),

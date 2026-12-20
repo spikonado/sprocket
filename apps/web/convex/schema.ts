@@ -102,11 +102,13 @@ export default defineSchema({
 	// Dynamically registered clients, shared by every user of an authorization server.
 	mcpOAuthClients: defineTable({
 		issuer: v.string(),
+		customOrigin: v.optional(v.string()),
 		clientId: v.string(),
 		clientVaultName: v.optional(v.string()),
 		tokenEndpointAuthMethod: vTokenEndpointAuthMethod
-	}).index('by_issuer', ['issuer']),
+	}).index('by_issuer_and_customOrigin', ['issuer', 'customOrigin']),
 	mcpOAuthStates: defineTable({
+		customOrigin: v.optional(v.string()),
 		state: v.string(),
 		userId: v.string(),
 		integrationId: v.string(),

@@ -19,26 +19,39 @@ export const MAX_SECRET_LENGTH = 16_384;
 // Older servers reject newer versions in `initialize`; the probe only needs their 401.
 const PROBE_PROTOCOL_VERSION = '2025-11-25';
 
-export function cimdClientId(): string {
-	return `${env.CONVEX_SITE_URL}${MCP_CLIENT_METADATA_PATH}`;
+export function customOAuthOrigin(): string | undefined {
+	if (!env.MCP_OAUTH_ORIGIN) return undefined;
+	const { origin } = publicHttpsUrl(env.MCP_OAUTH_ORIGIN);
+
+	return origin === env.CONVEX_SITE_URL ? undefined : origin;
 }
 
-export function callbackUrl(): string {
-	return `${env.CONVEX_SITE_URL}${MCP_CALLBACK_PATH}`;
+export function cimdClientId(origin = env.CONVEX_SITE_URL): string {
+	return `${origin}${MCP_CLIENT_METADATA_PATH}`;
 }
 
-function clientRegistration() {
+export function callbackUrl(origin = env.CONVEX_SITE_URL): string {
+	return `${origin}${MCP_CALLBACK_PATH}`;
+}
+
+function clientRegistration(origin: string | undefined) {
 	return {
 		client_name: 'Sprocket',
-		redirect_uris: [callbackUrl()],
+		client_uri: 'https://usesprocket.dev',
+		logo_uri: 'https://usesprocket.dev/apple-touch-icon.png',
+		redirect_uris: [callbackUrl(origin)],
 		grant_types: ['authorization_code', 'refresh_token'],
 		response_types: ['code'],
 		token_endpoint_auth_method: 'none'
 	};
 }
 
-export function clientMetadataDocument() {
-	return { client_id: cimdClientId(), ...clientRegistration() };
+export function clientMetadataDocument(requestUrl: string) {
+	// Providers may still fetch the original client ID when refreshing an existing grant.
+	const origin =
+		new URL(requestUrl).origin === env.CONVEX_SITE_URL ? undefined : customOAuthOrigin();
+
+	return { client_id: cimdClientId(origin), ...clientRegistration(origin) };
 }
 
 function isPrivateIpv4(hostname: string): boolean {
@@ -318,13 +331,16 @@ export type OAuthClient = {
 };
 
 /** Returns `null` when the server refuses, as Meta does for clients it hasn't approved. */
-export async function registerClient(registrationEndpoint: string): Promise<OAuthClient | null> {
+export async function registerClient(
+	registrationEndpoint: string,
+	customOrigin: string | undefined
+): Promise<OAuthClient | null> {
 	const url = publicHttpsUrl(registrationEndpoint);
 
 	const response = await fetchPublic(url, {
 		method: 'POST',
 		headers: { accept: 'application/json', 'content-type': 'application/json' },
-		body: JSON.stringify({ ...clientRegistration(), application_type: 'web' })
+		body: JSON.stringify({ ...clientRegistration(customOrigin), application_type: 'web' })
 	});
 
 	if (!response.ok) {

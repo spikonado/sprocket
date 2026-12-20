@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clientMetadataDocument } from '@convex/lib/mcpOAuth';
 import { credentialName } from '@convex/lib/workosVault';
 import { api, internal } from './_generated/api';
 import {
@@ -33,7 +34,7 @@ function oauthServer(
 	onToken: TokenHandler = () => new Response(null, { status: 500 }),
 	resourceScope = 'issues:read'
 ) {
-	let registrations = 0;
+	const registrations: unknown[] = [];
 
 	const challenge = resourceScope
 		? `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="${resourceScope}"`
@@ -59,9 +60,9 @@ function oauthServer(
 					...metadata
 				});
 			case `POST ${ISSUER}/register`:
-				registrations += 1;
+				registrations.push(JSON.parse(String(init?.body)));
 
-				return Response.json({ client_id: `dcr-client-${registrations}` }, { status: 201 });
+				return Response.json({ client_id: `dcr-client-${registrations.length}` }, { status: 201 });
 			case `POST ${ISSUER}/token`:
 				return onToken(new URLSearchParams(String(init?.body)));
 			default:
@@ -69,7 +70,7 @@ function oauthServer(
 		}
 	};
 
-	return { handler, registrations: () => registrations };
+	return { handler, registrations };
 }
 
 async function seedServer(
@@ -116,6 +117,7 @@ describe('remote MCP servers', () => {
 		vi.stubEnv('WORKOS_API_KEY', 'sk_workos_test');
 		vi.stubEnv('WORKOS_CLIENT_ID', 'client_test');
 		vi.stubEnv('CONVEX_SITE_URL', SITE_URL);
+		vi.stubEnv('MCP_OAUTH_ORIGIN', undefined);
 	});
 
 	afterEach(() => {
@@ -225,7 +227,6 @@ describe('remote MCP servers', () => {
 
 		const pasted = await startOAuth(t, 'pasted', { clientId: 'my-client' });
 		expect(pasted.get('client_id')).toBe('my-client');
-		expect((await startOAuth(t, 'pasted')).get('client_id')).toBe('my-client');
 
 		const cimd = await startOAuth(t, 'cimd');
 		expect(cimd.get('client_id')).toBe(`${SITE_URL}/oauth/mcp/client-metadata.json`);
@@ -234,11 +235,38 @@ describe('remote MCP servers', () => {
 		expect(cimd.get('code_challenge_method')).toBe('S256');
 		expect(cimd.get('scope')).toBe('issues:read');
 
+		const origin = 'https://api.example.com';
+		vi.stubEnv('MCP_OAUTH_ORIGIN', origin);
+		const reused = await startOAuth(t, 'pasted');
+		expect(reused.get('client_id')).toBe('my-client');
+		expect(reused.get('redirect_uri')).toBe(pasted.get('redirect_uri'));
+		const branded = await startOAuth(t, 'cimd');
+		expect(branded.get('client_id')).toBe(`${origin}/oauth/mcp/client-metadata.json`);
+
+		for (const client of [cimd, branded]) {
+			const id = client.get('client_id')!;
+			expect(clientMetadataDocument(id)).toMatchObject({
+				client_id: id,
+				redirect_uris: [client.get('redirect_uri')]
+			});
+		}
+
+		vi.stubEnv('MCP_OAUTH_ORIGIN', undefined);
+
 		const dcrOnly = oauthServer({ registration_endpoint: `${ISSUER}/register` });
 		stubVault(dcrOnly.handler);
 		expect((await startOAuth(t, 'dcr')).get('client_id')).toBe('dcr-client-1');
 		expect((await startOAuth(t, 'dcr-2')).get('client_id')).toBe('dcr-client-1');
-		expect(dcrOnly.registrations()).toBe(1);
+		expect(dcrOnly.registrations).toHaveLength(1);
+
+		vi.stubEnv('MCP_OAUTH_ORIGIN', origin);
+		const registered = await startOAuth(t, 'dcr');
+		expect(registered.get('client_id')).toBe('dcr-client-2');
+		expect(registered.get('redirect_uri')).toBe(`${origin}/oauth/mcp/callback`);
+		expect(dcrOnly.registrations[1]).toMatchObject({
+			redirect_uris: [registered.get('redirect_uri')]
+		});
+		vi.stubEnv('MCP_OAUTH_ORIGIN', undefined);
 
 		stubVault(oauthServer({}).handler);
 
@@ -301,7 +329,9 @@ describe('remote MCP servers', () => {
 	it('accepts each authorization response once and only before it expires', async () => {
 		const vault = stubVault(
 			oauthServer({ client_id_metadata_document_supported: true }, (params) =>
-				params.get('code') === 'code-1' && params.get('code_verifier')
+				params.get('code') === 'code-1' &&
+				params.get('code_verifier') &&
+				params.get('redirect_uri') === `${SITE_URL}/oauth/mcp/callback`
 					? tokenResponse('access-1', 'refresh-1')
 					: new Response(null, { status: 500 })
 			).handler
@@ -310,6 +340,7 @@ describe('remote MCP servers', () => {
 		const t = initConvexTest();
 		await seedServer(t, 'linear');
 		const state = (await startOAuth(t, 'linear')).get('state')!;
+		vi.stubEnv('MCP_OAUTH_ORIGIN', 'https://api.example.com');
 
 		const callback = (value: string) =>
 			t.fetch(`/oauth/mcp/callback?state=${value}&code=code-1&iss=${ISSUER}`);

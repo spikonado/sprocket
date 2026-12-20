@@ -33,6 +33,7 @@ import {
 	discoverProtectedResource,
 	MAX_CLIENT_ID_LENGTH,
 	MAX_SECRET_LENGTH,
+	customOAuthOrigin,
 	publicHttpsUrl,
 	randomToken,
 	registerClient,
@@ -93,6 +94,7 @@ const headersCredentialSchema = z.object({
 });
 
 const storedClientSchema = z.object({
+	customOrigin: z.string().optional(),
 	issuer: z.string(),
 	clientId: z.string(),
 	clientSecret: z.string().optional()
@@ -417,22 +419,29 @@ export const getServer = internalQuery({
 	handler: (ctx, { userId, integrationId }) => findServer(ctx, userId, integrationId)
 });
 
+function findSharedClient(
+	ctx: QueryCtx,
+	{ issuer, customOrigin }: Pick<Doc<'mcpOAuthClients'>, 'issuer' | 'customOrigin'>
+) {
+	return ctx.db
+		.query('mcpOAuthClients')
+		.withIndex('by_issuer_and_customOrigin', (q) =>
+			q.eq('issuer', issuer).eq('customOrigin', customOrigin)
+		)
+		.unique();
+}
+
 export const getSharedClient = internalQuery({
-	args: { issuer: v.string() },
-	handler: (ctx, { issuer }) =>
-		ctx.db
-			.query('mcpOAuthClients')
-			.withIndex('by_issuer', (q) => q.eq('issuer', issuer))
-			.first()
+	args: schema.tables.mcpOAuthClients.validator.pick('issuer', 'customOrigin').fields,
+	returns: v.union(schema.doc('mcpOAuthClients'), v.null()),
+	handler: findSharedClient
 });
 
 export const saveSharedClient = internalMutation({
 	args: schema.tables.mcpOAuthClients.validator.fields,
+	returns: schema.doc('mcpOAuthClients'),
 	handler: async (ctx, args) => {
-		const winner = await ctx.db
-			.query('mcpOAuthClients')
-			.withIndex('by_issuer', (q) => q.eq('issuer', args.issuer))
-			.first();
+		const winner = await findSharedClient(ctx, args);
 
 		if (winner) return winner;
 		const id = await ctx.db.insert('mcpOAuthClients', args);
@@ -441,28 +450,21 @@ export const saveSharedClient = internalMutation({
 	}
 });
 
-type SelectedClient = OAuthClient & { clientVaultName?: string };
-
-function sharedClient(row: Doc<'mcpOAuthClients'>): SelectedClient {
-	return {
-		clientId: row.clientId,
-		clientVaultName: row.clientVaultName,
-		tokenEndpointAuthMethod: row.tokenEndpointAuthMethod
-	};
-}
+type SelectedClient = OAuthClient & { clientVaultName?: string; customOrigin?: string };
 
 async function registerSharedClient(
 	ctx: ActionCtx,
 	issuer: string,
-	registrationEndpoint: string
+	registrationEndpoint: string,
+	customOrigin: string | undefined
 ): Promise<SelectedClient | null> {
 	const existing: Doc<'mcpOAuthClients'> | null = await ctx.runQuery(
 		internal.mcpServers.getSharedClient,
-		{ issuer }
+		{ issuer, customOrigin }
 	);
 
-	if (existing) return sharedClient(existing);
-	const registered = await registerClient(registrationEndpoint);
+	if (existing) return existing;
+	const registered = await registerClient(registrationEndpoint, customOrigin);
 
 	if (!registered) return null;
 	let clientVaultName: string | undefined;
@@ -480,6 +482,7 @@ async function registerSharedClient(
 		internal.mcpServers.saveSharedClient,
 		{
 			issuer,
+			customOrigin,
 			clientId: registered.clientId,
 			clientVaultName,
 			tokenEndpointAuthMethod: registered.tokenEndpointAuthMethod
@@ -490,7 +493,7 @@ async function registerSharedClient(
 		await deleteVaultObject(clientVaultName);
 	}
 
-	return sharedClient(winner);
+	return winner;
 }
 
 async function selectClient(
@@ -500,6 +503,7 @@ async function selectClient(
 	pasted: { clientId: string; clientSecret?: string } | undefined
 ): Promise<SelectedClient> {
 	const { issuer } = authorizationServer;
+	const customOrigin = customOAuthOrigin();
 	const pastedName = await pastedClientVaultName(server.userId, server.integrationId);
 	let stored: StoredClient | undefined;
 
@@ -515,7 +519,7 @@ async function selectClient(
 			throw new ConvexError('Enter a valid client secret.');
 		}
 
-		stored = { issuer, clientId, clientSecret };
+		stored = { issuer, clientId, clientSecret, customOrigin };
 		await storeVaultObject(pastedName, JSON.stringify(stored));
 	} else {
 		const object = await readVaultObject(pastedName);
@@ -526,24 +530,24 @@ async function selectClient(
 	}
 
 	if (stored) {
-		return stored.clientSecret
-			? {
-					clientId: stored.clientId,
-					clientVaultName: pastedName,
-					tokenEndpointAuthMethod: secretAuthMethod(authorizationServer)
-				}
-			: { clientId: stored.clientId, tokenEndpointAuthMethod: 'none' };
+		return {
+			clientId: stored.clientId,
+			customOrigin: stored.customOrigin,
+			clientVaultName: stored.clientSecret ? pastedName : undefined,
+			tokenEndpointAuthMethod: stored.clientSecret ? secretAuthMethod(authorizationServer) : 'none'
+		};
 	}
 
 	if (authorizationServer.client_id_metadata_document_supported) {
-		return { clientId: cimdClientId(), tokenEndpointAuthMethod: 'none' };
+		return { clientId: cimdClientId(customOrigin), customOrigin, tokenEndpointAuthMethod: 'none' };
 	}
 
 	if (authorizationServer.registration_endpoint) {
 		const registered = await registerSharedClient(
 			ctx,
 			issuer,
-			authorizationServer.registration_endpoint
+			authorizationServer.registration_endpoint,
+			customOrigin
 		);
 
 		if (registered) return registered;
@@ -552,7 +556,7 @@ async function selectClient(
 	throw new ConvexError({
 		code: 'client_required',
 		message: `${serverName(server)} needs an OAuth client ID that you register with it.`,
-		callbackUrl: callbackUrl()
+		callbackUrl: callbackUrl(customOrigin)
 	});
 }
 
@@ -613,6 +617,7 @@ export const startOAuth = action({
 			integrationId: server.integrationId,
 			codeVerifier,
 			clientId: client.clientId,
+			customOrigin: client.customOrigin,
 			clientVaultName: client.clientVaultName,
 			tokenEndpointAuthMethod: client.tokenEndpointAuthMethod,
 			issuer: authorizationServer.issuer,
@@ -626,7 +631,7 @@ export const startOAuth = action({
 		const url = new URL(authorizationServer.authorization_endpoint);
 		url.searchParams.set('response_type', 'code');
 		url.searchParams.set('client_id', client.clientId);
-		url.searchParams.set('redirect_uri', callbackUrl());
+		url.searchParams.set('redirect_uri', callbackUrl(client.customOrigin));
 		url.searchParams.set('state', state);
 		url.searchParams.set('code_challenge', await codeChallenge(codeVerifier));
 		url.searchParams.set('code_challenge_method', 'S256');
@@ -719,7 +724,7 @@ async function completeAuthorization(
 	const result = await requestTokens(pending.tokenEndpoint, client, {
 		grant_type: 'authorization_code',
 		code,
-		redirect_uri: callbackUrl(),
+		redirect_uri: callbackUrl(pending.customOrigin),
 		code_verifier: pending.codeVerifier,
 		resource: pending.resource
 	});
@@ -825,8 +830,8 @@ export const oauthCallback = httpAction(async (ctx, request) => {
 });
 
 export const clientMetadata = httpAction(
-	async () =>
-		new Response(JSON.stringify(clientMetadataDocument()), {
+	async (_, request) =>
+		new Response(JSON.stringify(clientMetadataDocument(request.url)), {
 			headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' }
 		})
 );
