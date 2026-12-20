@@ -135,6 +135,7 @@ impl ServiceHub for IntegrationAccessStub {
         &'a self,
         _: &'a str,
         _: JsonObject,
+        _: &'a dyn crate::services::ServiceApproval,
     ) -> BoxFuture<'a, anyhow::Result<serde_json::Value>> {
         unreachable!()
     }

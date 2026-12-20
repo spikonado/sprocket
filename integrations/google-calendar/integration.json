@@ -2,9 +2,9 @@
 	"id": "google-calendar",
 	"name": "Google Calendar",
 	"preview": true,
-	"description": "Find Google Calendar events and check availability.",
+	"description": "Check availability, schedule and edit events, and respond to Google Calendar invitations.",
 	"keywords": ["google workspace", "meetings", "schedule", "free time", "busy"],
 	"components": [
-		{ "type": "mcp", "url": "https://calendarmcp.googleapis.com/mcp/v1self", "oauth": true }
+		{ "type": "mcp", "url": "https://calendarmcp.googleapis.com/mcp/v1", "oauth": true }
 	]
 }

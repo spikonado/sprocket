@@ -85,6 +85,10 @@ export const MAX_OPTION_LABEL_CHARS = 200;
 
 const MAX_APPROVAL_ARGUMENTS_CHARS = 4000;
 
+const MAX_SERVICE_MESSAGE_CHARS = 32_768;
+
+const MAX_SERVICE_CHOICES = 8;
+
 export const CONNECTED_OPTION_ID = 'connected';
 
 export const QUESTION_TIMEOUT_CHECKPOINT_MS = 365 * 24 * 60 * 60 * 1000;
@@ -144,13 +148,7 @@ export function validateQuestionText(question: string): string {
 	return trimmed;
 }
 
-function validateAgentOptions(options: AgentQuestionOption[]): AgentQuestionOption[] {
-	if (options.length < MIN_AGENT_OPTIONS || options.length > MAX_AGENT_OPTIONS) {
-		throw new Error(
-			`Provide between ${MIN_AGENT_OPTIONS} and ${MAX_AGENT_OPTIONS} options (the agent-decide option is added automatically).`
-		);
-	}
-
+function validateOptions(options: AgentQuestionOption[]): AgentQuestionOption[] {
 	const seen = new Set<string>();
 	const normalized: AgentQuestionOption[] = [];
 
@@ -189,7 +187,7 @@ function validateAgentOptions(options: AgentQuestionOption[]): AgentQuestionOpti
 	return normalized;
 }
 
-const DETAIL_OPTIONS: Record<AgentQuestionDetail['type'], AgentQuestionOption[]> = {
+const DETAIL_OPTIONS = {
 	approval: [
 		{ id: 'allow', label: 'Allow once' },
 		{ id: 'always', label: 'Always allow' },
@@ -198,12 +196,37 @@ const DETAIL_OPTIONS: Record<AgentQuestionDetail['type'], AgentQuestionOption[]>
 	connector: [{ id: CONNECTED_OPTION_ID, label: 'Connected' }]
 };
 
-/** Questions with a `detail` get that kind's fixed options in place of the agent's. */
 export function finalizeQuestionOptions(
 	options: AgentQuestionOption[],
 	detail?: AgentQuestionDetail
 ): AgentQuestionOption[] {
-	if (!detail) return [...validateAgentOptions(options), agentDecideOption()];
+	if (!detail) {
+		if (options.length < MIN_AGENT_OPTIONS || options.length > MAX_AGENT_OPTIONS) {
+			throw new Error(
+				`Provide between ${MIN_AGENT_OPTIONS} and ${MAX_AGENT_OPTIONS} options (the agent-decide option is added automatically).`
+			);
+		}
+
+		return [...validateOptions(options), agentDecideOption()];
+	}
+
+	if (detail.type === 'serviceApproval') {
+		if (detail.message.length > MAX_SERVICE_MESSAGE_CHARS) {
+			throw new Error(
+				`Service approval message cannot exceed ${MAX_SERVICE_MESSAGE_CHARS} characters.`
+			);
+		}
+
+		if (
+			options.length < 1 ||
+			options.length > MAX_SERVICE_CHOICES ||
+			options.some(({ id }, index) => id !== `choice${index}`)
+		) {
+			throw new Error(`Provide 1 to ${MAX_SERVICE_CHOICES} service choices numbered from choice0.`);
+		}
+
+		return validateOptions(options);
+	}
 
 	if (detail.type === 'approval' && detail.arguments.length > MAX_APPROVAL_ARGUMENTS_CHARS) {
 		throw new Error(`Approval arguments cannot exceed ${MAX_APPROVAL_ARGUMENTS_CHARS} characters.`);

@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sprocket_agent::services::{
     IntegrationAccess, IntegrationCli, IntegrationRequest, IntegrationStatus, JsonObject,
-    McpServerTool, McpServerTools, SearchHit, SearchResults, ServiceHub, ServiceTool,
-    SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy, loopback_http_url,
-    mcp_http_url, split_tool_path,
+    McpServerTool, McpServerTools, SearchHit, SearchResults, ServiceApproval, ServiceHub,
+    ServiceTool, SharedServiceHub, ToolDescription, ToolDescriptions, ToolPolicy,
+    loopback_http_url, mcp_http_url, split_tool_path,
 };
 
 use crate::Host;
@@ -457,8 +457,7 @@ impl RunServiceHub {
         server: &McpServer,
     ) -> anyhow::Result<(Arc<McpClient>, Vec<Tool>)> {
         let client = self.connection(server).await?;
-        let mut tools = client.tools().await?;
-        retain_scoped_tools(&server.connector.id, &mut tools);
+        let tools = client.tools().await?;
         Ok((client, tools))
     }
 
@@ -757,6 +756,7 @@ impl ServiceHub for RunServiceHub {
         &'a self,
         path: &'a str,
         arguments: JsonObject,
+        approval: &'a dyn ServiceApproval,
     ) -> BoxFuture<'a, anyhow::Result<Value>> {
         Box::pin(async move {
             let preferences = self.preferences().await?;
@@ -765,7 +765,7 @@ impl ServiceHub for RunServiceHub {
                 effective_policy(&server, &tool) != ToolPolicy::Disabled,
                 "This service tool is disabled in Settings."
             );
-            client.call(&tool.name, arguments).await
+            client.call(&tool.name, arguments, approval).await
         })
     }
 
@@ -946,22 +946,6 @@ fn local_hits(
 
 fn tool_path(path: &str) -> anyhow::Result<(&str, &str)> {
     split_tool_path(path).context("Use an MCP tool path from service_describe.")
-}
-
-// Google's v1self catalog includes writes and reads outside the scopes in mcpOAuth.ts.
-fn retain_scoped_tools(id: &str, tools: &mut Vec<Tool>) {
-    let allowed: &[&str] = match id {
-        "built-in:gmail" => &["get_message", "get_thread", "search_threads"],
-        "built-in:google-calendar" => &[
-            "get_event",
-            "list_calendars",
-            "list_events",
-            "search_events",
-            "suggest_time",
-        ],
-        _ => return,
-    };
-    tools.retain(|tool| allowed.contains(&tool.name.as_ref()) && read_only(tool));
 }
 
 fn find_tool<'a>(tools: &'a [Tool], path: &str, name: &str) -> anyhow::Result<&'a Tool> {

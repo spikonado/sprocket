@@ -172,6 +172,20 @@ pub struct ServiceTool {
     pub policy: ToolPolicy,
 }
 
+#[derive(Debug)]
+pub struct ServicePrompt {
+    pub title: String,
+    pub message: String,
+    /// Service code and user-facing label, in display order.
+    pub choices: Vec<(String, String)>,
+}
+
+pub trait ServiceApproval: Send + Sync {
+    /// Returns the selected service code, or `None` if the user declined.
+    fn choose<'a>(&'a self, prompt: ServicePrompt)
+    -> BoxFuture<'a, anyhow::Result<Option<String>>>;
+}
+
 /// The machine's connected services for one run. Dropping it disconnects them.
 pub trait ServiceHub: Send + Sync {
     fn search<'a>(&'a self, query: &'a str) -> BoxFuture<'a, SearchResults>;
@@ -192,6 +206,7 @@ pub trait ServiceHub: Send + Sync {
         &'a self,
         path: &'a str,
         arguments: JsonObject,
+        approval: &'a dyn ServiceApproval,
     ) -> BoxFuture<'a, anyhow::Result<Value>>;
 
     fn save_policy<'a>(

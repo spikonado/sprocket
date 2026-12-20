@@ -25,9 +25,15 @@ Create a web application client marked **Use this client for an AI-powered agent
 `<CONVEX_SITE_URL>/oauth/mcp/callback` and set `GOOGLE_WORKSPACE_CLIENT_ID` and
 `GOOGLE_WORKSPACE_CLIENT_SECRET` on the dev Convex deployment. Use designated test accounts.
 
-The preview uses `/mcp/v1self`, which omits results that require interactive approval.
-Google lists tools outside the granted scopes. Keep the host's `retain_scoped_tools` in sync
-with the scopes in `mcpOAuth.ts`.
+The preview uses `/mcp/v1` with [interactive approvals](https://developers.google.com/workspace/guides/mcp-elicitation).
+In Google Auth Platform → Data Access, add these scopes (prefix each with `https://www.googleapis.com/auth/`):
+
+- [Gmail](https://developers.google.com/workspace/gmail/api/reference/mcp): `gmail.modify` covers forwarding and other mail operations. `gmail.settings.filters` adds filter creation.
+- [Calendar](https://developers.google.com/workspace/calendar/api/v3/reference/mcp): `calendar.calendarlist.readonly` lists calendars. `calendar.events` covers event reads, writes, and availability.
+
+If you connected the read-only `/mcp/v1self` preview, go to Settings → Integrations.
+Uninstall Gmail and Google Calendar, then install each again and grant both permissions
+for each service. Refreshing the old tokens cannot change the saved URLs or add permissions.
 
 ## Integration packages
 

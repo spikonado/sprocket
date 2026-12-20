@@ -1108,6 +1108,65 @@ describe('agentQuestions', () => {
 	});
 
 	describe('detail', () => {
+		it('requires a separate user choice for each approval on one service call', async () => {
+			const t = initConvexTest();
+			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
+			const { executionSecret, claimId, runId } = await startRun(t, threadId);
+			const run = { executionSecret, claimId, runId };
+
+			const { jobId } = await t.mutation(api.agentRuntime.beginToolJob, {
+				...run,
+				...toolTranscriptAssignment(runId, claimId, 2),
+				kind: 'service_call',
+				payload: { path: 'mail/send', arguments: '{}' }
+			});
+
+			const options = Array.from({ length: 8 }, (_, i) => ({
+				id: `choice${i}`,
+				label: i === 7 ? 'Deny once' : `Account ${i}`
+			}));
+
+			const ask = (message: string) =>
+				t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+					...run,
+					jobId,
+					question: 'Send mail?',
+					options,
+					detail: { type: 'serviceApproval', message }
+				});
+
+			const message = 'x'.repeat(32_768);
+			await expect(ask(message + 'x')).rejects.toThrow(/32768/);
+			const { questionId } = await ask(message);
+			expect(
+				await asUser.query(api.agentQuestions.headPendingForThread, { threadId })
+			).toMatchObject({
+				options,
+				detail: { message }
+			});
+
+			const answer = (args: { optionId?: string; text?: string }) =>
+				asUser.mutation(api.agentQuestions.answer, { threadId, questionId, ...args });
+
+			await expect(answer({ text: 'yes' })).rejects.toThrow(/explicit option/);
+			await expect(answer({ optionId: 'choice0', text: 'yes' })).rejects.toThrow(/explicit option/);
+			await expect(answer({ optionId: AGENT_DECIDE_OPTION_ID })).rejects.toThrow(/Unknown option/);
+			await expect(answer({ optionId: 'choice7' })).resolves.toMatchObject({
+				question: { answer: { optionId: 'choice7', optionLabel: 'Deny once' } }
+			});
+
+			const next = await ask('Send a second email?');
+			expect(next.questionId).not.toBe(questionId);
+			await asUser.mutation(api.agentQuestions.skip, { threadId, questionId: next.questionId });
+			expect(
+				await t.query(api.agentQuestions.getForExecutor, {
+					runId,
+					executionSecret,
+					questionId: next.questionId
+				})
+			).toMatchObject({ status: 'skipped' });
+		});
+
 		async function createWithDetail(detail: AgentQuestionDetail) {
 			const t = initConvexTest();
 			const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');

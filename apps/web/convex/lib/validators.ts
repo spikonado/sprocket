@@ -417,6 +417,7 @@ const vHttpConnector = v.object({
 const vCustomConnector = v.union(vStdioConnector, vHttpConnector);
 
 export const vAgentQuestionDetail = v.union(
+	v.object({ type: v.literal('serviceApproval'), message: v.string() }),
 	v.object({
 		type: v.literal('approval'),
 		connector: v.string(),

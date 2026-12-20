@@ -344,18 +344,20 @@ const googleWorkspaceServers = new Map([
 	[
 		'built-in:gmail',
 		{
-			url: 'https://gmailmcp.googleapis.com/mcp/v1self',
-			scopes: ['https://www.googleapis.com/auth/gmail.messages.readonly']
+			url: 'https://gmailmcp.googleapis.com/mcp/v1',
+			scopes: [
+				'https://www.googleapis.com/auth/gmail.modify',
+				'https://www.googleapis.com/auth/gmail.settings.filters'
+			]
 		}
 	],
 	[
 		'built-in:google-calendar',
 		{
-			url: 'https://calendarmcp.googleapis.com/mcp/v1self',
+			url: 'https://calendarmcp.googleapis.com/mcp/v1',
 			scopes: [
 				'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
-				'https://www.googleapis.com/auth/calendar.events.readonly',
-				'https://www.googleapis.com/auth/calendar.events.freebusy'
+				'https://www.googleapis.com/auth/calendar.events'
 			]
 		}
 	]
@@ -366,7 +368,11 @@ export function googleWorkspace(integrationId: string, url: string) {
 
 	if (!server) return null;
 
-	if (server.url !== url) throw new ConvexError('Unexpected Google Workspace server URL.');
+	if (server.url !== url) {
+		throw new ConvexError(
+			'Unexpected Google Workspace server URL. Uninstall and reinstall this integration in Settings → Integrations.'
+		);
+	}
 
 	const clientId = env.GOOGLE_WORKSPACE_CLIENT_ID?.trim();
 	const clientSecret = env.GOOGLE_WORKSPACE_CLIENT_SECRET?.trim();
@@ -511,7 +517,7 @@ export async function requestTokens(
 				granted.size !== google.scopes.length ||
 				!google.scopes.every((scope) => granted.has(scope))
 			) {
-				throw new ConvexError('Google did not grant the requested read-only permissions.');
+				throw new ConvexError('Google did not grant the requested permissions.');
 			}
 		}
 

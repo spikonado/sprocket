@@ -76,14 +76,15 @@ function oauthServer(
 async function seedServer(
 	t: ConvexTestInstance,
 	integrationId: string,
-	status: 'needs_auth' | 'connected' = 'needs_auth'
+	status: 'needs_auth' | 'connected' = 'needs_auth',
+	url = SERVER_URL
 ) {
 	await t.run((ctx) =>
 		ctx.db.insert('mcpServers', {
 			userId: USER,
 			integrationId,
 			name: 'Linear',
-			url: SERVER_URL,
+			url,
 			auth: 'oauth',
 			headerNames: [],
 			status
@@ -219,17 +220,18 @@ describe('remote MCP servers', () => {
 		});
 
 		it.each([
-			['built-in:gmail', ['gmail.messages.readonly'], undefined],
+			['built-in:gmail', ['gmail.modify', 'gmail.settings.filters'], undefined],
 			[
 				'built-in:google-calendar',
-				['calendar.calendarlist.readonly', 'calendar.events.readonly', 'calendar.events.freebusy'],
+				['calendar.calendarlist.readonly', 'calendar.events'],
 				'https://api.example.com'
 			]
 		] as const)(
-			'connects and refreshes %s without discovery or sharing grants',
+			'reinstalls and refreshes %s without discovery or sharing grants',
 			async (integrationId, scopes, origin) => {
 				vi.stubEnv('MCP_OAUTH_ORIGIN', origin);
 				const redirectUri = `${origin ?? SITE_URL}/oauth/mcp/callback`;
+				const scope = scopes.map((name) => `https://www.googleapis.com/auth/${name}`).join(' ');
 				const requests: URLSearchParams[] = [];
 
 				const vault = stubVault((url, init) => {
@@ -237,12 +239,17 @@ describe('remote MCP servers', () => {
 					requests.push(new URLSearchParams(String(init?.body)));
 
 					return requests.length === 1
-						? tokenResponse('first', 'refresh')
+						? Response.json({ access_token: 'first', refresh_token: 'refresh', scope })
 						: Response.json({ access_token: 'second', expires_in: 3600 });
 				});
 
 				const t = initConvexTest();
 				const asUser = t.withIdentity({ subject: USER });
+				const service = integrationId === 'built-in:gmail' ? 'gmail' : 'calendar';
+				const endpoint = `https://${service}mcp.googleapis.com/mcp/v1`;
+				await seedServer(t, integrationId, 'connected', `${endpoint}self`);
+				await expect(startOAuth(t, integrationId)).rejects.toThrow('Uninstall and reinstall');
+				await asUser.action(api.mcpServers.remove, { integrationId });
 				await asUser.action(api.mcpServers.add, { integrationId });
 
 				const { authorizationUrl } = await asUser.action(api.mcpServers.startOAuth, {
@@ -258,7 +265,7 @@ describe('remote MCP servers', () => {
 					access_type: 'offline',
 					prompt: 'consent',
 					code_challenge_method: 'S256',
-					scope: scopes.map((scope) => `https://www.googleapis.com/auth/${scope}`).join(' ')
+					scope
 				});
 				expect(params.has('resource')).toBe(false);
 				expect(authorizationUrl).not.toContain('workspace-secret');
@@ -299,7 +306,11 @@ describe('remote MCP servers', () => {
 					}
 				]);
 				const stored = vault.get(await credentialName('sprocket-mcp-', `${USER}/${integrationId}`));
-				expect(JSON.parse(stored!.value)).toMatchObject({ refreshToken: 'refresh' });
+				expect(JSON.parse(stored!.value)).toMatchObject({
+					refreshToken: 'refresh',
+					resource: endpoint,
+					scope
+				});
 				expect(JSON.parse(stored!.value)).not.toHaveProperty('clientSecret');
 			}
 		);
@@ -308,7 +319,7 @@ describe('remote MCP servers', () => {
 			const vault = stubVault(() =>
 				Response.json({
 					access_token: 'partial',
-					scope: 'https://www.googleapis.com/auth/calendar.events.readonly'
+					scope: 'https://www.googleapis.com/auth/calendar.events'
 				})
 			);
 
@@ -318,7 +329,7 @@ describe('remote MCP servers', () => {
 			await asUser.action(api.mcpServers.add, { integrationId });
 			const state = (await startOAuth(t, integrationId)).get('state');
 			const response = await t.fetch(`/oauth/mcp/callback?state=${state}&code=partial`);
-			expect(await response.text()).toContain('read-only permissions');
+			expect(await response.text()).toContain('requested permissions');
 			expect(await asUser.query(api.mcpServers.listMine, {})).toEqual([]);
 			expect(vault.size).toBe(0);
 		});
@@ -333,7 +344,7 @@ describe('remote MCP servers', () => {
 				asUser.action(api.mcpServers.add, {
 					integrationId: 'custom:gmail',
 					name: 'Gmail',
-					url: 'https://gmailmcp.googleapis.com/mcp/v1self'
+					url: 'https://gmailmcp.googleapis.com/mcp/v1'
 				})
 			).rejects.toThrow('unavailable');
 		});

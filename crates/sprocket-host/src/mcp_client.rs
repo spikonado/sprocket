@@ -10,7 +10,7 @@ use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use rmcp::model::{
     CallToolRequestParams, ClientCapabilities, ClientConfig, ClientJsonRpcMessage, ClientRequest,
-    ErrorCode, Implementation, ProtocolVersion, SubscriptionFilter, Tool,
+    ElicitationCapability, ErrorCode, Implementation, ProtocolVersion, SubscriptionFilter, Tool,
 };
 use rmcp::service::{
     ClientCacheConfig, ClientLifecycleMode, ClientServiceExt, RunningService, ServiceError,
@@ -24,11 +24,13 @@ use rmcp::transport::streamable_http_client::{
 use rmcp::transport::{IntoTransport, StreamableHttpClientTransport};
 use rmcp::{ClientHandler, RoleClient};
 use serde_json::Value;
-use sprocket_agent::services::{JsonObject, loopback_http_url, mcp_http_url};
+use sprocket_agent::services::{JsonObject, ServiceApproval, loopback_http_url, mcp_http_url};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::Host;
 use crate::mcp_store::{McpServer, McpTransport};
+
+mod workspace;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -126,7 +128,7 @@ impl McpClient {
                     let (process, transport) = spawn_process(command)?;
                     let process = Arc::new(tokio::sync::Mutex::new(process));
                     processes.register(&process);
-                    Self::serve(transport, Some(process)).await
+                    Self::serve(transport, Some(process), Handler::Standard).await
                 })
                 .await
                 .with_context(|| {
@@ -153,7 +155,7 @@ impl McpClient {
                     StreamableHttpClientTransportConfig::with_uri(url.as_str())
                         .custom_headers(headers),
                 );
-                Self::serve(transport, None).await
+                Self::serve(transport, None, Handler::Standard).await
             })
             .await
             .with_context(|| {
@@ -178,6 +180,7 @@ impl McpClient {
         url: &str,
     ) -> anyhow::Result<Self> {
         tokio::time::timeout(REQUEST_TIMEOUT, async {
+            let handler = Handler::remote(integration_id, url);
             let url = mcp_http_url(url)?;
             let client = host.convex_client_for(user_id).await?;
             let args = BTreeMap::from([
@@ -205,7 +208,7 @@ impl McpClient {
                 client,
                 StreamableHttpClientTransportConfig::with_uri(url.as_str()),
             );
-            Self::serve(transport, None).await
+            Self::serve(transport, None, handler).await
         })
         .await
         .with_context(|| {
@@ -217,22 +220,26 @@ impl McpClient {
         .context("Could not connect to remote MCP server")
     }
 
-    async fn serve<T, E, A>(transport: T, process: Option<SharedProcess>) -> anyhow::Result<Self>
+    async fn serve<T, E, A>(
+        transport: T,
+        process: Option<SharedProcess>,
+        handler: Handler,
+    ) -> anyhow::Result<Self>
     where
         T: IntoTransport<RoleClient, E, A>,
         E: std::error::Error + Send + Sync + 'static,
     {
         // Poll the large handshake outside the agent's nested tool-call frames.
         let service = AbortOnDropHandle::new(tokio::spawn(async move {
-            Handler
-                .serve_with_lifecycle(
-                    transport,
-                    ClientLifecycleMode::Auto {
-                        preferred_versions: vec![ProtocolVersion::V_2026_07_28],
-                        legacy_version: Some(ProtocolVersion::V_2025_11_25),
-                    },
-                )
-                .await
+            let preferred_versions = vec![ProtocolVersion::V_2026_07_28];
+            let lifecycle = match handler {
+                Handler::Workspace => ClientLifecycleMode::Discover { preferred_versions },
+                Handler::Standard => ClientLifecycleMode::Auto {
+                    preferred_versions,
+                    legacy_version: Some(ProtocolVersion::V_2025_11_25),
+                },
+            };
+            handler.serve_with_lifecycle(transport, lifecycle).await
         }))
         .await??;
         service
@@ -240,9 +247,10 @@ impl McpClient {
                 ClientCacheConfig::default().with_default_ttl(Duration::from_secs(600)),
             )
             .await;
-        if service
-            .peer_info()
-            .is_some_and(|info| info.protocol_version >= ProtocolVersion::V_2026_07_28)
+        if matches!(service.service(), Handler::Standard)
+            && service
+                .peer_info()
+                .is_some_and(|info| info.protocol_version >= ProtocolVersion::V_2026_07_28)
         {
             match service
                 .peer()
@@ -283,10 +291,17 @@ impl McpClient {
             .map_err(Into::into)
     }
 
-    pub(crate) async fn call(&self, name: &str, arguments: JsonObject) -> anyhow::Result<Value> {
-        let mut params = CallToolRequestParams::new(name.to_owned());
-        params.arguments = Some(arguments);
-        let result = self.service.call_tool(params).await?;
+    pub(crate) async fn call(
+        &self,
+        name: &str,
+        arguments: JsonObject,
+        approval: &dyn ServiceApproval,
+    ) -> anyhow::Result<Value> {
+        let params = CallToolRequestParams::new(name.to_owned()).with_arguments(arguments);
+        let result = match self.service.service() {
+            Handler::Standard => self.service.call_tool(params).await?,
+            Handler::Workspace => workspace::call(&self.service, params, approval).await?,
+        };
         let mut output = JsonObject::new();
         output.insert("content".into(), serde_json::to_value(result.content)?);
         if let Some(content) = result.structured_content {
@@ -743,12 +758,32 @@ impl StreamableHttpClient for RemoteHttpClient {
     }
 }
 
-struct Handler;
+enum Handler {
+    Standard,
+    Workspace,
+}
+
+impl Handler {
+    fn remote(id: &str, url: &str) -> Self {
+        match (id, url) {
+            ("built-in:gmail", "https://gmailmcp.googleapis.com/mcp/v1")
+            | ("built-in:google-calendar", "https://calendarmcp.googleapis.com/mcp/v1") => {
+                Self::Workspace
+            }
+            _ => Self::Standard,
+        }
+    }
+}
 
 impl ClientHandler for Handler {
     fn get_info(&self) -> ClientConfig {
+        let mut capabilities = ClientCapabilities::default();
+        if matches!(self, Self::Workspace) {
+            capabilities.elicitation =
+                Some(ElicitationCapability::new().with_form(Default::default()));
+        }
         ClientConfig::new(
-            ClientCapabilities::default(),
+            capabilities,
             Implementation::new("sprocket", env!("CARGO_PKG_VERSION")),
         )
     }
