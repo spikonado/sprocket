@@ -5,7 +5,7 @@ updated: December 20, 2026
 description: Your agreement with Spikonado for using Sprocket, including agent permissions, project ownership, acceptable use and billing.
 ---
 
-> You bring the idea. Sprocket can draw the board, write the firmware and order parts. You decide what it can access and what actually ships.
+> Spikonado is the name of the team behind Sprocket. When you sign up, use our hosted services or buy a plan or credits, you're agreeing to these terms with us.
 
 Spikonado is the name we work under to build and run Sprocket. It isn't an incorporated company. These terms are an agreement between you and the people operating Sprocket under that name ("we" or "us"). They cover the website, apps, command-line tools and hosted services. By creating an account, using our hosted services or purchasing a plan or credits, you agree to these terms. If you don't agree, don't use those services.
 

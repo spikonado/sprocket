@@ -1,87 +1,126 @@
 ---
 import type { MarkdownLayoutProps } from 'astro';
+import PolicyBot from '@/assets/policy-bot.svg';
 import Footer from '@/components/footer.astro';
-import PolicyIllustration from '@/components/policy-illustration.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 
 type Props = MarkdownLayoutProps<{ title: string; description: string; updated: string }>;
 
 const { frontmatter, headings } = Astro.props;
 const { title, description, updated } = frontmatter;
+
+const policies = [
+	{ href: '/terms', label: 'Terms' },
+	{ href: '/privacy', label: 'Privacy' },
+	{ href: '/refunds', label: 'Refunds' }
+];
 ---
 
 <BaseLayout title={`${title} | Sprocket`} {description}>
-	<main id="main" class="wrap-site max-w-5xl pt-24 pb-24 sm:pt-32">
-		<header class="flex flex-col-reverse items-start justify-between border-b pb-8 sm:flex-row sm:items-center sm:pb-12">
-			<div>
-				<h1 class="text-5xl font-[550] tracking-[-0.05em] lg:text-7xl">{title}</h1>
-				<p class="mt-3 text-sm text-muted-foreground">Last updated {updated}</p>
-				<fieldset class="mt-6 flex w-fit rounded-full border bg-surface p-1 text-sm font-medium print:hidden">
-					<legend class="sr-only">Reading mode</legend>
-					<label><input type="radio" class="sr-only" name="mode" value="summary" checked />Just the gist</label>
-					<label><input type="radio" class="sr-only" name="mode" value="full" />Full text</label>
-				</fieldset>
-			</div>
-			<PolicyIllustration />
-		</header>
-		<div class="mt-10 grid items-start gap-10 lg:grid-cols-[15rem_1fr] lg:gap-16">
-			<nav aria-label="On this page" class="sticky top-24 hidden max-h-[75vh] overflow-y-auto text-sm lg:block print:hidden">
-				<p class="mb-4 font-medium">On this page</p>
-				<ul class="space-y-3 text-muted-foreground">
-					{headings.map(({ slug, text }) => (
-						<li><a class="hover:text-accent-strong" href={`#${slug}`}>{text}</a></li>
-					))}
-				</ul>
+	<main id="main" class="pt-32 pb-20 sm:pt-40 print:py-0">
+		<div class="wrap-site max-w-6xl">
+			<nav aria-label="Policies" class="relative flex gap-1 text-sm font-medium print:hidden">
+				{policies.map(({ href, label }) => (
+					<a {href} aria-current={Astro.url.pathname === href ? 'page' : undefined}
+						class="relative top-px rounded-t-lg border border-slate-300 bg-[#dce9ed] px-3 py-2 hover:bg-surface aria-[current]:border-b-surface aria-[current]:bg-surface sm:px-6">
+						{label}
+					</a>
+				))}
+				<PolicyBot aria-hidden="true" class="absolute right-0 -bottom-[9px] hidden w-24 min-[375px]:block sm:right-[8%] sm:-bottom-[18px] sm:w-48" />
 			</nav>
-			<article class="mx-auto max-w-[68ch] leading-7 wrap-anywhere">
-				<aside class="mb-4 text-sm text-muted-foreground">This is a summary. The full text takes precedence.</aside>
-				<slot />
-				<a class="mt-8 inline-block text-sm print:hidden" href="#main">Back to the top</a>
-			</article>
+			<div class="rounded-b-xl border border-slate-300 bg-surface px-5 py-8 shadow-sm sm:rounded-tr-xl sm:p-10 lg:p-14 print:border-0 print:p-0 print:shadow-none">
+				<header class="flex flex-wrap items-end justify-between gap-6 border-b pb-7">
+					<div>
+						<h1 class="text-4xl font-[550] tracking-[-0.045em] sm:text-5xl">{title}</h1>
+						<p class="mt-3 text-sm text-muted-foreground">Last updated {updated}</p>
+					</div>
+					<div class="flex flex-wrap items-start gap-5 text-sm font-medium print:hidden">
+						<details>
+							<summary>On this page</summary>
+							<nav aria-label="On this page" class="mt-4 grid max-w-60 gap-3 text-muted-foreground">
+								{headings.map(({ slug, text }) => (
+									<a class="hover:underline" href={`#${slug}`}>{text}</a>
+								))}
+							</nav>
+						</details>
+						<label class="flex cursor-pointer items-center gap-2">
+							<input type="checkbox" class="size-4 accent-foreground" /> Legal text only
+						</label>
+					</div>
+				</header>
+				<div class="columns-header mt-8 hidden grid-cols-2 text-xl font-semibold tracking-tight md:grid print:hidden">
+					<p>Full text</p>
+					<p class="pl-8">What it means</p>
+				</div>
+				<article class="flow-root pt-5 text-[15px] leading-7 wrap-anywhere">
+					<slot />
+				</article>
+				<aside class="mt-8 text-sm text-muted-foreground print:hidden">The explanations are a guide. The full text takes precedence.</aside>
+				<a class="mt-10 inline-block text-sm underline underline-offset-4 print:hidden" href="#main">Back to the top</a>
+			</div>
 		</div>
 	</main>
 	<Footer />
 </BaseLayout>
 
 <style>
-	label {
-		cursor: pointer;
-		padding: 0.5rem 1.25rem;
-		border-radius: 2rem;
+	@media screen {
+		main {
+			background-color: #e5eff1;
+			background-image: radial-gradient(#b6cdd5 1px, transparent 1px);
+			background-size: 16px 16px;
+		}
+		main:not(:has(input:checked)) article :global(blockquote) {
+			display: block;
+			font-size: 1.125rem;
+			line-height: 1.6;
+			letter-spacing: -0.012em;
+			color: #254466;
+		}
 	}
-	label:has(:checked) {
-		background: var(--foreground);
-		color: var(--surface);
-	}
-	label:has(:focus-visible) {
-		outline: 2px solid var(--accent-strong);
-		outline-offset: 3px;
-	}
-	/* Each Markdown section opens with a blockquote that summarizes the full text. */
-	article :global(blockquote), aside {
+	article :global(blockquote), main:has(input:checked) :is(.columns-header, aside) {
 		display: none;
 	}
-	@media screen {
-		main:has([value='summary']:checked) article > :global(:is(p, ul, ol)) {
-			display: none;
+	main:has(input:checked) article {
+		margin-inline: auto;
+		max-width: 72ch;
+	}
+	@media screen and (width >= 48rem) {
+		main:not(:has(input:checked)) article, .columns-header {
+			background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
 		}
-		main:has([value='summary']:checked) article :global(blockquote),
-		main:has([value='summary']:checked) aside {
-			display: block;
+		/* The blockquote starts each section. Keep all its paragraphs and lists opposite it. */
+		main:not(:has(input:checked)) article :global(blockquote) {
+			float: right;
+			width: 50%;
+			padding-left: 2rem;
+		}
+		main:not(:has(input:checked)) article > :global(:not(blockquote)) {
+			width: calc(50% - 2rem);
 		}
 	}
-	article :global(blockquote:first-of-type) {
-		font-size: 1.375rem;
-		letter-spacing: -0.025em;
-		line-height: 1.45;
+	@media screen and (width < 48rem) {
+		article :global(blockquote) {
+			border-left: 3px solid var(--accent);
+			padding-left: 1rem;
+			margin-bottom: 1rem;
+		}
+		article :global(blockquote)::before {
+			content: 'What it means';
+			font-size: 0.875rem;
+			font-weight: 600;
+		}
 	}
 	article :global(h2) {
-		margin-top: 2.5rem;
-		font-size: 1.5rem;
-		font-weight: 550;
+		clear: both;
+		padding-top: 2.25rem;
+		margin-bottom: 1rem;
+		font-size: 1.375rem;
+		line-height: 1.25;
+		font-weight: 600;
 		letter-spacing: -0.025em;
 	}
-	article :global(:is(p, ul, ol)) {
+	article > :global(:is(p, ul, ol) + :is(p, ul, ol)) {
 		margin-top: 1rem;
 	}
 	article :global(:is(ul, ol)) {
@@ -92,8 +131,8 @@ const { title, description, updated } = frontmatter;
 		margin-top: 0.5rem;
 	}
 	article :global(a) {
-		color: var(--accent-strong);
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
+		font-weight: 500;
 	}
 </style>
