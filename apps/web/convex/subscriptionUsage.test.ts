@@ -232,6 +232,7 @@ describe('subscription and usage backend', () => {
 
 	it('materializes exactly one users row per subject across repeated page loads', async () => {
 		const t = initConvexTest();
+		const capture = vi.spyOn(posthog, 'capture');
 		const userId = 'user_users_row';
 		const asUser = t.withIdentity({ subject: userId, email: `${userId}@example.com` });
 		await asUser.mutation(api.billing.ensureMySubscription, {});
@@ -246,6 +247,18 @@ describe('subscription and usage backend', () => {
 
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({ subject: userId });
+
+		capture.mockClear();
+		await vi.advanceTimersByTimeAsync(59 * 60_000);
+		await t.finishInProgressScheduledFunctions();
+		expect(capture).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(60_000);
+		await t.finishInProgressScheduledFunctions();
+		expect(capture).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+			distinctId: userId,
+			event: 'onboarding_assessed',
+			properties: { outcome: 'unknown' }
+		});
 	});
 
 	it('attributes only a new signup, once, even when the browser returns first or retries', async () => {
