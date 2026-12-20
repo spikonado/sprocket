@@ -85,6 +85,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 			{ ...catalog.plans[1], storageBytes: null }
 		]
 	});
+
 	expect(limited.features).toContain('0 bytes of attachment storage');
 	expect(unlimited.features).toContain('Unlimited attachment storage');
 

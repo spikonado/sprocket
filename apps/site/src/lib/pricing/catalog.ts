@@ -120,6 +120,7 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 		const usage = plan?.monthlyUsageDollars;
 
 		const features = new Set<string>();
+
 		if (usage) features.add(`${usd(usage)} of AI usage each month`);
 		else features.add(isFree ? 'Optional one-time AI credit packs' : 'Monthly AI allowance');
 
@@ -137,8 +138,10 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 				? 'Web search where your provider supports it'
 				: 'Built-in web search and page scraping'
 		);
+
 		for (const feature of plan?.features ?? []) {
 			const label = feature.trim().replaceAll(/\bfile storage\b/gi, 'attachment storage');
+
 			if (label) features.add(label);
 		}
 
