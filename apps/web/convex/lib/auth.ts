@@ -4,6 +4,7 @@ import type {
 	GenericQueryCtx,
 	UserIdentity
 } from 'convex/server';
+import { internal } from '@convex/_generated/api';
 import type { DataModel, Doc, Id } from '@convex/_generated/dataModel';
 import { registerSignup, type Signup } from '@convex/acquisition';
 import { withRunExecution, type ExecutionRun } from '@convex/lib/runExecution';
@@ -66,7 +67,8 @@ export async function ensureCurrentUser(
 		email
 	};
 
-	await ctx.db.insert('users', newUser);
+	const userId = await ctx.db.insert('users', newUser);
+	await ctx.scheduler.runAfter(60 * 60_000, internal.acquisition.assessOnboarding, { userId });
 
 	if (signup && expectedSubject === identity.subject) {
 		await registerSignup(ctx, identity.subject, signup);

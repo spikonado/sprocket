@@ -32,7 +32,7 @@ type User = { id: string; email: string };
 
 type Notice = { text: string; error: boolean; retryParams?: URLSearchParams };
 
-const SUPPORT_EMAIL = 'aarav@spikonado.com';
+const SUPPORT_EMAIL = 'aarav@usesprocket.dev';
 const SUPPORT_HREF = `mailto:${SUPPORT_EMAIL}?subject=Sprocket%20billing%20support`;
 const ACTIVATION_TIMEOUT_MS = 30_000;
 const ACTIVATION_POLL_MS = 2_000;
@@ -532,6 +532,14 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 										</span>
 									</p>
 									<p className="mt-4">{card.description}</p>
+									{!card.isFree && (
+										<p className="text-muted-foreground mt-2 text-sm">
+											Renews automatically until canceled.{' '}
+											<a className={linkClass} href="/refunds">
+												Cancellation and refunds
+											</a>
+										</p>
+									)}
 								</div>
 								<button
 									type="button"
@@ -580,7 +588,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 						Credit packs
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-						Buy AI usage without a subscription on Free, or top up Go. Packs are one-time purchases.
+						Buy AI usage without a subscription on Free, or top up Go. Packs are one-time purchases.{' '}
+						<a className={linkClass} href="/refunds">
+							Refund policy
+						</a>
 					</p>
 					<ul className="border-border divide-border mt-6 divide-y border-y" role="list">
 						{packs.map((pack) => (

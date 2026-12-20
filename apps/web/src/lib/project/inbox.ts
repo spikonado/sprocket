@@ -95,7 +95,7 @@ function useInboxSection(input: InboxSectionInput, queryHook: InboxQueryHook) {
 		loading: paginating
 			? query.isLoading
 			: state === 'unsettled' && visible && !!scope && overview.status === 'pending',
-		canLoadMore: !!scope && (paginating ? query.canLoadMore : !!first?.canLoadMore),
+		canLoadMore: paginating ? query.canLoadMore : !!first?.canLoadMore,
 		error: paginating
 			? query.error?.message
 			: state === 'unsettled' && overview.status === 'error'
@@ -169,6 +169,8 @@ export function useThreadInbox(
 	const settled = useInboxSection(sectionInput('settled'), queryHook);
 
 	return {
+		resultScope:
+			input.visible && overview.status === 'success' && search === requestedSearch ? scope : null,
 		sections: [unsettled.section, working.section, snoozed.section, settled.section],
 		readPausedRows: () => [
 			...unsettled.readPausedRows(),

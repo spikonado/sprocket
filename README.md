@@ -58,7 +58,7 @@ sprocket run "Fix the failing tests"
 
 [Read the documentation](https://usesprocket.dev/docs) for setup, features, and guides.
 
-For help, email [aarav@spikonado.com](mailto:aarav@spikonado.com) or [open an issue](https://github.com/spikonado/sprocket/issues).
+For help, email [aarav@usesprocket.dev](mailto:aarav@usesprocket.dev) or [open an issue](https://github.com/spikonado/sprocket/issues).
 
 ## Star history
 
