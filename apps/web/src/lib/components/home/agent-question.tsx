@@ -78,6 +78,9 @@ export default function AgentQuestion({
 			{expanded && detail?.type === 'serviceApproval' && (
 				<div className="border-border mt-2 rounded-lg border px-3 py-2 text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap">
 					{detail.message}
+					<p className="text-muted-foreground mt-2">
+						Your choice applies to Google only. It won't change your Sprocket settings.
+					</p>
 				</div>
 			)}
 			{expanded && detail?.type === 'connector' && (

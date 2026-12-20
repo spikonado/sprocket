@@ -61,17 +61,8 @@ fn service_approval_preserves_the_full_message_and_only_accepts_offered_options(
     let resource = choose("answered", option("choice0")).unwrap();
     assert_eq!(resource.as_deref(), Some("ALLOW_RESOURCE_ALWAYS"));
     let tool = choose("answered", option("choice1")).unwrap();
-    for path in [
-        "built-in:gmail/send_message",
-        "built-in:google-drive/share_file",
-    ] {
-        assert!(!should_enable_tool(path, resource.as_deref()));
-        assert!(should_enable_tool(path, tool.as_deref()));
-    }
-    assert!(!should_enable_tool(
-        "custom:gmail/send_message",
-        tool.as_deref()
-    ));
+    assert_eq!(tool.as_deref(), Some("ALLOW_TOOL_ALWAYS"));
+    assert_eq!(question.options[1].label, "Always for this tool");
 
     for answer in [
         option("decline"),

@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use futures::future::BoxFuture;
 use rig::tool::{Tool, ToolExecutionError};
 use schemars::JsonSchema;
@@ -16,7 +14,7 @@ use super::questions::{
 use crate::secret_redaction::redact_secrets;
 use crate::services::{
     IntegrationRequest, JsonObject, SearchResults, ServiceApproval, ServiceHub, ServicePrompt,
-    ServiceTool, SharedServiceHub, ToolPolicy, google_workspace_endpoint, split_tool_path,
+    ServiceTool, SharedServiceHub, ToolPolicy, split_tool_path,
 };
 
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
@@ -309,32 +307,20 @@ async fn call_service(
         context: &context,
         job_id: &job_id,
         path: &args.path,
-        always: AtomicBool::new(false),
+        hub: hub.as_ref(),
+        initial_policy: tool.policy,
     };
-    let result = hub
-        .call(&args.path, args.arguments, &approval)
+    hub.call(&args.path, args.arguments, &approval)
         .await
-        .map_err(tool_error)?;
-    if approval.always.into_inner()
-        && result["isError"] != true
-        && let Err(error) = hub.save_policy(&args.path, ToolPolicy::Enabled).await
-    {
-        // Returning an error could cause a completed write to be retried.
-        tracing::warn!("Could not save approval for {}: {error:#}", args.path);
-    }
-    Ok(result)
-}
-
-fn should_enable_tool(path: &str, choice: Option<&str>) -> bool {
-    choice == Some("ALLOW_TOOL_ALWAYS")
-        && split_tool_path(path).is_some_and(|(id, _)| google_workspace_endpoint(id).is_some())
+        .map_err(tool_error)
 }
 
 struct CallApproval<'a> {
     context: &'a AgentToolContext,
     job_id: &'a str,
     path: &'a str,
-    always: AtomicBool,
+    hub: &'a dyn ServiceHub,
+    initial_policy: ToolPolicy,
 }
 
 impl ServiceApproval for CallApproval<'_> {
@@ -350,10 +336,17 @@ impl ServiceApproval for CallApproval<'_> {
             let question = service_question(&prompt);
             let snapshot = ask_and_settle(self.context, self.job_id, &question).await?;
             let choice = service_choice(&prompt, &question, &snapshot)?;
-            self.always.store(
-                should_enable_tool(self.path, choice.as_deref()),
-                Ordering::Relaxed,
-            );
+            if choice
+                .as_deref()
+                .is_some_and(|code| code.starts_with("ALLOW_"))
+            {
+                let current = self.hub.tool(self.path).await?.policy;
+                anyhow::ensure!(
+                    current == ToolPolicy::Enabled
+                        || (current == ToolPolicy::Ask && self.initial_policy == ToolPolicy::Ask),
+                    "Tool permissions changed while waiting for approval. Check Settings > Integrations."
+                );
+            }
             Ok(choice)
         })
     }
@@ -364,13 +357,9 @@ fn service_question(prompt: &ServicePrompt) -> NewQuestion {
         .choices
         .iter()
         .enumerate()
-        .map(|(index, (code, label))| AskQuestionOption {
+        .map(|(index, (_, label))| AskQuestionOption {
             id: format!("choice{index}"),
-            label: if code == "ALLOW_TOOL_ALWAYS" {
-                format!("{label} (Google and Sprocket)")
-            } else {
-                label.clone()
-            },
+            label: label.clone(),
         })
         .collect();
     NewQuestion {
