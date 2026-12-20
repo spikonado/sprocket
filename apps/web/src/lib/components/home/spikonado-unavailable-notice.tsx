@@ -5,7 +5,7 @@ import {
 	resolveProviderOrder,
 	type ProviderOrderEntry
 } from '@convex/lib/providerOrder';
-import { PRICING_URL } from '@convex/lib/tiers';
+import { PRICING_URL } from '@convex/lib/usageMeters';
 import Button from '$lib/components/ui/button/button';
 import { formatRemainingDuration } from '$lib/format';
 import { useMinuteClock } from '$lib/use-minute-clock';
