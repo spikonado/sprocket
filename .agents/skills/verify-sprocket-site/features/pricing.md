@@ -26,6 +26,7 @@ Preconditions:
 - **Catalog.** In `snapshot`, check that Plans contains only Free ($0) and Go ($5/month), followed by a separate Credit packs section. When the dev catalog lacks Go, expect a disabled `Unavailable` button and no billing interval control.
 - **Interval.** When Go has an annual price, run `agent-browser click 'label:has(input[value=annual])'`. Check that Yearly is selected, Go shows the monthly equivalent and yearly total, and Free still reads `$0`.
 - **FAQ.** Run `agent-browser click 'details:first-child > summary'`. Check that the first answer explains how to use Free without an API key.
+- **Policies.** Check that the paid plan and credit packs link to `/refunds`. Only the paid plan mentions automatic renewal.
 - **Start free.** Run `agent-browser click $($R 'button "Start free"')`. The URL becomes `http://localhost:4335/#download`.
 - **Credit pack checkout.** Reopen `/pricing`, wait as in Open, and run `agent-browser click $($R 'button "Buy for $5"')`. The browser goes to `/api/pricing/sign-in?pack=pdt_...` and shows the JSON `{"error":"Sign-in is not configured (missing WORKOS_API_KEY)."}` with status 503. On this machine that is the expected result; report the checkout journey as failed with this reason.
 - **Network.** The server log gets `POST .../api/query` from the server render and from the session check, both on the dev host.
