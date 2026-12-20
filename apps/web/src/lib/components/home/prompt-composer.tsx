@@ -178,10 +178,8 @@ export default function PromptComposer({
 	const atMention = getActiveAtMention(prompt, caretPosition);
 	const atQuery = atMention?.query ?? null;
 
-	const skillsPopupOpen =
-		skillQuery !== null && atQuery === null && !skillsDismissed && !answeringQuestion;
-
-	const pathsPopupOpen = atQuery !== null && !pathsDismissed && !answeringQuestion && !isSubmitting;
+	const skillsPopupOpen = skillQuery !== null && atQuery === null && !skillsDismissed;
+	const pathsPopupOpen = atQuery !== null && !pathsDismissed && !isSubmitting;
 	const paths = useComposerPaths(projectPaths, pathsPopupOpen ? atQuery : null);
 	const activePathIndex = Math.min(pathHighlightedIndex, Math.max(0, paths.entries.length - 1));
 	const popupOpen = skillsPopupOpen || pathsPopupOpen;
@@ -681,7 +679,7 @@ export default function PromptComposer({
 										className="text-foreground placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-17 w-full resize-none overflow-y-auto border-0 bg-transparent px-0 py-0 text-base leading-6 outline-none sm:text-[14px]"
 										placeholder={
 											answeringQuestion
-												? 'Add detail, or type a custom answer'
+												? 'Add detail or a custom answer, use / for commands, @ to tag files/folders, and $ for skills'
 												: 'Ask anything, use / for commands, @ to tag files/folders, and $ for skills'
 										}
 										disabled={isSubmitting}
