@@ -28,7 +28,9 @@ function duration({ count, unit }: { count: number; unit: string }) {
 	return `${count} ${unit}${count === 1 ? '' : 's'}`;
 }
 
-function storageSize(bytes: number): string {
+function attachmentStorage(bytes: number | null): string {
+	if (bytes === null) return 'Unlimited attachment storage';
+
 	const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
 	let unit = 0;
 	let size = bytes;
@@ -38,7 +40,7 @@ function storageSize(bytes: number): string {
 		unit += 1;
 	}
 
-	return `${Number(size.toFixed(1))} ${units[unit]}`;
+	return `${Number(size.toFixed(1))} ${units[unit]} of attachment storage`;
 }
 
 export const pricingFaqs = [
@@ -117,7 +119,6 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 		const isFree = id === 'free';
 		const plan = lineup?.[id];
 		const { monthly, annual } = plan?.prices ?? { monthly: null, annual: null };
-		const storage = plan?.storageBytes;
 		const usage = plan?.monthlyUsageDollars;
 
 		const features = [
@@ -126,9 +127,7 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 				: isFree
 					? 'Optional one-time AI credit packs'
 					: 'Monthly AI allowance',
-			...(plan
-				? [storage ? `${storageSize(storage)} of file storage` : 'Unlimited file storage']
-				: []),
+			...(plan ? [attachmentStorage(plan.storageBytes)] : []),
 			isFree
 				? 'Web search where your provider supports it'
 				: 'Built-in web search and page scraping',
