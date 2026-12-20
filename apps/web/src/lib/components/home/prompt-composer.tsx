@@ -677,11 +677,7 @@ export default function PromptComposer({
 										value={prompt}
 										rows={1}
 										className="text-foreground placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-17 w-full resize-none overflow-y-auto border-0 bg-transparent px-0 py-0 text-base leading-6 outline-none sm:text-[14px]"
-										placeholder={
-											answeringQuestion
-												? 'Add detail or a custom answer, use / for commands, @ to tag files/folders, and $ for skills'
-												: 'Ask anything, use / for commands, @ to tag files/folders, and $ for skills'
-										}
+										placeholder={`${answeringQuestion ? 'Add detail or a custom answer' : 'Ask anything'}, use / for commands, @ to tag files/folders, and $ for skills`}
 										disabled={isSubmitting}
 										role="combobox"
 										aria-autocomplete="list"
