@@ -637,6 +637,7 @@ export const startOAuth = action({
 
 		const oauth = google ?? (await discoverOAuth(ctx, server, args.client));
 		const { url: resource, authorizationServer, scopes } = oauth;
+
 		const client: SelectedClient = google
 			? { ...google.client, customOrigin: customOAuthOrigin() }
 			: oauth.client;

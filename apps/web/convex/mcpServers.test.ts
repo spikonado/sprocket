@@ -264,6 +264,7 @@ describe('remote MCP servers', () => {
 				expect(authorizationUrl).not.toContain('workspace-secret');
 
 				vi.stubEnv('MCP_OAUTH_ORIGIN', undefined);
+
 				const callback = await t.fetch(
 					`/oauth/mcp/callback?state=${params.get('state')}&code=code-1`
 				);
