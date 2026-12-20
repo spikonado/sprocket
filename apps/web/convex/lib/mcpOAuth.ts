@@ -8,6 +8,10 @@ export const MCP_CALLBACK_PATH = '/oauth/mcp/callback';
 
 export const MCP_CLIENT_METADATA_PATH = '/oauth/mcp/client-metadata.json';
 
+export const MCP_SITE_METADATA_PATH = '/oauth/mcp/site-metadata.json';
+
+const SPROCKET_SITE = 'https://usesprocket.dev';
+
 const MAX_URL_LENGTH = 2048;
 
 const MAX_REDIRECTS = 3;
@@ -37,8 +41,8 @@ export function callbackUrl(origin = env.CONVEX_SITE_URL): string {
 function clientRegistration(origin: string | undefined) {
 	return {
 		client_name: 'Sprocket',
-		client_uri: 'https://usesprocket.dev',
-		logo_uri: 'https://usesprocket.dev/apple-touch-icon.png',
+		client_uri: SPROCKET_SITE,
+		logo_uri: `${SPROCKET_SITE}/apple-touch-icon.png`,
 		redirect_uris: [callbackUrl(origin)],
 		grant_types: ['authorization_code', 'refresh_token'],
 		response_types: ['code'],
@@ -47,9 +51,9 @@ function clientRegistration(origin: string | undefined) {
 }
 
 export function clientMetadataDocument(requestUrl: string) {
-	// Providers may still fetch the original client ID when refreshing an existing grant.
-	const origin =
-		new URL(requestUrl).origin === env.CONVEX_SITE_URL ? undefined : customOAuthOrigin();
+	// Vercel forwards to the Convex host, so the path distinguishes the two client IDs.
+	const url = new URL(requestUrl);
+	const origin = url.pathname === MCP_SITE_METADATA_PATH ? SPROCKET_SITE : url.origin;
 
 	return { client_id: cimdClientId(origin), ...clientRegistration(origin) };
 }

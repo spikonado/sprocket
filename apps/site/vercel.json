@@ -68,6 +68,16 @@
 		}
 	],
 	"rewrites": [
+		{
+			"source": "/oauth/mcp/client-metadata.json",
+			"has": [{ "type": "host", "value": "usesprocket.dev" }],
+			"destination": "https://original-jaguar-930.convex.site/oauth/mcp/site-metadata.json"
+		},
+		{
+			"source": "/oauth/mcp/callback",
+			"has": [{ "type": "host", "value": "usesprocket.dev" }],
+			"destination": "https://original-jaguar-930.convex.site/oauth/mcp/callback"
+		},
 		{ "source": "/docs", "destination": "https://spikonado.manicule.dev/docs" },
 		{ "source": "/docs/:path*", "destination": "https://spikonado.manicule.dev/docs/:path*" },
 		{ "source": "/llms.txt", "destination": "https://spikonado.manicule.dev/docs/llms.txt" },

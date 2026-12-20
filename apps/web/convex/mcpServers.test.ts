@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clientMetadataDocument } from '@convex/lib/mcpOAuth';
 import { credentialName } from '@convex/lib/workosVault';
 import { api, internal } from './_generated/api';
 import {
@@ -13,7 +12,8 @@ const SERVER_URL = 'https://mcp.example.com/mcp';
 
 const ISSUER = 'https://auth.example.com';
 
-const SITE_URL = 'https://sprocket-test.convex.site';
+// Match the origin convex-test uses for HTTP requests.
+const SITE_URL = 'https://some.convex.site';
 
 const USER = 'user_alice';
 
@@ -235,18 +235,22 @@ describe('remote MCP servers', () => {
 		expect(cimd.get('code_challenge_method')).toBe('S256');
 		expect(cimd.get('scope')).toBe('issues:read');
 
-		const origin = 'https://api.example.com';
+		const origin = 'https://usesprocket.dev';
 		vi.stubEnv('MCP_OAUTH_ORIGIN', origin);
 		const reused = await startOAuth(t, 'pasted');
 		expect(reused.get('client_id')).toBe('my-client');
 		expect(reused.get('redirect_uri')).toBe(pasted.get('redirect_uri'));
 		const branded = await startOAuth(t, 'cimd');
 		expect(branded.get('client_id')).toBe(`${origin}/oauth/mcp/client-metadata.json`);
+		expect(branded.get('redirect_uri')).toBe(`${origin}/oauth/mcp/callback`);
 
-		for (const client of [cimd, branded]) {
-			const id = client.get('client_id')!;
-			expect(clientMetadataDocument(id)).toMatchObject({
-				client_id: id,
+		for (const [path, client] of [
+			['/oauth/mcp/client-metadata.json', cimd],
+			['/oauth/mcp/site-metadata.json', branded]
+		] as const) {
+			const response = await t.fetch(path);
+			expect(await response.json()).toMatchObject({
+				client_id: client.get('client_id'),
 				redirect_uris: [client.get('redirect_uri')]
 			});
 		}
