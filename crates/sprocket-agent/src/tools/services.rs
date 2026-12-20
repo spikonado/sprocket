@@ -16,7 +16,7 @@ use super::questions::{
 use crate::secret_redaction::redact_secrets;
 use crate::services::{
     IntegrationRequest, JsonObject, SearchResults, ServiceApproval, ServiceHub, ServicePrompt,
-    ServiceTool, SharedServiceHub, ToolPolicy, split_tool_path,
+    ServiceTool, SharedServiceHub, ToolPolicy, google_workspace_endpoint, split_tool_path,
 };
 
 const MAX_APPROVAL_ARGUMENTS_CHARS: usize = 4000;
@@ -327,10 +327,7 @@ async fn call_service(
 
 fn should_enable_tool(path: &str, choice: Option<&str>) -> bool {
     choice == Some("ALLOW_TOOL_ALWAYS")
-        && matches!(
-            split_tool_path(path),
-            Some(("built-in:gmail" | "built-in:google-calendar", _))
-        )
+        && split_tool_path(path).is_some_and(|(id, _)| google_workspace_endpoint(id).is_some())
 }
 
 struct CallApproval<'a> {

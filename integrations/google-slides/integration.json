@@ -1,0 +1,8 @@
+{
+	"id": "google-slides",
+	"name": "Google Slides",
+	"preview": true,
+	"description": "Read and edit Google Slides presentations and preview individual slides.",
+	"keywords": ["google workspace", "decks", "thumbnails", "pages"],
+	"components": [{ "type": "mcp", "url": "https://slidesmcp.googleapis.com/mcp/v1", "oauth": true }]
+}

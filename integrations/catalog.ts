@@ -29,6 +29,10 @@ import gmail from './gmail/integration.json' with { type: 'json' };
 import godot from './godot/integration.json' with { type: 'json' };
 import googleCalendar from './google-calendar/integration.json' with { type: 'json' };
 import googleCloud from './google-cloud/integration.json' with { type: 'json' };
+import googleDocs from './google-docs/integration.json' with { type: 'json' };
+import googleDrive from './google-drive/integration.json' with { type: 'json' };
+import googleSheets from './google-sheets/integration.json' with { type: 'json' };
+import googleSlides from './google-slides/integration.json' with { type: 'json' };
 import huggingface from './huggingface/integration.json' with { type: 'json' };
 import kicad from './kicad/integration.json' with { type: 'json' };
 import linear from './linear/integration.json' with { type: 'json' };
@@ -115,6 +119,10 @@ export const integrationCatalog = [
 	godot,
 	googleCalendar,
 	googleCloud,
+	googleDocs,
+	googleDrive,
+	googleSheets,
+	googleSlides,
 	huggingface,
 	kicad,
 	linear,

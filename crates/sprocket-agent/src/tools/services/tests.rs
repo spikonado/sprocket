@@ -58,12 +58,16 @@ fn service_approval_preserves_the_full_message_and_only_accepts_offered_options(
     let question = service_question(&prompt);
     assert_eq!(question.detail.as_ref().unwrap()["message"], prompt.message);
     let choose = |status, answer| service_choice(&prompt, &question, &snapshot(status, answer));
-    let path = "built-in:gmail/send_message";
     let resource = choose("answered", option("choice0")).unwrap();
     assert_eq!(resource.as_deref(), Some("ALLOW_RESOURCE_ALWAYS"));
-    assert!(!should_enable_tool(path, resource.as_deref()));
     let tool = choose("answered", option("choice1")).unwrap();
-    assert!(should_enable_tool(path, tool.as_deref()));
+    for path in [
+        "built-in:gmail/send_message",
+        "built-in:google-drive/share_file",
+    ] {
+        assert!(!should_enable_tool(path, resource.as_deref()));
+        assert!(should_enable_tool(path, tool.as_deref()));
+    }
     assert!(!should_enable_tool(
         "custom:gmail/send_message",
         tool.as_deref()

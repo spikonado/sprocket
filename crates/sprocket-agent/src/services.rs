@@ -224,6 +224,18 @@ pub trait ServiceHub: Send + Sync {
     ) -> BoxFuture<'a, anyhow::Result<IntegrationAccess>>;
 }
 
+pub fn google_workspace_endpoint(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "built-in:gmail" => "https://gmailmcp.googleapis.com/mcp/v1",
+        "built-in:google-calendar" => "https://calendarmcp.googleapis.com/mcp/v1",
+        "built-in:google-docs" => "https://docsmcp.googleapis.com/mcp/v1",
+        "built-in:google-drive" => "https://drivemcp.googleapis.com/mcp/v1",
+        "built-in:google-sheets" => "https://sheetsmcp.googleapis.com/mcp/v1",
+        "built-in:google-slides" => "https://slidesmcp.googleapis.com/mcp/v1",
+        _ => return None,
+    })
+}
+
 /// Splits `<integrationId>/<toolName>`. Integration IDs never contain `/`, tool names may.
 pub fn split_tool_path(path: &str) -> Option<(&str, &str)> {
     let (integration, tool) = path.split_once('/')?;

@@ -323,9 +323,18 @@ impl ServiceApproval for Answer {
 fn form_capability_requires_the_matching_builtin_and_exact_endpoint() {
     let gmail = "https://gmailmcp.googleapis.com/mcp/v1";
     let calendar = "https://calendarmcp.googleapis.com/mcp/v1";
+    let docs = "https://docsmcp.googleapis.com/mcp/v1";
+    let drive = "https://drivemcp.googleapis.com/mcp/v1";
+    let sheets = "https://sheetsmcp.googleapis.com/mcp/v1";
+    let slides = "https://slidesmcp.googleapis.com/mcp/v1";
     for (id, url, enabled) in [
         ("built-in:gmail", gmail, true),
         ("built-in:google-calendar", calendar, true),
+        ("built-in:google-docs", docs, true),
+        ("built-in:google-drive", drive, true),
+        ("built-in:google-sheets", sheets, true),
+        ("built-in:google-slides", slides, true),
+        ("built-in:google-docs", drive, false),
         ("custom:gmail", gmail, false),
         ("built-in:gmail", calendar, false),
         (

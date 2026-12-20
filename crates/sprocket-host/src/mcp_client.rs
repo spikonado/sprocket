@@ -24,7 +24,9 @@ use rmcp::transport::streamable_http_client::{
 use rmcp::transport::{IntoTransport, StreamableHttpClientTransport};
 use rmcp::{ClientHandler, RoleClient};
 use serde_json::Value;
-use sprocket_agent::services::{JsonObject, ServiceApproval, loopback_http_url, mcp_http_url};
+use sprocket_agent::services::{
+    JsonObject, ServiceApproval, google_workspace_endpoint, loopback_http_url, mcp_http_url,
+};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::Host;
@@ -765,12 +767,10 @@ enum Handler {
 
 impl Handler {
     fn remote(id: &str, url: &str) -> Self {
-        match (id, url) {
-            ("built-in:gmail", "https://gmailmcp.googleapis.com/mcp/v1")
-            | ("built-in:google-calendar", "https://calendarmcp.googleapis.com/mcp/v1") => {
-                Self::Workspace
-            }
-            _ => Self::Standard,
+        if google_workspace_endpoint(id) == Some(url) {
+            Self::Workspace
+        } else {
+            Self::Standard
         }
     }
 }

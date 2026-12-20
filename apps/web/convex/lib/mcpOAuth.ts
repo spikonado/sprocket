@@ -360,6 +360,34 @@ const googleWorkspaceServers = new Map([
 				'https://www.googleapis.com/auth/calendar.events'
 			]
 		}
+	],
+	[
+		'built-in:google-docs',
+		{
+			url: 'https://docsmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/documents']
+		}
+	],
+	[
+		'built-in:google-drive',
+		{
+			url: 'https://drivemcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/drive.file']
+		}
+	],
+	[
+		'built-in:google-sheets',
+		{
+			url: 'https://sheetsmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/spreadsheets']
+		}
+	],
+	[
+		'built-in:google-slides',
+		{
+			url: 'https://slidesmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/presentations']
+		}
 	]
 ]);
 
