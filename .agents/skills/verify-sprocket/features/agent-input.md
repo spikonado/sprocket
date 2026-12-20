@@ -22,8 +22,8 @@ Precondition: an open thread, and the dev `tiers` table has rows, as in [threads
 
 - **Ask.** Send `Use ask_question to ask me "Pick one" with options A and B, then reply with my answer.` Poll plain `snapshot` until `group "Agent question"` appears, within about 30 s. It holds the text `Pick one`, `button "Collapse question" [expanded=true]` and one button per option plus `button "Let me (the agent) decide"`. `button "Skip question"` replaces `Send message`, and `button "Attach files"` and `button "Select model"` are `[disabled]`.
 - **Inbox.** The thread's `group` in `region "Unsettled"` shows `Needs input` next to the project name.
+- **Mentions.** Type `$` and then `@` in the composer. Each opens its popup over the question, as in [composer.md](./composer.md). Pick an entry and its text lands in the answer box.
 - **Answer.** Click `button "A"`. Its `aria-pressed` is `true` and `button "Send answer"` replaces `Skip question`. Click `Send answer`. The question leaves the composer, the row drops `Needs input`, `Conversation history` shows `button "Asked 1 question" [expanded=false]`, and the reply names A.
-- **Mentions.** While a question is pending, type `$` and then `@` in the composer. Each opens its popup over the question, as in [composer.md](./composer.md). Pick an entry and its text lands in the answer box. Clear the box before answering.
 - **Skip.** Send `Ask the same question again with ask_question, then reply skipped if I skip it.` and click `button "Skip question"`. The question leaves the composer and the reply is `skipped`.
 - **Collapse.** Ask once more. Click `button "Collapse question"`. The group shows only the question text and `button "Expand question" [expanded=false]`. Click it and the options return. Skip it to finish the run.
 

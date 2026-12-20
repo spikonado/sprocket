@@ -178,8 +178,10 @@ export default function PromptComposer({
 	const atMention = getActiveAtMention(prompt, caretPosition);
 	const atQuery = atMention?.query ?? null;
 
-	const skillsPopupOpen = skillQuery !== null && atQuery === null && !skillsDismissed;
-	const pathsPopupOpen = atQuery !== null && !pathsDismissed && !isSubmitting;
+	const skillsPopupOpen =
+		skillQuery !== null && atQuery === null && !skillsDismissed && !serviceApproval;
+
+	const pathsPopupOpen = atQuery !== null && !pathsDismissed && !isSubmitting && !serviceApproval;
 	const paths = useComposerPaths(projectPaths, pathsPopupOpen ? atQuery : null);
 	const activePathIndex = Math.min(pathHighlightedIndex, Math.max(0, paths.entries.length - 1));
 	const popupOpen = skillsPopupOpen || pathsPopupOpen;
