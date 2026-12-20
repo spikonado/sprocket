@@ -185,11 +185,13 @@ function InboxSidebarContainer(
 	const { pullRequestRefresher, ...sidebarProps } = props;
 	const expansion = useExpandedThreads(props.signedInUserId);
 
+	const openSections = props.sections.filter((section) =>
+		inboxSectionOpen(props.openSections, section.state)
+	);
+
 	useShownPullRequests(
 		pullRequestRefresher,
-		props.sections.flatMap((section) =>
-			inboxSectionOpen(props.openSections, section.state) ? section.rows : []
-		)
+		openSections.flatMap((section) => section.rows)
 	);
 
 	const selectedPath = useSelectedThreadAncestryReveal({
@@ -208,7 +210,7 @@ function InboxSidebarContainer(
 	useRevealInboxThread(
 		rootQuery.status === 'success' ? rootQuery.data : null,
 		props.repositoryKeys,
-		props.sections
+		openSections
 	);
 
 	const resolveChildren: SidebarChildrenResolver = useCallback(
@@ -2611,6 +2613,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							pullRequestRefresher={inboxEnabled ? pullRequestRefresher : null}
 							repositoryKeys={inboxProjectKeys}
 							sections={inbox.sections}
+							resultScope={inbox.resultScope}
 							readPausedRows={sidebarOpen ? undefined : inbox.readPausedRows}
 							projects={inboxProjects}
 							models={modelCatalog?.models ?? []}

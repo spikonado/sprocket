@@ -233,10 +233,6 @@
 	min-height: 80px;
 }
 
-.inbox-section:not(:first-child) {
-	border-top: 1px solid var(--hairline);
-}
-
 .inbox-section-threads {
 	min-height: 0;
 	overflow: hidden auto;
@@ -257,9 +253,17 @@
 	flex-shrink: 0;
 	margin-inline: 10px;
 	align-items: center;
-	justify-content: space-between;
-	padding: 12px 8px 8px;
+	gap: 8px;
+	padding: 12px 5px 8px;
+	font-weight: 600;
 	text-align: left;
+}
+
+.inbox-section-heading::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: var(--hairline);
 }
 
 .inbox-section-heading svg {
@@ -279,8 +283,8 @@
 	}
 }
 
-.inbox-section-heading[aria-expanded='true'] svg {
-	transform: rotate(180deg);
+.inbox-section-heading[aria-expanded='false'] svg {
+	transform: rotate(-90deg);
 }
 
 .inbox-row {
@@ -288,20 +292,31 @@
 	display: flex;
 	align-items: center;
 	min-height: 78px;
-	margin: 2px 0;
-	border: 1px solid transparent;
+	margin: 5px 0;
+	border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent);
+	background: var(--background);
 	border-radius: 9px;
 	content-visibility: auto;
 	contain-intrinsic-size: auto 78px;
 }
 
 .inbox-row:hover {
-	background: var(--hover-fill);
+	border-color: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
 .inbox-row-selected,
 .inbox-row-selected:hover {
-	background: var(--hover-fill-strong);
+	background: color-mix(in srgb, var(--foreground) 7%, var(--background));
+	border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+
+.inbox-row-selected::before {
+	content: '';
+	position: absolute;
+	inset: 13px auto 13px 0;
+	width: 3px;
+	border-radius: 0 3px 3px 0;
+	background: var(--foreground);
 }
 
 .inbox-row-main {
@@ -337,6 +352,7 @@
 
 .inbox-row-title {
 	font-size: 14px;
+	font-weight: 550;
 	line-height: 1.4;
 }
 
@@ -575,22 +591,30 @@
 	visibility: visible;
 }
 
+.inbox-row-model {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	align-items: center;
+	gap: 5px;
+}
+
 .inbox-subagents {
 	position: relative;
 	display: flex;
-	min-width: 0;
+	flex-shrink: 0;
 	align-items: center;
 	gap: 4px;
-	margin-right: auto;
-	line-height: 18px;
+	padding: 3px 4px;
+	margin: -3px 0;
+	border-radius: 5px;
+	font-variant-numeric: tabular-nums;
 }
 
-button.inbox-subagents:hover {
+.inbox-subagents:hover,
+.inbox-subagents[aria-expanded='true'] {
+	background: var(--hover-fill);
 	color: var(--foreground);
-}
-
-.inbox-subagents svg {
-	flex-shrink: 0;
 }
 
 .inbox-children .inbox-load-more {

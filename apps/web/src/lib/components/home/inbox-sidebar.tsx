@@ -12,6 +12,7 @@ import {
 	Folder,
 	FolderInput,
 	FolderPlus,
+	Network,
 	RotateCcw,
 	Search,
 	Settings,
@@ -58,26 +59,73 @@ const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function useSectionMoves(sections: InboxSectionData[]) {
+// Match rootThreadsPage's index order. Search results use relevance instead.
+function precedes(row: Doc<'threadRecords'>, end: Doc<'threadRecords'>) {
+	const a = storedInbox(row);
+	const b = storedInbox(end);
+	const activity = row.lastMessageAt - end.lastMessageAt || row._creationTime - end._creationTime;
+
+	if (a.state === 'snoozed' && b.state === 'snoozed') return (a.wakeAt - b.wakeAt || activity) < 0;
+
+	if (a.state === 'settled' && b.state === 'settled') {
+		return (a.settledAt - b.settledAt || activity) > 0;
+	}
+
+	return activity > 0;
+}
+
+function useSectionMoves(sections: InboxSectionData[], scope: string | null, searching: boolean) {
+	const previousScope = useRef<string | null>(null);
 	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
+	const partial = useRef(new Map<InboxState, Doc<'threadRecords'>>());
 	const list = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
+		const sameScope = scope !== null && scope === previousScope.current;
+		previousScope.current = scope;
+
 		const next = new Map<Id<'threadRecords'>, InboxState>();
 		const arrivals = new Set<HTMLElement>();
 
-		for (const { state, rows } of sections) {
-			for (const row of rows) {
+		for (const { state, rows, loading, canLoadMore } of sections) {
+			const end = partial.current.get(state);
+			const last = rows.at(-1);
+
+			const retained =
+				searching && end
+					? rows.findLastIndex((row) => previous.current.get(row._id) === state)
+					: -1;
+
+			let receivedThread = false;
+
+			if (last && (loading || canLoadMore)) partial.current.set(state, last);
+			else partial.current.delete(state);
+
+			for (const [index, row] of rows.entries()) {
 				next.set(row._id, state);
+
+				if (!sameScope) continue;
+
 				const from = previous.current.get(row._id);
 
-				if (!from || from === state) continue;
+				if (from === state) continue;
+
+				if (!from && end && (searching ? index > retained : !precedes(row, end))) continue;
+				receivedThread = true;
+
+				if (!from) continue;
 
 				const target =
 					list.current?.querySelector<HTMLElement>(`[data-inbox-thread="${row._id}"]`) ??
 					list.current?.querySelector<HTMLElement>(`#inbox-${state} .inbox-section-heading`);
 
 				if (target) arrivals.add(target);
+			}
+
+			if (receivedThread) {
+				const threads = list.current?.querySelector<HTMLElement>(`#inbox-${state}-threads`);
+
+				if (threads) threads.scrollTop = 0;
 			}
 		}
 
@@ -98,7 +146,7 @@ function useSectionMoves(sections: InboxSectionData[]) {
 				{ duration: 380, easing: 'ease-out' }
 			);
 		}
-	}, [sections]);
+	}, [sections, scope, searching]);
 
 	return list;
 }
@@ -211,6 +259,20 @@ const labels = {
 	settled: 'Settled'
 } satisfies Record<InboxState, string>;
 
+function SectionLabel({ section }: { section: InboxSectionData }) {
+	return (
+		<>
+			{labels[section.state]}
+			{section.rows.length > 0 && (
+				<span className="text-muted-foreground text-xs font-normal">
+					{section.rows.length}
+					{section.canLoadMore ? '+' : ''}
+				</span>
+			)}
+		</>
+	);
+}
+
 export type SidebarChildrenResolver = (args: {
 	threadId: Id<'threadRecords'>;
 	renderRows: (rows: Thread[]) => ReactElement;
@@ -251,6 +313,7 @@ type ThreadTreeRowProps = {
 
 type InboxSidebarProps = {
 	sections: InboxSectionData[];
+	resultScope?: string | null;
 	readPausedRows?: () => readonly Thread[];
 	signedInUserId: string | null;
 	localApi: IntegrationUpdatesApi | null;
@@ -296,6 +359,7 @@ export default function InboxSidebar({
 	openSections,
 	onOpenSectionsChange,
 	search,
+	resultScope = search.trim(),
 	onSearchChange,
 	mutationsEnabled,
 	theme,
@@ -341,7 +405,7 @@ export default function InboxSidebar({
 	const sectionOpen = (state: InboxState) => inboxSectionOpen(openSections, state);
 	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
-	const list = useSectionMoves(sections);
+	const list = useSectionMoves(sections, resultScope, !!search.trim());
 	const toggleSection = useSectionToggle(list, openSections, onOpenSectionsChange);
 
 	const visibleSections = sections.filter(
@@ -747,7 +811,11 @@ export default function InboxSidebar({
 							className="inbox-section"
 							aria-label={labels[section.state]}
 						>
-							{section.state !== 'unsettled' && (
+							{section.state === 'unsettled' ? (
+								<h2 className="inbox-section-heading">
+									<SectionLabel section={section} />
+								</h2>
+							) : (
 								<button
 									className="inbox-section-heading inbox-primary-navigation"
 									type="button"
@@ -755,8 +823,8 @@ export default function InboxSidebar({
 									aria-controls={`inbox-${section.state}-threads`}
 									onClick={() => toggleSection(section.state)}
 								>
-									<span>{labels[section.state]}</span>
 									<ChevronDown size={14} />
+									<SectionLabel section={section} />
 								</button>
 							)}
 							<div
@@ -1090,11 +1158,18 @@ function ThreadTreeRow({
 						</button>
 					)}
 					<div className="inbox-row-footer">
+						{model && (
+							<span className="inbox-row-model" title={model.label}>
+								<ProviderLogo provider={model.provider} className="size-3.5 shrink-0" />
+								<span className="truncate">{model.label}</span>
+							</span>
+						)}
 						{descendantCount > 0 && !renaming && (
 							<button
 								className="inbox-subagents"
 								type="button"
 								aria-expanded={expanded}
+								title={subagentSummary ?? undefined}
 								aria-label={`${expanded ? 'Collapse' : 'Expand'} subagents of ${thread.title ?? 'thread'}${subagentSummary ? `: ${subagentSummary}` : ''}`}
 								data-ph-capture-attribute-action="toggle_subagents"
 								onClick={() => {
@@ -1102,28 +1177,17 @@ function ThreadTreeRow({
 									else expansion.expand(thread._id);
 								}}
 							>
-								{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+								<Network size={15} />
 								<span
 									className={cn('inbox-row-subagents truncate', {
 										'inbox-working': workingCount > 0
 									})}
 								>
-									{subagentSummary}
+									{workingCount || descendantCount}
 								</span>
 							</button>
 						)}
-						{summary?.descendantCount === 0 && !renaming && (
-							<span className="inbox-subagents">
-								<ChevronRight size={13} />
-								<span className="truncate">No subagents</span>
-							</span>
-						)}
 						<LinkedPullRequests pullRequests={thread.pullRequests ?? []} />
-						{model && (
-							<span role="img" aria-label={model.label} className="shrink-0">
-								<ProviderLogo provider={model.provider} className="size-3.5" />
-							</span>
-						)}
 					</div>
 				</div>
 				{!renaming && isRoot && (

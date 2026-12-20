@@ -259,6 +259,77 @@ it('loads more threads only after the user clicks Show more', async () => {
 	expect(unsettled.loadMore).toHaveBeenCalledOnce();
 });
 
+it('scrolls only the receiving section to the top on arrival, not pagination or reorder', () => {
+	localStorage.setItem('sprocket.inbox.settled-open', 'true');
+	vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+	const first = thread();
+
+	const older = {
+		...first,
+		_id: fixtureId<'threadRecords'>('older'),
+		lastMessageAt: first.lastMessageAt - 1
+	};
+
+	const saved = { ...thread(true), _id: fixtureId<'threadRecords'>('saved') };
+	const newest = { ...thread(), _id: fixtureId<'threadRecords'>('newest') };
+	const initial = props([first, saved]);
+	initial.sections.find((section) => section.state === 'unsettled')!.canLoadMore = true;
+	const view = renderView(<Harness {...initial} />);
+	const unsettled = document.querySelector('#inbox-unsettled-threads')!;
+	const settled = document.querySelector('#inbox-settled-threads')!;
+	unsettled.scrollTop = 80;
+	settled.scrollTop = 40;
+
+	view.rerender(<Harness {...props([first, older, saved])} />);
+	expect(unsettled.scrollTop).toBe(80);
+	view.rerender(<Harness {...props([older, first, saved])} />);
+	expect(unsettled.scrollTop).toBe(80);
+
+	const fullPage = props([newest, older, first, saved]);
+	fullPage.sections.find((section) => section.state === 'unsettled')!.canLoadMore = true;
+	view.rerender(<Harness {...fullPage} />);
+	expect(unsettled.scrollTop).toBe(0);
+	expect(settled.scrollTop).toBe(40);
+
+	unsettled.scrollTop = 60;
+	const archived = { ...newest, archivedAt: Date.now() };
+
+	const backfill = {
+		...older,
+		_id: fixtureId<'threadRecords'>('backfill'),
+		lastMessageAt: older.lastMessageAt - 1
+	};
+
+	view.rerender(<Harness {...props([archived, older, first, backfill, saved])} />);
+	expect(unsettled.scrollTop).toBe(60);
+	expect(settled.scrollTop).toBe(0);
+
+	view.rerender(<Harness {...props([newest])} search="new" />);
+	expect(unsettled.scrollTop).toBe(60);
+	view.rerender(<Harness {...props([older])} search="old" />);
+	expect(unsettled.scrollTop).toBe(60);
+});
+
+it('scrolls Snoozed when a previously unseen thread arrives after the first wake time', () => {
+	localStorage.setItem('sprocket.inbox.snoozed-open', 'true');
+
+	const snoozed = (id: string, wakeAt: number) => ({
+		...thread(),
+		_id: fixtureId<'threadRecords'>(id),
+		inbox: { state: 'snoozed' as const, wakeAt }
+	});
+
+	const first = snoozed('first', 1000);
+	const last = snoozed('last', 3000);
+	const preview = props([first, last]);
+	preview.sections.find((section) => section.state === 'snoozed')!.canLoadMore = true;
+	const view = renderView(<Harness {...preview} />);
+	const list = document.querySelector('#inbox-snoozed-threads')!;
+	list.scrollTop = 80;
+	view.rerender(<Harness {...props([first, snoozed('middle', 2000)])} />);
+	expect(list.scrollTop).toBe(0);
+});
+
 it('starts a new thread with Alt+N', async () => {
 	const input = await render([]);
 
@@ -657,7 +728,7 @@ function childThread(id: string, title: string, status: ThreadStatus = 'complete
 	};
 }
 
-it('expands subagents from the status text without selecting the thread', async () => {
+it('expands subagents from the count without selecting the thread', async () => {
 	treeSummaries.set('thread', {
 		descendantCount: 5,
 		anyActive: true,
@@ -675,14 +746,13 @@ it('expands subagents from the status text without selecting the thread', async 
 
 	const badge = expansion.querySelector<HTMLElement>('.inbox-row-subagents')!;
 
-	expect(badge.textContent).toBe('5 subagents · Working');
+	expect(badge.textContent).toBe('5');
 	expect(expansion.closest('.inbox-row')).toBe(main.closest('.inbox-row'));
 	expect(main.contains(expansion)).toBe(false);
 	expect(expansion.getAttribute('aria-expanded')).toBe('false');
 	expect(
 		view.getByRole('button', { name: 'Expand subagents of Thread: 5 subagents · Working' })
 	).toBe(expansion);
-	expect(expansion.querySelector('.lucide-chevron-right')).toBeTruthy();
 	expect(document.querySelector('.inbox-children')).toBeNull();
 	expect(input.resolveChildren).not.toHaveBeenCalled();
 
@@ -699,7 +769,7 @@ it('expands subagents from the status text without selecting the thread', async 
 	).toBe(expansion);
 	expect(document.querySelector('.inbox-children')).toBeTruthy();
 	act(() => {
-		fireEvent.click(expansion.querySelector('.lucide-chevron-down')!);
+		fireEvent.click(expansion);
 	});
 	expect(input.expansion.collapse).toHaveBeenCalledWith('thread');
 	expect(input.onSelect).not.toHaveBeenCalled();
@@ -707,7 +777,7 @@ it('expands subagents from the status text without selecting the thread', async 
 	expect(expansion.getAttribute('aria-expanded')).toBe('false');
 	expect(document.querySelector('.inbox-children')).toBeNull();
 	act(() => {
-		fireEvent.click(expansion.querySelector('.lucide-chevron-right')!);
+		fireEvent.click(expansion);
 	});
 	expect(input.expansion.expand).toHaveBeenCalledWith('thread');
 	expect(input.expansion.expand).toHaveBeenCalledTimes(2);
@@ -731,10 +801,7 @@ it('shows only the working count for mixed descendant statuses', async () => {
 	await flush();
 
 	const rows = [...document.querySelectorAll('.inbox-row-subagents')];
-	expect(rows.map((row) => row.textContent)).toEqual(['2 subagents · Working']);
-	expect(document.querySelector('.inbox-row-subagents.inbox-working')?.textContent).toBe(
-		'2 subagents · Working'
-	);
+	expect(document.querySelector('.inbox-row-subagents.inbox-working')?.textContent).toBe('2');
 	expect(document.querySelector('.inbox-row-subagents.inbox-attention')).toBeNull();
 	expect(
 		view
@@ -743,8 +810,6 @@ it('shows only the working count for mixed descendant statuses', async () => {
 			})
 			.getAttribute('aria-expanded')
 	).toBe('false');
-	expect(document.querySelectorAll('.inbox-subagents svg')).toHaveLength(1);
-	expect(document.querySelector('.inbox-subagents .lucide-chevron-right')).toBeTruthy();
 
 	act(() => {
 		fireEvent.click(rows[0]);
@@ -760,11 +825,9 @@ it('shows only the working count for mixed descendant statuses', async () => {
 		workingDescendantCount: 3
 	});
 	view.rerender(<Harness {...input} />);
-	expect(document.querySelectorAll('.inbox-subagents svg')).toHaveLength(1);
-	expect(document.querySelector('.inbox-subagents .lucide-chevron-down')).toBeTruthy();
 	expect(
 		[...document.querySelectorAll('.inbox-row-subagents')].map((row) => row.textContent)
-	).toEqual(['3 subagents · Working']);
+	).toEqual(['3']);
 });
 
 it('shows active trees without working subagents as waiting', async () => {
@@ -791,11 +854,11 @@ it('shows active trees without working subagents as waiting', async () => {
 
 	expect(
 		[...document.querySelectorAll('.inbox-row-subagents')].map((row) => row.textContent)
-	).toEqual(['2 subagents · Waiting']);
+	).toEqual(['2']);
 	expect(document.querySelector('.inbox-children')).toBeNull();
 
 	act(() => {
-		fireEvent.click(expansion.querySelector('.lucide-chevron-right')!);
+		fireEvent.click(expansion);
 	});
 	expect(input.expansion.expand).toHaveBeenCalledWith('thread');
 	expect(input.onSelect).not.toHaveBeenCalled();
@@ -809,7 +872,7 @@ it('shows active trees without working subagents as waiting', async () => {
 	]);
 });
 
-it('uses singular for one subagent and a placeholder without descendants', async () => {
+it('shows the model without a subagent control when there are no descendants', async () => {
 	treeSummaries.set('thread', {
 		descendantCount: 1,
 		anyActive: false,
@@ -823,7 +886,7 @@ it('uses singular for one subagent and a placeholder without descendants', async
 
 	const badge = document.querySelector('.inbox-row-subagents')!;
 
-	expect(badge.textContent).toBe('1 subagent');
+	expect(badge.textContent).toBe('1');
 
 	treeSummaries.set('thread', {
 		descendantCount: 0,
@@ -836,9 +899,8 @@ it('uses singular for one subagent and a placeholder without descendants', async
 	renderView(<Harness {...props([thread()])} />);
 	await flush();
 
-	expect(document.querySelector('.inbox-row-subagents')).toBeNull();
-	expect(document.querySelector('button.inbox-subagents')).toBeNull();
-	expect(document.querySelector('.inbox-subagents')?.textContent).toBe('No subagents');
+	expect(document.querySelector('.inbox-subagents')).toBeNull();
+	expect(document.querySelector('.inbox-row-footer')?.textContent).toContain('Model Name');
 });
 
 it('renders and selects nested children with increasing indentation', async () => {
@@ -876,7 +938,7 @@ it('renders and selects nested children with increasing indentation', async () =
 		expansionRows.map(
 			(row) => row.closest('.inbox-row')?.querySelector('.inbox-row-subagents')?.textContent
 		)
-	).toEqual(['2 subagents', '1 subagent']);
+	).toEqual(['2', '1']);
 	expect(expansionRows.every((row) => row.getAttribute('aria-expanded') === 'true')).toBe(true);
 
 	const titles = [...document.querySelectorAll('.inbox-row-title')].map((row) => row.textContent);
@@ -950,13 +1012,13 @@ it.each([
 		status: 'completed',
 		descendantCount: 2,
 		descendantsActive: true,
-		badge: '2 subagents · Working'
+		badge: '2'
 	},
 	{
 		status: 'running',
 		descendantCount: 2,
 		descendantsActive: false,
-		badge: '2 subagents'
+		badge: '2'
 	},
 	{ status: 'running', descendantCount: 0, descendantsActive: false, badge: undefined },
 	{ status: 'queued', descendantCount: 0, descendantsActive: false, badge: undefined }
