@@ -279,13 +279,16 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 	view.rerender(<Harness {...props([older, first, saved])} />);
 	expect(unsettled.scrollTop).toBe(80);
 
-	view.rerender(<Harness {...props([newest, older, first, saved])} />);
+	const fullPage = props([newest, older, first, saved]);
+	fullPage.sections.find((section) => section.state === 'unsettled')!.canLoadMore = true;
+	view.rerender(<Harness {...fullPage} />);
 	expect(unsettled.scrollTop).toBe(0);
 	expect(settled.scrollTop).toBe(40);
 
 	unsettled.scrollTop = 60;
 	const archived = { ...newest, archivedAt: Date.now() };
-	view.rerender(<Harness {...props([archived, older, first, saved])} />);
+	const backfill = { ...thread(), _id: fixtureId<'threadRecords'>('backfill') };
+	view.rerender(<Harness {...props([archived, older, first, backfill, saved])} />);
 	expect(unsettled.scrollTop).toBe(60);
 	expect(settled.scrollTop).toBe(0);
 });

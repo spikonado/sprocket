@@ -61,7 +61,7 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 function useSectionMoves(sections: InboxSectionData[]) {
 	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
-	const pageEnds = useRef(new Map<InboxState, number>());
+	const partial = useRef(new Set<InboxState>());
 	const list = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
@@ -69,12 +69,15 @@ function useSectionMoves(sections: InboxSectionData[]) {
 		const arrivals = new Set<HTMLElement>();
 
 		for (const { state, rows, loading, canLoadMore } of sections) {
-			// Snoozed sorts by wake time. Only an incomplete page can append unseen older rows.
-			const pageEnd = pageEnds.current.get(state) ?? Infinity;
+			// On partial pages, unseen rows after the last retained thread can be backfill or pagination.
+			const pageEnd = partial.current.has(state)
+				? rows.findLastIndex((row) => previous.current.get(row._id) === state) + 1
+				: rows.length;
+
 			let receivedThread = false;
 
-			if (loading || canLoadMore) pageEnds.current.set(state, rows.length);
-			else pageEnds.current.delete(state);
+			if (loading || canLoadMore) partial.current.add(state);
+			else partial.current.delete(state);
 
 			for (const [index, row] of rows.entries()) {
 				next.set(row._id, state);
