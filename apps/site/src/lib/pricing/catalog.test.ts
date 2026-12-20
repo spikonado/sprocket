@@ -22,52 +22,39 @@ describe('formatPrice', () => {
 });
 
 test('compares Free and Go even when the catalog also contains older tiers', () => {
-	const catalog = {
-		plans: [
-			{
-				id: 'free',
-				label: 'Free',
-				monthlyUsageDollars: 0,
-				description: null,
-				features: [' 1 GB of file storage ', 'Profile storage'],
-				storageBytes: 1024 ** 3,
-				displayOrder: 0,
-				highlighted: false,
-				prices: { monthly: null, annual: null }
-			},
-			{
-				id: 'go',
-				label: 'Go',
-				monthlyUsageDollars: 2.5,
-				description: null,
-				features: [],
-				storageBytes: 1.5 * 1024 ** 4,
-				displayOrder: 1,
-				highlighted: true,
-				prices: { monthly: usdPrice(500), annual: usdPrice(5000) }
-			},
-			{
-				id: 'ultra',
-				label: 'Ultra',
-				monthlyUsageDollars: 300,
-				description: null,
-				features: ['Frontier models', 'Priority support'],
-				storageBytes: null,
-				displayOrder: 2,
-				highlighted: false,
-				prices: { monthly: null, annual: null }
-			}
-		],
-		creditPacks: []
+	const freePlan = {
+		id: 'free',
+		label: 'Free',
+		monthlyUsageDollars: 0,
+		description: null,
+		features: [' 1 GB of file storage ', '1 GB of attachment storage', 'Profile storage'],
+		storageBytes: 1024 ** 3,
+		displayOrder: 0,
+		highlighted: false,
+		prices: { monthly: null, annual: null }
 	};
-
-	const cards = buildPlanCards(catalog);
+	const goPlan = {
+		id: 'go',
+		label: 'Go',
+		monthlyUsageDollars: 2.5,
+		description: null,
+		features: [],
+		storageBytes: 1.5 * 1024 ** 4,
+		displayOrder: 1,
+		highlighted: true,
+		prices: { monthly: usdPrice(500), annual: usdPrice(5000) }
+	};
+	const cards = buildPlanCards({
+		creditPacks: [],
+		plans: [freePlan, goPlan, { ...goPlan, id: 'ultra', label: 'Ultra' }]
+	});
 
 	expect(cards.map((card) => card.id)).toEqual(['free', 'go']);
 	const [free, go] = cards;
 	expect(free.prices).toEqual({ monthly: '$0', annual: '$0' });
 	expect(free.features.filter((label) => label.includes('storage'))).toEqual([
 		'1 GB of attachment storage',
+		'1 GB of file storage',
 		'Profile storage'
 	]);
 	expect(go).toMatchObject({
@@ -78,18 +65,18 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 	expect(go.features).toContain('$2.50 of AI usage each month');
 	expect(go.features).toContain('1.5 TB of attachment storage');
 
-	const [limited, unlimited] = buildPlanCards({
-		...catalog,
+	const [zero, unlimited] = buildPlanCards({
+		creditPacks: [],
 		plans: [
-			{ ...catalog.plans[0], storageBytes: 0, features: [] },
-			{ ...catalog.plans[1], storageBytes: null }
+			{ ...freePlan, storageBytes: 0, features: [] },
+			{ ...goPlan, storageBytes: null }
 		]
 	});
 
-	expect(limited.features).toContain('0 bytes of attachment storage');
+	expect(zero.features).toContain('0 bytes of attachment storage');
 	expect(unlimited.features).toContain('Unlimited attachment storage');
 
-	const missingFree = { ...catalog, plans: catalog.plans.slice(1) };
+	const missingFree = { creditPacks: [], plans: [goPlan] };
 	expect(planLineup(missingFree)).toBeNull();
 	expect(buildPlanCards(missingFree)[1].prices).toEqual({ monthly: null, annual: null });
 });
