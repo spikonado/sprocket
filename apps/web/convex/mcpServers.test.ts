@@ -250,10 +250,29 @@ describe('remote MCP servers', () => {
 				['calendar.calendarlist.readonly', 'calendar.events'],
 				'https://api.example.com'
 			],
+			[
+				'built-in:google-chat',
+				[
+					'chat.spaces',
+					'chat.memberships',
+					'chat.messages.readonly',
+					'chat.messages.create',
+					'chat.messages.reactions.create',
+					'chat.users.readstate',
+					'chat.users.spacesettings'
+				],
+				undefined
+			],
+			[
+				'built-in:google-contacts',
+				['contacts.readonly', 'directory.readonly', 'userinfo.profile'],
+				undefined
+			],
 			['built-in:google-docs', ['documents'], undefined],
 			['built-in:google-drive', ['drive'], undefined],
 			['built-in:google-sheets', ['spreadsheets'], undefined],
-			['built-in:google-slides', ['presentations'], undefined]
+			['built-in:google-slides', ['presentations'], undefined],
+			['built-in:google-tasks', ['tasks'], undefined]
 		] as const)(
 			'reinstalls and refreshes %s without discovery or sharing grants',
 			async (integrationId, scopes, origin) => {
@@ -274,7 +293,8 @@ describe('remote MCP servers', () => {
 				const t = initConvexTest();
 				const asUser = t.withIdentity({ subject: USER });
 				const service = integrationId.replace(/^built-in:(google-)?/, '');
-				const endpoint = `https://${service}mcp.googleapis.com/mcp/v1`;
+				const host = service === 'contacts' ? 'people' : `${service}mcp`;
+				const endpoint = `https://${host}.googleapis.com/mcp/v1`;
 				await seedServer(t, integrationId, 'connected', `${endpoint}self`);
 				await expect(startOAuth(t, integrationId)).rejects.toThrow('Uninstall and reinstall');
 				await asUser.action(api.mcpServers.remove, { integrationId });

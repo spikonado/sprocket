@@ -66,7 +66,7 @@ const clientRequiredError = z.object({
 
 type Step =
 	| { step: 'idle' }
-	| { step: 'googlePrivacy' }
+	| { step: 'googlePrivacy'; readOnly: boolean }
 	| { step: 'installing' }
 	| { step: 'uninstalling' }
 	| { step: 'authorizing'; url: string }
@@ -292,9 +292,10 @@ export function useIntegrationSetup({
 	async function install(options: { client?: OAuthClient; googleConfirmed?: boolean } = {}) {
 		if (setups.running.has(key)) return;
 		const endpoint = remoteMcpIntegration(integrationId)?.url;
+		const people = endpoint === 'https://people.googleapis.com/mcp/v1';
 
-		if (endpoint?.endsWith('mcp.googleapis.com/mcp/v1') && !options.googleConfirmed) {
-			update({ step: { step: 'googlePrivacy' }, error: null });
+		if ((people || endpoint?.endsWith('mcp.googleapis.com/mcp/v1')) && !options.googleConfirmed) {
+			update({ step: { step: 'googlePrivacy', readOnly: people }, error: null });
 
 			return;
 		}
@@ -427,15 +428,18 @@ export function IntegrationSetupAction({
 		return (
 			<div className="bg-hover-fill/60 max-w-80 space-y-2 rounded-lg p-3 text-left text-[13px]">
 				<p>
-					To carry out your requests, Sprocket can read and change {setup.target.name} data with
-					your permission and send relevant data to your selected AI provider.
+					With your permission, Sprocket can{' '}
+					{step.readOnly
+						? 'read your Google contacts, profile, and Workspace directory'
+						: `read and change ${setup.target.name} data`}{' '}
+					and send relevant data to your selected AI provider to carry out your requests.
 				</p>
 				<p>
 					Google data may appear in synced and local thread history. Disconnecting does not delete
 					that history.
 				</p>
-				<ExternalTextLink href="https://usesprocket.dev/docs/account/data-and-privacy">
-					Data and privacy
+				<ExternalTextLink href="https://usesprocket.dev/privacy#google-workspace">
+					Google Workspace privacy policy
 				</ExternalTextLink>
 				<div className="flex flex-wrap items-center gap-3">
 					<button

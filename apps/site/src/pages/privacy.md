@@ -37,6 +37,26 @@ When you connect an integration, we store settings such as its address, connecti
 
 If you ask Sprocket to shop for you, the store can receive order details, including contact and shipping information. Agentcard stores the cards you save for agent purchases and handles payment with the store's processor. Sprocket doesn't receive the full card number through that flow. We keep purchase details such as the merchant, amount, currency, authorization status, order number and tracking link so you can follow the purchase.
 
+## Google Workspace
+
+> If you ask the agent to summarize an email, an AI provider can receive the message. Disconnecting Gmail won't erase the message or summary from your thread.
+
+When you connect an integration, Google shows you the permissions Sprocket requests. The agent uses the access you grant to carry out tasks under your Google account:
+
+- **Gmail:** Search and read mail, draft and send messages, and manage threads, labels and filters.
+- **Google Calendar:** List calendars, check availability, read and change events and respond to invitations.
+- **Google Drive:** Search, read, create, edit, share and trash files across My Drive and shared drives. Access isn't limited to files you select in Sprocket.
+- **Google Docs, Google Sheets and Google Slides:** Read and edit documents, spreadsheet values and formulas, and presentations.
+- **Google Contacts:** Look up names, email addresses and phone numbers in your contacts and Workspace directory and read your Google profile. This integration is read-only.
+- **Google Chat:** Read and send messages, add reactions, manage spaces and members, and change read status and notification settings.
+- **Google Tasks:** Read and organize task lists, create and move tasks, mark them complete or delete them.
+
+We store Google access and refresh tokens in WorkOS Vault so Sprocket can stay connected between runs. Sprocket on your computer uses an access token to send searches, edits and other tool inputs to Google. Recipients and collaborators can see what the agent sends or shares with them.
+
+Tool inputs, results, approval requests and summaries can put Google data in your local and cloud thread history. To answer your questions and continue the task, we can send that context to [AI providers](#what-ai-providers-receive), including another enabled provider on a retry. Google's [Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) sets limits on how apps can use and share this data, including for AI training.
+
+Disabling an integration leaves its credentials in place. Uninstall it in Sprocket to remove them. To revoke Sprocket's access at Google, visit [your Google Account connections](https://myaccount.google.com/connections). Neither uninstalling nor revoking access deletes existing threads, removes downloaded files or undoes changes in Google. See [Retention and deletion](#retention-and-deletion) for thread cleanup and deletion options.
+
 ## Accounts, devices and billing
 
 > We use account, device and payment information to sign you in, find your machines, track usage and help with billing.

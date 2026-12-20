@@ -1,0 +1,8 @@
+{
+	"id": "google-contacts",
+	"name": "Google Contacts",
+	"preview": true,
+	"description": "Search contacts and your Workspace directory, and read your Google profile.",
+	"keywords": ["google workspace", "people api", "email addresses", "phone numbers"],
+	"components": [{ "type": "mcp", "url": "https://people.googleapis.com/mcp/v1", "oauth": true }]
+}

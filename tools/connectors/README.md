@@ -35,6 +35,9 @@ In Google Auth Platform → Data Access, add these scopes (prefix each with `htt
 
 - [Gmail](https://developers.google.com/workspace/gmail/api/reference/mcp): `gmail.modify` covers forwarding and other mail operations. `gmail.settings.filters` adds filter creation.
 - [Calendar](https://developers.google.com/workspace/calendar/api/v3/reference/mcp): `calendar.calendarlist.readonly` lists calendars. `calendar.events` covers event reads, writes, and availability.
+- [Contacts (People API)](https://developers.google.com/people/api/mcp): `contacts.readonly` searches contacts, `userinfo.profile` reads the user's profile, and `directory.readonly` searches a Workspace directory (not available to personal accounts). People uses `people.googleapis.com/mcp/v1` without approval forms.
+- [Chat](https://developers.google.com/workspace/chat/api/guides/configure-mcp-server): `chat.spaces` covers conversation search and creation including `historyOn`. `chat.memberships` covers member filters and membership changes. `chat.messages.readonly`, `chat.messages.create`, and `chat.messages.reactions.create` allow reading, sending, and reacting without editing or deleting messages. `chat.users.readstate` and `chat.users.spacesettings` cover read status and notifications.
+- [Tasks](https://developers.google.com/workspace/tasks/reference/mcp): `tasks` covers reads and changes to tasks and task lists.
 - [Drive](https://developers.google.com/workspace/drive/api/reference/mcp): `drive` covers search, shared-drive discovery, and changes to existing files within the user's permissions.
 - [Docs](https://developers.google.com/workspace/docs/api/reference/mcp): `documents` reads and updates documents.
 - [Sheets](https://developers.google.com/workspace/sheets/api/reference/mcp): `spreadsheets` reads and updates spreadsheets, including formulas and formatting.

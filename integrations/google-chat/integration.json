@@ -1,0 +1,8 @@
+{
+	"id": "google-chat",
+	"name": "Google Chat",
+	"preview": true,
+	"description": "Search conversations, send messages, and manage spaces and members.",
+	"keywords": ["google workspace", "direct messages", "reactions", "read state", "notifications"],
+	"components": [{ "type": "mcp", "url": "https://chatmcp.googleapis.com/mcp/v1", "oauth": true }]
+}

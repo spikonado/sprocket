@@ -362,6 +362,33 @@ const googleWorkspaceServers = new Map([
 		}
 	],
 	[
+		'built-in:google-chat',
+		{
+			url: 'https://chatmcp.googleapis.com/mcp/v1',
+			scopes: [
+				// create_conversation with historyOn requires more than chat.spaces.create.
+				'https://www.googleapis.com/auth/chat.spaces',
+				'https://www.googleapis.com/auth/chat.memberships',
+				'https://www.googleapis.com/auth/chat.messages.readonly',
+				'https://www.googleapis.com/auth/chat.messages.create',
+				'https://www.googleapis.com/auth/chat.messages.reactions.create',
+				'https://www.googleapis.com/auth/chat.users.readstate',
+				'https://www.googleapis.com/auth/chat.users.spacesettings'
+			]
+		}
+	],
+	[
+		'built-in:google-contacts',
+		{
+			url: 'https://people.googleapis.com/mcp/v1',
+			scopes: [
+				'https://www.googleapis.com/auth/contacts.readonly',
+				'https://www.googleapis.com/auth/directory.readonly',
+				'https://www.googleapis.com/auth/userinfo.profile'
+			]
+		}
+	],
+	[
 		'built-in:google-docs',
 		{
 			url: 'https://docsmcp.googleapis.com/mcp/v1',
@@ -387,6 +414,13 @@ const googleWorkspaceServers = new Map([
 		{
 			url: 'https://slidesmcp.googleapis.com/mcp/v1',
 			scopes: ['https://www.googleapis.com/auth/presentations']
+		}
+	],
+	[
+		'built-in:google-tasks',
+		{
+			url: 'https://tasksmcp.googleapis.com/mcp/v1',
+			scopes: ['https://www.googleapis.com/auth/tasks']
 		}
 	]
 ]);
