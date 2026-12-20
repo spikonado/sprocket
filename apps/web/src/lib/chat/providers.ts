@@ -1,7 +1,7 @@
 import type { CompletionProvider } from '@convex/lib/validators';
 
 export const completionProviderLabels: Record<CompletionProvider, string> = {
-	spikonado: 'Spikonado',
+	spikonado: 'Sprocket',
 	openai: 'OpenAI API',
 	chatgpt: 'ChatGPT Subscription',
 	grok: 'Grok Subscription',

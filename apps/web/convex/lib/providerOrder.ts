@@ -60,7 +60,7 @@ export function assertValidProviderOrder(order: readonly ProviderOrderEntry[]) {
 		!order.some((entry) => entry.enabled)
 	) {
 		throw new Error(
-			'Provider order must list each provider once, include Spikonado, and have at least one enabled.'
+			'Provider order must list each provider once, include Sprocket, and have at least one enabled.'
 		);
 	}
 }

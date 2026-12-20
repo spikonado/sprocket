@@ -47,30 +47,33 @@ describe('formatRunError', () => {
 		expect(formatted.message).not.toContain('req_123');
 	});
 
-	it('parses multi-provider failure breakdowns into structured provider entries', () => {
-		const formatted = formatRunError(
-			'Every provider failed.\nSpikonado: We are currently at capacity, please try again later.\nOpenAI API: Incorrect API key provided.\nAnthropic API: Your credit balance is too low.'
-		);
+	it.each(['Sprocket', 'Spikonado'])(
+		'parses multi-provider failures with the %s label',
+		(label) => {
+			const formatted = formatRunError(
+				`Every provider failed.\n${label}: We are currently at capacity, please try again later.\nOpenAI API: Incorrect API key provided.\nAnthropic API: Your credit balance is too low.`
+			);
 
-		expect(formatted.category).toBe('all_providers_failed');
-		expect(formatted.entries).toEqual([
-			{
-				provider: 'spikonado',
-				label: 'Spikonado',
-				message: 'We are currently at capacity, please try again later.'
-			},
-			{
-				provider: 'openai',
-				label: 'OpenAI API',
-				message: 'Incorrect API key provided.'
-			},
-			{
-				provider: 'anthropic',
-				label: 'Anthropic API',
-				message: 'Your credit balance is too low.'
-			}
-		]);
-	});
+			expect(formatted.category).toBe('all_providers_failed');
+			expect(formatted.entries).toEqual([
+				{
+					provider: 'spikonado',
+					label: 'Sprocket',
+					message: 'We are currently at capacity, please try again later.'
+				},
+				{
+					provider: 'openai',
+					label: 'OpenAI API',
+					message: 'Incorrect API key provided.'
+				},
+				{
+					provider: 'anthropic',
+					label: 'Anthropic API',
+					message: 'Your credit balance is too low.'
+				}
+			]);
+		}
+	);
 });
 
 describe('parseMessageSegments', () => {
