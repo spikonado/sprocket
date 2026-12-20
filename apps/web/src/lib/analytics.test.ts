@@ -38,7 +38,7 @@ it('separates account sessions and keeps super properties through account change
 	authState.update((state) => ({ ...state, user: { ...nextUser, firstName: ' ' } }));
 	unsubscribe();
 
-	expect(firstNames).toEqual(['Mary Jane', null]);
+	expect(firstNames).toEqual(['Mary', null]);
 	expect(identified).toEqual([nextUser.id]);
 	expect(posthog.get_session_id()).not.toBe(firstSession);
 	expect(posthog.get_property('site')).toBe('sprocket_app');

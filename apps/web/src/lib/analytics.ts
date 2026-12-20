@@ -61,7 +61,10 @@ function syncAnalyticsUser(config: RuntimeConfig): void {
 	}
 
 	if (user) {
-		posthog.identify(user.id, { email: user.email, first_name: user.firstName?.trim() || null });
+		posthog.identify(user.id, {
+			email: user.email,
+			first_name: user.firstName?.trim().split(/\s+/, 1)[0] || null
+		});
 	}
 }
 
