@@ -4,6 +4,7 @@ import Footer from '@/components/footer.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 
 type Props = MarkdownLayoutProps<{ title: string; description: string; updated: string }>;
+
 const { frontmatter, headings } = Astro.props;
 const { title, description, updated } = frontmatter;
 ---
