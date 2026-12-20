@@ -59,9 +59,24 @@ const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function useSectionMoves(sections: InboxSectionData[]) {
+// Match rootThreadsPage's index order. Search results use relevance instead.
+function precedes(row: Doc<'threadRecords'>, end: Doc<'threadRecords'>) {
+	const a = storedInbox(row);
+	const b = storedInbox(end);
+	const activity = row.lastMessageAt - end.lastMessageAt || row._creationTime - end._creationTime;
+
+	if (a.state === 'snoozed' && b.state === 'snoozed') return (a.wakeAt - b.wakeAt || activity) < 0;
+
+	if (a.state === 'settled' && b.state === 'settled') {
+		return (a.settledAt - b.settledAt || activity) > 0;
+	}
+
+	return activity > 0;
+}
+
+function useSectionMoves(sections: InboxSectionData[], searching: boolean) {
 	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
-	const partial = useRef(new Set<InboxState>());
+	const partial = useRef(new Map<InboxState, Doc<'threadRecords'>>());
 	const list = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
@@ -69,21 +84,26 @@ function useSectionMoves(sections: InboxSectionData[]) {
 		const arrivals = new Set<HTMLElement>();
 
 		for (const { state, rows, loading, canLoadMore } of sections) {
-			// On partial pages, unseen rows after the last retained thread can be backfill or pagination.
-			const pageEnd = partial.current.has(state)
-				? rows.findLastIndex((row) => previous.current.get(row._id) === state) + 1
-				: rows.length;
+			const end = partial.current.get(state);
+			const last = rows.at(-1);
+
+			const retained =
+				searching && end
+					? rows.findLastIndex((row) => previous.current.get(row._id) === state)
+					: -1;
 
 			let receivedThread = false;
 
-			if (loading || canLoadMore) partial.current.add(state);
+			if (last && (loading || canLoadMore)) partial.current.set(state, last);
 			else partial.current.delete(state);
 
 			for (const [index, row] of rows.entries()) {
 				next.set(row._id, state);
 				const from = previous.current.get(row._id);
 
-				if (from === state || (!from && index >= pageEnd)) continue;
+				if (from === state) continue;
+
+				if (!from && end && (searching ? index > retained : !precedes(row, end))) continue;
 				receivedThread = true;
 
 				if (!from) continue;
@@ -119,7 +139,7 @@ function useSectionMoves(sections: InboxSectionData[]) {
 				{ duration: 380, easing: 'ease-out' }
 			);
 		}
-	}, [sections]);
+	}, [sections, searching]);
 
 	return list;
 }
@@ -376,7 +396,7 @@ export default function InboxSidebar({
 	const sectionOpen = (state: InboxState) => inboxSectionOpen(openSections, state);
 	const rows = sections.filter((section) => sectionOpen(section.state)).flatMap((s) => s.rows);
 
-	const list = useSectionMoves(sections);
+	const list = useSectionMoves(sections, !!search.trim());
 	const toggleSection = useSectionToggle(list, openSections, onOpenSectionsChange);
 
 	const visibleSections = sections.filter(

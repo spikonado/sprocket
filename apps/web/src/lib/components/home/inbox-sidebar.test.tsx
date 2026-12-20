@@ -263,7 +263,13 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 	localStorage.setItem('sprocket.inbox.settled-open', 'true');
 	vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
 	const first = thread();
-	const older = { ...thread(), _id: fixtureId<'threadRecords'>('older') };
+
+	const older = {
+		...first,
+		_id: fixtureId<'threadRecords'>('older'),
+		lastMessageAt: first.lastMessageAt - 1
+	};
+
 	const saved = { ...thread(true), _id: fixtureId<'threadRecords'>('saved') };
 	const newest = { ...thread(), _id: fixtureId<'threadRecords'>('newest') };
 	const initial = props([first, saved]);
@@ -287,7 +293,13 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 
 	unsettled.scrollTop = 60;
 	const archived = { ...newest, archivedAt: Date.now() };
-	const backfill = { ...thread(), _id: fixtureId<'threadRecords'>('backfill') };
+
+	const backfill = {
+		...older,
+		_id: fixtureId<'threadRecords'>('backfill'),
+		lastMessageAt: older.lastMessageAt - 1
+	};
+
 	view.rerender(<Harness {...props([archived, older, first, backfill, saved])} />);
 	expect(unsettled.scrollTop).toBe(60);
 	expect(settled.scrollTop).toBe(0);
@@ -304,10 +316,12 @@ it('scrolls Snoozed when a previously unseen thread arrives after the first wake
 
 	const first = snoozed('first', 1000);
 	const last = snoozed('last', 3000);
-	const view = renderView(<Harness {...props([first, last])} />);
+	const preview = props([first, last]);
+	preview.sections.find((section) => section.state === 'snoozed')!.canLoadMore = true;
+	const view = renderView(<Harness {...preview} />);
 	const list = document.querySelector('#inbox-snoozed-threads')!;
 	list.scrollTop = 80;
-	view.rerender(<Harness {...props([first, snoozed('middle', 2000), last])} />);
+	view.rerender(<Harness {...props([first, snoozed('middle', 2000)])} />);
 	expect(list.scrollTop).toBe(0);
 });
 
