@@ -1755,9 +1755,7 @@ it('launches the continuation prompt after an agent question is answered', async
 	fireEvent.click(await screen.findByText('Fix the robot'));
 	expect(await screen.findByText('Which board should I target?')).toBeTruthy();
 
-	fireEvent.change(screen.getByPlaceholderText('Add detail, or type a custom answer'), {
-		target: { value: 'Use board A' }
-	});
+	fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Use board A' } });
 	fireEvent.click(screen.getByRole('button', { name: 'Option A' }));
 	await act(async () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
