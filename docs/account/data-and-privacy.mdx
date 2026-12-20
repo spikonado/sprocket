@@ -1,9 +1,29 @@
 ---
 title: Data storage and privacy
-description: Local and cloud storage, model provider access, secret redaction, and data deletion in Sprocket.
+description: How Sprocket handles project and Google Workspace data, what model providers receive, and how to revoke access or delete data.
 ---
 
 Sprocket's agent reads and edits project files on your computer. Sprocket syncs thread content, artifacts, and attachments to the cloud. Model providers also receive the context sent with model requests, which can include file contents and tool output.
+
+See also [Spikonado's privacy policy](https://spikonado.com/privacy).
+
+## Google Workspace data
+
+The [Google Workspace integrations](/use/integrations#google-workspace-preview) are in preview. Here's what happens if you connect one and ask the agent to use it:
+
+1. **You authorize access on Google.** Sprocket's backend exchanges Google's authorization code for an access token and, when issued, a refresh token. It stores these in WorkOS Vault so it can renew access without asking you to sign in for each task.
+2. **The agent calls Google's tools.** The computer running the agent gets an access token from Sprocket and sends the request to Google's Model Context Protocol (MCP) server. For example, if you ask for a summary of a Gmail thread, Google receives the search terms or thread ID and can return senders, recipients, subjects, and message bodies.
+3. **The agent uses the result.** The model provider processing the task can receive the returned messages as context to write the summary. Tool results and replies can also become part of the local transcript and sync to Sprocket's cloud. The same applies to calendar details, file names, document text, spreadsheet cells, and slide content.
+
+Actions can share data with other people. For example, sending mail delivers it to recipients, inviting guests shares event details, and sharing a Drive file can give others access to its contents.
+
+### Stop access or delete copies
+
+- **Remove the connection from Sprocket.** In **Settings → Integrations**, choose **Uninstall** for each Workspace connection you want to remove. This deletes its saved credentials from Sprocket. Turning the integration off leaves them in place.
+- **Revoke Sprocket's access at Google.** Open [Google Account connections](https://myaccount.google.com/connections), select Sprocket, and remove its access. Uninstalling in Sprocket doesn't revoke the grant at Google.
+- **Delete saved content separately.** Neither action erases earlier tool results or replies. [Delete the relevant threads and artifacts](#deleting-data) and remove any separate files you saved. The cloud thread retention period runs from thread activity, not from disconnection. It doesn't set a retention period for model providers or files on your computer.
+
+Deleting a Sprocket thread doesn't undo changes in Google Workspace or recall sent mail. Manage calendar events, files, and sharing permissions in Google.
 
 ## Encryption
 

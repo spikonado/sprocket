@@ -25,6 +25,7 @@ These are examples from the built-in catalog. Search in the app for the full lis
 | Design hardware and 3D models          | KiCad, SolidCraft, Blender                              |
 | Build games                            | Godot                                                   |
 | Build and deploy apps                  | Convex, Vercel, Netlify, Railway, Fly.io, DigitalOcean  |
+| Deploy services and inspect logs       | Google Cloud                                            |
 | Work with databases and authentication | Supabase, Neon, PlanetScale, Clerk, WorkOS              |
 | Review code and manage work            | GitHub, GitLab, Linear, Atlassian, Notion               |
 | Investigate errors and usage           | Sentry, Datadog, PostHog, New Relic, Amplitude, Statsig |
@@ -37,12 +38,32 @@ These are examples from the built-in catalog. Search in the app for the full lis
 
 For hardware examples, see [Hardware development](/use/hardware).
 
+## Google Workspace preview
+
+These connections are available only in preview builds with Workspace enabled. The Google Cloud integration uses the local `gcloud` CLI and is separate from Workspace.
+
+If the preview is available to you, choose a service in **Settings → Integrations** and review the permissions on Google's consent screen. Each service requests its own permissions. They can allow changes as well as reads.
+
+| Service         | What the agent can do with your permission                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Gmail           | Search and read messages, draft and send mail, and manage labels and filters.                                                            |
+| Google Calendar | List calendars, check availability, read and edit events, and respond to invitations.                                                    |
+| Google Drive    | Search, read, edit, and share files Sprocket created or that you explicitly authorized for the app. Pasting a link doesn't grant access. |
+| Google Docs     | Read, edit, and format documents.                                                                                                        |
+| Google Sheets   | Read and update cells, append rows, and change formulas.                                                                                 |
+| Google Slides   | Read and edit presentations and preview individual slides.                                                                               |
+
+The file limit for Drive doesn't apply to the separate Docs, Sheets, and Slides connections. Each requests access to all files of its type that your account can access, subject to your permissions.
+
+Google may ask you to approve an action in Sprocket. Check the recipients, files, and whether your choice applies once or to future requests. See [how Sprocket handles Google Workspace data](/account/data-and-privacy#google-workspace-data), including how to revoke access and delete saved results.
+
 ## Enable, update, or remove
 
 The enable switch applies across your account. Installation applies to the current computer. Turning an integration off hides its tools and skills from the agent, but doesn't block shell commands or access to your files.
 
 - Use the main app's **Update available** button to update Sprocket and installed integrations.
-- **Uninstall** removes software and configuration Sprocket installed on this computer. It keeps your sign-in and enable setting.
+- For local tools, **Uninstall** removes software and configuration Sprocket installed on this computer. It keeps your sign-in and enable setting.
+- For remote MCP connections, **Uninstall** removes the connection and its saved credentials from your Sprocket account. It doesn't delete past conversations.
 - **Sign out** removes a login. Disconnect remote services separately when needed.
 - If installation or an update fails, retry with **Install**. A failed update can remove the previous installation.
 
