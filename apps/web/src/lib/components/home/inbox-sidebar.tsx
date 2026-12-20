@@ -61,22 +61,29 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 function useSectionMoves(sections: InboxSectionData[]) {
 	const previous = useRef(new Map<Id<'threadRecords'>, InboxState>());
+	const pageEnds = useRef(new Map<InboxState, number>());
 	const list = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
 		const next = new Map<Id<'threadRecords'>, InboxState>();
 		const arrivals = new Set<HTMLElement>();
 
-		for (const { state, rows } of sections) {
-			// Pagination appends unseen rows, while new threads enter at the top.
-			let receivedThread = rows.length > 0 && !previous.current.has(rows[0]._id);
+		for (const { state, rows, loading, canLoadMore } of sections) {
+			// Snoozed sorts by wake time. Only an incomplete page can append unseen older rows.
+			const pageEnd = pageEnds.current.get(state) ?? Infinity;
+			let receivedThread = false;
 
-			for (const row of rows) {
+			if (loading || canLoadMore) pageEnds.current.set(state, rows.length);
+			else pageEnds.current.delete(state);
+
+			for (const [index, row] of rows.entries()) {
 				next.set(row._id, state);
 				const from = previous.current.get(row._id);
 
-				if (!from || from === state) continue;
+				if (from === state || (!from && index >= pageEnd)) continue;
 				receivedThread = true;
+
+				if (!from) continue;
 
 				const target =
 					list.current?.querySelector<HTMLElement>(`[data-inbox-thread="${row._id}"]`) ??

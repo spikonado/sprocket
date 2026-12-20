@@ -266,7 +266,9 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 	const older = { ...thread(), _id: fixtureId<'threadRecords'>('older') };
 	const saved = { ...thread(true), _id: fixtureId<'threadRecords'>('saved') };
 	const newest = { ...thread(), _id: fixtureId<'threadRecords'>('newest') };
-	const view = renderView(<Harness {...props([first, saved])} />);
+	const initial = props([first, saved]);
+	initial.sections.find((section) => section.state === 'unsettled')!.canLoadMore = true;
+	const view = renderView(<Harness {...initial} />);
 	const unsettled = document.querySelector('#inbox-unsettled-threads')!;
 	const settled = document.querySelector('#inbox-settled-threads')!;
 	unsettled.scrollTop = 80;
@@ -286,6 +288,24 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 	view.rerender(<Harness {...props([archived, older, first, saved])} />);
 	expect(unsettled.scrollTop).toBe(60);
 	expect(settled.scrollTop).toBe(0);
+});
+
+it('scrolls Snoozed when a previously unseen thread arrives after the first wake time', () => {
+	localStorage.setItem('sprocket.inbox.snoozed-open', 'true');
+
+	const snoozed = (id: string, wakeAt: number) => ({
+		...thread(),
+		_id: fixtureId<'threadRecords'>(id),
+		inbox: { state: 'snoozed' as const, wakeAt }
+	});
+
+	const first = snoozed('first', 1000);
+	const last = snoozed('last', 3000);
+	const view = renderView(<Harness {...props([first, last])} />);
+	const list = document.querySelector('#inbox-snoozed-threads')!;
+	list.scrollTop = 80;
+	view.rerender(<Harness {...props([first, snoozed('middle', 2000), last])} />);
+	expect(list.scrollTop).toBe(0);
 });
 
 it('starts a new thread with Alt+N', async () => {
