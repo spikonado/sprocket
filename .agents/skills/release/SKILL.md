@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Release
 
-For a fix email review after publication, go straight to [Fix emails](fix-emails.md) with the requested tag and its preceding stable tag.
+For a published release, go straight to [Fix emails](fix-emails.md) to preview the audience, prepare a draft or verify a human launch. Use the requested tag and its preceding stable tag.
 
 For a new release, find the previous stable version with `gh release list --exclude-pre-releases --exclude-drafts -L 1` before editing files.
 
