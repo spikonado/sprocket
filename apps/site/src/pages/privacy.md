@@ -5,11 +5,15 @@ updated: December 20, 2026
 description: How Sprocket handles your project data, account information, cookies and analytics, and what you can control.
 ---
 
-This policy explains how Spikonado handles information across the Sprocket website, desktop app, web app, command-line tools and hosted services. You can reach us at [privacy@spikonado.com](mailto:privacy@spikonado.com).
+> Your soldering iron stays on your desk. Your conversation about why it won't heat up can travel to our servers and AI providers, even with your own API key.
+
+Spikonado is the name we work under to build and run Sprocket. This policy explains how we handle information across the Sprocket website, desktop app, web app, command-line tools and hosted services. You can reach us at [privacy@usesprocket.dev](mailto:privacy@usesprocket.dev).
 
 Sprocket runs tools on your computer, syncs conversations and attachments to the cloud, and sends context to AI providers. This also applies when you use your own API key or subscription.
 
 ## What happens when you give Sprocket a task
+
+> A build log can include your name, file paths and private code. Tools run locally, but we sync conversations, tool results, attachments and artifacts to the cloud.
 
 The agent can read and edit project files, run commands, use a browser, take screenshots and work with connected accounts. What it can access depends on the tools, permissions and signed-in sessions available on your machine. For example, asking it to debug a build can bring source code, file paths and terminal output into the conversation.
 
@@ -17,19 +21,25 @@ Sprocket keeps local copies of thread data, attachments and command logs. We syn
 
 ## What AI providers receive
 
+> Models get context like code, images and earlier messages. A retry can send it to another enabled provider. Check **Settings → Providers** and each provider's training and retention policies.
+
 To generate answers, plan actions, summarize conversations and create thread titles, Sprocket sends relevant context to AI services. A request can include your instructions, earlier messages, images, file contents and tool results. The response can become part of the next request.
 
-You can use AI included with Sprocket through Spikonado or connect your own provider accounts. If a request fails or you run out of usage, Sprocket can retry with another enabled provider that supports the same model. That provider can receive the conversation too. Review the order in **Settings → Providers** and turn off providers you don't want to use for runs.
+You can use the Sprocket provider or connect your own provider accounts. If a request fails or you run out of usage, Sprocket can retry with another enabled provider that supports the same model. That provider can receive the conversation too. Review the order in **Settings → Providers** and turn off providers you don't want to use for runs.
 
 How a provider keeps requests or uses them for model training can depend on the service, account and agreement in effect. Check the terms for the account you connect. For questions about a model offered through Sprocket, contact us before sending sensitive information.
 
 ## Connected services and purchases
+
+> Integrations can read and post under your account. If you order parts, the seller gets order details, Agentcard handles your saved card and we keep a purchase record.
 
 When you connect an integration, we store settings such as its address, connection status and tool permissions. A tool can send information to the service and bring results back into your thread. For example, an agent can read a private issue and post a reply under your account. The service's sharing settings determine who can see that reply.
 
 If you ask Sprocket to shop for you, the store can receive order details, including contact and shipping information. Agentcard stores the cards you save for agent purchases and handles payment with the store's processor. Sprocket doesn't receive the full card number through that flow. We keep purchase details such as the merchant, amount, currency, authorization status, order number and tracking link so you can follow the purchase.
 
 ## Accounts, devices and billing
+
+> We use account, device and payment information to sign you in, find your machines, track usage and help with billing.
 
 - **Sign-in.** We use WorkOS to sign you in. We use your email address, account identifiers and session information to recognize you and control access to your account.
 - **Connected computers.** We use a machine ID, computer name, hostname, operating system, processor architecture, app version, last connection time and active run information to show which machines are available and route work to them.
@@ -38,6 +48,8 @@ If you ask Sprocket to shop for you, the store can receive order details, includ
 
 ## Analytics and session replay
 
+> We use PostHog for analytics, error reports and session replay. We can link activity to your account. The app masks replay text and inputs, but error reports can still contain sensitive details.
+
 We use PostHog to understand how people find and use Sprocket, measure performance and diagnose errors. The website can report page addresses, referring pages, sections viewed, clicks, downloads, install commands copied and page load times. Requests to our services also expose technical details such as your IP address and browser information.
 
 The app reports events such as launches, updates, thread starts, model and provider choices, tool names, token counts, costs, run times and failures. Reports can include thread and run IDs, error messages and diagnostic details. When you sign in, we can associate activity with your user ID and email address.
@@ -45,6 +57,8 @@ The app reports events such as launches, updates, thread starts, model and provi
 PostHog session replay can reconstruct what appeared on a page and how you interacted with it. The app is configured to mask text and input values in replays. Don't assume the same masking applies to the marketing website, page addresses or error reports.
 
 ## Cookies and browser storage
+
+> Cookies and browser storage keep you signed in, remember preferences and help measure visits and installs. Clearing them won't delete your account.
 
 Cookies are small values your browser stores and sends back with matching requests. Local storage lets a site or app remember information on your device across visits. We use both.
 
@@ -57,11 +71,15 @@ You can block cookies or clear cookies and site data in your browser settings. T
 
 ## Who can receive information
 
+> Our providers and the services you connect can process information in other countries. We may also share information to comply with the law or protect people and systems.
+
 We share information with the providers described here to run Sprocket and with services you ask us to use. These companies may process information outside your country, where privacy laws may differ. We may also disclose information when required by law, to investigate abuse or to protect people and systems.
 
 Where a legal basis is required, we rely on our agreement with you to provide the service, legal obligations for records such as invoices, and our legitimate interests in securing and improving Sprocket where your rights don't override those interests. Where consent is required, you can withdraw it without affecting earlier processing.
 
 ## How we protect information
+
+> We encrypt cloud threads and attachments at rest and look for secrets before syncing messages. The filter can miss things and doesn't stop a key from reaching a model. Keep keys out of chat.
 
 Connections to our hosted services use TLS. Convex stores account data, threads and artifacts. Cloudflare R2 stores attachments. Both encrypt this data at rest. We use WorkOS Vault to encrypt saved provider API keys, Claude sign-in credentials and GitHub tokens. ChatGPT sign-in credentials are stored on your computer.
 
@@ -71,6 +89,8 @@ Use the credential settings rather than pasting keys into a conversation. If a k
 
 ## Retention and deletion
 
+> We check daily for inactive cloud threads to delete after 180 days, skipping active runs. Save your work separately. Deleting an artifact also deletes its linked local files.
+
 Each day we check for cloud threads that have been inactive for 180 days. We delete those threads and their subagent threads unless a run is still active anywhere in that group. This rule doesn't set a deletion deadline for account, billing, analytics or local data. We may retain records after account closure to meet tax and legal obligations, resolve disputes or investigate fraud.
 
 You can delete threads, artifacts and saved provider credentials yourself. Deleting an artifact also deletes its **linked local files**. Save a separate copy first if you want to keep one. Removing a saved credential from Sprocket doesn't revoke the key at its issuer.
@@ -79,7 +99,9 @@ Deleting a conversation doesn't undo actions the agent took, such as publishing 
 
 ## Your privacy choices and rights
 
-Email [privacy@spikonado.com](mailto:privacy@spikonado.com) to request account deletion, ask what information we hold, get a copy, correct an error or ask us to limit how we use your information. Tell us which account and data you mean. Don't send passwords or API keys.
+> [Email us](mailto:privacy@usesprocket.dev) to ask about your data, get a copy, correct it or request account deletion.
+
+Email [privacy@usesprocket.dev](mailto:privacy@usesprocket.dev) to request account deletion, ask what information we hold, get a copy, correct an error or ask us to limit how we use your information. Tell us which account and data you mean. Don't send passwords or API keys.
 
 Depending on where you live, you may also have the right to object to processing, transfer your data, withdraw consent where processing relies on it, or complain to your local data protection authority.
 

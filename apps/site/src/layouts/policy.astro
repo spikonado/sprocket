@@ -1,6 +1,7 @@
 ---
 import type { MarkdownLayoutProps } from 'astro';
 import Footer from '@/components/footer.astro';
+import PolicyIllustration from '@/components/policy-illustration.astro';
 import BaseLayout from '@/layouts/base-layout.astro';
 
 type Props = MarkdownLayoutProps<{ title: string; description: string; updated: string }>;
@@ -10,25 +11,70 @@ const { title, description, updated } = frontmatter;
 ---
 
 <BaseLayout title={`${title} | Sprocket`} {description}>
-	<main id="main" class="wrap-site grid max-w-5xl items-start gap-10 pt-28 pb-24 sm:pt-36 lg:grid-cols-[15rem_1fr] lg:gap-16">
-		<nav aria-label="On this page" class="sticky top-24 hidden text-sm lg:block">
-			<p class="mb-4 font-medium">On this page</p>
-			<ul class="space-y-3 text-muted-foreground">
-				{headings.map(({ slug, text }) => (
-					<li><a class="hover:text-accent-strong" href={`#${slug}`}>{text}</a></li>
-				))}
-			</ul>
-		</nav>
-		<article class="mx-auto max-w-[68ch] leading-7 wrap-anywhere">
-			<h1 class="text-5xl font-[550] tracking-[-0.05em] sm:text-6xl">{title}</h1>
-			<p class="mt-4 mb-8 text-sm text-muted-foreground">Last updated {updated}</p>
-			<slot />
-		</article>
+	<main id="main" class="wrap-site max-w-5xl pt-24 pb-24 sm:pt-32">
+		<header class="flex flex-col-reverse items-start justify-between border-b pb-8 sm:flex-row sm:items-center sm:pb-12">
+			<div>
+				<h1 class="text-5xl font-[550] tracking-[-0.05em] lg:text-7xl">{title}</h1>
+				<p class="mt-3 text-sm text-muted-foreground">Last updated {updated}</p>
+				<fieldset class="mt-6 flex w-fit rounded-full border bg-surface p-1 text-sm font-medium print:hidden">
+					<legend class="sr-only">Reading mode</legend>
+					<label><input type="radio" class="sr-only" name="mode" value="summary" checked />Just the gist</label>
+					<label><input type="radio" class="sr-only" name="mode" value="full" />Full text</label>
+				</fieldset>
+			</div>
+			<PolicyIllustration />
+		</header>
+		<div class="mt-10 grid items-start gap-10 lg:grid-cols-[15rem_1fr] lg:gap-16">
+			<nav aria-label="On this page" class="sticky top-24 hidden max-h-[75vh] overflow-y-auto text-sm lg:block print:hidden">
+				<p class="mb-4 font-medium">On this page</p>
+				<ul class="space-y-3 text-muted-foreground">
+					{headings.map(({ slug, text }) => (
+						<li><a class="hover:text-accent-strong" href={`#${slug}`}>{text}</a></li>
+					))}
+				</ul>
+			</nav>
+			<article class="mx-auto max-w-[68ch] leading-7 wrap-anywhere">
+				<aside class="mb-4 text-sm text-muted-foreground">This is a summary. The full text takes precedence.</aside>
+				<slot />
+				<a class="mt-8 inline-block text-sm print:hidden" href="#main">Back to the top</a>
+			</article>
+		</div>
 	</main>
 	<Footer />
 </BaseLayout>
 
 <style>
+	label {
+		cursor: pointer;
+		padding: 0.5rem 1.25rem;
+		border-radius: 2rem;
+	}
+	label:has(:checked) {
+		background: var(--foreground);
+		color: var(--surface);
+	}
+	label:has(:focus-visible) {
+		outline: 2px solid var(--accent-strong);
+		outline-offset: 3px;
+	}
+	/* Each Markdown section opens with a blockquote that summarizes the full text. */
+	article :global(blockquote), aside {
+		display: none;
+	}
+	@media screen {
+		main:has([value='summary']:checked) article > :global(:is(p, ul, ol)) {
+			display: none;
+		}
+		main:has([value='summary']:checked) article :global(blockquote),
+		main:has([value='summary']:checked) aside {
+			display: block;
+		}
+	}
+	article :global(blockquote:first-of-type) {
+		font-size: 1.375rem;
+		letter-spacing: -0.025em;
+		line-height: 1.45;
+	}
 	article :global(h2) {
 		margin-top: 2.5rem;
 		font-size: 1.5rem;

@@ -1,0 +1,42 @@
+<svg viewBox="0 0 360 212" aria-hidden="true" class="w-36 sm:w-64 lg:w-80" fill="none" stroke="#142940" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+	<ellipse cx="184" cy="188" rx="143" ry="10" stroke="none" fill="#cfdddf" />
+	<path d="M70 160Q15 133 34 105Q50 88 56 104T31 117Q16 111 12 93" />
+	<path d="M8 91l-3-10 12-4 4 11zM7 80l-2-6m9 4-2-6" fill="#ffac46" />
+	<rect x="61" y="149" width="136" height="39" rx="19" fill="#365475" />
+	<rect x="90" y="149" width="119" height="39" rx="19" fill="#142940" />
+	{[111,149,187].map(x => (
+		<g>
+			<circle cx={x} cy="169" r="14" fill="#b8e3f8" />
+			<circle cx={x} cy="169" r="4" fill="#365475" />
+		</g>
+	))}
+	<rect x="77" y="106" width="106" height="51" rx="12" fill="#55abe0" />
+	<path d="M102 119h79v27h-79z" fill="#c3eafa" />
+	<path d="M113 129v8m9-8v8m9-8v8" />
+	<g transform="rotate(9 137 96)">
+		<path d="M127 39l-6-23" />
+		<circle cx="120" cy="15" r="8" fill="#ffac46" />
+		<rect x="54" y="36" width="149" height="79" rx="21" fill="#55abe0" />
+		<rect x="84" y="36" width="131" height="79" rx="21" fill="#a4ddfb" />
+		<rect x="98" y="49" width="106" height="53" rx="15" fill="#142940" />
+		<path d="M137 71v12m43-12v12" stroke="#fff" stroke-width="10" />
+		<path d="M151 87q7 8 14 0" stroke="#fff" />
+		<rect x="49" y="59" width="23" height="34" rx="8" fill="#ffac46" />
+		<path d="M59 69v14" />
+	</g>
+	<path d="M247 65l8-19m7 23 18-15m-9 27 19-4" />
+	<path d="M162 144q20 50 67-13" stroke-width="17" />
+	<path d="M162 144q20 50 67-13" stroke="#70bce5" stroke-width="9" stroke-dasharray="4 6" />
+	<path d="M212 115l83-21q-16 30 15 74l-86 20q-29-39-12-73Z" fill="#fffdf6" />
+	<path d="M218 132q-17-8-19 5t19 6m68-21q17-12 20 0t-17 11" fill="#ffac46" />
+	<g transform="translate(253 142) rotate(-14)">
+		{Astro.url.pathname === '/privacy' ? (
+			<><path d="M-10-5v-7a10 10 0 0 1 20 0v7" /><rect x="-15" y="-5" width="30" height="23" rx="4" fill="#9cdcff" /><path d="M0 4v5" /></>
+		) : Astro.url.pathname === '/refunds' ? (
+			<><circle r="19" fill="#ffcf70" /><path d="M6-8H-2a4 4 0 0 0 0 8h4a4 4 0 0 1 0 8h-8M0-12v4M0 8v4" /></>
+		) : (
+			<><path d="M-21-15h34m-34 9H0m-19 9h11" /><path d="M-6 10l8 8L22-3" stroke="#1974b0" stroke-width="5" /></>
+		)}
+	</g>
+	<path d="M308 168q18 0 23 17l-52 7q-10-2-14-13Z" fill="#fffdf6" />
+</svg>

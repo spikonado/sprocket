@@ -32,7 +32,7 @@ type User = { id: string; email: string };
 
 type Notice = { text: string; error: boolean; retryParams?: URLSearchParams };
 
-const SUPPORT_EMAIL = 'aarav@spikonado.com';
+const SUPPORT_EMAIL = 'aarav@usesprocket.dev';
 const SUPPORT_HREF = `mailto:${SUPPORT_EMAIL}?subject=Sprocket%20billing%20support`;
 const ACTIVATION_TIMEOUT_MS = 30_000;
 const ACTIVATION_POLL_MS = 2_000;
