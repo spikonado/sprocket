@@ -1641,7 +1641,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 				answered?.question.answer?.attachments?.map((attachment) => attachment.fileId)
 			);
 
-			if (acceptedFileIds.size && currentThreadIdRef.current === threadId) {
+			if (acceptedFileIds.size) {
 				composerAttachments.replace(
 					composerAttachments
 						.snapshot()
