@@ -277,7 +277,6 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
-  exa: import("@exalabs/convex-exa/_generated/component.js").ComponentApi<"exa">;
   posthog: import("@posthog/convex/_generated/component.js").ComponentApi<"posthog">;
   migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
   webSearchWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"webSearchWorkpool">;

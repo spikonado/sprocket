@@ -1,7 +1,6 @@
 import { defineApp } from 'convex/server';
 import { v } from 'convex/values';
 import migrations from '@convex-dev/migrations/convex.config';
-import exa from '@exalabs/convex-exa/convex.config';
 import workpool from '@convex-dev/workpool/convex.config';
 import posthog from '@posthog/convex/convex.config';
 
@@ -32,8 +31,6 @@ const app = defineApp({
 		R2_BUCKET: v.optional(v.string())
 	}
 });
-
-app.use(exa, { env: { EXA_API_KEY: app.env.EXA_API_KEY } });
 
 app.use(posthog, {
 	env: {
