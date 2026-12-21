@@ -1,10 +1,17 @@
 import { mutation, query, type MutationCtx } from '@convex/_generated/server';
 import type { WithoutSystemFields } from 'convex/server';
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 import type { Doc } from '@convex/_generated/dataModel';
 import { getUserId } from '@convex/lib/auth';
 import { posthog } from '@convex/lib/analytics';
 import { getUiPreferences, vThreadTitleModel } from '@convex/lib/uiPreferences';
+import {
+	assertValidRetention,
+	FREE_CLOUD_RETENTION,
+	retentionMs,
+	vRetentionPeriod
+} from '@convex/lib/threadRetention';
+import { resolveThreadRetention } from '@convex/retention';
 import {
 	assertValidProviderOrder,
 	builtInProvider,
@@ -209,6 +216,48 @@ export const setAutoPullCheckouts = mutation({
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		await savePreferences(ctx, { autoPullCheckouts: args.enabled });
+
+		return null;
+	}
+});
+
+const vThreadRetention = v.object({
+	cloud: vRetentionPeriod,
+	cloudMax: vRetentionPeriod,
+	local: vRetentionPeriod
+});
+
+export const getThreadRetention = query({
+	args: {},
+	returns: vThreadRetention,
+	handler: async (ctx) => await resolveThreadRetention(ctx, await getUserId(ctx))
+});
+
+export const setCloudThreadRetention = mutation({
+	args: { retention: vRetentionPeriod },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		assertValidRetention(args.retention);
+		const { cloudMax } = await resolveThreadRetention(ctx, await getUserId(ctx));
+
+		if (retentionMs(args.retention) > retentionMs(cloudMax)) {
+			throw new ConvexError(
+				`The Free plan keeps threads in the cloud for up to ${FREE_CLOUD_RETENTION.count} months.`
+			);
+		}
+
+		await savePreferences(ctx, { cloudThreadRetention: args.retention });
+
+		return null;
+	}
+});
+
+export const setLocalThreadRetention = mutation({
+	args: { retention: vRetentionPeriod },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		assertValidRetention(args.retention);
+		await savePreferences(ctx, { localThreadRetention: args.retention });
 
 		return null;
 	}

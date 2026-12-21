@@ -22,7 +22,7 @@ crons.interval(
 crons.interval('sync Dodo prices onto tiers', { minutes: 30 }, internal.dodo.syncPrices, {});
 
 crons.daily(
-	'delete threads idle for 180 days',
+	'delete threads past their cloud retention',
 	{ hourUTC: 3, minuteUTC: 40 },
 	internal.retention.sweep,
 	{}
