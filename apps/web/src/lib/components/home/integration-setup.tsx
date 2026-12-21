@@ -432,11 +432,20 @@ export function IntegrationSetupAction({
 					{step.readOnly
 						? 'read your Google contacts, profile, and Workspace directory'
 						: `read and change ${setup.target.name} data`}{' '}
-					and send relevant data to your selected AI provider to carry out your requests.
+					and send relevant data to the AI providers you enabled to carry out your requests.
+					Providers you connect with your own accounts handle it under those accounts&apos; terms.
 				</p>
 				<p>
 					Google data may appear in synced and local thread history. Disconnecting does not delete
 					that history.
+				</p>
+				<p>
+					Sprocket never uses Google data to train AI models. Its use of data from Google APIs
+					adheres to the{' '}
+					<ExternalTextLink href="https://developers.google.com/terms/api-services-user-data-policy">
+						Google API Services User Data Policy
+					</ExternalTextLink>
+					, including the Limited Use requirements.
 				</p>
 				<ExternalTextLink href="https://usesprocket.dev/privacy">Privacy policy</ExternalTextLink>
 				<div className="flex flex-wrap items-center gap-3">
