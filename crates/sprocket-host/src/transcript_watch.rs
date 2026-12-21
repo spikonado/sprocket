@@ -209,7 +209,7 @@ impl TranscriptRunSession {
                 .await
         };
         match tokio::time::timeout(RECONCILE_TIMEOUT, reconcile).await {
-            Ok(Ok(())) => {}
+            Ok(Ok(_)) => {}
             Ok(Err(error)) => {
                 tracing::warn!("could not download the end of the run in {thread_id}: {error:#}");
             }
