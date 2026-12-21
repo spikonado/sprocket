@@ -60,7 +60,7 @@ Released UIs regenerate thread titles with the `threadTitles.regenerate` action.
 
 ### Convex-built title conversations
 
-Released v0.6.1 to v0.6.3 hosts read the conversation for a title regeneration from the `threadTitles.conversation` action, which reads the transcript and its R2 blobs. Current hosts read it from their transcript store and download only missing parts. Remove `conversation`, `readTranscript` and their test once those hosts age out.
+Released v0.6.1 to v0.6.3 hosts read the conversation for a title regeneration from the `threadTitles.conversation` action, which reads the transcript and its R2 blobs. Current hosts read it from their transcript store and download only missing parts. Remove `conversation`, `readTranscript`, their helpers and test, and the regeneration source's `throughNumber` once those hosts age out.
 
 ### Retired transcript section summaries
 
