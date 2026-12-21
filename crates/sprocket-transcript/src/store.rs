@@ -91,7 +91,19 @@ impl ThreadIndex {
     }
 }
 
-type ThreadSlot = Mutex<Option<ThreadIndex>>;
+#[derive(Default)]
+enum SlotState {
+    #[default]
+    Unloaded,
+    Loaded(ThreadIndex),
+    /// The copy was removed while leases were held, so their later reads and writes fail
+    /// instead of recreating it. Fresh leases get a new slot once these are dropped.
+    Removed,
+}
+
+type ThreadSlot = Mutex<SlotState>;
+
+const REMOVED: &str = "this thread's local copy was removed";
 
 /// Keeps a thread's index in memory while held. Without a lease, each call rebuilds it.
 pub struct TranscriptLease {
@@ -100,7 +112,7 @@ pub struct TranscriptLease {
 
 /// Excludes every reader and writer of a thread directory that no one had open.
 pub(super) struct IdleThread {
-    _index: OwnedMutexGuard<Option<ThreadIndex>>,
+    _index: OwnedMutexGuard<SlotState>,
 }
 
 pub struct TranscriptStore {
@@ -174,16 +186,21 @@ impl TranscriptStore {
         operation: impl FnOnce(&Path, &mut ThreadIndex) -> anyhow::Result<T> + Send + 'static,
     ) -> anyhow::Result<T> {
         let dir = self.thread_dir(user_id, thread_id);
-        let mut index = self.thread_slot(&dir).await.lock_owned().await;
+        let mut slot = self.thread_slot(&dir).await.lock_owned().await;
         // The blocking task finishes even if the caller is dropped, so files and index agree.
         tokio::task::spawn_blocking(move || {
-            if index.is_none() {
-                *index = Some(load_index(&dir)?);
+            match &*slot {
+                SlotState::Removed => anyhow::bail!(REMOVED),
+                SlotState::Unloaded => *slot = SlotState::Loaded(load_index(&dir)?),
+                SlotState::Loaded(_) => {}
             }
-            let result = operation(&dir, index.as_mut().expect("index was loaded"));
+            let SlotState::Loaded(index) = &mut *slot else {
+                unreachable!("the index was loaded");
+            };
+            let result = operation(&dir, index);
             if result.is_err() {
                 // Reload committed chunks after a partially failed write.
-                *index = None;
+                *slot = SlotState::Unloaded;
             }
             result
         })
@@ -199,13 +216,34 @@ impl TranscriptStore {
         operation: impl FnOnce(&Path) -> anyhow::Result<T> + Send + 'static,
     ) -> anyhow::Result<T> {
         let dir = self.thread_dir(user_id, thread_id);
-        let mut index = self.thread_slot(&dir).await.lock_owned().await;
+        let mut slot = self.thread_slot(&dir).await.lock_owned().await;
         tokio::task::spawn_blocking(move || {
+            anyhow::ensure!(!matches!(*slot, SlotState::Removed), REMOVED);
             let result = operation(&dir);
             if !dir.exists() {
-                *index = None;
+                *slot = SlotState::Unloaded;
             }
             result
+        })
+        .await?
+    }
+
+    /// Removes the thread's copy even while it is open, so a deleted thread can't come back.
+    /// Waits for reads and writes in progress, and fails later ones under leases held now.
+    pub async fn remove_thread(&self, user: &str, thread: &str) -> anyhow::Result<()> {
+        let dir = self.thread_dir(user, thread);
+        let mut slot = self.thread_slot(&dir).await.lock_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let removed = match fs::remove_dir_all(&dir) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+                _ => Ok(()),
+            };
+            *slot = if removed.is_ok() {
+                SlotState::Removed
+            } else {
+                SlotState::Unloaded
+            };
+            removed
         })
         .await?
     }

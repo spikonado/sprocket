@@ -161,29 +161,43 @@ async fn retries_failed_attachment_downloads() {
 }
 
 #[tokio::test]
-async fn removal_waits_for_page_downloads_in_flight() {
+async fn downloads_under_an_earlier_lease_cannot_recreate_a_removed_copy() {
     let root = tempfile::tempdir().unwrap();
     let store = TranscriptStore::new(root.path().to_owned());
     let (fetching, fetched) = tokio::sync::oneshot::channel();
     let (release, released) = tokio::sync::oneshot::channel::<()>();
-    let download = store.download_missing_page("user", "thread", 0, 1, |from, to| async move {
-        fetching.send(()).unwrap();
-        released.await.unwrap();
-        Ok((from..to).rev().map(part).collect())
+    let mut signals = Some((fetching, released));
+    let download = store.download_parts("user", "thread", 0, 1, |from, to| {
+        let signals = signals.take();
+        async move {
+            if let Some((fetching, released)) = signals {
+                fetching.send(()).unwrap();
+                released.await.unwrap();
+            }
+            Ok((from..to).rev().map(part).collect())
+        }
     });
     let remove = async {
         fetched.await.unwrap();
-        let remove = store.remove_thread("user", "thread");
-        let release = async {
-            tokio::task::yield_now().await;
-            release.send(()).unwrap();
-        };
-        let (removed, ()) = tokio::join!(remove, release);
-        removed.unwrap();
+        store.remove_thread("user", "thread").await.unwrap();
+        release.send(()).unwrap();
     };
 
     let (downloaded, ()) = tokio::join!(download, remove);
 
-    assert!(downloaded.unwrap());
+    assert!(downloaded.is_err());
     assert!(!store.thread_dir("user", "thread").exists());
+
+    let lease = store.hold_thread("user", "next").await;
+    store.remove_thread("user", "next").await.unwrap();
+    let next_page = store
+        .download_missing_page("user", "next", 0, 1, |from, to| {
+            ready(Ok((from..to).rev().map(part).collect()))
+        })
+        .await;
+    assert!(next_page.is_err());
+    assert!(!store.thread_dir("user", "next").exists());
+    drop(lease);
+    reconcile(&store, "next", present("next", None, 1)).await;
+    assert!(store.thread_dir("user", "next").exists());
 }
