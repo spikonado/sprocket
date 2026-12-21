@@ -432,8 +432,8 @@ export function IntegrationSetupAction({
 					{step.readOnly
 						? 'read your Google contacts, profile, and Workspace directory'
 						: `read and change ${setup.target.name} data`}{' '}
-					and send relevant data to the AI providers you enabled to carry out your requests. Those
-					providers handle it under the terms of your accounts with them.
+					and send relevant data to the AI providers you enabled to carry out your requests.
+					Providers you connect with your own accounts handle it under those accounts&apos; terms.
 				</p>
 				<p>
 					Google data may appear in synced and local thread history. Disconnecting does not delete
