@@ -128,6 +128,7 @@ describe('retention sweep', () => {
 		const statuses = await asUser.query(api.threads.localCopyStatus, {
 			threadIds: [expired, deleted, present]
 		});
+
 		expect(statuses.map(({ status }) => status)).toEqual(['expired', 'deleted', 'present']);
 	});
 });

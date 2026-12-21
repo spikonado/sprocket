@@ -33,7 +33,10 @@ export function assertValidRetention(period: RetentionPeriod) {
 	}
 }
 
-export function cloudRetention(stored: RetentionPeriod | undefined, paid: boolean): RetentionPeriod {
+export function cloudRetention(
+	stored: RetentionPeriod | undefined,
+	paid: boolean
+): RetentionPeriod {
 	if (paid) return stored ?? 'forever';
 
 	return stored && retentionMs(stored) < retentionMs(FREE_CLOUD_RETENTION)
