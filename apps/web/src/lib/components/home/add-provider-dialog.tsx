@@ -44,7 +44,9 @@ function ProviderGroup({
 								className="hover:bg-hover-fill focus-visible:ring-ring flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2"
 								onClick={() => onSelect(provider)}
 							>
-								<ProviderLogo provider={provider} className="size-5" />
+								<span aria-hidden="true">
+									<ProviderLogo provider={provider} className="size-5" />
+								</span>
 								<span className="text-foreground min-w-0 flex-1 truncate">
 									{completionProviderLabels[provider]}
 								</span>
