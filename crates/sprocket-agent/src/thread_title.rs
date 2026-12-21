@@ -3,14 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use futures::StreamExt;
-use rig::agent::AgentBuilder;
-use rig::completion::Message;
 use serde::Deserialize;
 
 use crate::catalog::model_catalog;
 use crate::convex::{CredentialSource, ThreadTitleGrant};
-use crate::provider::{AgentProvider, generation_options, service_tier_params};
+use crate::provider::AgentProvider;
 use crate::run_settings::{SettingsOverrides, resolve_settings};
 use crate::secret_redaction::redact_secrets;
 use crate::types::{ChatGptCredentials, CompletionProvider, GrokCredentials};
@@ -90,34 +87,25 @@ async fn generate(
         ThreadTitleInput::Conversation => grant.action("threadTitles:conversation", []).await?,
     });
     let credentials = CredentialSource::ThreadTitle(grant.clone());
-    let completion_model = AgentProvider::for_thread_title(
+    let label = format!("thread title request {}", request.request_id);
+    let title = AgentProvider::for_thread_title(
         settings.provider,
+        &request.enabled_providers,
+        &settings.service_tier,
         model,
         request.gateway_url,
         request.request_id,
         providers,
     )
-    .completion_model(&credentials, INSTRUCTIONS)
+    .stream_text(
+        &credentials,
+        INSTRUCTIONS,
+        &conversation,
+        &settings.reasoning,
+        &settings.service_tier,
+        &label,
+    )
     .await?;
-    let agent = AgentBuilder::new(completion_model).build();
-    // Subscription and CLI providers only stream, so titles stream like runs do.
-    let mut stream = agent
-        .prompt(Message::user(conversation))
-        .options(generation_options(&settings.reasoning)?)
-        .merge_additional_params(service_tier_params(
-            settings.provider,
-            &settings.service_tier,
-        ))
-        .stream();
-    let mut title = None;
-    while let Some(item) = stream.next().await {
-        if let rig::agent::MultiTurnStreamItem::FinalResponse(response) =
-            item.map_err(|error| crate::provider::user_facing_error(error.into()))?
-        {
-            title = Some(response.output().to_owned());
-        }
-    }
-    let title = title.context("The title model's stream ended without a response.")?;
     anyhow::ensure!(
         !title.trim().is_empty(),
         "The title model returned an empty title."

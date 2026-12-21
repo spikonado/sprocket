@@ -100,6 +100,13 @@ pub(crate) fn user_facing_error(error: anyhow::Error) -> anyhow::Error {
     crate::provider_error::user_facing_error(None, false, error)
 }
 
+/// Another provider may succeed where this one failed, unless the request itself was at fault.
+fn warrants_fallback(error: &rig::completion::PromptError) -> bool {
+    is_provider_failure(error)
+        && !crate::provider_error::classify_error(error)
+            .is_some_and(|classified| classified.kind.follows_the_request())
+}
+
 #[derive(Debug)]
 pub(crate) struct ProviderFailures(Vec<(CompletionProvider, anyhow::Error)>);
 
@@ -303,6 +310,8 @@ fn run_credentials(runtime: &RuntimeClient, run_id: &str, claim_id: &str) -> Cre
 impl AgentProvider {
     pub(crate) fn for_thread_title(
         provider: CompletionProvider,
+        enabled_providers: &[CompletionProvider],
+        service_tier: &str,
         model: &crate::catalog::CatalogModel,
         gateway_url: String,
         session_id: String,
@@ -310,7 +319,13 @@ impl AgentProvider {
     ) -> Self {
         Self {
             completion_provider: provider,
-            fallback_providers: VecDeque::new(),
+            fallback_providers: enabled_providers
+                .iter()
+                .copied()
+                .filter(|fallback| {
+                    *fallback != provider && model.supports_tier(*fallback, service_tier)
+                })
+                .collect(),
             gateway_url,
             user_id: None,
             thread_id: session_id,
@@ -535,16 +550,33 @@ impl AgentProvider {
         claim_id: &str,
         error: anyhow::Error,
     ) -> anyhow::Result<bool> {
+        let previous = self.completion_provider;
+        if !self.next_provider(&format!("run {run_id}"), error).await {
+            return Ok(false);
+        }
+        if self.completion_provider != previous
+            && runtime
+                .fall_back_to_provider(run_id, claim_id, self.completion_provider)
+                .await?
+                == ClaimStatus::Lost
+        {
+            return Err(RunNoLongerActive.into());
+        }
+        Ok(true)
+    }
+
+    /// Moves to another connected ChatGPT subscription, then to the next enabled provider.
+    async fn next_provider(&mut self, label: &str, error: anyhow::Error) -> bool {
         let failed = self.completion_provider;
         let next_chatgpt = if failed == CompletionProvider::Chatgpt
             && let Some(client) = &self.chatgpt_client
         {
             match client.fall_back().await {
                 Ok(next) => next,
-                // The run's own failure is the one to report; this only means no other account.
+                // The original failure is the one to report; this only means no other account.
                 Err(fallback_error) => {
                     tracing::warn!(
-                        "ChatGPT subscription fallback unavailable for run {run_id}: {fallback_error:#}"
+                        "ChatGPT subscription fallback unavailable for {label}: {fallback_error:#}"
                     );
                     None
                 }
@@ -554,34 +586,82 @@ impl AgentProvider {
         };
         if let Some(next) = next_chatgpt {
             tracing::warn!(
-                "ChatGPT failed for run {run_id} ({error:#}); trying another connected subscription"
+                "ChatGPT failed for {label} ({error:#}); trying another connected subscription"
             );
             self.failures.push((failed, error));
             self.chatgpt_client = Some(next);
-            return Ok(true);
+            return true;
         }
         let next = self.fallback_providers.pop_front();
         if let Some(next) = next {
             tracing::warn!(
-                "{} failed for run {run_id} ({error:#}); falling back to {}",
+                "{} failed for {label} ({error:#}); falling back to {}",
                 failed.as_str(),
                 next.as_str()
             );
         }
         self.failures.push((failed, error));
         let Some(next) = next else {
-            return Ok(false);
+            return false;
         };
-        if runtime
-            .fall_back_to_provider(run_id, claim_id, next)
-            .await?
-            == ClaimStatus::Lost
-        {
-            return Err(RunNoLongerActive.into());
-        }
         self.completion_provider = next;
         self.tier_supported = true;
-        Ok(true)
+        true
+    }
+
+    /// Answers one prompt without tools, falling back across providers like runs do.
+    /// It streams because subscription and CLI providers only stream.
+    pub(crate) async fn stream_text(
+        &mut self,
+        credentials: &CredentialSource,
+        instructions: &str,
+        prompt: &str,
+        reasoning_effort: &str,
+        service_tier: &str,
+        label: &str,
+    ) -> anyhow::Result<String> {
+        loop {
+            let error = match self.completion_model(credentials, instructions).await {
+                Ok(model) => {
+                    let agent = AgentBuilder::new(model).build();
+                    let mut stream = agent
+                        .prompt(Message::user(prompt))
+                        .options(generation_options(reasoning_effort)?)
+                        .merge_additional_params(service_tier_params(
+                            self.completion_provider,
+                            service_tier,
+                        ))
+                        .stream();
+                    let mut output = None;
+                    let mut failure = None;
+                    while let Some(item) = stream.next().await {
+                        match item {
+                            Ok(rig::agent::MultiTurnStreamItem::FinalResponse(response)) => {
+                                output = Some(response.output().to_owned());
+                            }
+                            Ok(_) => {}
+                            Err(error) => {
+                                failure = Some(error);
+                                break;
+                            }
+                        }
+                    }
+                    match failure {
+                        None => {
+                            return output.ok_or_else(|| {
+                                anyhow!("The model's stream ended without a response.")
+                            });
+                        }
+                        Some(error) if warrants_fallback(&error) => anyhow!(error),
+                        Some(error) => return Err(user_facing_error(error.into())),
+                    }
+                }
+                Err(error) => error,
+            };
+            if !self.next_provider(label, error).await {
+                return Err(provider_failures(std::mem::take(&mut self.failures)));
+            }
+        }
     }
 
     /// Rig fixes tool schemas when the agent is built, so one cap must cover
@@ -1403,9 +1483,7 @@ async fn run_with_completion_model(
                                 if provider_switch.is_none()
                                     && (target.completion_provider == CompletionProvider::Chatgpt
                                         || !target.fallback_providers.is_empty())
-                                    && is_provider_failure(&error)
-                                    && !crate::provider_error::classify_error(&error)
-                                        .is_some_and(|classified| classified.kind.follows_the_request())
+                                    && warrants_fallback(&error)
                                     && let Some((next_history, next_prompt)) = stream_recovery.take_input()
                                 {
                                     drop(stream);
