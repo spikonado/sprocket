@@ -21,9 +21,10 @@ impl TranscriptStore {
         F: FnOnce(u32, u32) -> Fut,
         Fut: Future<Output = anyhow::Result<Vec<TranscriptPart>>>,
     {
+        // Leased before queueing, so a removal while queued also fails this download.
+        let _lease = self.hold_thread(user, thread).await;
         let lock = self.lock_key(format!("download/{user}/{thread}")).await;
         let _guard = lock.lock().await;
-        let _lease = self.hold_thread(user, thread).await;
         let Some((from, to)) = self.missing_page(user, thread, start, end).await? else {
             return Ok(false);
         };

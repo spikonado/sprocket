@@ -177,15 +177,19 @@ async fn downloads_under_an_earlier_lease_cannot_recreate_a_removed_copy() {
             Ok((from..to).rev().map(part).collect())
         }
     });
+    let queued = store.download_missing_page("user", "thread", 0, 1, |from, to| {
+        ready(Ok((from..to).rev().map(part).collect()))
+    });
     let remove = async {
         fetched.await.unwrap();
         store.remove_thread("user", "thread").await.unwrap();
         release.send(()).unwrap();
     };
 
-    let (downloaded, ()) = tokio::join!(download, remove);
+    let (downloaded, queued, ()) = tokio::join!(download, queued, remove);
 
     assert!(downloaded.is_err());
+    assert!(queued.is_err());
     assert!(!store.thread_dir("user", "thread").exists());
 
     let lease = store.hold_thread("user", "next").await;
