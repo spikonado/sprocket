@@ -16,7 +16,7 @@
 	},
 	"devDependencies": {
 		"@convex-dev/eslint-plugin": "6.0.0",
-		"@mermaid-lint/cli": "0.53.1",
+		"@mermaid-lint/cli": "0.76.0",
 		"@oxlint/plugins": "1.94.0",
 		"@posthog/cli": "catalog:",
 		"concurrently": "^10.0.0",
