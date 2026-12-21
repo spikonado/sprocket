@@ -9,10 +9,7 @@ import { FREE_PLAN_SEARCH, RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors'
 import { NonRetryableError } from '@convex-dev/workpool';
 
 const SEARCH_TIMEOUT_MS = 30_000;
-
-/** Exa's default highlights budget is ~2.5k chars per result; 1k still carries the answer at half the old 2k text cap. */
 const HIGHLIGHT_MAX_CHARS_PER_RESULT = 1_000;
-
 const HIGHLIGHT_SEPARATOR = '\n\n…\n\n';
 
 function isRetryableHttpStatus(status: number): boolean {
@@ -20,45 +17,38 @@ function isRetryableHttpStatus(status: number): boolean {
 }
 
 export function classifyExaSearchFailure(error: Error): Error {
-	if (error instanceof ExaError && !isRetryableHttpStatus(error.statusCode)) {
-		const detail = error.message.trim();
+	if (!(error instanceof ExaError) || isRetryableHttpStatus(error.statusCode)) return error;
 
-		return new NonRetryableError(
-			detail
-				? `Exa search failed (${error.statusCode}): ${detail}`
-				: `Exa search failed (${error.statusCode}).`,
-			{ cause: error }
-		);
-	}
+	const message = `Exa search failed (${error.statusCode})`;
+	const detail = error.message.trim();
 
-	return error;
+	return new NonRetryableError(detail ? `${message}: ${detail}` : `${message}.`, { cause: error });
 }
 
 const SITE_OPERATOR = /^\(?(-?)site:([^\s()]+)\)?$/i;
 
-/** Agents write Google-style `site:` operators, which Exa ignores in the query; Exa wants domain filters. */
+// Exa ignores site: operators in the query text.
 export function parseSearchQuery(raw: string) {
 	const includeDomains: string[] = [];
 	const excludeDomains: string[] = [];
 	const tokens = raw.trim().split(/\s+/);
-	const isSite = tokens.map((token) => SITE_OPERATOR.test(token));
+	const sites = tokens.map((token) => SITE_OPERATOR.exec(token));
+	const terms: string[] = [];
 
-	const kept = tokens.filter((token, index) => {
-		const site = SITE_OPERATOR.exec(token);
+	for (const [index, token] of tokens.entries()) {
+		const site = sites[index];
 
-		if (site) {
-			const domain = site[2]!.replace(/^https?:\/\//i, '');
-			(site[1] ? excludeDomains : includeDomains).push(domain);
-
-			return false;
+		if (site?.[2]) {
+			const domains = site[1] ? excludeDomains : includeDomains;
+			domains.push(site[2].replace(/^https?:\/\//i, ''));
+			continue;
 		}
 
-		const joinsSites = /^(OR|\|)$/.test(token) && (isSite[index - 1] || isSite[index + 1]);
+		if ((token === 'OR' || token === '|') && (sites[index - 1] || sites[index + 1])) continue;
+		terms.push(token);
+	}
 
-		return !joinsSites;
-	});
-
-	return { query: kept.join(' '), includeDomains, excludeDomains };
+	return { query: terms.join(' '), includeDomains, excludeDomains };
 }
 
 async function runSearch(rawQuery: string): Promise<Infer<typeof vWebSearchResult>> {
@@ -107,7 +97,7 @@ async function runSearch(rawQuery: string): Promise<Infer<typeof vWebSearchResul
 
 			if (result.author) item.author = result.author;
 
-			const text = result.highlights.join(HIGHLIGHT_SEPARATOR).trim();
+			const text = result.highlights?.join(HIGHLIGHT_SEPARATOR).trim();
 
 			if (text) item.text = text;
 

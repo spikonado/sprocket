@@ -45,10 +45,12 @@ describe('Exa search failures', () => {
 
 it('turns site: operators into Exa domain filters', () => {
 	expect(
-		parseSearchQuery('STM32G0 datasheet site:digikey.com OR site:mouser.com -site:reddit.com')
+		parseSearchQuery(
+			'STM32G0 OR STM32G4 (site:https://st.com/docs OR site:mouser.com) -site:reddit.com'
+		)
 	).toEqual({
-		query: 'STM32G0 datasheet',
-		includeDomains: ['digikey.com', 'mouser.com'],
+		query: 'STM32G0 OR STM32G4',
+		includeDomains: ['st.com/docs', 'mouser.com'],
 		excludeDomains: ['reddit.com']
 	});
 });
