@@ -197,6 +197,7 @@ impl TranscriptStore {
             }
             CloudStatus::Present(cloud) => cloud,
         };
+        let _lease = self.hold_thread(user, thread).await;
         let saved = self
             .local_copy(user, thread)
             .await?

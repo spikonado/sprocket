@@ -68,9 +68,14 @@ where
     if !tokio::fs::try_exists(&path).await? {
         let parent = path
             .parent()
-            .context("attachment has no parent directory")?;
-        tokio::fs::create_dir_all(parent).await?;
-        let temp = tempfile::NamedTempFile::new_in(parent)?;
+            .context("attachment has no parent directory")?
+            .to_owned();
+        let temp = store
+            .with_thread_dir(user_id, thread_id, move |_| {
+                std::fs::create_dir_all(&parent)?;
+                Ok(tempfile::NamedTempFile::new_in(&parent)?)
+            })
+            .await?;
         let staged = store.pending_attachment_path(user_id, file_id);
         if tokio::fs::try_exists(&staged).await? {
             tokio::fs::copy(&staged, temp.path()).await?;
@@ -83,7 +88,13 @@ where
             tokio::fs::metadata(temp.path()).await?.len() == attachment.size,
             "attachment size does not match metadata"
         );
-        temp.persist(&path)?;
+        let target = path.clone();
+        store
+            .with_thread_dir(user_id, thread_id, move |_| {
+                temp.persist(&target)?;
+                Ok(())
+            })
+            .await?;
         store
             .save_attachment_metadata(user_id, thread_id, attachment)
             .await?;

@@ -161,7 +161,7 @@ async fn retries_failed_attachment_downloads() {
 }
 
 #[tokio::test]
-async fn downloads_under_an_earlier_lease_cannot_recreate_a_removed_copy() {
+async fn writes_under_an_earlier_lease_cannot_recreate_a_removed_copy() {
     let root = tempfile::tempdir().unwrap();
     let store = TranscriptStore::new(root.path().to_owned());
     let (fetching, fetched) = tokio::sync::oneshot::channel();
@@ -200,6 +200,27 @@ async fn downloads_under_an_earlier_lease_cannot_recreate_a_removed_copy() {
         })
         .await;
     assert!(next_page.is_err());
+    let attachment = crate::TranscriptAttachmentMeta {
+        file_id: Some("file".into()),
+        name: "notes.txt".into(),
+        media_type: "text/plain".into(),
+        size: 4,
+        local_path: None,
+    };
+    let staged = store.pending_attachment_path("user", "file");
+    fs::create_dir_all(staged.parent().unwrap()).unwrap();
+    fs::write(&staged, "note").unwrap();
+    let cached = cache_attachment(&store, "user", "next", &attachment, || async {
+        anyhow::bail!("the staged copy is used")
+    })
+    .await;
+    assert!(cached.is_err());
+    assert!(
+        store
+            .save_attachment_metadata("user", "next", &attachment)
+            .await
+            .is_err()
+    );
     assert!(!store.thread_dir("user", "next").exists());
     drop(lease);
     reconcile(&store, "next", present("next", None, 1)).await;

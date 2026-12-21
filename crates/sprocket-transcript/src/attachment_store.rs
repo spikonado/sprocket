@@ -137,9 +137,11 @@ impl TranscriptStore {
         thread_id: &str,
         attachment: &TranscriptAttachmentMeta,
     ) -> anyhow::Result<()> {
-        let dir = self.thread_dir(user_id, thread_id);
         let attachment = attachment.clone();
-        tokio::task::spawn_blocking(move || write_attachment_metadata(&dir, &attachment)).await?
+        self.with_thread_dir(user_id, thread_id, move |dir| {
+            write_attachment_metadata(dir, &attachment)
+        })
+        .await
     }
 
     pub async fn attachment_metadata(

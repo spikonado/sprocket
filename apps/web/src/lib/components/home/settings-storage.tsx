@@ -54,14 +54,20 @@ function RetentionSetting({
 	const parsed = parseRetentionDraft(current, max);
 	const error = 'error' in parsed ? parsed.error : saveError;
 
+	function isLatest(target: string) {
+		const latest = latestDraft.current && parseRetentionDraft(latestDraft.current, max);
+
+		return !!latest && 'period' in latest && formatRetention(latest.period) === target;
+	}
+
 	function change(next: RetentionDraft) {
 		latestDraft.current = next;
 		setDraft(next);
 		setSaveError(null);
 	}
 
-	function settle(next: RetentionDraft) {
-		if (latestDraft.current !== next) return;
+	function settle(target: string) {
+		if (!isLatest(target)) return;
 		latestDraft.current = null;
 		setDraft(null);
 		setSaveError(null);
@@ -78,16 +84,16 @@ function RetentionSetting({
 		// The pending save settles this draft, or shows its error.
 		if (target === pendingTarget) return;
 
-		if (pendingTarget === undefined && target === formatRetention(saved)) return settle(next);
+		if (pendingTarget === undefined && target === formatRetention(saved)) return settle(target);
 
 		pending.current = { count: (pending.current?.count ?? 0) + 1, target };
 		setSavingCount((count) => count + 1);
 
 		try {
 			await save({ retention: result.period });
-			settle(next);
+			settle(target);
 		} catch (caught) {
-			if (latestDraft.current === next) {
+			if (isLatest(target)) {
 				setSaveError(
 					(caught instanceof Error && convexClientErrorMessage(caught)) ||
 						"Couldn't save this setting. Try again."
