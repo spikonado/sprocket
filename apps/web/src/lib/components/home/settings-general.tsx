@@ -3,20 +3,29 @@ import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
 import { defaultThreadTitleModel } from '@convex/lib/uiPreferences';
+import type { CompletionProvider } from '@convex/lib/validators';
 import type { ModelCatalog } from '$lib/chat/model-catalog';
 import ModelSelector from '$lib/components/model-selector';
 import PreferenceToggle, { useMyPreferences } from '$lib/components/home/preference-toggle';
 
 type ThreadTitleModel = NonNullable<Doc<'uiPreferences'>['threadTitleModel']>;
 
+type ModelMenuProps = {
+	enabledProviders: readonly CompletionProvider[];
+	recentModelIds: readonly string[];
+	onOpenProviderSettings: () => void;
+};
+
 function ThreadTitleModelSetting({
 	modelCatalog,
 	saved,
-	disabled
+	disabled,
+	modelMenu
 }: {
 	modelCatalog: ModelCatalog;
 	saved: ThreadTitleModel;
 	disabled: boolean;
+	modelMenu: ModelMenuProps;
 }) {
 	const save = useMutation(api.uiPreferences.setThreadTitleModel);
 	const [pending, setPending] = useState<ThreadTitleModel | null>(null);
@@ -60,6 +69,7 @@ function ThreadTitleModelSetting({
 				<ModelSelector
 					models={modelCatalog.models}
 					featuredModelIds={modelCatalog.featuredModelIds}
+					{...modelMenu}
 					modelId={current.model}
 					reasoningEffort={current.reasoningEffort}
 					serviceTier={current.serviceTier}
@@ -78,10 +88,11 @@ function ThreadTitleModelSetting({
 }
 
 export default function SettingsGeneral({
-	modelCatalog
+	modelCatalog,
+	...modelMenu
 }: {
 	modelCatalog: ModelCatalog | undefined;
-}) {
+} & ModelMenuProps) {
 	const { preferences, disabled, loadState } = useMyPreferences();
 
 	const setAutomaticThreadTitles = useMutation(api.uiPreferences.setAutomaticThreadTitles);
@@ -115,6 +126,7 @@ export default function SettingsGeneral({
 							modelCatalog={modelCatalog}
 							saved={preferences?.threadTitleModel ?? defaultThreadTitleModel}
 							disabled={disabled}
+							modelMenu={modelMenu}
 						/>
 					)}
 					<PreferenceToggle

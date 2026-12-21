@@ -44,7 +44,12 @@ async function mount(client: ConvexTestClient) {
 	await act(async () => {
 		render(
 			<ConvexTestProvider client={client}>
-				<SettingsGeneral modelCatalog={undefined} />
+				<SettingsGeneral
+					modelCatalog={undefined}
+					enabledProviders={['spikonado']}
+					recentModelIds={[]}
+					onOpenProviderSettings={vi.fn()}
+				/>
 			</ConvexTestProvider>
 		);
 	});

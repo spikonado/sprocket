@@ -1,4 +1,5 @@
 import type { UsagePolicy } from '@convex/lib/models';
+import type { CompletionProvider } from '@convex/lib/validators';
 
 /** The provider's own API list prices in USD per million tokens. */
 export type DirectApiPricing = {
@@ -28,6 +29,8 @@ export type CatalogModel = {
 	byokOnly?: boolean;
 	usagePolicy?: UsagePolicy;
 	directApiPricing?: DirectApiPricing | null;
+	/** The providers that can run the model, as the agent routes it. */
+	servedBy: readonly CompletionProvider[];
 };
 
 export type ModelCatalog = {

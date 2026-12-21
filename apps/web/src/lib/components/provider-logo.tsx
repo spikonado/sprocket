@@ -20,9 +20,19 @@ const PROVIDER_LABELS = new Map([
 	['grok', 'xAI'],
 	['xai', 'xAI'],
 	['zai', 'Z.AI'],
+	['zhipuai', 'Z.AI'],
 	['deepseek', 'DeepSeek'],
 	['kimi', 'Moonshot AI'],
+	['moonshot', 'Moonshot AI'],
 	['moonshotai', 'Moonshot AI'],
+	['qwen', 'Qwen'],
+	['alibaba', 'Qwen'],
+	['minimax', 'MiniMax'],
+	['xiaomi', 'Xiaomi'],
+	['tencent', 'Tencent'],
+	['meituan', 'Meituan'],
+	['stepfun', 'StepFun'],
+	['mistral', 'Mistral'],
 	['meta', 'Meta'],
 	['muse', 'Meta']
 ]);
@@ -256,17 +266,15 @@ export default function ProviderLogo({
 	}
 
 	return (
-		<svg
-			viewBox="0 0 24 24"
-			className={cn('text-muted-foreground size-4', className)}
+		<span
+			className={cn(
+				'bg-hover-fill-strong text-muted-foreground inline-flex size-4 items-center justify-center rounded text-[10px] leading-none font-semibold',
+				className
+			)}
 			role="img"
 			aria-label={label}
-			fill="none"
-			stroke="currentColor"
-			strokeWidth={1.5}
 		>
-			<circle cx="12" cy="12" r="9" />
-			<path d="M12 8v4l2.5 1.5" strokeLinecap="round" strokeLinejoin="round" />
-		</svg>
+			{label.charAt(0).toUpperCase()}
+		</span>
 	);
 }

@@ -8,37 +8,42 @@ import {
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
 import ProviderLogo from './provider-logo';
-import ProviderTabs, { buildModelTabs, type ModelTabId } from './provider-tabs';
+import ProviderTabs, { HiddenModelsNotice, type ModelTab } from './provider-tabs';
 import ServiceTierSelector from './service-tier-selector';
 import MobileSelectorSheet from './ui/mobile-selector-sheet';
 import { cn } from '$lib/utils';
 
 export default function MobileModelSelector({
 	models,
-	featuredModelIds,
+	tabs,
+	hiddenModelCount,
+	showUnlimited,
 	modelId,
 	reasoningEffort,
 	serviceTier,
 	onApply,
 	onDismiss,
+	onOpenProviderSettings,
 	returnFocusRef
 }: {
 	models: readonly CatalogModel[];
-	featuredModelIds?: readonly string[];
+	tabs: readonly ModelTab[];
+	hiddenModelCount: number;
+	showUnlimited: boolean;
 	modelId: string;
 	reasoningEffort: string;
 	serviceTier: string;
 	onApply: (model: CatalogModel, effort: string, tier: string) => void;
 	onDismiss: () => void;
+	onOpenProviderSettings?: () => void;
 	returnFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
 	const [draftId, setDraftId] = useState(modelId);
 	const [draftEffort, setDraftEffort] = useState(reasoningEffort);
 	const [draftServiceTier, setDraftServiceTier] = useState(serviceTier);
-	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
+	const [activeTabId, setActiveTabId] = useState('featured');
 	const panelId = useId();
 	const model = findCatalogModel(models, draftId) ?? models[0];
-	const tabs = buildModelTabs(models, featuredModelIds);
 	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
 
 	return (
@@ -100,12 +105,7 @@ export default function MobileModelSelector({
 						>
 							<ProviderLogo provider={candidate.provider} className="size-4 shrink-0" />
 							<span className="min-w-0 flex-1 text-[15px] leading-5">{candidate.label}</span>
-							{candidate.byokOnly ? (
-								<span className="bg-hover-fill-strong text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium">
-									BYOK
-								</span>
-							) : null}
-							{candidate.usagePolicy === 'unlimited' ? (
+							{showUnlimited && candidate.usagePolicy === 'unlimited' ? (
 								<span className="bg-accent/15 text-accent-strong shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium">
 									Unlimited
 								</span>
@@ -115,6 +115,11 @@ export default function MobileModelSelector({
 					);
 				})}
 			</div>
+			<HiddenModelsNotice
+				count={hiddenModelCount}
+				className="px-1 pb-4 text-sm"
+				onOpenProviderSettings={onOpenProviderSettings}
+			/>
 			{model && showsReasoningControl(model) ? (
 				<div
 					role="group"

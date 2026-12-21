@@ -24,6 +24,7 @@ const catalog: ModelCatalog = {
 			defaultReasoningEffort: 'medium',
 			serviceTiers: ['standard', 'fast'],
 			byokServiceTiers: [],
+			servedBy: ['spikonado'],
 			directApiPricing: {
 				input: 2,
 				cacheRead: 0.1,

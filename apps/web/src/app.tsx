@@ -102,7 +102,8 @@ import {
 	useSubmissionTracker,
 	type ComposerRecovery
 } from '$lib/home/submission-tracker';
-import type { CompletionProvider } from '@convex/lib/validators';
+import { completionProviderIds, type CompletionProvider } from '@convex/lib/validators';
+import { enabledProviders } from '@convex/lib/providerOrder';
 import {
 	fetchGatewayModelCatalog,
 	getCatalogModel,
@@ -588,6 +589,11 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 	const uiPreferencesQuery = usePageQuery(api.uiPreferences.getMine, authenticatedQueryArgs);
 
+	const modelProviders = useMemo(
+		() => enabledProviders(uiPreferencesQuery.data?.providerOrder, completionProviderIds),
+		[uiPreferencesQuery.data?.providerOrder]
+	);
+
 	const sprocketUsage = useSprocketUsage(
 		uiPreferencesQuery.data?.providerOrder,
 		uiPreferencesQuery.data !== undefined
@@ -722,6 +728,17 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 		return [threadRecordToSummary(currentActiveThread), ...summaries];
 	}, [inbox.sections, currentActiveThread]);
+
+	const recentModelIds = useMemo(
+		() => [
+			...new Set(
+				threads
+					.toSorted((a, b) => b.lastMessageAt - a.lastMessageAt)
+					.map((thread) => thread.selectedModel)
+			)
+		],
+		[threads]
+	);
 
 	const currentLifecycle = dataForThread(lifecycleQuery.data, currentThreadId);
 
@@ -2763,7 +2780,12 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 				>
 					{settingsOpen ? (
 						settingsPage === 'general' ? (
-							<SettingsGeneral modelCatalog={modelCatalog} />
+							<SettingsGeneral
+								modelCatalog={modelCatalog}
+								enabledProviders={modelProviders}
+								recentModelIds={recentModelIds}
+								onOpenProviderSettings={() => openSettings('providers')}
+							/>
 						) : settingsPage === 'aiUsage' ? (
 							<SettingsAiUsage modelCatalog={modelCatalog} />
 						) : settingsPage === 'providers' ? (
@@ -2959,6 +2981,9 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 													onAttachFiles={(files) => composerAttachments.add(files)}
 													onRemoveAttachment={(localId) => composerAttachments.remove(localId)}
 													modelCatalog={modelCatalog}
+													enabledProviders={modelProviders}
+													recentModelIds={recentModelIds}
+													onOpenProviderSettings={() => openSettings('providers')}
 													selectedModel={selectedModel}
 													onSelectedModelChange={setSelectedModel}
 													selectedReasoningEffort={selectedReasoningEffort}

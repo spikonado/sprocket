@@ -8,6 +8,7 @@ import {
 	type ComponentProps
 } from 'react';
 import type { Doc, Id } from '@convex/_generated/dataModel';
+import { builtInProvider } from '@convex/lib/providerOrder';
 import ArtifactScreenFullscreen, {
 	requestArtifactFullscreen
 } from '$lib/components/home/artifact-screen-fullscreen';
@@ -420,6 +421,7 @@ export default function DemoApp({
 												onAttachFiles={() => {}}
 												onRemoveAttachment={() => {}}
 												modelCatalog={modelCatalog}
+												enabledProviders={[builtInProvider]}
 												selectedModel={selection.model}
 												onSelectedModelChange={(model) =>
 													setSelection((current) => ({ ...current, model }))

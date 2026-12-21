@@ -1,60 +1,103 @@
 import { Ellipsis, Star } from 'lucide-react';
+import type { CompletionProvider } from '@convex/lib/validators';
 import { findCatalogModel, type CatalogModel } from '$lib/chat/model-catalog';
 import ProviderLogo, { providerLabel } from './provider-logo';
 import { cn } from '$lib/utils';
 
-export type ModelTabId = 'featured' | 'google' | 'anthropic' | 'openai' | 'more';
-
 export type ModelTab = {
-	id: ModelTabId;
+	id: string;
 	label: string;
 	logoProvider?: string;
 	models: CatalogModel[];
 };
 
-const PRIMARY_PROVIDERS = ['google', 'anthropic', 'openai'] as const;
+const LAB_TAB_COUNT = 3;
 
-const PRIMARY_PROVIDER_SET = new Set<string>(PRIMARY_PROVIDERS);
-
-export function buildModelTabs(
+export function buildModelMenu(
 	models: readonly CatalogModel[],
-	featuredModelIds?: readonly string[]
-): ModelTab[] {
-	const seenFeatured = new Set<string>();
-	const featured: CatalogModel[] = [];
+	{
+		enabledProviders,
+		recentModelIds = [],
+		featuredModelIds = []
+	}: {
+		enabledProviders: readonly CompletionProvider[];
+		recentModelIds?: readonly string[];
+		featuredModelIds?: readonly string[];
+	}
+) {
+	const runnable = models.filter((model) =>
+		model.servedBy.some((provider) => enabledProviders.includes(provider))
+	);
 
-	for (const id of featuredModelIds ?? []) {
-		const match = findCatalogModel(models, id);
+	const starred = new Map<string, CatalogModel>();
 
-		if (match && !seenFeatured.has(match.id)) {
-			seenFeatured.add(match.id);
-			featured.push(match);
-		}
+	for (const id of [...recentModelIds, ...featuredModelIds]) {
+		const match = findCatalogModel(runnable, id);
+
+		if (match && !starred.has(match.id)) starred.set(match.id, match);
 	}
 
+	const labCounts = new Map<string, number>();
+
+	for (const model of runnable) {
+		labCounts.set(model.provider, (labCounts.get(model.provider) ?? 0) + 1);
+	}
+
+	const labs = [...labCounts]
+		.sort(([labA, countA], [labB, countB]) => countB - countA || labA.localeCompare(labB))
+		.slice(0, LAB_TAB_COUNT)
+		.map(([lab]) => lab);
+
 	const tabs: ModelTab[] = [
+		{ id: 'featured', label: 'Featured', models: [...starred.values()] },
+		...labs.map((lab) => ({
+			id: lab,
+			label: providerLabel(lab),
+			logoProvider: lab,
+			models: runnable.filter((model) => model.provider === lab)
+		})),
 		{
-			id: 'featured',
-			label: 'Featured',
-			models: featured.length > 0 ? featured : [...models]
+			id: 'more',
+			label: 'More',
+			models: runnable.filter((model) => !labs.includes(model.provider))
 		}
 	];
 
-	for (const id of PRIMARY_PROVIDERS) {
-		const providerModels = models.filter((model) => model.provider === id);
+	return {
+		tabs: tabs.filter((tab) => tab.models.length > 0),
+		hiddenModelCount: models.length - runnable.length
+	};
+}
 
-		if (providerModels.length > 0) {
-			tabs.push({ id, label: providerLabel(id), logoProvider: id, models: providerModels });
-		}
-	}
+export function HiddenModelsNotice({
+	count,
+	onOpenProviderSettings,
+	className
+}: {
+	count: number;
+	onOpenProviderSettings?: () => void;
+	className?: string;
+}) {
+	if (count === 0) return null;
 
-	const moreModels = models.filter((model) => !PRIMARY_PROVIDER_SET.has(model.provider));
-
-	if (moreModels.length > 0) {
-		tabs.push({ id: 'more', label: 'More', models: moreModels });
-	}
-
-	return tabs;
+	return (
+		<p className={cn('text-muted-foreground', className)}>
+			{count} more {count === 1 ? 'model needs' : 'models need'} another provider
+			{onOpenProviderSettings ? (
+				<>
+					{' · '}
+					<button
+						type="button"
+						className="text-foreground focus-visible:ring-ring/60 rounded font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2"
+						data-ph-capture-attribute-action="open_provider_settings"
+						onClick={onOpenProviderSettings}
+					>
+						Connect
+					</button>
+				</>
+			) : null}
+		</p>
+	);
 }
 
 export default function ProviderTabs({
@@ -65,9 +108,9 @@ export default function ProviderTabs({
 	className
 }: {
 	tabs: readonly ModelTab[];
-	activeTab: ModelTabId;
+	activeTab: string;
 	panelId: string;
-	onChange: (tab: ModelTabId) => void;
+	onChange: (tab: string) => void;
 	className?: string;
 }) {
 	return (

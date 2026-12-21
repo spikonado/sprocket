@@ -8,10 +8,12 @@ import {
 	serviceTierLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
+import { builtInProvider } from '@convex/lib/providerOrder';
+import type { CompletionProvider } from '@convex/lib/validators';
 import MobileModelSelector from './mobile-model-selector';
 import { useMobileSelector } from './ui/use-mobile-selector';
 import ProviderLogo from './provider-logo';
-import ProviderTabs, { buildModelTabs, type ModelTabId } from './provider-tabs';
+import ProviderTabs, { buildModelMenu, HiddenModelsNotice } from './provider-tabs';
 import ServiceTierSelector from './service-tier-selector';
 import { listenOpenMenuDismiss } from './ui/menu-dismiss';
 import { cn } from '$lib/utils';
@@ -19,25 +21,31 @@ import { cn } from '$lib/utils';
 export default function ModelSelector({
 	models,
 	featuredModelIds,
+	recentModelIds,
+	enabledProviders,
 	modelId,
 	reasoningEffort,
 	serviceTier,
 	disabled,
 	onSelect,
-	onServiceTierChange
+	onServiceTierChange,
+	onOpenProviderSettings
 }: {
 	models: readonly CatalogModel[];
 	featuredModelIds?: readonly string[];
+	recentModelIds?: readonly string[];
+	enabledProviders: readonly CompletionProvider[];
 	modelId: string;
 	reasoningEffort: string;
 	serviceTier: string;
 	disabled: boolean;
 	onSelect: (modelId: string, effort: string) => void;
 	onServiceTierChange?: (tier: string) => void;
+	onOpenProviderSettings?: () => void;
 }) {
 	const [isOpen, setIsOpen] = useState(false);
 	const mobile = useMobileSelector();
-	const [activeTabId, setActiveTabId] = useState<ModelTabId>('featured');
+	const [activeTabId, setActiveTabId] = useState('featured');
 
 	const [position, setPosition] = useState<{
 		left: number;
@@ -53,7 +61,14 @@ export default function ModelSelector({
 	const modelButtons = useRef(new Map<string, HTMLButtonElement>());
 	const selectedModel = findCatalogModel(models, modelId);
 	const showReasoning = Boolean(selectedModel && showsReasoningControl(selectedModel));
-	const tabs = buildModelTabs(models, featuredModelIds);
+
+	const { tabs, hiddenModelCount } = buildModelMenu(models, {
+		enabledProviders,
+		recentModelIds,
+		featuredModelIds
+	});
+
+	const showUnlimited = enabledProviders.includes(builtInProvider);
 	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
 	const tabModels = activeTab?.models ?? [];
 
@@ -68,6 +83,13 @@ export default function ModelSelector({
 		setIsOpen(false);
 		setActiveTabId('featured');
 	}
+
+	const openProviderSettings =
+		onOpenProviderSettings &&
+		(() => {
+			closeMenu();
+			onOpenProviderSettings();
+		});
 
 	function selectModel(model: CatalogModel, effort = model.defaultReasoningEffort) {
 		onSelect(model.id, effort);
@@ -173,12 +195,15 @@ export default function ModelSelector({
 			{isOpen && mobile ? (
 				<MobileModelSelector
 					models={models}
-					featuredModelIds={featuredModelIds}
+					tabs={tabs}
+					hiddenModelCount={hiddenModelCount}
+					showUnlimited={showUnlimited}
 					modelId={modelId}
 					reasoningEffort={reasoningEffort}
 					serviceTier={serviceTier}
 					onDismiss={closeMenu}
 					returnFocusRef={triggerRef}
+					onOpenProviderSettings={openProviderSettings}
 					onApply={(model, effort, tier) => {
 						onSelect(model.id, effort);
 						onServiceTierChange?.(tier);
@@ -239,12 +264,7 @@ export default function ModelSelector({
 									<span className={cn('min-w-0 flex-1 truncate', active && 'font-medium')}>
 										{model.label}
 									</span>
-									{model.byokOnly ? (
-										<span className="bg-hover-fill-strong text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[10.5px] leading-4 font-medium">
-											BYOK
-										</span>
-									) : null}
-									{model.usagePolicy === 'unlimited' ? (
+									{showUnlimited && model.usagePolicy === 'unlimited' ? (
 										<span className="bg-accent/15 text-accent-strong shrink-0 rounded-full px-2 py-0.5 text-[10.5px] leading-4 font-medium">
 											Unlimited
 										</span>
@@ -254,6 +274,11 @@ export default function ModelSelector({
 							);
 						})}
 					</div>
+					<HiddenModelsNotice
+						count={hiddenModelCount}
+						className="shrink-0 border-t border-[var(--hairline)] px-3 py-2 text-xs"
+						onOpenProviderSettings={openProviderSettings}
+					/>
 					{selectedModel && (showReasoning || modelServiceTiers(selectedModel).length > 1) ? (
 						<div className="bg-surface/60 shrink-0 space-y-2.5 border-t border-[var(--hairline)] px-3 py-2.5">
 							{showReasoning ? (

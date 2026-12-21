@@ -1,6 +1,7 @@
 import { ArrowUp, Paperclip, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Id } from '@convex/_generated/dataModel';
+import type { CompletionProvider } from '@convex/lib/validators';
 import {
 	canSubmitQuestionAnswer,
 	type AgentQuestionDetail,
@@ -57,6 +58,9 @@ export type PromptComposerProps = {
 	onAttachFiles: (files: File[]) => void;
 	onRemoveAttachment: (localId: string) => void;
 	modelCatalog?: ModelCatalog;
+	enabledProviders: readonly CompletionProvider[];
+	recentModelIds?: readonly string[];
+	onOpenProviderSettings?: () => void;
 	selectedModel?: CatalogModelId;
 	onSelectedModelChange?: (modelId: CatalogModelId) => void;
 	selectedReasoningEffort?: string;
@@ -112,6 +116,9 @@ export default function PromptComposer({
 	onAttachFiles,
 	onRemoveAttachment,
 	modelCatalog,
+	enabledProviders,
+	recentModelIds,
+	onOpenProviderSettings,
 	selectedModel,
 	onSelectedModelChange,
 	selectedReasoningEffort,
@@ -743,6 +750,9 @@ export default function PromptComposer({
 													modelId={selectedModel}
 													models={modelCatalog.models}
 													featuredModelIds={modelCatalog.featuredModelIds}
+													recentModelIds={recentModelIds}
+													enabledProviders={enabledProviders}
+													onOpenProviderSettings={onOpenProviderSettings}
 													reasoningEffort={selectedReasoningEffort}
 													serviceTier={serviceTier}
 													disabled={composerLocked || answeringQuestion}

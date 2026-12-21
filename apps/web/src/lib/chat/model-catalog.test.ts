@@ -24,6 +24,7 @@ const catalogPayload = {
 				defaultReasoningEffort: 'medium',
 				serviceTiers: ['standard', 'fast'],
 				byokServiceTiers: ['ultrafast'],
+				servedBy: ['spikonado', 'openrouter'],
 				directApiPricing: {
 					input: 2,
 					cacheRead: 1,
@@ -117,6 +118,7 @@ describe('gateway model catalog', () => {
 		expect(catalog.models[0]).not.toHaveProperty('autoCompactTokenLimit');
 		expect(catalog.models[0].serviceTiers).toEqual(['standard', 'fast']);
 		expect(catalog.models[0].byokServiceTiers).toEqual(['ultrafast']);
+		expect(catalog.models[0].servedBy).toEqual(['spikonado', 'openrouter']);
 		expect(catalog.models[0].directApiPricing?.serviceTierMultipliers).toEqual({ priority: 3 });
 	});
 
