@@ -57,7 +57,7 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = anyhow::Result<String>>,
 {
-    let _lease = store.open_thread(user_id, thread_id).await?;
+    let _lease = store.hold_thread(user_id, thread_id).await;
     let file_id = attachment
         .file_id
         .as_deref()

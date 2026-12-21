@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
@@ -106,6 +107,8 @@ pub(super) struct ThreadRows {
     user: String,
     thread: String,
     fetch: Fetch,
+    /// Set once the cloud dropped the thread, so its rows come only from disk.
+    local_only: AtomicBool,
     /// Held while folding parts, so saved rows change in one place at a time.
     folder: tokio::sync::Mutex<Folder>,
     shared: Mutex<Shared>,
@@ -121,12 +124,15 @@ struct Folder {
 
 struct Watching {
     _lease: TranscriptLease,
-    task: JoinHandle<()>,
+    /// `None` for a local-only thread, which never changes.
+    task: Option<JoinHandle<()>>,
 }
 
 impl Drop for Watching {
     fn drop(&mut self) {
-        self.task.abort();
+        if let Some(task) = &self.task {
+            task.abort();
+        }
     }
 }
 
@@ -201,6 +207,7 @@ impl ThreadRows {
             user: user.to_owned(),
             thread: thread.to_owned(),
             fetch,
+            local_only: AtomicBool::new(false),
             folder: tokio::sync::Mutex::new(Folder {
                 tally: RowTally::default(),
                 commands,
@@ -233,8 +240,15 @@ impl ThreadRows {
         on_download: &(dyn Fn() + Sync),
     ) -> anyhow::Result<Vec<TranscriptPart>> {
         let store = &self.state.host.transcript;
+        let local_only = self.local_only.load(Ordering::Relaxed);
         store
             .ensure_parts(&self.user, &self.thread, start, end, |from, to| {
+                if local_only {
+                    return futures::future::ready(Err(anyhow::anyhow!(
+                        "transcript parts {from}..{to} are missing from this local-only thread"
+                    )))
+                    .boxed();
+                }
                 on_download();
                 (self.fetch)(from, to)
             })
@@ -450,6 +464,21 @@ impl ThreadRows {
             .transcript
             .open_thread(&self.user, &self.thread)
             .await?;
+        if self
+            .state
+            .host
+            .transcript
+            .is_local_only(&self.user, &self.thread)
+            .await?
+        {
+            self.local_only.store(true, Ordering::Relaxed);
+            self.build(&mut folder, on_download).await?;
+            folder.watching = Some(Watching {
+                _lease: lease,
+                task: None,
+            });
+            return Ok(());
+        }
         let mut session = self
             .state
             .host
@@ -475,7 +504,7 @@ impl ThreadRows {
         ));
         folder.watching = Some(Watching {
             _lease: lease,
-            task,
+            task: Some(task),
         });
         Ok(())
     }

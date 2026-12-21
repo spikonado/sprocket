@@ -23,7 +23,7 @@ impl TranscriptStore {
     {
         let lock = self.lock_key(format!("download/{user}/{thread}")).await;
         let _guard = lock.lock().await;
-        let _lease = self.open_thread(user, thread).await?;
+        let _lease = self.hold_thread(user, thread).await;
         let Some((from, to)) = self.missing_page(user, thread, start, end).await? else {
             return Ok(false);
         };
@@ -47,8 +47,25 @@ impl TranscriptStore {
         Ok(true)
     }
 
-    /// Downloads every missing part in `start..end`, newest first.
+    /// Downloads every missing part in `start..end`, newest first, as an open of the thread.
     pub async fn ensure_parts<F, Fut>(
+        &self,
+        user: &str,
+        thread: &str,
+        start: u32,
+        end: u32,
+        fetch: F,
+    ) -> anyhow::Result<()>
+    where
+        F: FnMut(u32, u32) -> Fut,
+        Fut: Future<Output = anyhow::Result<Vec<TranscriptPart>>>,
+    {
+        let _lease = self.open_thread(user, thread).await?;
+        self.download_parts(user, thread, start, end, fetch).await
+    }
+
+    /// Downloads every missing part in `start..end`, newest first.
+    pub async fn download_parts<F, Fut>(
         &self,
         user: &str,
         thread: &str,
@@ -60,7 +77,7 @@ impl TranscriptStore {
         F: FnMut(u32, u32) -> Fut,
         Fut: Future<Output = anyhow::Result<Vec<TranscriptPart>>>,
     {
-        let _lease = self.open_thread(user, thread).await?;
+        let _lease = self.hold_thread(user, thread).await;
         while self
             .download_missing_page(user, thread, start, end, &mut fetch)
             .await?

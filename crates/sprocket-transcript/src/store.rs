@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use tokio::sync::{Mutex, OwnedMutexGuard, broadcast};
 
 use super::attachment_store::write_attachment_metadata;
+use super::local_copies::LOCAL_COPY_FILE;
 use super::monitor::{PatchIdentities, PatchIndex};
 use super::retention::mark_opened;
 use super::types::{TRANSCRIPT_CHUNK_SIZE, TranscriptPart};
@@ -189,15 +190,42 @@ impl TranscriptStore {
         .await?
     }
 
+    /// Runs `operation` on the thread's directory without loading its index, excluding every
+    /// other reader and writer. Removing the directory leaves later calls an empty cache.
+    pub(super) async fn with_thread_dir<T: Send + 'static>(
+        &self,
+        user_id: &str,
+        thread_id: &str,
+        operation: impl FnOnce(&Path) -> anyhow::Result<T> + Send + 'static,
+    ) -> anyhow::Result<T> {
+        let dir = self.thread_dir(user_id, thread_id);
+        let mut index = self.thread_slot(&dir).await.lock_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let result = operation(&dir);
+            if !dir.exists() {
+                *index = None;
+            }
+            result
+        })
+        .await?
+    }
+
     pub async fn open_thread(
         &self,
         user_id: &str,
         thread_id: &str,
     ) -> anyhow::Result<TranscriptLease> {
-        let slot = self.thread_slot(&self.thread_dir(user_id, thread_id)).await;
+        let lease = self.hold_thread(user_id, thread_id).await;
         self.with_thread(user_id, thread_id, |dir, _| Ok(mark_opened(dir)?))
             .await?;
-        Ok(TranscriptLease { _slot: slot })
+        Ok(lease)
+    }
+
+    /// Like [`Self::open_thread`] for background work, which must not count as an open.
+    pub(super) async fn hold_thread(&self, user_id: &str, thread_id: &str) -> TranscriptLease {
+        TranscriptLease {
+            _slot: self.thread_slot(&self.thread_dir(user_id, thread_id)).await,
+        }
     }
 
     pub fn watch_changes(&self) -> broadcast::Receiver<(String, String)> {
@@ -387,7 +415,8 @@ fn load_index(dir: &Path) -> anyhow::Result<ThreadIndex> {
     };
     if marker.as_deref() != Some(STORE_FORMAT.as_bytes()) {
         // Caches from older releases are downloaded again; attachments and command logs stay.
-        for name in ["state.json", "display", "parts"] {
+        // The local copy's metadata claims saved parts, so it goes with them.
+        for name in ["state.json", "display", "parts", LOCAL_COPY_FILE] {
             remove_path(&dir.join(name))?;
         }
         fs::create_dir_all(&parts_dir)?;

@@ -121,7 +121,7 @@ async fn attachment_handler(
     let (attachment, url) = match cached {
         Some(meta) => (meta, None),
         None => {
-            let remote = file_download(&state, user_id, file_id).await?;
+            let remote = cloud_file_download(&state, user_id, thread_id, file_id).await?;
             let meta = TranscriptAttachmentMeta {
                 name: remote.name,
                 media_type: remote.media_type,
@@ -135,7 +135,9 @@ async fn attachment_handler(
     let path = cache_attachment(store, user_id, thread_id, &attachment, || async {
         match url {
             Some(url) => Ok(url),
-            None => Ok(file_download(&state, user_id, file_id).await?.url),
+            None => Ok(cloud_file_download(&state, user_id, thread_id, file_id)
+                .await?
+                .url),
         }
     })
     .await
@@ -144,6 +146,25 @@ async fn attachment_handler(
         Err(error) => ApiError::internal_with("failed to cache attachment", error),
     })?;
     attachment_response(&path, &attachment.media_type).await
+}
+
+/// The cloud no longer has a local-only thread's files, so only cached ones load.
+async fn cloud_file_download(
+    state: &AppState,
+    user_id: &str,
+    thread_id: &str,
+    file_id: &str,
+) -> Result<FileDownload, ApiError> {
+    let local_only = state
+        .host
+        .transcript
+        .is_local_only(user_id, thread_id)
+        .await
+        .map_err(|error| ApiError::internal_with("failed to read thread cache", error))?;
+    if local_only {
+        return Err(attachment_not_found());
+    }
+    file_download(state, user_id, file_id).await
 }
 
 async fn file_download(
@@ -159,9 +180,11 @@ async fn file_download(
         .file_download(file_id)
         .await
         .map_err(|error| ApiError::internal_with("failed to resolve attachment", error))?
-        .ok_or_else(|| {
-            ApiError::with_status(StatusCode::NOT_FOUND, anyhow!("attachment not found"))
-        })
+        .ok_or_else(attachment_not_found)
+}
+
+fn attachment_not_found() -> ApiError {
+    ApiError::with_status(StatusCode::NOT_FOUND, anyhow!("attachment not found"))
 }
 
 async fn attachment_response(
