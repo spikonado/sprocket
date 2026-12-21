@@ -140,6 +140,8 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		watchArtifactSync: () => new Promise<void>(() => {}),
 		requestRunCancellation: async () => {},
 		regenerateThreadTitle: async () => {},
+		listLocalThreadCopies: async () => [],
+		deleteLocalThreadCopy: async () => {},
 		fetchPullRequestStates: async () => [],
 		startAccountSession: async () => {},
 		endAccountSession: async () => {},

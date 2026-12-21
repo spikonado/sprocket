@@ -159,6 +159,17 @@ const localTranscriptAttachmentSchema = z.object({
 
 const transcriptUploadSuccessSchema = localTranscriptAttachmentSchema.required();
 
+const localThreadCopiesSchema = z.object({
+	threads: z.array(
+		z.object({
+			threadId: convexId<'threadRecords'>(),
+			title: z.string().nullable(),
+			repositoryKey: z.string(),
+			lastMessageAt: z.number()
+		})
+	)
+});
+
 const transcriptUploadResultSchema = z.union([
 	transcriptUploadSuccessSchema,
 	z.object({ error: z.string() })
@@ -807,6 +818,20 @@ export function createLocalClient(baseUrl: string): LocalApi {
 		},
 		regenerateThreadTitle: async (requestBody) => {
 			await request('/api/threads/title/regenerate', z.null(), {
+				method: 'POST',
+				body: JSON.stringify(requestBody)
+			});
+		},
+		listLocalThreadCopies: async (requestBody) => {
+			const { threads } = await request('/api/threads/local-copies', localThreadCopiesSchema, {
+				method: 'POST',
+				body: JSON.stringify(requestBody)
+			});
+
+			return threads;
+		},
+		deleteLocalThreadCopy: async (requestBody) => {
+			await request('/api/threads/local-copies/delete', z.null(), {
 				method: 'POST',
 				body: JSON.stringify(requestBody)
 			});

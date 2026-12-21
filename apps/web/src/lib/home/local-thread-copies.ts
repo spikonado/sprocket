@@ -1,0 +1,59 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Id } from '@convex/_generated/dataModel';
+import type { LocalApi, LocalThreadCopy } from '$lib/types/sprocket';
+
+/** Threads deleted from the cloud that this machine still has, refreshed on focus instead of polled. */
+export function useLocalThreadCopies(
+	api: LocalApi | null,
+	userId: string | null,
+	visible: boolean
+) {
+	const [copies, setCopies] = useState<{
+		userId: string;
+		threads: LocalThreadCopy[];
+	} | null>(null);
+
+	const generation = useRef(0);
+
+	const refresh = useCallback(async () => {
+		if (!api || !userId) return;
+		const current = ++generation.current;
+
+		try {
+			const threads = await api.listLocalThreadCopies({ userId });
+
+			if (generation.current === current) setCopies({ userId, threads });
+		} catch {
+			// A failed refresh keeps the last list.
+		}
+	}, [api, userId]);
+
+	useEffect(() => {
+		if (!visible) return;
+		void refresh();
+		const onFocus = () => void refresh();
+		window.addEventListener('focus', onFocus);
+
+		return () => window.removeEventListener('focus', onFocus);
+	}, [refresh, visible]);
+
+	const remove = useCallback(
+		async (threadId: Id<'threadRecords'>) => {
+			if (!api || !userId) return;
+			await api.deleteLocalThreadCopy({ userId, threadId });
+			setCopies(
+				(previous) =>
+					previous && {
+						userId: previous.userId,
+						threads: previous.threads.filter((thread) => thread.threadId !== threadId)
+					}
+			);
+			void refresh();
+		},
+		[api, userId, refresh]
+	);
+
+	const threads = copies && copies.userId === userId ? copies.threads : [];
+
+	return { threads, remove };
+}

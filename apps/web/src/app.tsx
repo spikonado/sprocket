@@ -57,6 +57,8 @@ import SettingsAiUsage from '$lib/components/home/settings-ai-usage';
 import RunUsageFooter from '$lib/components/home/run-usage-footer';
 import SettingsGeneral from '$lib/components/home/settings-general';
 import SettingsPayments from '$lib/components/home/settings-payments';
+import SettingsStorage from '$lib/components/home/settings-storage';
+import LocalThreadCopyNotice from '$lib/components/home/local-thread-copy-notice';
 import SettingsCredentials from '$lib/components/home/settings-credentials';
 import { providerConfigKey, type ApiKeyProvider } from '$lib/components/home/api-key-card';
 import SettingsProviders from '$lib/components/home/settings-providers';
@@ -149,12 +151,18 @@ import {
 } from '$lib/project/useThreadTree';
 import type { Settlement } from '@convex/lib/inboxState';
 import { useTranscriptStore } from '$lib/home/transcript-store';
+import { useLocalThreadCopies } from '$lib/home/local-thread-copies';
 import { clearLaunchHash, readWorkspaceLaunchFromHash, resolveLocalApi } from '$lib/local/client';
 import { isServerRejection } from '$lib/local/transport';
 import { captureThreadStart } from '$lib/analytics';
 import { applyTheme, resolveTheme, type SprocketTheme } from '$lib/theme';
 import { useLocalCliStatus } from '$lib/home/local-cli-status';
-import type { LocalApi, ThreadSummary, ProjectAttachment } from '$lib/types/sprocket';
+import type {
+	LocalApi,
+	LocalThreadCopy,
+	ThreadSummary,
+	ProjectAttachment
+} from '$lib/types/sprocket';
 import type { ComposerAttachment } from '$lib/chat/attachments';
 import { cn } from '$lib/utils';
 
@@ -510,6 +518,18 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	const [initialProjectLaunchResolved, setInitialProjectLaunchResolved] = useState(false);
 	const providersOpen = settingsOpen && settingsPage === 'providers';
 
+	const localThreadCopies = useLocalThreadCopies(
+		authReady ? localApi : null,
+		signedInUserId,
+		inboxVisible
+	);
+
+	const currentLocalCopy =
+		localThreadCopies.threads.find((thread) => thread.threadId === currentThreadId) ?? null;
+
+	// A local copy's thread no longer exists in Convex, so thread queries must skip it.
+	const cloudThreadId = currentLocalCopy ? null : currentThreadId;
+
 	const cliUserId = authReady ? signedInUserId : null;
 
 	const claudeCode = useLocalCliStatus({
@@ -591,7 +611,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	const sprocketPause = useSprocketPause(uiPreferencesQuery.data?.providerOrder, modelMenuOpen);
 
 	const authenticatedThreadQueryArgs =
-		currentThreadId && authenticatedQueryArgs !== 'skip' ? { threadId: currentThreadId } : 'skip';
+		cloudThreadId && authenticatedQueryArgs !== 'skip' ? { threadId: cloudThreadId } : 'skip';
 
 	const activeThreadQuery = usePageQuery(api.threads.getByThreadId, authenticatedThreadQueryArgs);
 
@@ -1455,6 +1475,21 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		selectThread(threadRecordToSummary(thread), project.workspacePath);
 
 		if (matchMedia('(max-width: 767px)').matches) setSidebarOpen(false);
+	}
+
+	function selectLocalThreadCopy(thread: LocalThreadCopy) {
+		const project = findProjectByRepositoryKey(projects, thread.repositoryKey);
+
+		if (!project) return;
+		openProject(project.workspacePath, { threadId: thread.threadId });
+
+		if (matchMedia('(max-width: 767px)').matches) setSidebarOpen(false);
+	}
+
+	async function deleteCurrentLocalCopy(threadId: Id<'threadRecords'>) {
+		await localThreadCopies.remove(threadId);
+
+		if (currentThreadIdRef.current === threadId) leaveCurrentThread();
 	}
 
 	async function loadTranscriptAttachment(fileId: Id<'files'>) {
@@ -2585,12 +2620,21 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							pullRequestRefresher={inboxEnabled ? pullRequestRefresher : null}
 							repositoryKeys={inboxProjectKeys}
 							sections={inbox.sections}
+							localCopies={{
+								threads: localThreadCopies.threads.filter(
+									(thread) =>
+										inboxProjectKeys.includes(thread.repositoryKey) &&
+										(thread.title ?? '').toLowerCase().includes(threadSearch.trim().toLowerCase())
+								),
+								currentThreadId,
+								onSelect: selectLocalThreadCopy
+							}}
 							resultScope={inbox.resultScope}
 							readPausedRows={sidebarOpen ? undefined : inbox.readPausedRows}
 							projects={inboxProjects}
 							models={modelCatalog?.models ?? []}
 							selectedProjects={projectFilter}
-							currentThreadId={currentThreadId}
+							currentThreadId={cloudThreadId}
 							openSections={openInboxSections}
 							onOpenSectionsChange={setOpenInboxSections}
 							search={threadSearch}
@@ -2633,6 +2677,12 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							}}
 							onDelete={async (thread) => {
 								await deleteThreadRecord({ threadId: thread._id });
+
+								if (localApi && signedInUserId) {
+									void localApi
+										.deleteLocalThreadCopy({ userId: signedInUserId, threadId: thread._id })
+										.catch(() => {});
+								}
 							}}
 						/>
 					)}
@@ -2724,6 +2774,8 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							/>
 						) : settingsPage === 'payments' ? (
 							<SettingsPayments onOpenThread={openPurchaseThread} />
+						) : settingsPage === 'storage' ? (
+							<SettingsStorage />
 						) : settingsPage === 'versionControl' ? (
 							<SettingsVersionControl />
 						) : settingsPage === 'connectors' && signedInUserId ? (
@@ -2787,169 +2839,182 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 												}
 												onLoadOlder={() => void transcript.loadOlder()}
 												loadAttachment={loadTranscriptAttachment}
-												renderRunFooter={(runId) => (
-													<RunUsageFooter
-														runId={convexId<'runs'>().parse(runId)}
-														modelCatalog={modelCatalog}
-													/>
-												)}
+												renderRunFooter={
+													currentLocalCopy
+														? undefined
+														: (runId) => (
+																<RunUsageFooter
+																	runId={convexId<'runs'>().parse(runId)}
+																	modelCatalog={modelCatalog}
+																/>
+															)
+												}
 											/>
 										)}
 
-										<div className={!currentThreadId ? 'create-thread-screen' : 'shrink-0'}>
-											{!currentThreadId && (
-												<>
-													<CreateThreadHeading
-														projects={projects}
-														workspacePath={currentWorkspacePath}
-														onProject={startThreadDraftForProject}
-														onAddProject={() => openProjectPicker({ mode: 'add' })}
-														onRemoveProject={localApi ? removeProject : undefined}
-													/>
-													{currentProject?.localAttachmentAvailability === 'unavailable' && (
-														<p className="create-thread-message">
-															Project not connected here.{' '}
-															<button
-																type="button"
-																onClick={() => {
-																	if (currentWorkspacePath) reconnectProject(currentWorkspacePath);
-																}}
-															>
-																Connect a local folder
-															</button>{' '}
-															to start local work.
-														</p>
-													)}
-												</>
-											)}
+										{currentLocalCopy ? (
+											<LocalThreadCopyNotice
+												key={currentLocalCopy.threadId}
+												title={currentLocalCopy.title}
+												onDelete={() => deleteCurrentLocalCopy(currentLocalCopy.threadId)}
+											/>
+										) : (
+											<div className={!currentThreadId ? 'create-thread-screen' : 'shrink-0'}>
+												{!currentThreadId && (
+													<>
+														<CreateThreadHeading
+															projects={projects}
+															workspacePath={currentWorkspacePath}
+															onProject={startThreadDraftForProject}
+															onAddProject={() => openProjectPicker({ mode: 'add' })}
+															onRemoveProject={localApi ? removeProject : undefined}
+														/>
+														{currentProject?.localAttachmentAvailability === 'unavailable' && (
+															<p className="create-thread-message">
+																Project not connected here.{' '}
+																<button
+																	type="button"
+																	onClick={() => {
+																		if (currentWorkspacePath)
+																			reconnectProject(currentWorkspacePath);
+																	}}
+																>
+																	Connect a local folder
+																</button>{' '}
+																to start local work.
+															</p>
+														)}
+													</>
+												)}
 
-											{catalog.status === 'loading' ? (
-												<div className="text-muted-foreground mb-3 text-sm">Loading models…</div>
-											) : null}
+												{catalog.status === 'loading' ? (
+													<div className="text-muted-foreground mb-3 text-sm">Loading models…</div>
+												) : null}
 
-											<div
-												ref={setCreateThreadComposerElement}
-												className={!currentThreadId ? 'create-thread-composer' : ''}
-											>
-												<PromptComposer
-													notices={
-														<>
-															<PurchaseApprovals purchases={pendingApprovals} />
-															{sprocketUsage?.available === false ? (
-																<SpikonadoUnavailableNotice
-																	message={sprocketUsage.message}
+												<div
+													ref={setCreateThreadComposerElement}
+													className={!currentThreadId ? 'create-thread-composer' : ''}
+												>
+													<PromptComposer
+														notices={
+															<>
+																<PurchaseApprovals purchases={pendingApprovals} />
+																{sprocketUsage?.available === false ? (
+																	<SpikonadoUnavailableNotice
+																		message={sprocketUsage.message}
+																		onOpenProviderSettings={() => openSettings('providers')}
+																	/>
+																) : null}
+																<ConversationNotices
+																	key={currentThreadId}
+																	error={conversationError}
+																	authError={
+																		auth.error
+																			? {
+																					message: auth.error,
+																					retrying: retryingSession,
+																					onRetry: () => void handleRetrySessionRefresh()
+																				}
+																			: null
+																	}
+																	runError={runError}
+																	reconnecting={Boolean(
+																		currentThreadId &&
+																		transcript.threadId === currentThreadId &&
+																		transcript.stale
+																	)}
+																	syncing={Boolean(
+																		currentThreadId &&
+																		transcript.threadId === currentThreadId &&
+																		transcript.history === 'downloading'
+																	)}
+																	catalogError={
+																		catalog.status === 'failed' || catalog.status === 'retrying'
+																	}
+																	catalogLoading={catalog.status === 'retrying'}
+																	onRetryCatalog={() => setCatalog({ status: 'retrying' })}
 																	onOpenProviderSettings={() => openSettings('providers')}
 																/>
-															) : null}
-															<ConversationNotices
-																key={currentThreadId}
-																error={conversationError}
-																authError={
-																	auth.error
-																		? {
-																				message: auth.error,
-																				retrying: retryingSession,
-																				onRetry: () => void handleRetrySessionRefresh()
-																			}
-																		: null
-																}
-																runError={runError}
-																reconnecting={Boolean(
-																	currentThreadId &&
-																	transcript.threadId === currentThreadId &&
-																	transcript.stale
-																)}
-																syncing={Boolean(
-																	currentThreadId &&
-																	transcript.threadId === currentThreadId &&
-																	transcript.history === 'downloading'
-																)}
-																catalogError={
-																	catalog.status === 'failed' || catalog.status === 'retrying'
-																}
-																catalogLoading={catalog.status === 'retrying'}
-																onRetryCatalog={() => setCatalog({ status: 'retrying' })}
-																onOpenProviderSettings={() => openSettings('providers')}
-															/>
-														</>
-													}
-													prompt={prompt}
-													onPromptChange={setPrompt}
-													attachments={composerAttachments.items}
-													onAttachFiles={(files) => composerAttachments.add(files)}
-													onRemoveAttachment={(localId) => composerAttachments.remove(localId)}
-													modelCatalog={modelCatalog}
-													enabledProviders={modelProviders}
-													recentModelIds={recentModelIds}
-													onOpenProviderSettings={() => openSettings('providers')}
-													sprocketPause={sprocketPause}
-													onModelMenuOpenChange={setModelMenuOpen}
-													selectedModel={selectedModel}
-													onSelectedModelChange={setSelectedModel}
-													selectedReasoningEffort={selectedReasoningEffort}
-													onSelectedReasoningEffortChange={setSelectedReasoningEffort}
-													serviceTier={serviceTier}
-													onServiceTierChange={setServiceTier}
-													pendingQuestion={pendingAgentQuestion}
-													runEnded={runEnded}
-													showContinueWorking={canContinueWorking}
-													onContinueWorking={() => void continueWorking()}
-													browserSession={
-														currentThreadId && signedInUserId && localApi && authReady
-															? {
-																	api: localApi,
-																	scope: { userId: signedInUserId, threadId: currentThreadId },
-																	browserVisible: artifactPanel.isBrowserVisible,
-																	onOpenBrowser: () => artifactPanel.openBrowser()
-																}
-															: null
-													}
-													runningCommands={
-														currentThreadId && signedInUserId && localApi && authReady
-															? {
-																	api: localApi,
-																	scope: { userId: signedInUserId, threadId: currentThreadId }
-																}
-															: null
-													}
-													usageThreadId={currentThreadId}
-													selectedQuestionOptionId={selectedQuestionOptionId}
-													onSelectedQuestionOptionIdChange={setSelectedQuestionOptionId}
-													onAnswerQuestion={(optionId) =>
-														void settleAgentQuestion('answer', optionId)
-													}
-													questionConnectorSetup={
-														signedInUserId ? { userId: signedInUserId, localApi } : null
-													}
-													questionImageScope={questionImageScope}
-													canSend={canSend}
-													restoredDraft={Boolean(
-														currentRecoveredSubmission &&
-														currentRecoveredSubmission.prompt === prompt.trim() &&
-														(currentError || runError)
-													)}
-													submitting={
-														hasPendingAgentLaunch
-															? 'agentLaunch'
-															: isSubmittingPrompt || answeringAgentQuestion
-																? 'request'
+															</>
+														}
+														prompt={prompt}
+														onPromptChange={setPrompt}
+														attachments={composerAttachments.items}
+														onAttachFiles={(files) => composerAttachments.add(files)}
+														onRemoveAttachment={(localId) => composerAttachments.remove(localId)}
+														modelCatalog={modelCatalog}
+														enabledProviders={modelProviders}
+														recentModelIds={recentModelIds}
+														onOpenProviderSettings={() => openSettings('providers')}
+														sprocketPause={sprocketPause}
+														onModelMenuOpenChange={setModelMenuOpen}
+														selectedModel={selectedModel}
+														onSelectedModelChange={setSelectedModel}
+														selectedReasoningEffort={selectedReasoningEffort}
+														onSelectedReasoningEffortChange={setSelectedReasoningEffort}
+														serviceTier={serviceTier}
+														onServiceTierChange={setServiceTier}
+														pendingQuestion={pendingAgentQuestion}
+														runEnded={runEnded}
+														showContinueWorking={canContinueWorking}
+														onContinueWorking={() => void continueWorking()}
+														browserSession={
+															currentThreadId && signedInUserId && localApi && authReady
+																? {
+																		api: localApi,
+																		scope: { userId: signedInUserId, threadId: currentThreadId },
+																		browserVisible: artifactPanel.isBrowserVisible,
+																		onOpenBrowser: () => artifactPanel.openBrowser()
+																	}
 																: null
-													}
-													isRunning={!hasPendingAgentLaunch && isStopAvailable}
-													isWorking={!hasPendingAgentLaunch && isRunInProgress && !runEnded}
-													projectSkills={composerProjectSkills}
-													projectPaths={composerProjectPaths}
-													onSubmit={() => void submitPrompt()}
-													onCancel={() => void cancelRun()}
-													onSkipQuestion={() => void settleAgentQuestion('skip')}
-												/>
-												{threadHint && (
-													<p role="status" className="create-thread-message">
-														{threadHint}
-													</p>
-												)}
+														}
+														runningCommands={
+															currentThreadId && signedInUserId && localApi && authReady
+																? {
+																		api: localApi,
+																		scope: { userId: signedInUserId, threadId: currentThreadId }
+																	}
+																: null
+														}
+														usageThreadId={currentThreadId}
+														selectedQuestionOptionId={selectedQuestionOptionId}
+														onSelectedQuestionOptionIdChange={setSelectedQuestionOptionId}
+														onAnswerQuestion={(optionId) =>
+															void settleAgentQuestion('answer', optionId)
+														}
+														questionConnectorSetup={
+															signedInUserId ? { userId: signedInUserId, localApi } : null
+														}
+														questionImageScope={questionImageScope}
+														canSend={canSend}
+														restoredDraft={Boolean(
+															currentRecoveredSubmission &&
+															currentRecoveredSubmission.prompt === prompt.trim() &&
+															(currentError || runError)
+														)}
+														submitting={
+															hasPendingAgentLaunch
+																? 'agentLaunch'
+																: isSubmittingPrompt || answeringAgentQuestion
+																	? 'request'
+																	: null
+														}
+														isRunning={!hasPendingAgentLaunch && isStopAvailable}
+														isWorking={!hasPendingAgentLaunch && isRunInProgress && !runEnded}
+														projectSkills={composerProjectSkills}
+														projectPaths={composerProjectPaths}
+														onSubmit={() => void submitPrompt()}
+														onCancel={() => void cancelRun()}
+														onSkipQuestion={() => void settleAgentQuestion('skip')}
+													/>
+													{threadHint && (
+														<p role="status" className="create-thread-message">
+															{threadHint}
+														</p>
+													)}
+												</div>
 											</div>
-										</div>
+										)}
 									</>
 								}
 							/>

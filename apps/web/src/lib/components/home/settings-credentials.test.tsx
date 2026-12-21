@@ -133,6 +133,8 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		watchArtifactSync: unused,
 		requestRunCancellation: unused,
 		regenerateThreadTitle: unused,
+		listLocalThreadCopies: unused,
+		deleteLocalThreadCopy: unused,
 		fetchPullRequestStates: unused,
 		startAccountSession: unused,
 		endAccountSession: unused,
