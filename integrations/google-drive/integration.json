@@ -1,7 +1,7 @@
 {
 	"id": "google-drive",
 	"name": "Google Drive",
-	"description": "Create, edit, share, and trash the Drive files Sprocket creates.",
+	"description": "Create Drive files, then edit, share, and trash the ones Sprocket made.",
 	"keywords": ["google workspace", "docs", "sheets", "slides", "upload", "comments", "revisions"],
 	"components": [{ "type": "mcp", "url": "https://drivemcp.googleapis.com/mcp/v1", "oauth": true }]
 }
