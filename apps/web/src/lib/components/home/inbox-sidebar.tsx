@@ -384,8 +384,8 @@ export default function InboxSidebar({
 }: InboxSidebarProps) {
 	const [menu, setMenu] = useState<ThreadMenu | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
-	const [busy, setBusy] = useState(false);
-	const mutating = useRef(false);
+	const [busyThreadIds, setBusyThreadIds] = useState<ReadonlySet<string>>(new Set());
+	const mutatingThreadIds = useRef(new Set<string>());
 	const [renameThread, setRenameThread] = useState<Thread | null>(null);
 	const [renameTitle, setRenameTitle] = useState('');
 	const [deleteThread, setDeleteThread] = useState<Thread | null>(null);
@@ -424,6 +424,7 @@ export default function InboxSidebar({
 				: `${selectedProjects.length} projects`;
 
 	const menuThread = menu?.thread ?? null;
+	const menuBusy = menuThread !== null && busyThreadIds.has(menuThread._id);
 
 	const menuSummary = readTreeSummary({
 		threadId: menuThread?._id ?? null,
@@ -482,10 +483,16 @@ export default function InboxSidebar({
 		onAddProject();
 	}
 
-	async function mutate(failureMessage: string, action: () => Promise<void> | void) {
-		if (!mutationsEnabled || mutating.current) return;
-		mutating.current = true;
-		setBusy(true);
+	async function mutate(
+		thread: Thread,
+		failureMessage: string,
+		action: () => Promise<void> | void
+	) {
+		const mutating = mutatingThreadIds.current;
+
+		if (!mutationsEnabled || mutating.has(thread._id)) return;
+		mutating.add(thread._id);
+		setBusyThreadIds(new Set(mutating));
 		setNotice(null);
 
 		try {
@@ -493,8 +500,8 @@ export default function InboxSidebar({
 		} catch (error) {
 			setNotice((error instanceof Error && convexClientErrorMessage(error)) || failureMessage);
 		} finally {
-			mutating.current = false;
-			setBusy(false);
+			mutating.delete(thread._id);
+			setBusyThreadIds(new Set(mutating));
 		}
 	}
 
@@ -517,11 +524,11 @@ export default function InboxSidebar({
 
 		if (!title || title === (thread.title ?? '')) return;
 
-		await mutate('Could not rename thread.', () => onRename(thread, title));
+		await mutate(thread, 'Could not rename thread.', () => onRename(thread, title));
 	}
 
 	function regenerateTitle(thread: Thread) {
-		return mutate('Could not regenerate thread title.', () => {
+		return mutate(thread, 'Could not regenerate thread title.', () => {
 			closeMenu();
 
 			return onRegenerateTitle(thread);
@@ -529,7 +536,7 @@ export default function InboxSidebar({
 	}
 
 	function move(thread: Thread, project: Project) {
-		return mutate('Could not move thread.', () => {
+		return mutate(thread, 'Could not move thread.', () => {
 			closeMenu();
 
 			if (project.repositoryKey !== thread.repositoryKey) return onMove(thread, project);
@@ -539,7 +546,7 @@ export default function InboxSidebar({
 	function confirmDelete(thread: Thread) {
 		setDeleteThread(null);
 
-		return mutate('Could not delete thread.', () => onDelete(thread));
+		return mutate(thread, 'Could not delete thread.', () => onDelete(thread));
 	}
 
 	function canChange(thread: Thread, state: Settlement, subtreeActive: boolean) {
@@ -551,7 +558,7 @@ export default function InboxSidebar({
 	}
 
 	function change(thread: Thread, state: Settlement, subtreeActive: boolean) {
-		return mutate('Could not update thread.', () => {
+		return mutate(thread, 'Could not update thread.', () => {
 			closeMenu();
 
 			if (canChange(thread, state, subtreeActive)) return onChange(thread, state);
@@ -559,7 +566,7 @@ export default function InboxSidebar({
 	}
 
 	function snooze(thread: Thread, wakeAt: number) {
-		return mutate('Could not snooze thread.', () => {
+		return mutate(thread, 'Could not snooze thread.', () => {
 			closeMenu();
 
 			return onSnooze(thread, wakeAt);
@@ -567,7 +574,7 @@ export default function InboxSidebar({
 	}
 
 	function wake(thread: Thread) {
-		return mutate('Could not wake thread.', () => {
+		return mutate(thread, 'Could not wake thread.', () => {
 			closeMenu();
 
 			return onWake(thread);
@@ -603,7 +610,7 @@ export default function InboxSidebar({
 			depth={depth}
 			selected={thread._id === currentThreadId}
 			mutationsEnabled={mutationsEnabled}
-			busy={busy}
+			busy={busyThreadIds.has(thread._id)}
 			renaming={renameThread?._id === thread._id}
 			renameTitle={renameTitle}
 			renameInputRef={renameInputRef}
@@ -898,7 +905,7 @@ export default function InboxSidebar({
 							/>
 						) : menu.view === 'snooze' ? (
 							<SnoozePresetMenu
-								disabled={!mutationsEnabled || busy}
+								disabled={!mutationsEnabled || menuBusy}
 								onSelect={(wakeAt) => void snooze(menuThread, wakeAt)}
 							/>
 						) : (
@@ -911,7 +918,7 @@ export default function InboxSidebar({
 											data-ph-capture-attribute-action="settle_thread"
 											disabled={
 												!mutationsEnabled ||
-												busy ||
+												menuBusy ||
 												!canChange(menuThread, 'settled', menuSummary?.anyActive === true)
 											}
 											onClick={() =>
@@ -926,7 +933,7 @@ export default function InboxSidebar({
 											type="button"
 											role="menuitem"
 											data-ph-capture-attribute-action="unsettle_thread"
-											disabled={!mutationsEnabled || busy}
+											disabled={!mutationsEnabled || menuBusy}
 											onClick={() => void change(menuThread, 'unsettled', false)}
 										>
 											<RotateCcw size={14} />
@@ -938,7 +945,7 @@ export default function InboxSidebar({
 										type="button"
 										role="menuitem"
 										aria-haspopup="menu"
-										disabled={!mutationsEnabled || busy}
+										disabled={!mutationsEnabled || menuBusy}
 										onClick={() => setMenu({ ...menu, view: 'snooze' })}
 									>
 										<AlarmClock size={14} />
@@ -951,7 +958,7 @@ export default function InboxSidebar({
 										type="button"
 										role="menuitem"
 										data-ph-capture-attribute-action="wake_thread"
-										disabled={!mutationsEnabled || busy}
+										disabled={!mutationsEnabled || menuBusy}
 										onClick={() => void wake(menuThread)}
 									>
 										<AlarmClockOff size={14} />
@@ -962,7 +969,7 @@ export default function InboxSidebar({
 									type="button"
 									role="menuitem"
 									data-ph-capture-attribute-action="rename_thread"
-									disabled={!mutationsEnabled || busy}
+									disabled={!mutationsEnabled || menuBusy}
 									onClick={() => beginRename(menuThread)}
 								>
 									<SquarePen size={14} />
@@ -972,7 +979,7 @@ export default function InboxSidebar({
 									type="button"
 									role="menuitem"
 									data-ph-capture-attribute-action="regenerate_thread_title"
-									disabled={!mutationsEnabled || busy}
+									disabled={!mutationsEnabled || menuBusy}
 									onClick={() => void regenerateTitle(menuThread)}
 								>
 									<RotateCcw size={14} />
@@ -985,7 +992,7 @@ export default function InboxSidebar({
 										data-ph-capture-attribute-action="move_thread_to_project"
 										disabled={
 											!mutationsEnabled ||
-											busy ||
+											menuBusy ||
 											!canSettleThread(menuThread, menuSummary?.anyActive === true)
 										}
 										onClick={() =>
@@ -1020,7 +1027,7 @@ export default function InboxSidebar({
 										data-ph-capture-attribute-action="delete_thread"
 										disabled={
 											!mutationsEnabled ||
-											busy ||
+											menuBusy ||
 											!canSettleThread(menuThread, menuSummary?.anyActive === true)
 										}
 										onClick={() => {
