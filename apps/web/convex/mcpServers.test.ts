@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { credentialName } from '@convex/lib/workosVault';
 import { api, internal } from './_generated/api';
+import { remoteMcpIntegration } from '../../../integrations/catalog';
 import {
 	initConvexTest,
 	stubVault,
@@ -244,7 +245,7 @@ describe('remote MCP servers', () => {
 		});
 
 		it.each([
-			['built-in:gmail', ['gmail.modify', 'gmail.settings.filters'], undefined],
+			['built-in:gmail', ['gmail.send', 'gmail.drafts.create'], undefined],
 			[
 				'built-in:google-calendar',
 				['calendar.calendarlist.readonly', 'calendar.events'],
@@ -255,7 +256,6 @@ describe('remote MCP servers', () => {
 				[
 					'chat.spaces',
 					'chat.memberships',
-					'chat.messages.readonly',
 					'chat.messages.create',
 					'chat.messages.reactions.create',
 					'chat.users.readstate',
@@ -269,7 +269,7 @@ describe('remote MCP servers', () => {
 				undefined
 			],
 			['built-in:google-docs', ['documents'], undefined],
-			['built-in:google-drive', ['drive'], undefined],
+			['built-in:google-drive', ['drive.file'], undefined],
 			['built-in:google-sheets', ['spreadsheets'], undefined],
 			['built-in:google-slides', ['presentations'], undefined],
 			['built-in:google-tasks', ['tasks'], undefined]
@@ -338,9 +338,14 @@ describe('remote MCP servers', () => {
 
 				expect(issued.headers).toEqual({ Authorization: 'Bearer second' });
 				vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', 'user_bob');
-				await expect(asUser.action(api.mcpServers.issueCredential, ownerProcess)).rejects.toThrow(
-					'Google Workspace preview'
-				);
+				const reissued = asUser.action(api.mcpServers.issueCredential, ownerProcess);
+
+				if (remoteMcpIntegration(integrationId)?.preview) {
+					await expect(reissued).rejects.toThrow('Google Workspace preview');
+				} else {
+					await expect(reissued).resolves.toEqual(issued);
+				}
+
 				expect(requests.map((body) => Object.fromEntries(body))).toEqual([
 					{
 						grant_type: 'authorization_code',

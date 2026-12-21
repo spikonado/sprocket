@@ -346,8 +346,8 @@ const googleWorkspaceServers = new Map([
 		{
 			url: 'https://gmailmcp.googleapis.com/mcp/v1',
 			scopes: [
-				'https://www.googleapis.com/auth/gmail.modify',
-				'https://www.googleapis.com/auth/gmail.settings.filters'
+				'https://www.googleapis.com/auth/gmail.send',
+				'https://www.googleapis.com/auth/gmail.drafts.create'
 			]
 		}
 	],
@@ -369,7 +369,6 @@ const googleWorkspaceServers = new Map([
 				// create_conversation with historyOn requires more than chat.spaces.create.
 				'https://www.googleapis.com/auth/chat.spaces',
 				'https://www.googleapis.com/auth/chat.memberships',
-				'https://www.googleapis.com/auth/chat.messages.readonly',
 				'https://www.googleapis.com/auth/chat.messages.create',
 				'https://www.googleapis.com/auth/chat.messages.reactions.create',
 				'https://www.googleapis.com/auth/chat.users.readstate',
@@ -399,7 +398,7 @@ const googleWorkspaceServers = new Map([
 		'built-in:google-drive',
 		{
 			url: 'https://drivemcp.googleapis.com/mcp/v1',
-			scopes: ['https://www.googleapis.com/auth/drive']
+			scopes: ['https://www.googleapis.com/auth/drive.file']
 		}
 	],
 	[

@@ -35,6 +35,8 @@ How a provider keeps requests or uses them for model training can depend on the 
 
 When you connect an integration, we store settings such as its address, connection status and tool permissions. A tool can send information to the service and bring results back into your thread. For example, an agent can read a private issue and post a reply under your account. The service's sharing settings determine who can see that reply.
 
+Sprocket's use of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. We don't use Google Workspace data to develop, improve or train generalized AI or machine learning models.
+
 If you ask Sprocket to shop for you, the store can receive order details, including contact and shipping information. Agentcard stores the cards you save for agent purchases and handles payment with the store's processor. Sprocket doesn't receive the full card number through that flow. We keep purchase details such as the merchant, amount, currency, authorization status, order number and tracking link so you can follow the purchase.
 
 ## Accounts, devices and billing
