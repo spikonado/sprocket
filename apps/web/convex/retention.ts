@@ -85,6 +85,14 @@ export const sweepUser = internalMutation({
 	args: { userId: v.string(), cutoff: v.number(), cursor: v.optional(v.string()) },
 	returns: v.null(),
 	handler: async (ctx, args) => {
+		// The setting may have changed since this sweep was queued; never delete more than it allows now.
+		const cutoff = Math.min(
+			args.cutoff,
+			Date.now() - retentionMs((await resolveThreadRetention(ctx, args.userId)).cloud)
+		);
+
+		if (!Number.isFinite(cutoff)) return null;
+
 		const roots = await ctx.db
 			.query('threadRecords')
 			.withIndex('by_userId_and_parentThreadId_and_lastMessageAt', (query) =>
@@ -96,7 +104,9 @@ export const sweepUser = internalMutation({
 			.paginate({ cursor: args.cursor ?? null, numItems: THREAD_BATCH_SIZE });
 
 		for (const root of roots.page) {
-			if (await isExpired(ctx, root, args.cutoff)) await deleteThread(ctx, root);
+			if (root.lastMessageAt < cutoff && (await isExpired(ctx, root, cutoff))) {
+				await deleteThread(ctx, root);
+			}
 		}
 
 		if (!roots.isDone) {

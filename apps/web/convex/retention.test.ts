@@ -111,6 +111,10 @@ describe('retention sweep', () => {
 
 		await sweepAt(t, start);
 		expect(await remainingThreads(t)).toEqual([kept]);
+
+		await t.mutation(internal.retention.sweepUser, { userId: paid, cutoff: Date.now() });
+		await finishDueScheduledFunctions(t);
+		expect(await remainingThreads(t)).toEqual([kept]);
 	});
 
 	it('tells machines which missing threads expired and which were deleted', async () => {
