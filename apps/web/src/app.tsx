@@ -1699,7 +1699,17 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		if (continuationPrompt !== null) {
 			setComposerContinuationOfRunId(continuationOfRunId ?? null);
 			setPrompt(continuationPrompt);
-			composerAttachments.replace(continuationAttachments);
+
+			const continuationFileIds = new Set(
+				continuationAttachments.map((attachment) => attachment.fileId)
+			);
+
+			composerAttachments.replace([
+				...composerAttachments
+					.snapshot()
+					.filter((attachment) => !continuationFileIds.has(attachment.fileId)),
+				...continuationAttachments
+			]);
 
 			await submitPrompt(
 				{ answeredQuestionId: question.questionId, continuationOfRunId },
@@ -2324,13 +2334,18 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 		if (prompt === '') setPrompt(recovery.prompt);
 
-		if (composerAttachments.items.length === 0 && recovery.attachments?.length) {
+		const restoresAttachments =
+			!recovery.attachments?.length || composerAttachments.items.length === 0;
+
+		if (restoresAttachments && recovery.attachments?.length) {
 			composerAttachments.replace(recovery.attachments);
 		}
 
 		setComposerContinuationOfRunId(recovery.continuationOfRunId ?? null);
 		setAutoSubmitComposerContinuation(
-			recovery.autoSubmit === true && recovery.continuationOfRunId !== undefined
+			recovery.autoSubmit === true &&
+				recovery.continuationOfRunId !== undefined &&
+				restoresAttachments
 		);
 
 		setCurrentError(recovery.message);

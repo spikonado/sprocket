@@ -268,9 +268,11 @@ export function normalizeQuestionAnswer(args: {
 }
 
 function formatAnswer(answer: AgentQuestionAnswer): string {
-	return [answer.optionLabel, answer.text]
-		.filter((part): part is string => Boolean(part))
-		.join(': ');
+	const parts = [answer.optionLabel, answer.text].filter((part): part is string => Boolean(part));
+
+	if (parts.length === 0 && answer.attachments?.length) return 'See the attached files.';
+
+	return parts.join(': ');
 }
 
 export function formatQuestionContinuationPrompt(questions: AnsweredAgentQuestion[]): string {

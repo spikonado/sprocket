@@ -737,6 +737,42 @@ describe('agentQuestions', () => {
 		});
 	});
 
+	it('gives a files-only answer a continuation prompt', async () => {
+		const t = initConvexTest();
+		const { asUser, subject, threadId } = await seedOwnedThread(t, 'user_alice');
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
+		const fileId = await t.run((ctx) => insertDraftFile(ctx, subject));
+
+		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
+			runId,
+			claimId,
+			question: 'Send me the log',
+			options: [{ id: 'later', label: 'Later' }],
+			executionSecret
+		});
+
+		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
+			runId,
+			status: 'completed',
+			executionSecret
+		});
+
+		await expect(
+			asUser.mutation(api.agentQuestions.answer, {
+				threadId,
+				questionId: question.questionId,
+				fileIds: [fileId]
+			})
+		).resolves.toMatchObject({
+			continuation: {
+				runId,
+				prompt: 'See the attached files.',
+				attachments: [expect.objectContaining({ fileId })]
+			}
+		});
+	});
+
 	it('does not repeat answers consumed before the run finished', async () => {
 		const t = initConvexTest();
 		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
