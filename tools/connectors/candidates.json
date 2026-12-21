@@ -1,5 +1,10 @@
 [
 	{
+		"id": "colleague",
+		"registryName": "ac.colleague/meeting-polls",
+		"url": "https://colleague.ac/polls/mcp"
+	},
+	{
 		"id": "compare",
 		"registryName": "ac.compare/air-conditioners",
 		"url": "https://compare.ac/api/mcp"
@@ -30,6 +35,11 @@
 		"url": "https://ase.academy/mcp"
 	},
 	{
+		"id": "careercopilot",
+		"registryName": "academy.careercopilot/career-co-pilot",
+		"url": "https://careercopilot.academy/api/mcp"
+	},
+	{
 		"id": "jasonlau",
 		"registryName": "academy.jasonlau/classes",
 		"url": "https://jasonlau.academy/mcp"
@@ -38,15 +48,5 @@
 		"id": "mycontent",
 		"registryName": "academy.mycontent/google-ads",
 		"url": "https://googleads-mcp.mycontent.academy/mcp"
-	},
-	{
-		"id": "serviceengineer",
-		"registryName": "academy.serviceengineer/se-ai",
-		"url": "https://api.serviceengineer.academy/mcp"
-	},
-	{
-		"id": "apogee",
-		"registryName": "ad.apogee/apogee",
-		"url": "https://app.apogee.ad/mcp"
 	}
 ]
