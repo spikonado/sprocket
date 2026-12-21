@@ -1,35 +1,35 @@
 {
-	"version": "4.16.0",
+	"version": "4.17.0",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.16.0/slack_cli_4.16.0_macOS_arm64.tar.gz",
-			"bytes": 9573067,
-			"sha256": "8042a77a7fe7a71621a426b11113c1db47d146f90a61525c653861797bfe9766"
+			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.17.0/slack_cli_4.17.0_macOS_arm64.tar.gz",
+			"bytes": 9644340,
+			"sha256": "c97fe66080a2e93c9b62a6cee0bd59139e943573bd1e4ba5b2fad685c266b7df"
 		},
 		"darwin-x64": {
-			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.16.0/slack_cli_4.16.0_macOS_amd64.tar.gz",
-			"bytes": 10671196,
-			"sha256": "25c12bad391250e795660e6ca1e86393d595eb423b0f4361b301a8155b3f9c28"
+			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.17.0/slack_cli_4.17.0_macOS_amd64.tar.gz",
+			"bytes": 10748922,
+			"sha256": "cba082a23995ff3d87b8b11a6b7b0eccd14df0f4a3c224de5bba48738873c45a"
 		},
 		"linux-arm64": {
-			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.16.0/slack_cli_4.16.0_linux_arm64.tar.gz",
-			"bytes": 9271500,
-			"sha256": "8728f5c0a16d8c6ff6f9963bf2166dbe3df3ee06971a7ef4a8c658073db3b308"
+			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.17.0/slack_cli_4.17.0_linux_arm64.tar.gz",
+			"bytes": 9340132,
+			"sha256": "65ebbae420d8fe1ab8dbfb77204a9742453c052f7b110353174b6d0927869505"
 		},
 		"linux-x64": {
-			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.16.0/slack_cli_4.16.0_linux_amd64.tar.gz",
-			"bytes": 10291924,
-			"sha256": "b18170ee1b76b3650f2640790965a5d5b8c5339a04dc6103c7666341d8dc050c"
+			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.17.0/slack_cli_4.17.0_linux_amd64.tar.gz",
+			"bytes": 10366794,
+			"sha256": "989e059911e5862a1c6587066788bea6bf4f745e5899356f49f25158bb43f078"
 		},
 		"win32-arm64": {
-			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.16.0/slack_cli_4.16.0_windows_64-bit.zip",
-			"bytes": 10534603,
-			"sha256": "e4177aec172f0889b0993860d955fc6a46499a25191a83c617dea753533b3605"
+			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.17.0/slack_cli_4.17.0_windows_64-bit.zip",
+			"bytes": 10612370,
+			"sha256": "8006ef1c9e3a5ff9098371ac84ce6b8854277eb6ef6e68ac52e52670e1aa6429"
 		},
 		"win32-x64": {
-			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.16.0/slack_cli_4.16.0_windows_64-bit.zip",
-			"bytes": 10534603,
-			"sha256": "e4177aec172f0889b0993860d955fc6a46499a25191a83c617dea753533b3605"
+			"url": "https://github.com/slackapi/slack-cli/releases/download/v4.17.0/slack_cli_4.17.0_windows_64-bit.zip",
+			"bytes": 10612370,
+			"sha256": "8006ef1c9e3a5ff9098371ac84ce6b8854277eb6ef6e68ac52e52670e1aa6429"
 		}
 	}
 }
