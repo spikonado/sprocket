@@ -1,35 +1,35 @@
 {
-	"version": "1.4.5",
+	"version": "1.5.0",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.4.5.tgz",
-			"bytes": 41036588,
-			"sha256": "88c398ee13212e8b189119a2bddc7d240ae4f1252c1d0ae2ac1fd44c921fdcb1"
+			"url": "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.5.0.tgz",
+			"bytes": 69942965,
+			"sha256": "e3d35bfaf0357970b42e86afecd4d7fce02a9be7e3b3434de5de71fec75f2f9e"
 		},
 		"darwin-x64": {
-			"url": "https://registry.npmjs.org/@oven/bun-darwin-x64-baseline/-/bun-darwin-x64-baseline-1.4.5.tgz",
-			"bytes": 43925447,
-			"sha256": "477144886f6cb00238da93e805b225cc85a8933a1d6da895234794dd28aab6b1"
+			"url": "https://registry.npmjs.org/@oven/bun-darwin-x64-baseline/-/bun-darwin-x64-baseline-1.5.0.tgz",
+			"bytes": 73485434,
+			"sha256": "5cd7b0d3286699928dc1e57211121776c3ea03156df9571ba7f2728db22bb135"
 		},
 		"linux-arm64": {
-			"url": "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.4.5.tgz",
-			"bytes": 52595012,
-			"sha256": "c3cd56594c9d5d025df87f77c68ad4699a49b52551f0f3232be6f727533fe08c"
+			"url": "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.5.0.tgz",
+			"bytes": 78587166,
+			"sha256": "ede5afe3192cab3d7cfcb808735136e214ee831e062695aeabec5c056aed9a28"
 		},
 		"linux-x64": {
-			"url": "https://registry.npmjs.org/@oven/bun-linux-x64-baseline/-/bun-linux-x64-baseline-1.4.5.tgz",
-			"bytes": 51946584,
-			"sha256": "c18ff4130882eaa8209f0b3e66a202abd1e07a137f38a254d0b7431bc6a03827"
+			"url": "https://registry.npmjs.org/@oven/bun-linux-x64-baseline/-/bun-linux-x64-baseline-1.5.0.tgz",
+			"bytes": 80756487,
+			"sha256": "a0b31e75f53d4793fbdf76a8a3f9a7aba03a00e1857b0829e0f1f566df34973e"
 		},
 		"win32-arm64": {
-			"url": "https://registry.npmjs.org/@oven/bun-windows-aarch64/-/bun-windows-aarch64-1.4.5.tgz",
-			"bytes": 50487214,
-			"sha256": "716455e0c0b14f499f32a433175a8e0cc931312d51033621f60ed95e0ade3d6b"
+			"url": "https://registry.npmjs.org/@oven/bun-windows-aarch64/-/bun-windows-aarch64-1.5.0.tgz",
+			"bytes": 79897680,
+			"sha256": "b8e6bca6cfc81a4b16c3a4a5205c4df25fe03c1a0527e023b128fa6dd190a413"
 		},
 		"win32-x64": {
-			"url": "https://registry.npmjs.org/@oven/bun-windows-x64-baseline/-/bun-windows-x64-baseline-1.4.5.tgz",
-			"bytes": 55298167,
-			"sha256": "a1ff85b3016f55d7bf28cc12284fc7d445f3e2601211a898d7c6b33e07b2e0e8"
+			"url": "https://registry.npmjs.org/@oven/bun-windows-x64-baseline/-/bun-windows-x64-baseline-1.5.0.tgz",
+			"bytes": 82875909,
+			"sha256": "ecdaed787540f1a5a0de97f00c6b020ffccbd1df645adc0d0c3a03b88cbceeee"
 		}
 	}
 }
