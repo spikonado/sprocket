@@ -10,6 +10,7 @@ import {
 import {
 	createQueuedRun,
 	initConvexTest,
+	insertDraftFile,
 	seedOwnedThread,
 	tickPastLastCommit,
 	toolTranscriptAssignment
@@ -677,8 +678,9 @@ describe('agentQuestions', () => {
 
 	it('uses the answer as the continuation prompt for one terminal question', async () => {
 		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
+		const { asUser, subject, threadId } = await seedOwnedThread(t, 'user_alice');
 		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
+		const fileId = await t.run((ctx) => insertDraftFile(ctx, subject));
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
 			jobId,
@@ -700,15 +702,22 @@ describe('agentQuestions', () => {
 			threadId,
 			questionId: question.questionId,
 			optionId: 'postgres',
-			text: 'Use the existing container'
+			text: 'Use the existing container',
+			fileIds: [fileId]
 		});
+
+		const attachments = [
+			{ name: 'robot.png', mediaType: 'image/png', size: 5, fileId, storageId: fileId }
+		];
 
 		expect(first).toMatchObject({
 			continuation: {
 				runId,
-				prompt: 'PostgreSQL: Use the existing container'
+				prompt: 'PostgreSQL: Use the existing container',
+				attachments
 			}
 		});
+		expect(await t.run((ctx) => ctx.db.get('files', fileId))).toMatchObject({ threadId });
 
 		const retry = await asUser.mutation(api.agentQuestions.answer, {
 			threadId,
@@ -719,7 +728,8 @@ describe('agentQuestions', () => {
 		expect(retry.question.answer).toMatchObject({
 			optionId: 'postgres',
 			optionLabel: 'PostgreSQL',
-			text: 'Use the existing container'
+			text: 'Use the existing container',
+			attachments
 		});
 		expect(retry.continuation).toMatchObject({
 			runId,

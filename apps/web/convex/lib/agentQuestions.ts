@@ -1,7 +1,7 @@
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { DatabaseReader } from '@convex/_generated/server';
 import type { Infer } from 'convex/values';
-import type { vAgentQuestionDetail } from '@convex/lib/validators';
+import type { vAgentQuestionDetail, vAskQuestionAnswer } from '@convex/lib/validators';
 
 export async function isPendingQuestionActionable(
 	db: DatabaseReader,
@@ -116,11 +116,9 @@ export type AgentQuestionOption = {
 
 export type AgentQuestionDetail = Infer<typeof vAgentQuestionDetail>;
 
-export type AgentQuestionAnswer = {
-	optionId?: string;
-	optionLabel?: string;
-	text?: string;
-};
+export type AgentQuestionAnswer = Infer<typeof vAskQuestionAnswer>;
+
+type AnswerAttachment = NonNullable<AgentQuestionAnswer['attachments']>[number];
 
 export type AnsweredAgentQuestion = {
 	question: string;
@@ -239,30 +237,32 @@ export function normalizeQuestionAnswer(args: {
 	options: AgentQuestionOption[];
 	optionId?: string;
 	text?: string;
+	attachments: AnswerAttachment[];
 }): AgentQuestionAnswer {
 	const text = args.text?.trim() || undefined;
 	const optionId = args.optionId?.trim() || undefined;
+	const attachments = args.attachments.length > 0 ? args.attachments : undefined;
 
-	if (!optionId && !text) {
+	if (!optionId && !text && !attachments) {
 		throw new Error('Select an option or provide an answer.');
 	}
 
-	if (!optionId) {
-		return { text };
+	const answer: AgentQuestionAnswer = {};
+
+	if (optionId) {
+		const option = args.options.find((entry) => entry.id === optionId);
+
+		if (!option) {
+			throw new Error(`Unknown option id '${optionId}'.`);
+		}
+
+		answer.optionId = option.id;
+		answer.optionLabel = option.label;
 	}
-
-	const option = args.options.find((entry) => entry.id === optionId);
-
-	if (!option) {
-		throw new Error(`Unknown option id '${optionId}'.`);
-	}
-
-	const answer: AgentQuestionAnswer = {
-		optionId: option.id,
-		optionLabel: option.label
-	};
 
 	if (text) answer.text = text;
+
+	if (attachments) answer.attachments = attachments;
 
 	return answer;
 }
@@ -291,6 +291,7 @@ export function formatQuestionContinuationPrompt(questions: AnsweredAgentQuestio
 export function canSubmitQuestionAnswer(args: {
 	selectedOptionId: string | null | undefined;
 	text: string;
+	hasAttachments: boolean;
 }): boolean {
-	return Boolean(args.selectedOptionId?.trim()) || Boolean(args.text.trim());
+	return Boolean(args.selectedOptionId?.trim()) || Boolean(args.text.trim()) || args.hasAttachments;
 }

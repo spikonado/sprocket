@@ -24,9 +24,15 @@ import {
 import { getExecutionRun, getExecutionRunRecord, getUserId } from '@convex/lib/auth';
 import { toAgentToolConvexError } from '@convex/lib/agentErrors';
 import { vAgentQuestionSnapshot } from '@convex/lib/docs';
+import { attachFiles, attachmentMeta, getOwnedFiles } from '@convex/lib/files';
 import { assertRunAcceptsWork } from '@convex/lib/runLease';
 import { isSettledExecutorJobStatus } from '@convex/lib/runs';
-import { isRunFinalStatus, vAgentQuestionDetail, vAskQuestionOption } from '@convex/lib/validators';
+import {
+	isRunFinalStatus,
+	vAgentQuestionDetail,
+	vAskQuestionOption,
+	vQuestionContinuation
+} from '@convex/lib/validators';
 import { changeThreadActivity } from '@convex/lib/threadHierarchy';
 
 export type AgentQuestionSnapshot = Infer<typeof vAgentQuestionSnapshot>;
@@ -180,22 +186,25 @@ export const answer = mutation({
 		threadId: v.id('threadRecords'),
 		questionId: v.id('agentQuestions'),
 		optionId: v.optional(v.string()),
-		text: v.optional(v.string())
+		text: v.optional(v.string()),
+		fileIds: v.optional(v.array(v.id('files')))
 	},
 	returns: v.object({
 		question: vAgentQuestionSnapshot,
-		continuation: v.optional(
-			v.object({
-				runId: v.id('runs'),
-				prompt: v.string()
-			})
-		)
+		continuation: v.optional(vQuestionContinuation)
 	}),
 	handler: async (ctx, args) => {
 		const userId = await getUserId(ctx);
 		await getOwnedThreadRecord(ctx.db, userId, args.threadId);
 
-		const result = await answerPendingQuestion(ctx, args);
+		const result = await answerPendingQuestion(ctx, {
+			threadId: args.threadId,
+			questionId: args.questionId,
+			optionId: args.optionId,
+			text: args.text,
+			files: await getOwnedFiles(ctx, userId, args.fileIds ?? [])
+		});
+
 		const { question } = result;
 
 		return {
@@ -224,6 +233,7 @@ export async function answerPendingQuestion(
 		questionId: Id<'agentQuestions'>;
 		optionId?: string;
 		text?: string;
+		files?: Doc<'files'>[];
 	}
 ): Promise<QuestionAnswerResult> {
 	const question = await ctx.db.get('agentQuestions', args.questionId);
@@ -245,14 +255,20 @@ export async function answerPendingQuestion(
 
 	await assertHeadPendingQuestion(ctx, question);
 
-	if (question.detail?.type === 'serviceApproval' && args.text !== undefined) {
-		throw new Error('Service approvals require an explicit option without free text.');
+	const files = args.files ?? [];
+
+	if (
+		question.detail?.type === 'serviceApproval' &&
+		(args.text !== undefined || files.length > 0)
+	) {
+		throw new Error('Service approvals require an explicit option without free text or files.');
 	}
 
 	const answer = normalizeQuestionAnswer({
 		options: question.options,
 		optionId: args.optionId,
-		text: args.text
+		text: args.text,
+		attachments: files.map(attachmentMeta)
 	});
 
 	const run = await ctx.db.get('runs', question.runId);
@@ -267,6 +283,8 @@ export async function answerPendingQuestion(
 	await changeThreadActivity(ctx, args.threadId, () =>
 		ctx.db.patch('agentQuestions', question._id, questionPatch)
 	);
+
+	await attachFiles(ctx, files, args.threadId);
 
 	if (run) {
 		await posthog.capture(ctx, {
@@ -305,7 +323,7 @@ export const skip = mutation({
 		questionId: v.id('agentQuestions')
 	},
 	returns: v.object({
-		continuation: v.optional(v.object({ runId: v.id('runs'), prompt: v.string() }))
+		continuation: v.optional(vQuestionContinuation)
 	}),
 	handler: async (ctx, args) => {
 		const userId = await getUserId(ctx);
@@ -380,7 +398,16 @@ export async function questionContinuation(
 
 	if (answered.length === 0) return undefined;
 
-	return { runId: continuationOfRunId, prompt: formatQuestionContinuationPrompt(answered) };
+	const continuation: Infer<typeof vQuestionContinuation> = {
+		runId: continuationOfRunId,
+		prompt: formatQuestionContinuationPrompt(answered)
+	};
+
+	const attachments = answered.flatMap(({ answer }) => answer.attachments ?? []);
+
+	if (attachments.length > 0) continuation.attachments = attachments;
+
+	return continuation;
 }
 
 async function rootQuestionWaitsForUser(

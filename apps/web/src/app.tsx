@@ -156,6 +156,7 @@ import { captureThreadStart } from '$lib/analytics';
 import { applyTheme, resolveTheme, type SprocketTheme } from '$lib/theme';
 import { useLocalCliStatus } from '$lib/home/local-cli-status';
 import type { LocalApi, ThreadSummary, ProjectAttachment } from '$lib/types/sprocket';
+import type { ComposerAttachment } from '$lib/chat/attachments';
 import { cn } from '$lib/utils';
 
 type ConvexQuery = FunctionReference<'query'>;
@@ -791,6 +792,11 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	);
 
 	const projectWorkspacePath = currentProject?.workspacePath;
+
+	const questionImageScope = useMemo(
+		() => ({ workspacePath: threadCwd ?? projectWorkspacePath }),
+		[threadCwd, projectWorkspacePath]
+	);
 
 	const markdownFileLinks = useMemo<MarkdownFileLinks | null>(() => {
 		const roots = [threadCwd, projectWorkspacePath].filter((root): root is string => !!root);
@@ -1581,25 +1587,34 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		if (serviceApproval && action === 'answer' && !optionId) return;
 
 		const answerOptionId = optionId ?? selectedQuestionOptionId;
+		const answerAttachments = serviceApproval ? [] : composerAttachments.snapshot();
 
-		if (action === 'answer' && !answerOptionId && !prompt.trim()) return;
+		if (
+			action === 'answer' &&
+			answerAttachments.some((attachment) => attachment.status !== 'ready')
+		) {
+			setCurrentError('Wait for file uploads to finish, or remove failed files before sending.');
+
+			return;
+		}
+
+		const answerFileIds = answerAttachments.flatMap((attachment) =>
+			attachment.fileId ? [attachment.fileId] : []
+		);
+
+		if (action === 'answer' && !answerOptionId && !prompt.trim() && !answerFileIds.length) return;
 
 		setAnsweringAgentQuestion(true);
 		setCurrentError(null);
 		const submittedPrompt = prompt;
 		const submittedOptionId = selectedQuestionOptionId;
 		const answerText = serviceApproval ? undefined : submittedPrompt.trim();
-		const submittedAttachments = composerAttachments.snapshot();
-
-		const submittedFileIds = submittedAttachments.flatMap((attachment) =>
-			attachment.fileId ? [attachment.fileId] : []
-		);
-
 		const submittedModel = selectedModel;
 		const submittedReasoningEffort = selectedReasoningEffort;
 		const submittedServiceTier = serviceTier;
 		let continuationPrompt: string | null = null;
 		let continuationOfRunId: Id<'runs'> | undefined;
+		let continuationAttachments: ComposerAttachment[] = [];
 
 		if (!serviceApproval) setPrompt('');
 		setSelectedQuestionOptionId(null);
@@ -1611,13 +1626,27 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							threadId,
 							questionId: question.questionId,
 							optionId: answerOptionId ?? undefined,
-							text: answerText || undefined
+							text: answerText || undefined,
+							fileIds: answerFileIds.length ? answerFileIds : undefined
 						})
 					: await skipAgentQuestion({ threadId, questionId: question.questionId });
+
+			if (answerFileIds.length && action === 'answer' && currentThreadIdRef.current === threadId) {
+				composerAttachments.clear({ discard: false });
+			}
 
 			if (result.continuation) {
 				continuationPrompt = result.continuation.prompt;
 				continuationOfRunId = result.continuation.runId;
+
+				continuationAttachments = (result.continuation.attachments ?? []).map((attachment) => ({
+					localId: attachment.fileId,
+					name: attachment.name,
+					mediaType: attachment.mediaType,
+					size: attachment.size,
+					status: 'ready',
+					fileId: attachment.fileId
+				}));
 			}
 		} catch (error) {
 			if (
@@ -1639,8 +1668,10 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 			submissions.storeRecovery(userId, `thread:${threadId}`, {
 				message: 'Continuing from your answer when you return to this thread.',
 				prompt: continuationPrompt,
-				attachments: submittedAttachments,
-				fileIds: submittedFileIds,
+				attachments: continuationAttachments,
+				fileIds: continuationAttachments.flatMap((attachment) =>
+					attachment.fileId ? [attachment.fileId] : []
+				),
 				reasoningEffort: submittedReasoningEffort,
 				serviceTier: submittedServiceTier,
 				selectedModel: submittedModel,
@@ -1654,6 +1685,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		if (continuationPrompt !== null) {
 			setComposerContinuationOfRunId(continuationOfRunId ?? null);
 			setPrompt(continuationPrompt);
+			composerAttachments.replace(continuationAttachments);
 
 			await submitPrompt(
 				{ answeredQuestionId: question.questionId, continuationOfRunId },
@@ -2937,6 +2969,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 													questionConnectorSetup={
 														signedInUserId ? { userId: signedInUserId, localApi } : null
 													}
+													questionImageScope={questionImageScope}
 													canSend={canSend}
 													restoredDraft={Boolean(
 														currentRecoveredSubmission &&

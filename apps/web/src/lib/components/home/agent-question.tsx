@@ -2,6 +2,8 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import type { MarkdownImageScope } from '$lib/chat/markdown-images';
+import ChatMarkdown from '$lib/components/chat-markdown';
 import {
 	AGENT_DECIDE_OPTION_ID,
 	CONNECTED_OPTION_ID,
@@ -32,6 +34,7 @@ type Props = {
 	onToggleOption: (optionId: string) => void;
 	onAnswer: (optionId: string) => void;
 	connectorSetup: QuestionConnectorSetup | null;
+	imageScope?: MarkdownImageScope;
 };
 
 export default function AgentQuestion({
@@ -42,7 +45,8 @@ export default function AgentQuestion({
 	selectedOptionId,
 	onToggleOption,
 	onAnswer,
-	connectorSetup
+	connectorSetup,
+	imageScope
 }: Props) {
 	const [expanded, setExpanded] = useState(!runEnded);
 	const [previousRunEnded, setPreviousRunEnded] = useState(runEnded);
@@ -54,13 +58,18 @@ export default function AgentQuestion({
 
 	return (
 		<div className="mb-3 max-h-[40dvh] overflow-y-auto" role="group" aria-label="Agent question">
-			<div className="text-foreground flex items-start gap-1.5 text-[14px] leading-6">
-				<span
-					className={`min-w-0 flex-1 ${expanded ? '' : 'cursor-pointer truncate'}`}
+			<div className="text-foreground flex items-start gap-1.5">
+				<div
+					className={`min-w-0 flex-1 ${expanded ? '' : 'line-clamp-1 cursor-pointer'}`}
 					onClick={expanded ? undefined : () => setExpanded(true)}
 				>
-					{question}
-				</span>
+					<ChatMarkdown
+						content={question}
+						className="text-[14px]! leading-6!"
+						imageScope={imageScope}
+						openLinksInNewTab
+					/>
+				</div>
 				<button
 					type="button"
 					className="text-muted-foreground hover:text-foreground hover:bg-hover-fill focus-visible:ring-ring mt-0.5 shrink-0 cursor-pointer rounded p-0.5 transition focus-visible:ring-2 focus-visible:outline-none"

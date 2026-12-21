@@ -47,6 +47,7 @@ import {
 	vReasoningEffort,
 	vRunStatus,
 	vAskQuestionAnswer,
+	vQuestionContinuation,
 	vSubagentSettings
 } from '@convex/lib/validators';
 
@@ -349,7 +350,7 @@ export const control = mutation({
 		answer: v.optional(vAskQuestionAnswer),
 		alreadyAnswered: v.optional(v.boolean()),
 		stoppedRunId: v.optional(v.id('runs')),
-		continuation: v.optional(v.object({ runId: v.id('runs'), prompt: v.string() }))
+		continuation: v.optional(vQuestionContinuation)
 	}),
 	handler: async (ctx, args) => {
 		try {

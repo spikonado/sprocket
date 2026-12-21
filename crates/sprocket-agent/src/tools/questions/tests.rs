@@ -11,6 +11,7 @@ use crate::services::{
 fn snapshot(question_id: &str, status: &str) -> QuestionSnapshot {
     QuestionSnapshot {
         question_id: question_id.to_string(),
+        thread_id: "t1".to_string(),
         status: status.to_string(),
         answer: (status == "answered").then(|| QuestionAnswer {
             option_id: Some("safe".to_string()),
@@ -169,6 +170,7 @@ impl ServiceHub for IntegrationAccessStub {
 fn connected_snapshot(connector: serde_json::Value) -> QuestionSnapshot {
     serde_json::from_value(json!({
         "questionId": "q1",
+        "threadId": "t1",
         "status": "answered",
         "answer": { "optionId": "connected" },
         "detail": { "type": "connector", "connector": connector }

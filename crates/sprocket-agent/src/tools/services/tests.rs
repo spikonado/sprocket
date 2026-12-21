@@ -4,6 +4,7 @@ use super::*;
 fn snapshot(status: &str, answer: Option<QuestionAnswer>) -> QuestionSnapshot {
     QuestionSnapshot {
         question_id: "q1".to_string(),
+        thread_id: "t1".to_string(),
         status: status.to_string(),
         answer,
         detail: None,
@@ -72,6 +73,7 @@ fn service_approval_preserves_the_full_message_and_only_accepts_offered_options(
         Some(QuestionAnswer {
             option_id: Some("choice1".into()),
             text: Some("only once".into()),
+            attachments: Vec::new(),
         }),
     ] {
         assert_eq!(choose("answered", answer).unwrap(), None);
