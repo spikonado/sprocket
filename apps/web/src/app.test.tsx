@@ -1885,19 +1885,34 @@ it('shows a retained-account sign-out failure in Account settings', async () => 
 	);
 });
 
-it('deletes the API key of a provider removed from the providers page', async () => {
+it("removes a connected provider's API key from its form in Providers", async () => {
 	const client = createConvexFixtures();
 	client.registerQuery(api.uiPreferences.getMyProviderOrder, [
 		{ provider: 'spikonado', enabled: true },
 		{ provider: 'openrouter', enabled: true }
 	]);
+	client.registerAction(api.providerCredentials.getMyConfiguration, {
+		openai: false,
+		claude: false,
+		anthropic: false,
+		vercel: false,
+		openrouter: true,
+		opencode: false,
+		opencodeGo: false,
+		morph: false,
+		google: false,
+		xai: false,
+		vertex: false,
+		azure: false
+	});
 	const removeApiKey = vi.fn(async () => null);
 	client.handleAction(api.providerCredentials.removeApiKey, removeApiKey);
 	await renderApp(client, createRuntime(createLocalApi()));
 	fireEvent.click((await screen.findAllByRole('button', { name: 'Settings' }))[0]!);
 	fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
-	fireEvent.click(await screen.findByRole('button', { name: 'Remove OpenRouter' }));
-	fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+	fireEvent.click(await screen.findByRole('button', { name: 'Manage OpenRouter' }));
+	fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }));
 	await flushPendingWork();
 	expect(removeApiKey).toHaveBeenCalledWith({ provider: 'openrouter' });
 });
@@ -1913,6 +1928,8 @@ it('checks Claude Code again when Providers opens', async () => {
 	await renderApp(client, createRuntime(createLocalApi({ fetchClaudeCodeStatus })));
 	fireEvent.click((await screen.findAllByRole('button', { name: 'Settings' }))[0]!);
 	fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
+	fireEvent.click(await screen.findByRole('button', { name: 'Add provider' }));
+	fireEvent.click(screen.getByRole('button', { name: /Claude Subscription/ }));
 	expect(await screen.findByRole('button', { name: 'Sign in with Claude' })).toBeTruthy();
 });
 

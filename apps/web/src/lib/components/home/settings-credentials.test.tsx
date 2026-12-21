@@ -11,6 +11,7 @@ import type {
 	LocalApi,
 	MuseStatus
 } from '$lib/types/sprocket';
+import type { ConnectableProvider } from '$lib/chat/providers';
 import SettingsCredentials from './settings-credentials';
 import GrokSubscriptionCard from './grok-subscription-card';
 
@@ -181,6 +182,7 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 function mount(
 	client: ConvexTestClient,
 	{
+		provider = 'chatgpt',
 		apiKeysSaved = noApiKeysSaved,
 		claudeTokenSaved = false,
 		claudeCodeStatus = claudeCodeFixture(),
@@ -189,6 +191,7 @@ function mount(
 		chatGptStatus = statusFixture(),
 		localApi = createChatGptApi()
 	}: {
+		provider?: ConnectableProvider;
 		apiKeysSaved?: typeof noApiKeysSaved;
 		claudeTokenSaved?: boolean;
 		claudeCodeStatus?: ClaudeCodeStatus;
@@ -214,6 +217,7 @@ function mount(
 
 		return (
 			<SettingsCredentials
+				provider={provider}
 				userId="user-a"
 				localApi={localApi}
 				apiKeysSaved={apiKeysSaved}
@@ -277,7 +281,7 @@ it('saves an API key, clears the input, and reports the configured provider', as
 	const client = new ConvexTestClient();
 	const save = vi.fn(async () => null);
 	client.handleAction(api.providerCredentials.saveApiKey, save);
-	const view = mount(client);
+	const view = mount(client, { provider: 'vercel' });
 	const card = within(screen.getByRole('region', { name: 'Vercel AI Gateway' }));
 	fireEvent.change(card.getByLabelText('API key'), { target: { value: 'vck_not-a-secret' } });
 	fireEvent.click(card.getByRole('button', { name: 'Connect API key' }));
@@ -296,6 +300,7 @@ it('shows the Claude Code install command and installs it from the button', asyn
 	const install = vi.fn(async () => installing);
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'claude',
 		claudeCodeStatus: claudeCodeFixture({ state: 'notInstalled', version: null }),
 		localApi: createChatGptApi({ installClaudeCode: install })
 	});
@@ -330,6 +335,7 @@ it('signs in to Grok with a device code and waits until Grok is connected', asyn
 		.mockResolvedValue(ready);
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		localApi: createChatGptApi({
 			startGrokLogin: async () => ({
 				loginId: 'login-1',
@@ -369,6 +375,7 @@ it('clears a newly published Grok login when the desktop browser fails to open',
 	const cancelGrokLogin = vi.fn(async () => {});
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		grokStatus: null,
 		localApi: createChatGptApi({
 			startGrokLogin: async () => ({
@@ -395,6 +402,7 @@ it('shows a completed Grok connection when cancellation loses the race with auth
 	const ready = grokFixture({ connected: true, account: 'a@x.ai' });
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		grokStatus: grokFixture({
 			login: {
 				loginId: 'login-1',
@@ -423,6 +431,7 @@ it('keeps cancellation status scoped to the Grok card that requested it', async 
 	const cancelGrokLogin = vi.fn(async () => {});
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		grokStatus: grokFixture({
 			login: {
 				loginId: 'login-1',
@@ -484,6 +493,7 @@ it('opens Grok sign-in in the desktop browser', async () => {
 	const openExternal = vi.fn(async () => {});
 	vi.stubGlobal('sprocketDesktopBridge', { openExternal });
 	mount(new ConvexTestClient(), {
+		provider: 'grok',
 		localApi: createChatGptApi({
 			startGrokLogin: async () => ({
 				loginId: 'login-1',
@@ -524,6 +534,7 @@ it('finishes cancelling Grok startup before allowing a replacement login', async
 
 	const startGrokLogin = vi.fn().mockReturnValueOnce(start).mockResolvedValue(replacement);
 	mount(new ConvexTestClient(), {
+		provider: 'grok',
 		localApi: createChatGptApi({ startGrokLogin, cancelGrokLogin })
 	});
 	fireEvent.click(screen.getByRole('button', { name: 'Sign in with Grok' }));
@@ -554,6 +565,7 @@ it('resumes a pending Grok login from the current status', async () => {
 	const fetchGrokStatus = vi.fn<() => Promise<GrokStatus>>().mockResolvedValue(ready);
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		grokStatus: grokFixture({
 			login: {
 				loginId: 'login-1',
@@ -578,6 +590,7 @@ it('clears a Grok login when status polling fails', async () => {
 	const cancelGrokLogin = vi.fn(async () => {});
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		localApi: createChatGptApi({
 			startGrokLogin: async () => ({
 				loginId: 'login-1',
@@ -626,6 +639,7 @@ it('keeps a replacement Grok login cancellable after a stale recovery fetch', as
 		.mockResolvedValue(grokFixture());
 
 	mount(new ConvexTestClient(), {
+		provider: 'grok',
 		localApi: createChatGptApi({
 			startGrokLogin: vi
 				.fn<() => Promise<{ loginId: string; verificationUrl: string; userCode: string }>>()
@@ -671,6 +685,7 @@ it('keeps a replacement Grok login cancellable after a stale recovery fetch', as
 
 it('shows Grok as disconnected when the status refresh after sign-out fails', async () => {
 	const view = mount(new ConvexTestClient(), {
+		provider: 'grok',
 		grokStatus: grokFixture({ connected: true, account: 'a@x.ai' }),
 		localApi: createChatGptApi({
 			disconnectGrok: async () => null,
@@ -701,6 +716,7 @@ it('signs in to Muse with a device code and waits until Muse is ready', async ()
 		.mockResolvedValue(ready);
 
 	const view = mount(new ConvexTestClient(), {
+		provider: 'muse',
 		localApi: createChatGptApi({
 			startMuseLogin: async () => ({
 				loginId: 'login-1',
@@ -730,6 +746,7 @@ it('signs in to Muse with a device code and waits until Muse is ready', async ()
 
 it('links to a plan upgrade when the Muse plan lacks Muse Wonder Full', async () => {
 	const view = mount(new ConvexTestClient(), {
+		provider: 'muse',
 		museStatus: museFixture({ state: 'planRequired' }),
 		localApi: createChatGptApi({
 			fetchMuseStatus: async () => museFixture({ state: 'ready', account: 'a@example.com' })
@@ -752,6 +769,7 @@ it('signs in with Claude and saves the token', async () => {
 	const finish = vi.fn(async () => 'sk-ant-oat01-test');
 
 	const view = mount(client, {
+		provider: 'claude',
 		localApi: createChatGptApi({
 			startClaudeCodeLogin: async () => ({
 				loginId: 'login-1',
@@ -782,6 +800,7 @@ it('signs in with Claude and saves the token', async () => {
 
 it('shows a rejected Claude code and lets the user sign in again', async () => {
 	mount(new ConvexTestClient(), {
+		provider: 'claude',
 		localApi: createChatGptApi({
 			startClaudeCodeLogin: async () => ({ loginId: 'login-1', url: 'https://claude.test/oauth' }),
 			finishClaudeCodeLogin: async () => {
@@ -804,7 +823,7 @@ it('shows a rejected Claude code and lets the user sign in again', async () => {
 });
 
 it('shows a saved Claude token as connected without a sign-in button', () => {
-	mount(new ConvexTestClient(), { claudeTokenSaved: true });
+	mount(new ConvexTestClient(), { provider: 'claude', claudeTokenSaved: true });
 	expect(screen.getByText('Connected')).toBeTruthy();
 	expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
 	expect(screen.queryByRole('button', { name: 'Sign in with Claude' })).toBeNull();
@@ -814,7 +833,7 @@ it('shows key validation failures and permits a successful retry', async () => {
 	const client = new ConvexTestClient();
 	const save = vi.fn(async () => null).mockRejectedValueOnce(new Error('Invalid API key'));
 	client.handleAction(api.providerCredentials.saveApiKey, save);
-	const view = mount(client);
+	const view = mount(client, { provider: 'openai' });
 	const card = within(screen.getByRole('region', { name: 'OpenAI API' }));
 	fireEvent.change(card.getByLabelText('API key'), { target: { value: 'sk-test-not-a-secret' } });
 	fireEvent.click(card.getByRole('button', { name: 'Connect API key' }));
@@ -832,7 +851,12 @@ it('removes a configured key after confirmation', async () => {
 	const client = new ConvexTestClient();
 	const remove = vi.fn(async () => null);
 	client.handleAction(api.providerCredentials.removeApiKey, remove);
-	const view = mount(client, { apiKeysSaved: { ...noApiKeysSaved, anthropic: true } });
+
+	const view = mount(client, {
+		provider: 'anthropic',
+		apiKeysSaved: { ...noApiKeysSaved, anthropic: true }
+	});
+
 	fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
 	fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }));
 	await waitFor(() =>
@@ -1091,6 +1115,7 @@ it('starts a fresh login after the signed-in user changes', async () => {
 	const renderUser = (userId: string) => (
 		<ConvexTestProvider client={client}>
 			<SettingsCredentials
+				provider="chatgpt"
 				userId={userId}
 				localApi={localApi}
 				apiKeysSaved={noApiKeysSaved}

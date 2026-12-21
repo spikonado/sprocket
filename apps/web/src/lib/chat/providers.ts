@@ -1,5 +1,8 @@
 import type { CompletionProvider } from '@convex/lib/validators';
 
+/** Every provider except Sprocket's own, which needs no credential. */
+export type ConnectableProvider = Exclude<CompletionProvider, 'spikonado'>;
+
 export const completionProviderLabels: Record<CompletionProvider, string> = {
 	spikonado: 'Sprocket',
 	openai: 'OpenAI API',

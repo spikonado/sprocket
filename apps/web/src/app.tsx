@@ -57,11 +57,7 @@ import RunUsageFooter from '$lib/components/home/run-usage-footer';
 import SettingsGeneral from '$lib/components/home/settings-general';
 import SettingsPayments from '$lib/components/home/settings-payments';
 import SettingsCredentials from '$lib/components/home/settings-credentials';
-import {
-	apiKeyProviders,
-	providerConfigKey,
-	type ApiKeyProvider
-} from '$lib/components/home/api-key-card';
+import { providerConfigKey, type ApiKeyProvider } from '$lib/components/home/api-key-card';
 import SettingsProviders from '$lib/components/home/settings-providers';
 import SettingsVersionControl from '$lib/components/home/settings-version-control';
 import SettingsConnectors from '$lib/components/home/settings-connectors';
@@ -102,7 +98,7 @@ import {
 	useSubmissionTracker,
 	type ComposerRecovery
 } from '$lib/home/submission-tracker';
-import { completionProviderIds, type CompletionProvider } from '@convex/lib/validators';
+import { completionProviderIds } from '@convex/lib/validators';
 import { enabledProviders } from '@convex/lib/providerOrder';
 import {
 	fetchGatewayModelCatalog,
@@ -358,8 +354,6 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	const setThemePreference = useMutation(api.uiPreferences.setTheme);
 	const enableProvider = useMutation(api.uiPreferences.enableProvider);
 	const removeProviderFromOrder = useMutation(api.uiPreferences.removeProvider);
-	const removeApiKey = useAction(api.providerCredentials.removeApiKey);
-	const removeClaudeToken = useAction(api.providerCredentials.removeClaudeToken);
 	const ensureMySubscription = useMutation(api.billing.ensureMySubscription);
 	const updatePullRequestStates = useMutation(api.pullRequests.updateStates);
 
@@ -1431,56 +1425,6 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 				[providerConfigKey(change.provider)]: change.configured
 			});
 		}
-	}
-
-	async function removeProvider(provider: CompletionProvider): Promise<string | null> {
-		const keyProvider =
-			provider === 'azure' ? provider : apiKeyProviders.find((candidate) => candidate === provider);
-
-		if (keyProvider) {
-			await removeApiKey({ provider: keyProvider });
-			handleProviderConfigurationChange({ provider: keyProvider, configured: false });
-
-			return null;
-		}
-
-		if (provider === 'claude') {
-			await removeClaudeToken({});
-			handleProviderConfigurationChange({ provider, configured: false });
-
-			return null;
-		}
-
-		if (provider === 'grok' && localApi && signedInUserId) {
-			const warning = await localApi.disconnectGrok(signedInUserId);
-			await removeProviderFromOrder({ provider });
-			setGrokStatus(await localApi.fetchGrokStatus(signedInUserId));
-
-			return warning;
-		}
-
-		if (provider !== 'chatgpt' || !localApi || !signedInUserId) {
-			await removeProviderFromOrder({ provider });
-
-			return null;
-		}
-
-		const warnings: string[] = [];
-		const status = await localApi.fetchChatGptStatus({ userId: signedInUserId });
-
-		for (const account of status.accounts) {
-			const warning = await localApi.disconnectChatGptAccount({
-				userId: signedInUserId,
-				connectionId: account.connectionId
-			});
-
-			if (warning) warnings.push(warning);
-		}
-
-		await removeProviderFromOrder({ provider });
-		setChatGptStatus(await localApi.fetchChatGptStatus({ userId: signedInUserId }));
-
-		return warnings.length > 0 ? warnings.join(' ') : null;
 	}
 
 	function startThreadDraftForProject(workspacePath: string) {
@@ -2789,41 +2733,52 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 						) : settingsPage === 'aiUsage' ? (
 							<SettingsAiUsage modelCatalog={modelCatalog} />
 						) : settingsPage === 'providers' ? (
-							<SettingsProviders onRemove={removeProvider}>
-								{signedInUserId && (
-									<SettingsCredentials
-										userId={signedInUserId}
-										localApi={localApi}
-										apiKeysSaved={apiKeysSaved}
-										azureSaved={savedProviders?.azure === true}
-										models={modelCatalog?.models ?? []}
-										claudeTokenSaved={claudeTokenSaved}
-										claudeCodeStatus={claudeCode.status}
-										claudeCodeStatusError={claudeCode.error}
-										museStatus={muse.status}
-										museStatusError={muse.error}
-										grokStatus={grokStatus}
-										grokLoading={grokStatusResource.status === 'loading'}
-										grokStatusError={grokStatusError}
-										chatGptStatus={chatGptStatus}
-										chatGptLoading={chatGptStatusResource.status === 'loading'}
-										chatGptStatusError={chatGptStatusError}
-										loading={providerConfiguration.status === 'loading'}
-										loadError={providerConfigurationError}
-										onChatGptStatusChange={setChatGptStatus}
-										onClaudeCodeStatusChange={claudeCode.update}
-										onMuseStatusChange={muse.update}
-										onGrokStatusChange={setGrokStatus}
-										onConfigurationChange={handleProviderConfigurationChange}
-										onProviderConnected={(provider) =>
-											void enableProvider({ provider }).catch(() => {})
-										}
-										onProviderRemoved={(provider) =>
-											void removeProviderFromOrder({ provider }).catch(() => {})
-										}
-									/>
-								)}
-							</SettingsProviders>
+							<SettingsProviders
+								models={modelCatalog?.models ?? []}
+								renderProviderForm={
+									signedInUserId
+										? (provider, onConnected) => (
+												<SettingsCredentials
+													provider={provider}
+													userId={signedInUserId}
+													localApi={localApi}
+													apiKeysSaved={apiKeysSaved}
+													azureSaved={savedProviders?.azure === true}
+													models={modelCatalog?.models ?? []}
+													claudeTokenSaved={claudeTokenSaved}
+													claudeCodeStatus={claudeCode.status}
+													claudeCodeStatusError={claudeCode.error}
+													museStatus={muse.status}
+													museStatusError={muse.error}
+													grokStatus={grokStatus}
+													grokLoading={grokStatusResource.status === 'loading'}
+													grokStatusError={grokStatusError}
+													chatGptStatus={chatGptStatus}
+													chatGptLoading={chatGptStatusResource.status === 'loading'}
+													chatGptStatusError={chatGptStatusError}
+													loading={providerConfiguration.status === 'loading'}
+													loadError={providerConfigurationError}
+													onChatGptStatusChange={setChatGptStatus}
+													onClaudeCodeStatusChange={claudeCode.update}
+													onMuseStatusChange={muse.update}
+													onGrokStatusChange={setGrokStatus}
+													onConfigurationChange={(change) => {
+														handleProviderConfigurationChange(change);
+
+														if (change.configured) onConnected();
+													}}
+													onProviderConnected={(connected) => {
+														void enableProvider({ provider: connected }).catch(() => {});
+														onConnected();
+													}}
+													onProviderRemoved={(removed) =>
+														void removeProviderFromOrder({ provider: removed }).catch(() => {})
+													}
+												/>
+											)
+										: undefined
+								}
+							/>
 						) : settingsPage === 'payments' ? (
 							<SettingsPayments onOpenThread={openPurchaseThread} />
 						) : settingsPage === 'versionControl' ? (
