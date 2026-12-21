@@ -1,40 +1,40 @@
 {
-	"version": "0.45.0",
+	"version": "0.45.1",
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-darwin-arm64",
-			"bytes": 20087232,
-			"sha256": "bdd665cddefcc61488e0ffe383d7aee33d47b7a6b5b36dc75ae10d1e827826f7"
+			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-darwin-arm64",
+			"bytes": 22435504,
+			"sha256": "2d066f18d715ef7e89eb5bd4026cd2a266e9532c9e1dcd07fe018bdf87183fc7"
 		},
 		"darwin-x64": {
-			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-darwin-x64",
-			"bytes": 22157960,
-			"sha256": "4696167af4c90394c1cd1da78d461f39bd074d3e0d686ac57cf67b29e28b2171"
+			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-darwin-x64",
+			"bytes": 24859704,
+			"sha256": "8bedfd15ffc822f171ea835272d2afb0524489ecbf1204ea4d52d8c8dcf17e7b"
 		},
 		"linux-arm64": {
-			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-linux-musl-arm64",
-			"bytes": 19941768,
-			"sha256": "d219949cf44801cc9146fd346849970d858458eec8f49bcfe53c475f7c392fb3"
+			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-linux-musl-arm64",
+			"bytes": 22382408,
+			"sha256": "e3557e14509dcdb6cbdc18d8c740a1dd95470e185d54ee555aea28c2164d8c5d"
 		},
 		"linux-x64": {
-			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-linux-musl-x64",
-			"bytes": 22935512,
-			"sha256": "2f546d64dcf5faca94b8b98effa78233ffe25de1d7b78c8392ac444e6e9858b3"
+			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-linux-musl-x64",
+			"bytes": 25722712,
+			"sha256": "34c35e3092926ac095dc36a1772980463a1d10012d2a93699bc253869b013a55"
 		},
 		"win32-arm64": {
-			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-win32-x64.exe",
-			"bytes": 22651904,
-			"sha256": "191a4a04bed6fbecc0260eb0fe73f1ab3779a9595bb74e414606b4f57a0ff120"
+			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-win32-x64.exe",
+			"bytes": 25354752,
+			"sha256": "a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29"
 		},
 		"win32-x64": {
-			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-win32-x64.exe",
-			"bytes": 22651904,
-			"sha256": "191a4a04bed6fbecc0260eb0fe73f1ab3779a9595bb74e414606b4f57a0ff120"
+			"url": "https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-win32-x64.exe",
+			"bytes": 25354752,
+			"sha256": "a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29"
 		}
 	},
 	"skillData": {
-		"url": "https://codeload.github.com/vercel-labs/agent-browser/tar.gz/refs/tags/v0.45.0",
-		"bytes": 5125946,
-		"sha256": "5e2a2e2edd9ae87a9f92da34ecee02ef4299ee1c0a8cbebae1b7d63c561d6ba9"
+		"url": "https://codeload.github.com/vercel-labs/agent-browser/tar.gz/refs/tags/v0.45.1",
+		"bytes": 5805360,
+		"sha256": "3933d62c5cd4795e50100ece43b8bfd996e97a1f5e00911b2ba2ff7bb6ae872f"
 	}
 }
