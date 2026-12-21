@@ -46,6 +46,8 @@ function RetentionSetting({
 	const id = useId();
 	const [draft, setDraft] = useState<RetentionDraft | null>(null);
 	const latestDraft = useRef<RetentionDraft | null>(null);
+	// Mutations from one client apply in order, so the last requested value is what the server will end with.
+	const pending = useRef<{ count: number; target: string } | null>(null);
 	const [savingCount, setSavingCount] = useState(0);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const current = draft ?? retentionDraft(saved);
@@ -62,6 +64,7 @@ function RetentionSetting({
 		if (latestDraft.current !== next) return;
 		latestDraft.current = null;
 		setDraft(null);
+		setSaveError(null);
 	}
 
 	async function commit(next: RetentionDraft) {
@@ -69,8 +72,11 @@ function RetentionSetting({
 
 		if ('error' in result) return;
 
-		if (formatRetention(result.period) === formatRetention(saved)) return settle(next);
+		const target = formatRetention(result.period);
 
+		if (target === (pending.current?.target ?? formatRetention(saved))) return settle(next);
+
+		pending.current = { count: (pending.current?.count ?? 0) + 1, target };
 		setSavingCount((count) => count + 1);
 
 		try {
@@ -84,6 +90,7 @@ function RetentionSetting({
 				);
 			}
 		} finally {
+			if (pending.current && --pending.current.count === 0) pending.current = null;
 			setSavingCount((count) => count - 1);
 		}
 	}
@@ -200,7 +207,7 @@ export default function SettingsStorage() {
 							/>
 							<RetentionSetting
 								title="Your machines"
-								description="Keep threads on each of your machines for this long after they were last opened there. Threads deleted from the cloud stay readable on a machine until then. This setting applies to all your machines."
+								description="Keep threads on each of your machines for this long after they were last opened there. Threads that expire from the cloud stay readable on a machine until then. Threads you delete are removed from your machines too. This setting applies to all your machines."
 								saved={retention.data.local}
 								max="forever"
 								save={setLocal}

@@ -2856,6 +2856,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 											<LocalThreadCopyNotice
 												key={currentLocalCopy.threadId}
 												title={currentLocalCopy.title}
+												error={conversationError}
 												onDelete={() => deleteCurrentLocalCopy(currentLocalCopy.threadId)}
 											/>
 										) : (

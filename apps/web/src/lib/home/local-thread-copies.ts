@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Id } from '@convex/_generated/dataModel';
 import type { LocalApi, LocalThreadCopy } from '$lib/types/sprocket';
 
-/** Threads deleted from the cloud that this machine still has, refreshed on focus instead of polled. */
+/** Threads that expired from the cloud but this machine still has, refreshed on focus instead of polled. */
 export function useLocalThreadCopies(
 	api: LocalApi | null,
 	userId: string | null,
@@ -39,7 +39,7 @@ export function useLocalThreadCopies(
 
 	const remove = useCallback(
 		async (threadId: Id<'threadRecords'>) => {
-			if (!api || !userId) return;
+			if (!api || !userId) throw new Error('This machine is not connected.');
 			await api.deleteLocalThreadCopy({ userId, threadId });
 			setCopies(
 				(previous) =>

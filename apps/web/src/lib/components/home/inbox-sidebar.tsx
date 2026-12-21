@@ -855,7 +855,7 @@ export default function InboxSidebar({
 						</section>
 					</Fragment>
 				))}
-				{search.trim() && !visibleSections.length && (
+				{search.trim() && !visibleSections.length && !localCopies?.threads.length && (
 					<p className="inbox-search-empty" role="status">
 						No threads match your search.
 					</p>

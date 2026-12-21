@@ -5,24 +5,27 @@ import ConfirmDialog from './confirm-dialog';
 
 export default function LocalThreadCopyNotice({
 	title,
+	error,
 	onDelete
 }: {
 	title: string | null;
+	error: string | null;
 	onDelete: () => Promise<void>;
 }) {
 	const [confirming, setConfirming] = useState(false);
 	const [deleting, setDeleting] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
+	const shownError = deleteError ?? error;
 
 	async function confirmDelete() {
 		setConfirming(false);
 		setDeleting(true);
-		setError(null);
+		setDeleteError(null);
 
 		try {
 			await onDelete();
 		} catch {
-			setError("Couldn't delete this copy. Try again.");
+			setDeleteError("Couldn't delete this copy. Try again.");
 			setDeleting(false);
 		}
 	}
@@ -42,11 +45,11 @@ export default function LocalThreadCopyNotice({
 					</Button>
 				}
 			>
-				This thread was deleted from the cloud. This copy is only on this machine and is read-only.
+				This thread expired from the cloud. This copy is only on this machine and is read-only.
 			</ComposerNotice>
-			{error && (
+			{shownError && (
 				<p role="alert" className="text-destructive px-1 text-[13px]">
-					{error}
+					{shownError}
 				</p>
 			)}
 			{confirming && (
