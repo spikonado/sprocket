@@ -2,7 +2,6 @@ use std::fs;
 use std::future::Future;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -61,26 +60,16 @@ pub struct LocalCopy {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "status",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "status", rename_all = "camelCase")]
 pub enum CloudState {
     Present,
-    Expired { noticed_at: u64 },
+    Expired,
 }
 
 impl LocalCopy {
     fn is_local_only(&self) -> bool {
-        matches!(self.cloud, CloudState::Expired { .. })
+        self.cloud == CloudState::Expired
     }
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_millis() as u64)
 }
 
 fn read_local_copy(dir: &Path) -> anyhow::Result<Option<LocalCopy>> {
@@ -204,13 +193,10 @@ impl TranscriptStore {
             CloudStatus::Expired => {
                 return self
                     .update_local_copy(user, thread, |copy| {
-                        let mut copy = copy?;
-                        if copy.cloud == CloudState::Present {
-                            copy.cloud = CloudState::Expired {
-                                noticed_at: now_ms(),
-                            };
-                        }
-                        Some(copy)
+                        Some(LocalCopy {
+                            cloud: CloudState::Expired,
+                            ..copy?
+                        })
                     })
                     .await;
             }

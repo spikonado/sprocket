@@ -257,8 +257,7 @@ const vLocalCopyStatus = v.union(
 		lastMessageAt: v.number(),
 		totalParts: v.number()
 	}),
-	v.object({ threadId: v.string(), status: v.literal('deleted') }),
-	v.object({ threadId: v.string(), status: v.literal('expired') })
+	v.object({ threadId: v.string(), status: v.union(v.literal('deleted'), v.literal('expired')) })
 );
 
 /** Tells a machine which of its cached threads still exist, so it keeps copies of expired threads and drops deleted ones. */
