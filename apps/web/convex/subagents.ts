@@ -191,6 +191,8 @@ export const createOrSend = mutation({
 
 			if (creating && continuationOfRunId) throw new Error('A new child cannot continue a run.');
 
+			let continuationFileIds: Id<'files'>[] = [];
+
 			if (args.continuationQuestionId) {
 				const accepted = await submissionRun(ctx, callerRun, args.submissionId);
 
@@ -211,6 +213,10 @@ export const createOrSend = mutation({
 					) {
 						throw new Error('Question continuation is no longer available.');
 					}
+
+					continuationFileIds = (continuation.attachments ?? []).map(
+						(attachment) => attachment.fileId
+					);
 				}
 			}
 
@@ -221,7 +227,7 @@ export const createOrSend = mutation({
 				repositoryKey: creating ? callerThread.repositoryKey : undefined,
 				parentThreadId: creating ? callerRun.threadId : undefined,
 				prompt: args.prompt,
-				fileIds: [],
+				fileIds: continuationFileIds,
 				selectedModel: args.model,
 				completionProvider: args.completionProvider,
 				reasoningEffort: args.reasoning,

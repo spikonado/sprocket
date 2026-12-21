@@ -788,8 +788,9 @@ describe('agentQuestions', () => {
 
 	it('keeps pending questions after completion and aggregates their answers', async () => {
 		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
+		const { asUser, subject, threadId } = await seedOwnedThread(t, 'user_alice');
 		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
+		const fileId = await t.run((ctx) => insertDraftFile(ctx, subject));
 
 		const first = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
 			jobId,
@@ -825,7 +826,8 @@ describe('agentQuestions', () => {
 		const firstAnswer = await asUser.mutation(api.agentQuestions.answer, {
 			threadId,
 			questionId: first.questionId,
-			optionId: 'yes'
+			optionId: 'yes',
+			fileIds: [fileId]
 		});
 
 		expect(firstAnswer).toMatchObject({
@@ -840,7 +842,8 @@ describe('agentQuestions', () => {
 				threadId,
 				questionId: second.questionId,
 				optionId: 'ship',
-				text: 'include the release notes'
+				text: 'include the release notes',
+				fileIds: [fileId]
 			})
 		).resolves.toMatchObject({
 			question: {
@@ -854,7 +857,8 @@ describe('agentQuestions', () => {
 			continuation: {
 				runId,
 				prompt:
-					'Answers to your questions:\n\n1. First open question?\n   Yes\n\n2. Second open question?\n   Ship it: include the release notes'
+					'Answers to your questions:\n\n1. First open question?\n   Yes\n\n2. Second open question?\n   Ship it: include the release notes',
+				attachments: [expect.objectContaining({ fileId })]
 			}
 		});
 	});

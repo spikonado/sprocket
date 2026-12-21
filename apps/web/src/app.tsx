@@ -1623,7 +1623,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		setSelectedQuestionOptionId(null);
 
 		try {
-			const result =
+			const answered =
 				action === 'answer'
 					? await answerAgentQuestion({
 							threadId,
@@ -1632,10 +1632,21 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							text: answerText || undefined,
 							fileIds: answerFileIds.length ? answerFileIds : undefined
 						})
-					: await skipAgentQuestion({ threadId, questionId: question.questionId });
+					: null;
 
-			if (answerFileIds.length && action === 'answer' && currentThreadIdRef.current === threadId) {
-				composerAttachments.clear({ discard: false });
+			const result =
+				answered ?? (await skipAgentQuestion({ threadId, questionId: question.questionId }));
+
+			const acceptedFileIds = new Set(
+				answered?.question.answer?.attachments?.map((attachment) => attachment.fileId)
+			);
+
+			if (acceptedFileIds.size && currentThreadIdRef.current === threadId) {
+				composerAttachments.replace(
+					composerAttachments
+						.snapshot()
+						.filter((attachment) => !attachment.fileId || !acceptedFileIds.has(attachment.fileId))
+				);
 			}
 
 			if (result.continuation) {
@@ -2344,7 +2355,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 			!canSend ||
 			pendingAgentQuestion ||
 			!localApi ||
-			!prompt.trim() ||
+			(!prompt.trim() && composerAttachments.items.length === 0) ||
 			composerAttachments.items.some((attachment) => attachment.status !== 'ready')
 		) {
 			return;

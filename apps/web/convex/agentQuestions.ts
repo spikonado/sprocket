@@ -403,7 +403,11 @@ export async function questionContinuation(
 		prompt: formatQuestionContinuationPrompt(answered)
 	};
 
-	const attachments = answered.flatMap(({ answer }) => answer.attachments ?? []);
+	const attachments = [
+		...new Map(
+			answered.flatMap(({ answer }) => answer.attachments ?? []).map((file) => [file.fileId, file])
+		).values()
+	];
 
 	if (attachments.length > 0) continuation.attachments = attachments;
 
