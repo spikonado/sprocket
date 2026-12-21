@@ -18,6 +18,29 @@ pub(super) fn mark_opened(dir: &Path) -> io::Result<()> {
 }
 
 impl TranscriptStore {
+    /// Every account with cached threads on this machine, signed in or not.
+    pub async fn cached_users(&self) -> anyhow::Result<Vec<String>> {
+        let root = self.root();
+        tokio::task::spawn_blocking(move || {
+            let entries = match fs::read_dir(&root) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+                Err(error) => return Err(error.into()),
+            };
+            let mut users = Vec::new();
+            for entry in entries {
+                let entry = entry?;
+                if entry.file_type()?.is_dir()
+                    && let Ok(name) = entry.file_name().into_string()
+                {
+                    users.push(name);
+                }
+            }
+            Ok(users)
+        })
+        .await?
+    }
+
     /// Keeps the user's last-known local retention, so it applies while Convex is unreachable.
     pub async fn save_local_retention(&self, user: &str, policy: Vec<u8>) -> anyhow::Result<()> {
         let dir = self.root.join(safe_segment(user));

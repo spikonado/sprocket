@@ -14,9 +14,14 @@ export function useLocalThreadCopies(
 	} | null>(null);
 
 	const generation = useRef(0);
+	const currentUserId = useRef(userId);
+
+	useEffect(() => {
+		currentUserId.current = userId;
+	}, [userId]);
 
 	const refresh = useCallback(async () => {
-		if (!api || !userId) return;
+		if (!api || !userId || currentUserId.current !== userId) return;
 		const current = ++generation.current;
 
 		try {

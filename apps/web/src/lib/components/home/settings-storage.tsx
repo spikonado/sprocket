@@ -73,8 +73,12 @@ function RetentionSetting({
 		if ('error' in result) return;
 
 		const target = formatRetention(result.period);
+		const pendingTarget = pending.current?.target;
 
-		if (target === (pending.current?.target ?? formatRetention(saved))) return settle(next);
+		// The pending save settles this draft, or shows its error.
+		if (target === pendingTarget) return;
+
+		if (pendingTarget === undefined && target === formatRetention(saved)) return settle(next);
 
 		pending.current = { count: (pending.current?.count ?? 0) + 1, target };
 		setSavingCount((count) => count + 1);

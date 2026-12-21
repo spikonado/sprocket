@@ -11,6 +11,10 @@ use crate::{DAY, Host};
 /// `threads:localCopyStatus` takes at most this many threads per call.
 const STATUS_BATCH: usize = 64;
 
+/// Accounts this machine never learned a policy for keep the 30 days caches had before
+/// retention became a setting.
+const UNKNOWN_LOCAL_RETENTION: Duration = Duration::from_secs(30 * DAY.as_secs());
+
 #[derive(Deserialize)]
 struct ThreadRetention {
     local: RetentionPeriod,
@@ -58,52 +62,53 @@ impl RetentionPeriod {
     }
 }
 
-/// Brings the signed-in user's cached threads in line with the cloud, then applies their local
-/// retention, the last-known one while Convex is unreachable.
+/// Brings the signed-in user's cached threads in line with the cloud, then applies every cached
+/// account's last-known local retention, so copies expire while signed out or offline too.
 pub(crate) async fn reconcile(host: &Host) -> anyhow::Result<()> {
-    let Some(session) = host.native_auth.browser_session(false).await? else {
-        return Ok(());
+    let synced = match host.native_auth.browser_session(false).await {
+        Ok(Some(session)) => {
+            let user = session.user.id.as_str();
+            if let Err(error) = refresh_local_retention(host, user).await {
+                tracing::warn!("couldn't fetch local retention, using the last known: {error:#}");
+            }
+            sync_statuses(host, user).await
+        }
+        Ok(None) => Ok(()),
+        Err(error) => Err(error),
     };
-    let user = session.user.id.as_str();
-    let retention = local_retention(host, user).await;
-    let synced = sync_statuses(host, user).await;
-    if let Some(length) = retention?.and_then(|period| period.length()) {
-        let cutoff = SystemTime::now()
-            .checked_sub(length)
-            .context("local retention reaches before the epoch")?;
-        host.transcript
-            .remove_threads_opened_before(user, cutoff)
-            .await?;
+    for user in host.transcript.cached_users().await? {
+        if let Err(error) = expire_local_copies(host, &user).await {
+            tracing::warn!("couldn't expire the local copies of {user}: {error:#}");
+        }
     }
     synced
 }
 
-/// `None` when Convex is unreachable and this machine never learned the user's policy.
-async fn local_retention(host: &Host, user: &str) -> anyhow::Result<Option<RetentionPeriod>> {
+async fn refresh_local_retention(host: &Host, user: &str) -> anyhow::Result<()> {
+    let client = host.convex_client_for(user).await?;
+    let retention: ThreadRetention = client
+        .query("uiPreferences:getThreadRetention", BTreeMap::new())
+        .await?;
+    host.transcript
+        .save_local_retention(user, serde_json::to_vec(&retention.local)?)
+        .await
+}
+
+async fn expire_local_copies(host: &Host, user: &str) -> anyhow::Result<()> {
     let store = &host.transcript;
-    let fetched = async {
-        let client = host.convex_client_for(user).await?;
-        client
-            .query::<ThreadRetention>("uiPreferences:getThreadRetention", BTreeMap::new())
-            .await
+    let length = match store.saved_local_retention(user).await? {
+        Some(policy) => serde_json::from_slice::<RetentionPeriod>(&policy)
+            .context("failed to read the saved local retention")?
+            .length(),
+        None => Some(UNKNOWN_LOCAL_RETENTION),
     };
-    match fetched.await {
-        Ok(retention) => {
-            store
-                .save_local_retention(user, serde_json::to_vec(&retention.local)?)
-                .await?;
-            Ok(Some(retention.local))
-        }
-        Err(error) => {
-            tracing::warn!("couldn't fetch local retention, using the last known: {error:#}");
-            store
-                .saved_local_retention(user)
-                .await?
-                .map(|policy| serde_json::from_slice(&policy))
-                .transpose()
-                .context("failed to read the saved local retention")
-        }
-    }
+    let Some(length) = length else {
+        return Ok(());
+    };
+    let cutoff = SystemTime::now()
+        .checked_sub(length)
+        .context("local retention reaches before the epoch")?;
+    store.remove_threads_opened_before(user, cutoff).await
 }
 
 async fn sync_statuses(host: &Host, user: &str) -> anyhow::Result<()> {

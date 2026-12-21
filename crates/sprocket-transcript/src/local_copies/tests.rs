@@ -159,3 +159,31 @@ async fn retries_failed_attachment_downloads() {
     let copy = store.local_copy("user", "thread").await.unwrap().unwrap();
     assert_eq!(copy.saved_parts, 2);
 }
+
+#[tokio::test]
+async fn removal_waits_for_page_downloads_in_flight() {
+    let root = tempfile::tempdir().unwrap();
+    let store = TranscriptStore::new(root.path().to_owned());
+    let (fetching, fetched) = tokio::sync::oneshot::channel();
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let download = store.download_missing_page("user", "thread", 0, 1, |from, to| async move {
+        fetching.send(()).unwrap();
+        released.await.unwrap();
+        Ok((from..to).rev().map(part).collect())
+    });
+    let remove = async {
+        fetched.await.unwrap();
+        let remove = store.remove_thread("user", "thread");
+        let release = async {
+            tokio::task::yield_now().await;
+            release.send(()).unwrap();
+        };
+        let (removed, ()) = tokio::join!(remove, release);
+        removed.unwrap();
+    };
+
+    let (downloaded, ()) = tokio::join!(download, remove);
+
+    assert!(downloaded.unwrap());
+    assert!(!store.thread_dir("user", "thread").exists());
+}

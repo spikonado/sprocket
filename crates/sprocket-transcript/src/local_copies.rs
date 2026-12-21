@@ -159,8 +159,10 @@ impl TranscriptStore {
     }
 
     /// Removes the thread's copy even while it is open, so a deleted thread can't come back.
-    /// Waits for reads and writes in progress.
+    /// Waits for reads, writes and page downloads in progress, so none lands after the removal.
     pub async fn remove_thread(&self, user: &str, thread: &str) -> anyhow::Result<()> {
+        let download = self.lock_key(format!("download/{user}/{thread}")).await;
+        let _download = download.lock().await;
         self.with_thread_dir(user, thread, |dir| match fs::remove_dir_all(dir) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
