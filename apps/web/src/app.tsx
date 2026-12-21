@@ -173,6 +173,9 @@ function usePageQuery<Query extends ConvexQuery>(query: Query, args: FunctionArg
 
 const localServerRequiredMessage = 'Connect to a running Sprocket server to use this project.';
 
+const pendingUploadsMessage =
+	'Wait for file uploads to finish, or remove failed files before sending.';
+
 const submissionPreparationTimeoutMs = 30_000;
 
 type SidebarProps = ComponentProps<typeof InboxSidebar>;
@@ -1593,7 +1596,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 			action === 'answer' &&
 			answerAttachments.some((attachment) => attachment.status !== 'ready')
 		) {
-			setCurrentError('Wait for file uploads to finish, or remove failed files before sending.');
+			setCurrentError(pendingUploadsMessage);
 
 			return;
 		}
@@ -1729,7 +1732,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		if (!promptText.trim() && composerAttachments.items.length === 0) return;
 
 		if (composerAttachments.items.some((attachment) => attachment.status !== 'ready')) {
-			setCurrentError('Wait for file uploads to finish, or remove failed files before sending.');
+			setCurrentError(pendingUploadsMessage);
 
 			return;
 		}
