@@ -3,9 +3,10 @@ use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::time::SystemTime;
 
-use super::store::TranscriptStore;
+use super::store::{TranscriptStore, atomic_write, safe_segment};
 
 pub(super) const LAST_OPENED_FILE: &str = "last-opened";
+const LOCAL_RETENTION_FILE: &str = "local-retention.json";
 
 /// The marker's modification time is the thread's last open on this machine.
 pub(super) fn mark_opened(dir: &Path) -> io::Result<()> {
@@ -17,6 +18,28 @@ pub(super) fn mark_opened(dir: &Path) -> io::Result<()> {
 }
 
 impl TranscriptStore {
+    /// Keeps the user's last-known local retention, so it applies while Convex is unreachable.
+    pub async fn save_local_retention(&self, user: &str, policy: Vec<u8>) -> anyhow::Result<()> {
+        let dir = self.root.join(safe_segment(user));
+        tokio::task::spawn_blocking(move || {
+            fs::create_dir_all(&dir)?;
+            atomic_write(&dir.join(LOCAL_RETENTION_FILE), &policy)
+        })
+        .await?
+    }
+
+    pub async fn saved_local_retention(&self, user: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        let path = self
+            .root
+            .join(safe_segment(user))
+            .join(LOCAL_RETENTION_FILE);
+        match tokio::fs::read(path).await {
+            Ok(policy) => Ok(Some(policy)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// Open threads stay, which includes runs on this machine because a run watches its transcript.
     pub async fn remove_threads_opened_before(
         &self,

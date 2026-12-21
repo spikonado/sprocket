@@ -263,20 +263,28 @@ impl ThreadRows {
         Ok(parts)
     }
 
-    /// Folds the newest page, from the start of its first run.
+    /// Folds the newest readable page, from the start of its first run.
     async fn build(
         &self,
         folder: &mut Folder,
         on_download: &(dyn Fn() + Sync),
     ) -> anyhow::Result<()> {
-        let end = self
+        let numbers = self
             .state
             .host
             .transcript
             .part_numbers(&self.user, &self.thread)
-            .await?
-            .last()
-            .map_or(0, |number| number + 1);
+            .await?;
+        let end = if self.local_only.load(Ordering::Relaxed) {
+            // A failed download can leave newer parts past a gap, which can't be fetched anymore.
+            numbers
+                .iter()
+                .zip(0..)
+                .take_while(|(number, expected)| **number == *expected)
+                .count() as u32
+        } else {
+            numbers.last().map_or(0, |number| number + 1)
+        };
         let page_from = end.saturating_sub(PAGE_PARTS);
         let page = self.ensure(page_from, end, on_download).await?;
         let newest = page_start(&page, page_from);
@@ -473,6 +481,8 @@ impl ThreadRows {
         {
             self.local_only.store(true, Ordering::Relaxed);
             self.build(&mut folder, on_download).await?;
+            self.refresh(&mut folder, &mut LiveWindow::default(), false, false)
+                .await?;
             folder.watching = Some(Watching {
                 _lease: lease,
                 task: None,

@@ -122,7 +122,40 @@ async fn applies_cloud_status_to_cached_threads() {
         .map(|(thread, _)| thread)
         .collect();
     assert_eq!(listed, ["expired"]);
-    assert!(store.is_local_only("user", "child").await.unwrap());
-    assert!(store.thread_dir("user", "uncopied").exists());
-    assert!(!store.is_local_only("user", "uncopied").await.unwrap());
+    assert!(!store.thread_dir("user", "child").exists());
+    assert!(!store.thread_dir("user", "uncopied").exists());
+}
+
+#[tokio::test]
+async fn retries_failed_attachment_downloads() {
+    let root = tempfile::tempdir().unwrap();
+    let store = TranscriptStore::new(root.path().to_owned());
+    let with_image = |number| {
+        let mut part = part(number);
+        part.prompt.as_mut().unwrap().image_uploads = vec![
+            serde_json::from_value(json!({
+                "name": "a.png", "mediaType": "image/png", "size": 1, "fileId": "file"
+            }))
+            .unwrap(),
+        ];
+        part
+    };
+    let fetch = |from, to| ready(Ok((from..to).rev().map(with_image).collect()));
+    store
+        .reconcile_local_copy("user", "thread", present("thread", None, 2), fetch, |_| {
+            ready(Err(anyhow::anyhow!("offline")))
+        })
+        .await
+        .unwrap();
+    let copy = store.local_copy("user", "thread").await.unwrap().unwrap();
+    assert_eq!(copy.saved_parts, 0);
+    // A deleted file has nothing left to fetch.
+    store
+        .reconcile_local_copy("user", "thread", present("thread", None, 2), fetch, |_| {
+            ready(Ok(None))
+        })
+        .await
+        .unwrap();
+    let copy = store.local_copy("user", "thread").await.unwrap().unwrap();
+    assert_eq!(copy.saved_parts, 2);
 }

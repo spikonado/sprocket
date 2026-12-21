@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::Context;
 use convex::Value;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sprocket_transcript::LocalCopyStatus;
 
 use crate::{DAY, Host};
@@ -16,7 +16,7 @@ struct ThreadRetention {
     local: RetentionPeriod,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 enum RetentionPeriod {
     Forever(Forever),
@@ -27,13 +27,13 @@ enum RetentionPeriod {
     },
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Forever {
     Forever,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum RetentionUnit {
     Day,
@@ -59,16 +59,55 @@ impl RetentionPeriod {
 }
 
 /// Brings the signed-in user's cached threads in line with the cloud, then applies their local
-/// retention. Nothing is removed unless Convex answered.
+/// retention, the last-known one while Convex is unreachable.
 pub(crate) async fn reconcile(host: &Host) -> anyhow::Result<()> {
     let Some(session) = host.native_auth.browser_session(false).await? else {
         return Ok(());
     };
     let user = session.user.id.as_str();
+    let retention = local_retention(host, user).await;
+    let synced = sync_statuses(host, user).await;
+    if let Some(length) = retention?.and_then(|period| period.length()) {
+        let cutoff = SystemTime::now()
+            .checked_sub(length)
+            .context("local retention reaches before the epoch")?;
+        host.transcript
+            .remove_threads_opened_before(user, cutoff)
+            .await?;
+    }
+    synced
+}
+
+/// `None` when Convex is unreachable and this machine never learned the user's policy.
+async fn local_retention(host: &Host, user: &str) -> anyhow::Result<Option<RetentionPeriod>> {
+    let store = &host.transcript;
+    let fetched = async {
+        let client = host.convex_client_for(user).await?;
+        client
+            .query::<ThreadRetention>("uiPreferences:getThreadRetention", BTreeMap::new())
+            .await
+    };
+    match fetched.await {
+        Ok(retention) => {
+            store
+                .save_local_retention(user, serde_json::to_vec(&retention.local)?)
+                .await?;
+            Ok(Some(retention.local))
+        }
+        Err(error) => {
+            tracing::warn!("couldn't fetch local retention, using the last known: {error:#}");
+            store
+                .saved_local_retention(user)
+                .await?
+                .map(|policy| serde_json::from_slice(&policy))
+                .transpose()
+                .context("failed to read the saved local retention")
+        }
+    }
+}
+
+async fn sync_statuses(host: &Host, user: &str) -> anyhow::Result<()> {
     let client = host.convex_client_for(user).await?;
-    let retention: ThreadRetention = client
-        .query("uiPreferences:getThreadRetention", BTreeMap::new())
-        .await?;
     let store = &host.transcript;
     let threads = store.cached_thread_ids(user).await?;
     for batch in threads.chunks(STATUS_BATCH) {
@@ -108,12 +147,6 @@ pub(crate) async fn reconcile(host: &Host) -> anyhow::Result<()> {
                 tracing::warn!("couldn't sync the local copy of {thread}: {error:#}");
             }
         }
-    }
-    if let Some(length) = retention.local.length() {
-        let cutoff = SystemTime::now()
-            .checked_sub(length)
-            .context("local retention reaches before the epoch")?;
-        store.remove_threads_opened_before(user, cutoff).await?;
     }
     Ok(())
 }

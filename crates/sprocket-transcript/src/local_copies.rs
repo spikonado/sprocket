@@ -2,6 +2,7 @@ use std::fs;
 use std::future::Future;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,7 @@ pub enum CloudStatus {
     Present(CloudThread),
     /// The user deleted the thread, so its copies go too.
     Deleted,
-    /// Cloud retention removed the thread; copies on machines stay.
+    /// Cloud retention removed the thread; complete copies of root threads stay.
     Expired,
 }
 
@@ -54,7 +55,7 @@ pub struct LocalCopy {
     pub repository_key: String,
     pub parent_thread_id: Option<String>,
     pub last_message_at: u64,
-    /// Parts `0..saved_parts` are saved, and their attachments were fetched when possible.
+    /// Parts `0..saved_parts` are saved, and their attachments are cached or were deleted.
     pub saved_parts: u32,
     pub cloud: CloudState,
 }
@@ -121,14 +122,12 @@ impl TranscriptStore {
             .is_some_and(|copy| copy.is_local_only()))
     }
 
-    /// Root threads that only this machine still has, newest first.
+    /// Threads that only this machine still has, newest first.
     pub async fn local_only_threads(&self, user: &str) -> anyhow::Result<Vec<(String, LocalCopy)>> {
         let mut threads = Vec::new();
         for thread in self.cached_thread_ids(user).await? {
             match self.local_copy(user, &thread).await {
-                Ok(Some(copy)) if copy.parent_thread_id.is_none() && copy.is_local_only() => {
-                    threads.push((thread, copy));
-                }
+                Ok(Some(copy)) if copy.is_local_only() => threads.push((thread, copy)),
                 Ok(_) => {}
                 Err(error) => tracing::warn!("skipping cached thread {thread}: {error:#}"),
             }
@@ -170,10 +169,12 @@ impl TranscriptStore {
     }
 
     /// Applies the cloud's status to the thread's copy. A present thread's copy is completed, so
-    /// it stays readable once the cloud drops it.
+    /// it stays readable once the cloud drops it. Subagent copies go with the cloud's, since only
+    /// root threads are shown once the cloud drops them.
     ///
     /// `fetch(from, to)` returns the newest parts of `from..to`, newest first, and `file_url`
-    /// signs an attachment download, or returns `None` for a deleted file.
+    /// signs an attachment download, or returns `None` for a deleted file. A failed attachment
+    /// download is retried on the next call.
     pub async fn reconcile_local_copy<F, Fut, U, UFut>(
         &self,
         user: &str,
@@ -191,14 +192,18 @@ impl TranscriptStore {
         let cloud = match status {
             CloudStatus::Deleted => return self.remove_thread(user, thread).await,
             CloudStatus::Expired => {
-                return self
-                    .update_local_copy(user, thread, |copy| {
-                        Some(LocalCopy {
-                            cloud: CloudState::Expired,
-                            ..copy?
+                return match self.local_copy(user, thread).await? {
+                    Some(copy) if copy.parent_thread_id.is_none() => {
+                        self.update_local_copy(user, thread, |copy| {
+                            Some(LocalCopy {
+                                cloud: CloudState::Expired,
+                                ..copy?
+                            })
                         })
-                    })
-                    .await;
+                        .await
+                    }
+                    _ => self.remove_thread(user, thread).await,
+                };
             }
             CloudStatus::Present(cloud) => cloud,
         };
@@ -207,22 +212,27 @@ impl TranscriptStore {
             .await?
             .map_or(0, |copy| copy.saved_parts);
         let total = cloud.total_parts;
+        let mut saved_parts = total;
         if saved < total {
             self.download_parts(user, thread, 0, total, fetch).await?;
-            for part in self.read_parts_range(user, thread, saved, total).await? {
+            'parts: for part in self.read_parts_range(user, thread, saved, total).await? {
                 for attachment in part.prompt.iter().flat_map(|prompt| &prompt.image_uploads) {
                     let Some(file_id) = attachment.file_id.clone() else {
                         continue;
                     };
+                    let deleted = AtomicBool::new(false);
                     let url = async {
-                        file_url(file_id)
-                            .await?
-                            .context("attachment file was deleted")
+                        let url = file_url(file_id).await?;
+                        deleted.store(url.is_none(), Ordering::Relaxed);
+                        url.context("attachment file was deleted")
                     };
                     if let Err(error) =
                         cache_attachment(self, user, thread, attachment, || url).await
+                        && !deleted.load(Ordering::Relaxed)
                     {
                         tracing::debug!("could not cache an attachment of {thread}: {error:#}");
+                        saved_parts = part.number;
+                        break 'parts;
                     }
                 }
             }
@@ -233,7 +243,7 @@ impl TranscriptStore {
                 repository_key: cloud.repository_key,
                 parent_thread_id: cloud.parent_thread_id,
                 last_message_at: cloud.last_message_at,
-                saved_parts: total,
+                saved_parts,
                 cloud: CloudState::Present,
             })
         })
