@@ -248,7 +248,7 @@ export function hasLocalMcp({ components }: Pick<IntegrationPackage, 'components
 	return components.some((component) => component.type === 'mcp' && 'command' in component);
 }
 
-export const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
+const remoteMcpCatalog: RemoteMcpIntegration[] = integrationCatalog.flatMap((integration) =>
 	integration.components.flatMap((component) =>
 		component.type === 'mcp' && 'url' in component
 			? [

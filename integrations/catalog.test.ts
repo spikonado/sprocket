@@ -8,9 +8,9 @@ import {
 	matchesIntegration,
 	parseIntegrationId,
 	remoteMcpIntegration
-} from '../../integrations/catalog.ts';
+} from './catalog.ts';
 
-const packages = new URL('../../integrations/', import.meta.url);
+const packages = new URL('./', import.meta.url);
 
 test('integration search discovers capabilities kept in keywords alongside descriptions', () => {
 	for (const [id, keywords] of [
