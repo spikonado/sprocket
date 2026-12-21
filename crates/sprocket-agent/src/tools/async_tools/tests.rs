@@ -25,20 +25,14 @@ fn action_and_poll_yields_share_a_cap_but_have_different_minimums() {
 }
 
 #[test]
-fn max_yield_ends_30_seconds_before_the_providers_cache_retention() {
-    for (provider, ttl, expected_ms) in [
-        (CompletionProvider::Spikonado, Some("1h"), 3_570_000),
-        (CompletionProvider::Spikonado, Some("30m"), 1_770_000),
-        (CompletionProvider::Openai, Some("30m"), 1_770_000),
-        (CompletionProvider::Chatgpt, Some("30m"), 270_000),
-        (CompletionProvider::Spikonado, None, 270_000),
-        (CompletionProvider::Spikonado, Some("soon"), 270_000),
+fn max_yield_ends_30_seconds_before_the_cache_expires() {
+    for (ttl, expected_ms) in [
+        (Some("1h"), 3_570_000),
+        (Some("30m"), 1_770_000),
+        (Some("implicit"), 270_000),
+        (None, 270_000),
     ] {
-        assert_eq!(
-            max_yield_ms(provider, ttl),
-            expected_ms,
-            "{provider:?} {ttl:?}"
-        );
+        assert_eq!(max_yield_ms(ttl), expected_ms, "{ttl:?}");
     }
 }
 

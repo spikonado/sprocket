@@ -21,7 +21,18 @@ pub(crate) fn messages_model(
     instructions: &str,
     cache_write_ttl: Option<&str>,
 ) -> DynModel<Completion> {
-    let wire = claude_messages(wire, instructions, cache_write_ttl, None);
+    messages_model_with_headers(wire, instructions, cache_write_ttl, http::HeaderMap::new())
+}
+
+/// `headers` go on every request, beside the ones the wire sets.
+pub(crate) fn messages_model_with_headers(
+    wire: Messages,
+    instructions: &str,
+    cache_write_ttl: Option<&str>,
+    headers: http::HeaderMap,
+) -> DynModel<Completion> {
+    let mut wire = claude_messages(wire, instructions, cache_write_ttl, None);
+    wire.headers = headers;
     Model::new(wire, continuation::Transport(rig::rig_reqwest::shared())).erase()
 }
 
@@ -61,6 +72,7 @@ fn claude_messages(
             _ => CacheRetention::Short,
         },
         vertex_models_url,
+        headers: http::HeaderMap::new(),
     }
 }
 
@@ -70,6 +82,7 @@ struct ClaudeMessages {
     instructions: String,
     cache: CacheRetention,
     vertex_models_url: Option<String>,
+    headers: http::HeaderMap,
 }
 
 impl ClaudeMessages {
@@ -132,7 +145,9 @@ impl Wire for ClaudeMessages {
             .as_ref()
             .is_some_and(|params| params.get("tools").is_some());
         let Some(models_url) = &self.vertex_models_url else {
-            return Ok((self.wire.encode(request, mode)?, server_tools));
+            let mut encoded = self.wire.encode(request, mode)?;
+            encoded.request.headers_mut().extend(self.headers.clone());
+            return Ok((encoded, server_tools));
         };
         let encoded = self.wire.encode_with(request, mode, |prepared| {
             let verb = match mode {
