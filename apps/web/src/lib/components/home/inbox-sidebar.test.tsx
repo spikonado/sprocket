@@ -611,8 +611,9 @@ it('reports a title regeneration failure in the sidebar', async () => {
 	expect(document.querySelector('.inbox-notice')?.textContent).toContain('Generation unavailable');
 });
 
-it('holds off renaming until a title regeneration finishes', async () => {
-	const input = props([thread()]);
+it('holds off renaming a thread until its title regeneration finishes', async () => {
+	const other = { ...thread(), _id: fixtureId<'threadRecords'>('other-thread') };
+	const input = props([thread(), other]);
 	let finish = () => {};
 
 	input.onRegenerateTitle.mockReturnValue(
@@ -623,8 +624,8 @@ it('holds off renaming until a title regeneration finishes', async () => {
 	renderView(<Harness {...input} />);
 	await flush();
 
-	const menuAction = (label: string) => {
-		fireEvent.contextMenu(document.querySelector('.inbox-row')!);
+	const menuAction = (label: string, row = 0) => {
+		fireEvent.contextMenu(document.querySelectorAll('.inbox-row')[row]!);
 
 		return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
 			(button) => button.textContent?.trim() === label
@@ -634,6 +635,7 @@ it('holds off renaming until a title regeneration finishes', async () => {
 	fireEvent.click(menuAction('Regenerate thread title'));
 	await flush();
 	expect(menuAction('Rename').disabled).toBe(true);
+	expect(menuAction('Rename', 1).disabled).toBe(false);
 
 	await act(async () => finish());
 	expect(menuAction('Rename').disabled).toBe(false);
