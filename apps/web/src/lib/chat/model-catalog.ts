@@ -98,7 +98,7 @@ const gatewayModelSchema = z.looseObject({
 	usageWeights: z.looseObject({}).nullable().optional(),
 	usagePolicy: z.literal('unlimited').optional(),
 	directApiPricing: directApiPricingSchema.nullable().catch(null),
-	servedBy: z.array(z.enum(completionProviderIds))
+	servedBy: z.array(z.enum(completionProviderIds)).optional()
 });
 
 const gatewayModelsResponseSchema = z.object({
