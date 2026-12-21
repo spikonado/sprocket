@@ -184,19 +184,21 @@ pub(crate) async fn synchronize(
     .map(|_| ())
 }
 
+/// Downloads the missing parts in `from..total` and returns `total`.
 pub(crate) async fn reconcile(
     client: &UserConvexClient,
     store: &TranscriptStore,
     user: &str,
     thread: &str,
     from: u32,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<u32> {
     let total = client.transcript_total_parts(thread).await?;
     store
         .ensure_parts(user, thread, from, total, |start, end| {
             client.transcript_parts_page(thread, start, end)
         })
-        .await
+        .await?;
+    Ok(total)
 }
 
 #[cfg(test)]

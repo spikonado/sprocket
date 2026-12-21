@@ -46,15 +46,27 @@ pub(crate) fn spawn_automatic(host: &Host, user_id: String, run_id: String, prom
 
 pub async fn regenerate(host: &Host, user_id: &str, thread_id: &str) -> anyhow::Result<()> {
     host.native_auth.require_user(user_id).await?;
-    let request = host
-        .convex_client_for(user_id)
-        .await?
+    let client = host.convex_client_for(user_id).await?;
+    let _lease = host.transcript.open_thread(user_id, thread_id).await?;
+    let total =
+        crate::work_sync::reconcile(&client, &host.transcript, user_id, thread_id, 0).await?;
+    let parts = host
+        .transcript
+        .read_parts_range(user_id, thread_id, 0, total)
+        .await?;
+    let request = client
         .mutate::<ThreadTitleRequest>(
             "threadTitles:requestRegeneration",
             request_args("threadId", thread_id.to_owned()),
         )
         .await?;
-    generate(host, user_id, request, ThreadTitleInput::Conversation).await
+    generate(
+        host,
+        user_id,
+        request,
+        ThreadTitleInput::Conversation(parts),
+    )
+    .await
 }
 
 fn request_args(key: &str, id: String) -> BTreeMap<String, Value> {

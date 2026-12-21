@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use serde::Deserialize;
+use sprocket_transcript::TranscriptPart;
 
 use crate::catalog::model_catalog;
 use crate::convex::{CredentialSource, ThreadTitleGrant};
@@ -31,8 +32,8 @@ pub struct ThreadTitleRequest {
 pub enum ThreadTitleInput {
     /// The thread's first prompt, which the machine already holds.
     FirstPrompt(String),
-    /// The conversation Convex recorded through the regeneration request.
-    Conversation,
+    /// The thread's transcript parts, from the machine's transcript store.
+    Conversation(Vec<TranscriptPart>),
 }
 
 /// The machine's local provider access, for subscription and CLI providers.
@@ -84,7 +85,7 @@ async fn generate(
     };
     let conversation = redact_secrets(&match input {
         ThreadTitleInput::FirstPrompt(prompt) => format!("User:\n{prompt}"),
-        ThreadTitleInput::Conversation => grant.action("threadTitles:conversation", []).await?,
+        ThreadTitleInput::Conversation(parts) => conversation_text(&parts)?,
     });
     let credentials = CredentialSource::ThreadTitle(grant.clone());
     let label = format!("thread title request {}", request.request_id);
@@ -115,3 +116,35 @@ async fn generate(
         .await?;
     Ok(())
 }
+
+fn conversation_text(parts: &[TranscriptPart]) -> anyhow::Result<String> {
+    let messages: Vec<String> = parts
+        .iter()
+        .flat_map(|part| {
+            let prompt = part
+                .prompt
+                .as_ref()
+                .filter(|prompt| prompt.hidden.is_none() && !prompt.text.trim().is_empty())
+                .map(|prompt| format!("User:\n{}", prompt.text));
+            let completion = part.content_items().iter().filter_map(|item| {
+                let text = item["text"]
+                    .as_str()
+                    .filter(|text| !text.trim().is_empty())?;
+                match item["type"].as_str()? {
+                    "text" => Some(format!("Assistant:\n{text}")),
+                    "reasoning" => Some(format!("Assistant reasoning:\n{text}")),
+                    _ => None,
+                }
+            });
+            prompt.into_iter().chain(completion)
+        })
+        .collect();
+    anyhow::ensure!(
+        !messages.is_empty(),
+        "No conversation text to generate a title from."
+    );
+    Ok(messages.join("\n\n"))
+}
+
+#[cfg(test)]
+mod tests;
