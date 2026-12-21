@@ -4,8 +4,6 @@ use rig::tool::{ToolErrorKind, ToolExecutionError};
 use serde_json::{Value, json};
 use sprocket_workspace::async_tools::PollWindow;
 
-use crate::types::CompletionProvider;
-
 pub(super) const DEFAULT_YIELD_MS: u64 = 10_000;
 pub(super) const MIN_POLL_YIELD_MS: u64 = 10_000;
 const CACHE_EXPIRY_MARGIN_MS: u64 = 30_000;
@@ -27,31 +25,11 @@ impl YieldMode {
     }
 }
 
-/// The longest tool wait that keeps `provider`'s prompt cache warm.
-/// `cache_write_ttl` is the catalog's gateway TTL. The gateway leaves OpenAI
-/// at its API default, so direct OpenAI requests share it. The ChatGPT
-/// backend, OpenCode, Morph and Gemini's implicit cache document no retention.
-pub(crate) fn max_yield_ms(provider: CompletionProvider, cache_write_ttl: Option<&str>) -> u64 {
-    let retention_ms = match provider {
-        CompletionProvider::Spikonado
-        | CompletionProvider::Openai
-        | CompletionProvider::Anthropic
-        | CompletionProvider::Vercel
-        | CompletionProvider::Openrouter
-        | CompletionProvider::Vertex
-        | CompletionProvider::Azure => cache_write_ttl.and_then(ttl_ms),
-        CompletionProvider::Chatgpt
-        | CompletionProvider::Grok
-        | CompletionProvider::Opencode
-        | CompletionProvider::OpencodeGo
-        | CompletionProvider::Muse
-        | CompletionProvider::Morph
-        | CompletionProvider::Google
-        | CompletionProvider::Xai => None,
-        // Claude Code writes its prompt cache at a one-hour TTL.
-        CompletionProvider::Claude => Some(3_600_000),
-    };
-    retention_ms
+/// The longest tool wait that keeps the prompt cache warm. Every provider writes the catalog's
+/// `cache_write_ttl`; `implicit` caches document no retention.
+pub(crate) fn max_yield_ms(cache_write_ttl: Option<&str>) -> u64 {
+    cache_write_ttl
+        .and_then(ttl_ms)
         .unwrap_or(UNDOCUMENTED_CACHE_RETENTION_MS)
         .saturating_sub(CACHE_EXPIRY_MARGIN_MS)
         .max(MIN_POLL_YIELD_MS)

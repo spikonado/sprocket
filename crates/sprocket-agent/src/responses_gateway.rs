@@ -4,6 +4,8 @@ use rig::completion::{CompletionRequest, Reasoning};
 use rig::error::EncodeError;
 use rig::http_client::DynHttpClient;
 use rig::operation::Completion;
+use rig::providers::anthropic::AnthropicConfig;
+use rig::providers::anthropic::wire::Auth;
 use rig::providers::openai::OpenAIConfig;
 use rig::providers::openai::responses_api::streaming::{ResponsesDecoder, ResponsesEvent};
 use rig::providers::openai::responses_api::wire::Responses;
@@ -40,6 +42,16 @@ impl ResponsesGateway {
             Self::Xai => "https://api.x.ai/v1",
         }
     }
+
+    /// OpenCode serves Claude natively over Anthropic Messages. Its Responses endpoint
+    /// translates requests and has no way to ask for the catalog's one-hour cache.
+    fn claude_messages_url(self) -> Option<&'static str> {
+        match self {
+            Self::Opencode => Some("https://opencode.ai/inference/anthropic"),
+            Self::OpencodeGo => Some("https://opencode.ai/inference/go/anthropic"),
+            Self::Vercel | Self::Openrouter | Self::Morph | Self::Xai => None,
+        }
+    }
 }
 
 /// `cache_write_ttl` is the catalog's, which Claude's cache writes must match.
@@ -54,6 +66,16 @@ pub(crate) fn gateway_responses_model(
     instructions: &str,
     session_id: &str,
 ) -> anyhow::Result<DynModel<Completion>> {
+    if claude && let Some(base_url) = gateway.claude_messages_url() {
+        let mut config = AnthropicConfig::new(api_key).with_base_url(base_url);
+        config.dialect.quirks.auth = Auth::OptionalBearer;
+        return Ok(crate::anthropic::messages_model_with_headers(
+            config.completion(model),
+            instructions,
+            cache_write_ttl,
+            opencode_headers(http::HeaderValue::from_str(session_id)?),
+        ));
+    }
     Ok(Model::new(
         gateway_responses(
             gateway,
@@ -67,6 +89,16 @@ pub(crate) fn gateway_responses_model(
         rig::rig_reqwest::shared(),
     )
     .erase())
+}
+
+fn opencode_headers(session: http::HeaderValue) -> http::HeaderMap {
+    http::HeaderMap::from_iter([
+        (
+            http::header::USER_AGENT,
+            http::HeaderValue::from_static(USER_AGENT),
+        ),
+        (http::HeaderName::from_static("x-opencode-session"), session),
+    ])
 }
 
 pub(crate) fn xai_subscription_model(
@@ -218,11 +250,7 @@ impl Wire for GatewayResponses {
                 );
             }
             ResponsesGateway::Opencode | ResponsesGateway::OpencodeGo => {
-                headers.insert(
-                    http::header::USER_AGENT,
-                    http::HeaderValue::from_static(USER_AGENT),
-                );
-                headers.insert("x-opencode-session", self.session.clone());
+                headers.extend(opencode_headers(self.session.clone()));
             }
             ResponsesGateway::Morph => {
                 headers.insert("x-session-id", self.session.clone());

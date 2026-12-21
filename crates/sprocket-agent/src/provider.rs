@@ -664,15 +664,6 @@ impl AgentProvider {
         }
     }
 
-    /// Rig fixes tool schemas when the agent is built, so one cap must cover
-    /// every provider the run can fall back to.
-    fn max_yield_ms(&self, cache_write_ttl: Option<&str>) -> u64 {
-        self.fallback_providers.iter().fold(
-            max_yield_ms(self.completion_provider, cache_write_ttl),
-            |cap, &provider| cap.min(max_yield_ms(provider, cache_write_ttl)),
-        )
-    }
-
     pub(crate) async fn completion_model(
         &mut self,
         credentials: &CredentialSource,
@@ -876,6 +867,22 @@ pub(crate) fn service_tier_params(
         .unwrap_or_default()
 }
 
+/// Sets GPT's cache lifetime so every provider writes the catalog's TTL.
+/// The Spikonado gateway sets it from its own catalog.
+pub(crate) fn prompt_cache_params(
+    provider: CompletionProvider,
+    vendor: &str,
+    cache_write_ttl: Option<&str>,
+) -> Option<(String, serde_json::Value)> {
+    if vendor != "openai" || provider == CompletionProvider::Spikonado {
+        return None;
+    }
+    Some((
+        "prompt_cache_options".to_string(),
+        serde_json::json!({ "ttl": cache_write_ttl? }),
+    ))
+}
+
 pub(crate) fn native_web_search_params(
     provider: CompletionProvider,
     vendor: &str,
@@ -1000,7 +1007,7 @@ async fn run_with_completion_model(
         runtime.clone(),
         &request,
         tool_call_tracker.clone(),
-        target.max_yield_ms(request.usage_pricing.cache_write_ttl.as_deref()),
+        max_yield_ms(request.usage_pricing.cache_write_ttl.as_deref()),
     );
     let cwd = tools.cwd.clone();
     let context_handoff_hook = ContextHandoffHook::new(
@@ -1205,6 +1212,12 @@ async fn run_with_completion_model(
             let ready_at = tokio::time::Instant::now() + recovery_delay;
             recovery_delay = Duration::ZERO;
             let mut params = service_tier_params(source.provider, &source.service_tier);
+            let route = switch.map_or(&target.model_route, |switch| &switch.route);
+            params.extend(prompt_cache_params(
+                source.provider,
+                &route.vendor,
+                source.pricing.cache_write_ttl.as_deref(),
+            ));
             let registry = agent.tool_server_handle();
             // Provider tools execute before the handoff hook can refuse a dispatch.
             if context_handoff_hook.is_writing() {
