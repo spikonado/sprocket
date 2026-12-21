@@ -10,6 +10,7 @@ import {
 import {
 	createQueuedRun,
 	initConvexTest,
+	insertDraftFile,
 	seedOwnedThread,
 	tickPastLastCommit,
 	toolTranscriptAssignment
@@ -677,8 +678,9 @@ describe('agentQuestions', () => {
 
 	it('uses the answer as the continuation prompt for one terminal question', async () => {
 		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
+		const { asUser, subject, threadId } = await seedOwnedThread(t, 'user_alice');
 		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
+		const fileId = await t.run((ctx) => insertDraftFile(ctx, subject));
 
 		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
 			jobId,
@@ -700,15 +702,22 @@ describe('agentQuestions', () => {
 			threadId,
 			questionId: question.questionId,
 			optionId: 'postgres',
-			text: 'Use the existing container'
+			text: 'Use the existing container',
+			fileIds: [fileId]
 		});
+
+		const attachments = [
+			{ name: 'robot.png', mediaType: 'image/png', size: 5, fileId, storageId: fileId }
+		];
 
 		expect(first).toMatchObject({
 			continuation: {
 				runId,
-				prompt: 'PostgreSQL: Use the existing container'
+				prompt: 'PostgreSQL: Use the existing container',
+				attachments
 			}
 		});
+		expect(await t.run((ctx) => ctx.db.get('files', fileId))).toMatchObject({ threadId });
 
 		const retry = await asUser.mutation(api.agentQuestions.answer, {
 			threadId,
@@ -719,11 +728,48 @@ describe('agentQuestions', () => {
 		expect(retry.question.answer).toMatchObject({
 			optionId: 'postgres',
 			optionLabel: 'PostgreSQL',
-			text: 'Use the existing container'
+			text: 'Use the existing container',
+			attachments
 		});
 		expect(retry.continuation).toMatchObject({
 			runId,
 			prompt: 'PostgreSQL: Use the existing container'
+		});
+	});
+
+	it('gives a files-only answer a continuation prompt', async () => {
+		const t = initConvexTest();
+		const { asUser, subject, threadId } = await seedOwnedThread(t, 'user_alice');
+		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
+		const fileId = await t.run((ctx) => insertDraftFile(ctx, subject));
+
+		const question = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
+			jobId,
+			runId,
+			claimId,
+			question: 'Send me the log',
+			options: [{ id: 'later', label: 'Later' }],
+			executionSecret
+		});
+
+		await asUser.mutation(api.agentRuntime.finalizeExecutorRun, {
+			runId,
+			status: 'completed',
+			executionSecret
+		});
+
+		await expect(
+			asUser.mutation(api.agentQuestions.answer, {
+				threadId,
+				questionId: question.questionId,
+				fileIds: [fileId]
+			})
+		).resolves.toMatchObject({
+			continuation: {
+				runId,
+				prompt: 'See the attached files.',
+				attachments: [expect.objectContaining({ fileId })]
+			}
 		});
 	});
 
@@ -778,8 +824,9 @@ describe('agentQuestions', () => {
 
 	it('keeps pending questions after completion and aggregates their answers', async () => {
 		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t, 'user_alice');
+		const { asUser, subject, threadId } = await seedOwnedThread(t, 'user_alice');
 		const { executionSecret, claimId, runId, jobId } = await startRun(t, threadId);
+		const fileId = await t.run((ctx) => insertDraftFile(ctx, subject));
 
 		const first = await t.mutation(api.agentQuestions.createWithOptionalExpiry, {
 			jobId,
@@ -815,7 +862,8 @@ describe('agentQuestions', () => {
 		const firstAnswer = await asUser.mutation(api.agentQuestions.answer, {
 			threadId,
 			questionId: first.questionId,
-			optionId: 'yes'
+			optionId: 'yes',
+			fileIds: [fileId]
 		});
 
 		expect(firstAnswer).toMatchObject({
@@ -830,7 +878,8 @@ describe('agentQuestions', () => {
 				threadId,
 				questionId: second.questionId,
 				optionId: 'ship',
-				text: 'include the release notes'
+				text: 'include the release notes',
+				fileIds: [fileId]
 			})
 		).resolves.toMatchObject({
 			question: {
@@ -844,7 +893,8 @@ describe('agentQuestions', () => {
 			continuation: {
 				runId,
 				prompt:
-					'Answers to your questions:\n\n1. First open question?\n   Yes\n\n2. Second open question?\n   Ship it: include the release notes'
+					'Answers to your questions:\n\n1. First open question?\n   Yes\n\n2. Second open question?\n   Ship it: include the release notes',
+				attachments: [expect.objectContaining({ fileId })]
 			}
 		});
 	});

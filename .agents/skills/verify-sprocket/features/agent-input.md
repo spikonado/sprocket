@@ -4,8 +4,9 @@ An agent can stop and ask the user something. A question from `ask_question` tak
 
 ## Sub-features
 
-- `question-show` shows the question and its options in the composer and marks the row `Needs input`.
-- `question-answer` sends a picked option, typed text, or both.
+- `question-show` shows the question, rendered as Markdown, and its options in the composer and marks the row `Needs input`.
+- `question-answer` sends a picked option, typed text, attached files, or any mix. The agent gets each file's local path in the answer text.
+- `question-mentions` opens the `@`, `$` and `/` popups in the answer box, like the prompt composer.
 - `question-skip` skips the question.
 - `question-collapse` collapses the question to its first line and expands it again.
 - `purchase-approve` shows `Approve <amount> at <merchant>` with an `Approve` button that opens a dialog with the approval link's QR code and `Open on this computer`.
@@ -19,9 +20,10 @@ An agent can stop and ask the user something. A question from `ask_question` tak
 
 Precondition: an open thread, and the dev `tiers` table has rows, as in [threads.md](./threads.md). Run every step in that one thread.
 
-- **Ask.** Send `Use ask_question to ask me "Pick one" with options A and B, then reply with my answer.` Poll plain `snapshot` until `group "Agent question"` appears, within about 30 s. It holds the text `Pick one`, `button "Collapse question" [expanded=true]` and one button per option plus `button "Let me (the agent) decide"`. `button "Skip question"` replaces `Send message`, and `button "Attach files"` and `button "Select model"` are `[disabled]`.
+- **Ask.** Send `Use ask_question to ask me "Pick **one**" with options A and B, then reply with my answer and the paths of any files I attach.` Poll plain `snapshot` until `group "Agent question"` appears, within about 30 s. It holds the text `Pick one` with `one` in a `strong`, `button "Collapse question" [expanded=true]` and one button per option plus `button "Let me (the agent) decide"`. `button "Skip question"` replaces `Send message`, `button "Attach files"` is enabled, and `button "Select model"` is `[disabled]`.
 - **Inbox.** The thread's `group` in `region "Unsettled"` shows `Needs input` next to the project name.
-- **Answer.** Click `button "A"`. Its `aria-pressed` is `true` and `button "Send answer"` replaces `Skip question`. Click `Send answer`. The question leaves the composer, the row drops `Needs input`, `Conversation history` shows `button "Asked 1 question" [expanded=false]`, and the reply names A.
+- **Mentions.** Type `$` and then `@` in the composer. Each opens its popup over the question, as in [composer.md](./composer.md). Pick an entry and its text lands in the answer box.
+- **Answer.** Attach a file with `agent-browser upload 'input[type=file]' <path>` and wait for its chip. Click `button "A"`. Its `aria-pressed` is `true` and `button "Send answer"` replaces `Skip question`. Click `Send answer`. The question and the chip leave the composer, the row drops `Needs input`, `Conversation history` shows `button "Asked 1 question" [expanded=false]`, and the reply names A and a path under `~/.sprocket-dev-verify` ending in the file's name.
 - **Skip.** Send `Ask the same question again with ask_question, then reply skipped if I skip it.` and click `button "Skip question"`. The question leaves the composer and the reply is `skipped`.
 - **Collapse.** Ask once more. Click `button "Collapse question"`. The group shows only the question text and `button "Expand question" [expanded=false]`. Click it and the options return. Skip it to finish the run.
 

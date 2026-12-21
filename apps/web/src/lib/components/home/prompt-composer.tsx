@@ -7,6 +7,7 @@ import {
 	type AgentQuestionOption
 } from '@convex/lib/agentQuestions';
 import type { ComposerAttachment } from '$lib/chat/attachments';
+import type { MarkdownImageScope } from '$lib/chat/markdown-images';
 import { containsDraggedFiles, shouldSubmitComposerFromKeydown } from '$lib/chat/composer';
 import { applyPathSelection, getActiveAtMention } from '$lib/chat/at-paths';
 import { applySkillSelection, filterSkills, getActiveSkillMention } from '$lib/chat/skill-mentions';
@@ -73,6 +74,7 @@ export type PromptComposerProps = {
 	onSelectedQuestionOptionIdChange?: (optionId: string | null) => void;
 	onAnswerQuestion?: (optionId: string) => void;
 	questionConnectorSetup?: QuestionConnectorSetup | null;
+	questionImageScope?: MarkdownImageScope;
 	canSend: boolean;
 	restoredDraft?: boolean;
 	submitting: 'request' | 'agentLaunch' | null;
@@ -127,6 +129,7 @@ export default function PromptComposer({
 	onSelectedQuestionOptionIdChange,
 	onAnswerQuestion,
 	questionConnectorSetup = null,
+	questionImageScope,
 	canSend,
 	restoredDraft = false,
 	submitting,
@@ -166,12 +169,13 @@ export default function PromptComposer({
 		!serviceApproval &&
 		canSubmitQuestionAnswer({
 			selectedOptionId: selectedQuestionOptionId,
-			text: prompt
+			text: prompt,
+			hasAttachments: attachments.length > 0
 		});
 
 	const canSubmitContent = answeringQuestion ? canAnswerQuestion : hasMessageContent;
 	const attachmentsPending = attachments.some((attachment) => attachment.status !== 'ready');
-	const canAttachMore = !isSubmitting && !answeringQuestion;
+	const canAttachMore = !isSubmitting && !serviceApproval;
 	const skillMention = getActiveSkillMention(prompt, caretPosition);
 	const skillQuery = skillMention?.query ?? null;
 	const skillPrefix = skillMention?.prefix ?? '$';
@@ -179,9 +183,9 @@ export default function PromptComposer({
 	const atQuery = atMention?.query ?? null;
 
 	const skillsPopupOpen =
-		skillQuery !== null && atQuery === null && !skillsDismissed && !answeringQuestion;
+		skillQuery !== null && atQuery === null && !skillsDismissed && !serviceApproval;
 
-	const pathsPopupOpen = atQuery !== null && !pathsDismissed && !answeringQuestion && !isSubmitting;
+	const pathsPopupOpen = atQuery !== null && !pathsDismissed && !isSubmitting && !serviceApproval;
 	const paths = useComposerPaths(projectPaths, pathsPopupOpen ? atQuery : null);
 	const activePathIndex = Math.min(pathHighlightedIndex, Math.max(0, paths.entries.length - 1));
 	const popupOpen = skillsPopupOpen || pathsPopupOpen;
@@ -441,13 +445,7 @@ export default function PromptComposer({
 			}
 		}
 
-		if (
-			!canSend ||
-			isSubmitting ||
-			composerLocked ||
-			!canSubmitContent ||
-			(!answeringQuestion && attachmentsPending)
-		) {
+		if (!canSend || isSubmitting || composerLocked || !canSubmitContent || attachmentsPending) {
 			return;
 		}
 
@@ -636,9 +634,10 @@ export default function PromptComposer({
 										onToggleOption={toggleQuestionOption}
 										onAnswer={(optionId) => onAnswerQuestion?.(optionId)}
 										connectorSetup={questionConnectorSetup}
+										imageScope={questionImageScope}
 									/>
 								) : null}
-								{attachments.length > 0 && !answeringQuestion ? (
+								{attachments.length > 0 && !serviceApproval ? (
 									<ComposerAttachments
 										attachments={attachments}
 										disabled={isSubmitting}
@@ -679,11 +678,7 @@ export default function PromptComposer({
 										value={prompt}
 										rows={1}
 										className="text-foreground placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-17 w-full resize-none overflow-y-auto border-0 bg-transparent px-0 py-0 text-base leading-6 outline-none sm:text-[14px]"
-										placeholder={
-											answeringQuestion
-												? 'Add detail, or type a custom answer'
-												: 'Ask anything, use / for commands, @ to tag files/folders, and $ for skills'
-										}
+										placeholder={`${answeringQuestion ? 'Add detail or a custom answer' : 'Ask anything'}, use / for commands, @ to tag files/folders, and $ for skills`}
 										disabled={isSubmitting}
 										role="combobox"
 										aria-autocomplete="list"
@@ -767,7 +762,7 @@ export default function PromptComposer({
 												type="button"
 												className="bg-primary/90 text-primary-foreground hover:bg-primary h-11 rounded-full px-4 text-[13px] transition enabled:cursor-pointer disabled:pointer-events-none disabled:opacity-30 sm:h-10"
 												onClick={onSubmit}
-												disabled={!canSend || isSubmitting}
+												disabled={!canSend || isSubmitting || attachmentsPending}
 												data-ph-capture-attribute-action="submit_answer"
 											>
 												Send answer

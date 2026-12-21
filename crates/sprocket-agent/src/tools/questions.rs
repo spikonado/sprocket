@@ -10,6 +10,7 @@ use rig::tool::ToolExecutionError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sprocket_transcript::{TranscriptAttachmentMeta, TranscriptPromptBody, cache_attachments};
 use sprocket_workspace::WorkspaceSkill;
 use sprocket_workspace::async_tools::ZeroPollCooldown;
 use tokio::sync::Mutex;
@@ -117,12 +118,15 @@ pub(super) struct QuestionAnswer {
     pub(super) option_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) text: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub(super) attachments: Vec<TranscriptAttachmentMeta>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct QuestionSnapshot {
     pub(super) question_id: String,
+    pub(super) thread_id: String,
     pub(super) status: String,
     pub(super) answer: Option<QuestionAnswer>,
     pub(super) detail: Option<serde_json::Value>,
@@ -488,16 +492,50 @@ async fn observe_question(
     snapshot: &QuestionSnapshot,
     yield_time_ms: u64,
 ) -> Result<serde_json::Value, ToolExecutionError> {
-    let settled;
     let snapshot = if yield_time_ms != 0 && snapshot.status == "pending" {
         let deadline = Instant::now() + Duration::from_millis(yield_time_ms);
-        settled =
-            settle_question(&context.runtime, &context.run_id, snapshot, Some(deadline)).await?;
-        &settled
+        settle_question(&context.runtime, &context.run_id, snapshot, Some(deadline)).await?
     } else {
-        snapshot
+        snapshot.clone()
     };
-    question_result_from_snapshot(snapshot, context.service_hub.as_deref(), &context.skills).await
+    let snapshot = with_answer_attachment_paths(context, snapshot).await?;
+    question_result_from_snapshot(&snapshot, context.service_hub.as_deref(), &context.skills).await
+}
+
+/// Lists the answer's files in its text the same way prompts list theirs.
+async fn with_answer_attachment_paths(
+    context: &AgentToolContext,
+    mut snapshot: QuestionSnapshot,
+) -> Result<QuestionSnapshot, ToolExecutionError> {
+    let thread_id = snapshot.thread_id.clone();
+    let Some(answer) = snapshot
+        .answer
+        .as_mut()
+        .filter(|answer| !answer.attachments.is_empty())
+    else {
+        return Ok(snapshot);
+    };
+    let store = context
+        .transcript_store
+        .as_ref()
+        .ok_or_else(|| tool_failure("transcript store is unavailable"))?;
+    let mut body = TranscriptPromptBody {
+        text: answer.text.take().unwrap_or_default(),
+        image_uploads: std::mem::take(&mut answer.attachments),
+        hidden: None,
+    };
+    let (runtime, run_id) = (&context.runtime, context.run_id.as_str());
+    cache_attachments(
+        store,
+        &context.user_id,
+        &thread_id,
+        &mut body,
+        |file_id: String| async move { runtime.file_url_for_run(run_id, &file_id).await },
+    )
+    .await
+    .map_err(tool_error)?;
+    answer.text = Some(body.text_with_attachments().trim_start().to_string());
+    Ok(snapshot)
 }
 
 /// Waits until the question leaves `pending`, or for the deadline's authoritative read.

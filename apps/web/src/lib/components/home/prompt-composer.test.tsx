@@ -985,7 +985,7 @@ describe('PromptComposer agent questions', () => {
 					['Send answer', 'Skip question', 'Stop generation', 'Send message'].includes(name ?? '')
 				);
 
-		const { textarea } = renderComposer({
+		renderComposer({
 			pendingQuestion: {
 				questionId: 'question-1',
 				question: 'Which board should I target?',
@@ -999,7 +999,6 @@ describe('PromptComposer agent questions', () => {
 			onSkipQuestion
 		});
 
-		expect(textarea.getAttribute('placeholder')).toBe('Add detail, or type a custom answer');
 		expect(actions()).toEqual(['Skip question']);
 
 		await click(findButton('Skip question'));

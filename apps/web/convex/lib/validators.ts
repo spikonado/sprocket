@@ -845,10 +845,26 @@ export const vSetCwdResult = v.object({
 	cwd: v.string()
 });
 
+const attachmentFields = { name: v.string(), mediaType: v.string(), size: v.number() };
+
+// Released clients require `storageId`, so file attachments repeat their ID there.
+const vFileAttachmentMeta = v.object({
+	...attachmentFields,
+	fileId: v.id('files'),
+	storageId: v.id('files')
+});
+
 export const vAskQuestionAnswer = v.object({
 	optionId: v.optional(v.string()),
 	optionLabel: v.optional(v.string()),
-	text: v.optional(v.string())
+	text: v.optional(v.string()),
+	attachments: v.optional(v.array(vFileAttachmentMeta))
+});
+
+export const vQuestionContinuation = v.object({
+	runId: v.id('runs'),
+	prompt: v.string(),
+	attachments: v.optional(v.array(vFileAttachmentMeta))
 });
 
 const vQuestionResultFields = {
@@ -1389,11 +1405,8 @@ export const vTranscriptPartKind = v.union(
 	v.literal('tool')
 );
 
-const attachmentFields = { name: v.string(), mediaType: v.string(), size: v.number() };
-
 export const vTranscriptAttachmentMeta = v.union(
-	// Released clients require `storageId`, so file attachments repeat their ID there.
-	v.object({ ...attachmentFields, fileId: v.id('files'), storageId: v.id('files') }),
+	vFileAttachmentMeta,
 	v.object({ ...attachmentFields, storageId: v.id('_storage'), url: v.optional(v.string()) })
 );
 
