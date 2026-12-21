@@ -4,7 +4,7 @@ description: Use when working with the Resend email API — sending transactiona
 license: MIT
 metadata:
   author: resend
-  version: '3.19.0'
+  version: '3.20.2'
   homepage: https://resend.com/agent-skills
   source: https://github.com/resend/resend-skills
   openclaw:
@@ -160,7 +160,7 @@ export async function POST(req: Request) {
 | **Receive inbound emails**                                 | [receiving.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/receiving.md) — domain setup, webhooks, attachments                                                                                                                                   |
 | **Manage templates** (CRUD, variables)                     | [templates.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/templates.md) — lifecycle, aliases, pagination                                                                                                                                        |
 | **Set up webhooks** (events, verification)                 | [webhooks.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/webhooks.md) — verification, CRUD, retry schedule, IP allowlist                                                                                                                        |
-| **Manage domains** (create, verify, claim, DNS)            | [domains.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/domains.md) — regions, TLS, tracking, claiming, capabilities                                                                                                                            |
+| **Manage domains** (create, verify, claim, DNS)            | [domains.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/domains.md) — regions, TLS, tracking, claiming, Domain Connect links, capabilities                                                                                                      |
 | **Manage contacts** (CRUD, properties)                     | [contacts.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/contacts.md) — segments, topics, custom properties, bulk CSV import                                                                                                                    |
 | **Send broadcasts** (marketing campaigns)                  | [broadcasts.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/broadcasts.md) — lifecycle, scheduling, template variables                                                                                                                           |
 | **Manage API keys**                                        | [api-keys.md](https://raw.githubusercontent.com/resend/resend-skills/main/skills/resend/references/api-keys.md) — permission scoping, domain restrictions                                                                                                                                 |
@@ -194,6 +194,8 @@ export RESEND_API_KEY=re_xxxxxxxxx
 ```
 
 Get your key at [resend.com/api-keys](https://resend.com/api-keys).
+
+Never print, log or show the user a secret the API sends back: the `token` from API key create, or the `signing_secret` from webhook create, get and rotate. Write it straight to the user's secret store, and report the `id` in place of the secret. Make sure `.gitignore` covers any file that holds a secret.
 
 ### Detect Project Language
 
