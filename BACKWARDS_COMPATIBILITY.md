@@ -58,6 +58,10 @@ Released v0.5.x agents send `failureKind: 'usage_limit'` to `agentRuntime.finali
 
 Released UIs regenerate thread titles with the `threadTitles.regenerate` action. Titles are now generated on the user's machine through `/api/threads/title/regenerate`, so the action throws "Update Sprocket to regenerate thread titles." Remove it once UIs that call it age out.
 
+### Convex-built title conversations
+
+Released v0.6.1 to v0.6.3 hosts read the conversation for a title regeneration from the `threadTitles.conversation` action, which reads the transcript and its R2 blobs. Current hosts read it from their transcript store and download only missing parts. Remove `conversation`, `readTranscript`, their helpers and test, and the regeneration source's `throughNumber` once those hosts age out.
+
 ### Retired transcript section summaries
 
 Released agents send `sections` to `agentRuntime.finalizeCompletionCall`. The mutation accepts and ignores it. Remove the argument and `sectionOrder` once agents that send it age out. Transcript parts still keep `work`, and tool jobs still accept their section assignments, because supported clients use those fields to display history.

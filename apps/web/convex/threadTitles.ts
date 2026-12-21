@@ -220,7 +220,7 @@ export const readTranscript = internalQuery({
 	}
 });
 
-/** The conversation a regeneration titles. Automatic titles use the prompt the machine sent. */
+/** Released hosts read the conversation here. See BACKWARDS_COMPATIBILITY.md. */
 export const conversation = action({
 	args: grantArgs,
 	returns: v.string(),
