@@ -214,6 +214,21 @@ function museStatus(state: MuseStatus['state']): MuseStatus {
 	};
 }
 
+const noProvidersConfigured = {
+	openai: false,
+	claude: false,
+	anthropic: false,
+	vercel: false,
+	openrouter: false,
+	opencode: false,
+	opencodeGo: false,
+	morph: false,
+	google: false,
+	xai: false,
+	vertex: false,
+	azure: false
+};
+
 function createConvexFixtures(): ConvexTestClient {
 	const client = new ConvexTestClient();
 	client.registerQuery(api.uiPreferences.getMine, {});
@@ -228,20 +243,7 @@ function createConvexFixtures(): ConvexTestClient {
 		meters: []
 	});
 	client.registerPaginatedQuery(api.artifacts.listArtifactMetadata, []);
-	client.registerAction(api.providerCredentials.getMyConfiguration, {
-		openai: false,
-		claude: false,
-		anthropic: false,
-		vercel: false,
-		openrouter: false,
-		opencode: false,
-		opencodeGo: false,
-		morph: false,
-		google: false,
-		xai: false,
-		vertex: false,
-		azure: false
-	});
+	client.registerAction(api.providerCredentials.getMyConfiguration, noProvidersConfigured);
 	client.registerMutation(api.billing.ensureMySubscription, null);
 
 	return client;
@@ -1892,18 +1894,8 @@ it("removes a connected provider's API key from its form in Providers", async ()
 		{ provider: 'openrouter', enabled: true }
 	]);
 	client.registerAction(api.providerCredentials.getMyConfiguration, {
-		openai: false,
-		claude: false,
-		anthropic: false,
-		vercel: false,
-		openrouter: true,
-		opencode: false,
-		opencodeGo: false,
-		morph: false,
-		google: false,
-		xai: false,
-		vertex: false,
-		azure: false
+		...noProvidersConfigured,
+		openrouter: true
 	});
 	const removeApiKey = vi.fn(async () => null);
 	client.handleAction(api.providerCredentials.removeApiKey, removeApiKey);
