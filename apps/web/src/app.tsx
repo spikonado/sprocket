@@ -352,8 +352,6 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	const answerAgentQuestion = useMutation(api.agentQuestions.answer);
 	const skipAgentQuestion = useMutation(api.agentQuestions.skip);
 	const setThemePreference = useMutation(api.uiPreferences.setTheme);
-	const enableProvider = useMutation(api.uiPreferences.enableProvider);
-	const removeProviderFromOrder = useMutation(api.uiPreferences.removeProvider);
 	const ensureMySubscription = useMutation(api.billing.ensureMySubscription);
 	const updatePullRequestStates = useMutation(api.pullRequests.updateStates);
 
@@ -2737,7 +2735,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 								models={modelCatalog?.models ?? []}
 								renderProviderForm={
 									signedInUserId
-										? (provider, onConnected) => (
+										? (provider, { onConnected, ...actions }) => (
 												<SettingsCredentials
 													provider={provider}
 													userId={signedInUserId}
@@ -2767,13 +2765,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 														if (change.configured) onConnected();
 													}}
-													onProviderConnected={(connected) => {
-														void enableProvider({ provider: connected }).catch(() => {});
-														onConnected();
-													}}
-													onProviderRemoved={(removed) =>
-														void removeProviderFromOrder({ provider: removed }).catch(() => {})
-													}
+													{...actions}
 												/>
 											)
 										: undefined

@@ -45,6 +45,7 @@ export default function SettingsCredentials({
 	onGrokStatusChange,
 	onConfigurationChange,
 	onProviderConnected,
+	onSignOutWarning,
 	onProviderRemoved
 }: {
 	provider: ConnectableProvider;
@@ -72,6 +73,7 @@ export default function SettingsCredentials({
 	onGrokStatusChange: (status: GrokStatus) => void;
 	onConfigurationChange: (change: ProviderConfigurationChange) => void;
 	onProviderConnected: (provider: ConnectableProvider) => void;
+	onSignOutWarning: (warning: string | null) => void;
 	onProviderRemoved: (provider: ConnectableProvider) => void;
 }) {
 	function card() {
@@ -86,6 +88,7 @@ export default function SettingsCredentials({
 						statusError={chatGptStatusError}
 						onStatusChange={onChatGptStatusChange}
 						onConnected={() => onProviderConnected(provider)}
+						onSignOutWarning={onSignOutWarning}
 						onSignedOut={() => onProviderRemoved(provider)}
 					/>
 				);
@@ -112,6 +115,7 @@ export default function SettingsCredentials({
 						statusError={grokStatusError}
 						onStatusChange={onGrokStatusChange}
 						onConnected={() => onProviderConnected(provider)}
+						onSignOutWarning={onSignOutWarning}
 						onDisconnected={() => onProviderRemoved(provider)}
 					/>
 				);

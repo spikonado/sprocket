@@ -203,6 +203,7 @@ function mount(
 ) {
 	const onConfigurationChange = vi.fn();
 	const onProviderConnected = vi.fn();
+	const onSignOutWarning = vi.fn();
 	const onProviderRemoved = vi.fn();
 	const onChatGptStatusChange = vi.fn();
 	const onClaudeCodeStatusChange = vi.fn();
@@ -254,6 +255,7 @@ function mount(
 				}}
 				onConfigurationChange={onConfigurationChange}
 				onProviderConnected={onProviderConnected}
+				onSignOutWarning={onSignOutWarning}
 				onProviderRemoved={onProviderRemoved}
 			/>
 		);
@@ -269,6 +271,7 @@ function mount(
 		...view,
 		onConfigurationChange,
 		onProviderConnected,
+		onSignOutWarning,
 		onProviderRemoved,
 		onChatGptStatusChange,
 		onClaudeCodeStatusChange,
@@ -466,6 +469,7 @@ it('releases Grok refresh after adopting a login while its request is in flight'
 		statusError: null,
 		onStatusChange: vi.fn(),
 		onConnected: vi.fn(),
+		onSignOutWarning: vi.fn(),
 		onDisconnected: vi.fn()
 	};
 
@@ -874,7 +878,7 @@ it('explains that sign-in is unavailable when the server cannot log in', () => {
 	expect(screen.queryByRole('button', { name: 'Continue with ChatGPT' })).toBeNull();
 });
 
-it('finishes browser sign-in from a pasted callback address and reports the refreshed status', async () => {
+it('enables ChatGPT after a pasted callback even when dismissed during status refresh', async () => {
 	vi.useFakeTimers();
 	const client = new ConvexTestClient();
 
@@ -887,7 +891,8 @@ it('finishes browser sign-in from a pasted callback address and reports the refr
 		authorizeUrl: 'https://auth.openai.test/authorize?state=state-1'
 	}));
 
-	const fetchStatus = vi.fn(async () => connectedStatus);
+	const refresh = Promise.withResolvers<ChatGptStatus>();
+	const fetchStatus = vi.fn(() => refresh.promise);
 	const finish = vi.fn(async () => {});
 	let result: 'pending' | 'complete' = 'pending';
 
@@ -919,6 +924,10 @@ it('finishes browser sign-in from a pasted callback address and reports the refr
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(1_500);
 	});
+	expect(fetchStatus).toHaveBeenCalledWith({ userId: 'user-a' });
+	expect(view.onProviderConnected).toHaveBeenCalledWith('chatgpt');
+	view.unmount();
+	await act(async () => refresh.resolve(connectedStatus));
 	expect(view.onChatGptStatusChange).toHaveBeenCalledWith(connectedStatus);
 });
 
@@ -1140,6 +1149,7 @@ it('starts a fresh login after the signed-in user changes', async () => {
 				onGrokStatusChange={() => {}}
 				onConfigurationChange={() => {}}
 				onProviderConnected={() => {}}
+				onSignOutWarning={() => {}}
 				onProviderRemoved={() => {}}
 			/>
 		</ConvexTestProvider>
@@ -1191,6 +1201,31 @@ it('ignores a stale login completion after the user cancels and starts again', a
 	expect(view.onChatGptStatusChange).toHaveBeenCalledTimes(0);
 	expect(screen.getByRole('button', { name: 'Finish sign-in' })).toBeTruthy();
 });
+
+it.each(['chatgpt', 'grok'] as const)(
+	'reports a %s disconnect warning after the form is dismissed',
+	async (provider) => {
+		const disconnect = Promise.withResolvers<string | null>();
+
+		const view = mount(new ConvexTestClient(), {
+			provider,
+			chatGptStatus: statusFixture({
+				accounts: [{ connectionId: 'conn-1', label: 'Account A', connected: true }]
+			}),
+			grokStatus: grokFixture({ connected: true }),
+			localApi: createChatGptApi({
+				disconnectChatGptAccount: () => disconnect.promise,
+				disconnectGrok: () => disconnect.promise
+			})
+		});
+
+		fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+		view.unmount();
+		const warning = 'Remote revocation could not be confirmed.';
+		await act(async () => disconnect.resolve(warning));
+		expect(view.onSignOutWarning).toHaveBeenCalledWith(warning);
+	}
+);
 
 it('signs an account out on the first click and shows the server warning', async () => {
 	const client = new ConvexTestClient();

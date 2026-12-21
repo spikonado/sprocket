@@ -20,6 +20,17 @@ import AddProviderDialog, { type AddProviderView } from './add-provider-dialog';
 
 const highlightMs = 2_000;
 
+type ProviderView =
+	| { dialog: AddProviderView; highlighted: null }
+	| { dialog: null; highlighted: ConnectableProvider | null };
+
+type FormActions = {
+	onConnected: () => void;
+	onProviderConnected: (provider: ConnectableProvider) => void;
+	onProviderRemoved: (provider: ConnectableProvider) => void;
+	onSignOutWarning: (warning: string | null) => void;
+};
+
 function ProviderRow({
 	entry,
 	index,
@@ -101,7 +112,7 @@ export default function SettingsProviders({
 }: {
 	models: readonly CatalogModel[];
 	/** Absent while signed out, when there's no account to save credentials to. */
-	renderProviderForm?: (provider: ConnectableProvider, onConnected: () => void) => ReactNode;
+	renderProviderForm?: (provider: ConnectableProvider, actions: FormActions) => ReactNode;
 }) {
 	const convexAuth = useConvexAuth();
 
@@ -116,8 +127,15 @@ export default function SettingsProviders({
 		}
 	);
 
-	const [dialog, setDialog] = useState<AddProviderView | null>(null);
-	const [highlighted, setHighlighted] = useState<CompletionProvider | null>(null);
+	const enableProvider = useMutation(api.uiPreferences.enableProvider);
+	const removeProvider = useMutation(api.uiPreferences.removeProvider);
+
+	const [{ dialog, highlighted }, setView] = useState<ProviderView>({
+		dialog: null,
+		highlighted: null
+	});
+
+	const [signOutWarning, setSignOutWarning] = useState<string | null>(null);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const listRef = useRef<HTMLOListElement>(null);
 	const dialogTriggerRef = useRef<HTMLButtonElement>(null);
@@ -127,14 +145,69 @@ export default function SettingsProviders({
 
 	useEffect(() => {
 		if (!highlighted) return;
-		const timeout = setTimeout(() => setHighlighted(null), highlightMs);
+
+		const timeout = setTimeout(
+			() =>
+				setView((current) =>
+					current.highlighted === highlighted ? { dialog: null, highlighted: null } : current
+				),
+			highlightMs
+		);
 
 		return () => clearTimeout(timeout);
 	}, [highlighted]);
 
-	function openDialog(trigger: HTMLButtonElement, view: AddProviderView) {
+	function openDialog(trigger: HTMLButtonElement, next: AddProviderView) {
 		dialogTriggerRef.current = trigger;
-		setDialog(view);
+		setSignOutWarning(null);
+		setView({ dialog: next, highlighted: null });
+	}
+
+	function providerForm(provider: ConnectableProvider) {
+		function finish(next: ConnectableProvider | null) {
+			setView((current) =>
+				current.dialog === dialog ? { dialog: null, highlighted: next } : current
+			);
+		}
+
+		function removeFromOrder() {
+			setSaveError(null);
+			void removeProvider({ provider }).catch(() => {
+				setSaveError(
+					`Couldn't remove ${completionProviderLabels[provider]} from your provider order. Try again.`
+				);
+			});
+		}
+
+		return (
+			<>
+				{renderProviderForm?.(provider, {
+					onConnected: () => finish(provider),
+					onProviderConnected: () => {
+						setSaveError(null);
+						void enableProvider({ provider }).catch(() => {
+							setSaveError(`Couldn't enable ${completionProviderLabels[provider]}. Try again.`);
+						});
+						finish(provider);
+					},
+					onProviderRemoved: removeFromOrder,
+					onSignOutWarning: setSignOutWarning
+				})}
+				{(provider === 'chatgpt' || provider === 'grok') &&
+					order.some((entry) => entry.provider === provider) && (
+						<button
+							type="button"
+							className="text-muted-foreground hover:text-foreground mt-4 cursor-pointer text-sm underline"
+							onClick={() => {
+								removeFromOrder();
+								finish(null);
+							}}
+						>
+							Remove from provider order without signing out
+						</button>
+					)}
+			</>
+		);
 	}
 
 	function manage(provider: CompletionProvider) {
@@ -205,6 +278,11 @@ export default function SettingsProviders({
 							))}
 						</ol>
 					</DragDropProvider>
+					{signOutWarning && !dialog && (
+						<p role="alert" className="text-destructive px-3 text-sm">
+							{signOutWarning}
+						</p>
+					)}
 					{saveError && (
 						<p role="alert" className="text-destructive px-3 text-sm">
 							{saveError}
@@ -234,15 +312,9 @@ export default function SettingsProviders({
 					view={dialog}
 					models={models}
 					returnFocusRef={dialogTriggerRef}
-					form={
-						dialog.provider &&
-						renderProviderForm(dialog.provider, () => {
-							setHighlighted(dialog.provider);
-							setDialog(null);
-						})
-					}
-					onViewChange={setDialog}
-					onDismiss={() => setDialog(null)}
+					form={dialog.provider && providerForm(dialog.provider)}
+					onViewChange={(dialog) => setView({ dialog, highlighted: null })}
+					onDismiss={() => setView({ dialog: null, highlighted: null })}
 				/>
 			)}
 		</section>

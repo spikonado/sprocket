@@ -1,12 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider } from '$lib/convex-test-client';
 import type { ProviderOrderEntry } from '@convex/lib/providerOrder';
 import type { CatalogModel } from '@convex/lib/uiModelCatalog';
 import type { CompletionProvider } from '@convex/lib/validators';
-import type { ConnectableProvider } from '$lib/chat/providers';
 import SettingsProviders from './settings-providers';
 
 function model(id: string, servedBy: CompletionProvider[]): CatalogModel {
@@ -27,9 +26,9 @@ function model(id: string, servedBy: CompletionProvider[]): CatalogModel {
 
 async function mount(
 	providerOrder: ProviderOrderEntry[],
-	renderProviderForm: (provider: ConnectableProvider, onConnected: () => void) => ReactNode = (
+	renderProviderForm: ComponentProps<typeof SettingsProviders>['renderProviderForm'] = (
 		provider,
-		onConnected
+		{ onConnected }
 	) => (
 		<button type="button" onClick={onConnected}>
 			Connect {provider}
@@ -118,5 +117,48 @@ it("opens a listed provider's form from its row, except Sprocket's", async () =>
 	expect(screen.queryByRole('button', { name: 'Manage Sprocket' })).toBeNull();
 	fireEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT Subscription' }));
 	expect(screen.getByRole('dialog', { name: 'ChatGPT Subscription' })).toBeTruthy();
-	expect(renderProviderForm).toHaveBeenCalledWith('chatgpt', expect.any(Function));
+	expect(renderProviderForm).toHaveBeenCalledWith('chatgpt', expect.any(Object));
+});
+
+it('keeps a reopened form active when an earlier save completes', async () => {
+	let completeSave: () => void;
+
+	await mount([{ provider: 'openai', enabled: true }], (_, { onConnected }) => (
+		<button
+			type="button"
+			onClick={() => {
+				completeSave = onConnected;
+			}}
+		>
+			Save
+		</button>
+	));
+
+	fireEvent.click(screen.getByRole('button', { name: 'Manage OpenAI API' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	fireEvent.click(screen.getByRole('button', { name: 'All providers' }));
+	fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /OpenAI API/ }));
+	act(() => completeSave());
+	expect(screen.getByRole('dialog', { name: 'OpenAI API' })).toBeTruthy();
+});
+
+it('reports a failed order removal and lets a signed-out user retry it', async () => {
+	const mutation = await mount(
+		[{ provider: 'grok', enabled: true }],
+		(_, { onProviderRemoved }) => (
+			<button type="button" onClick={() => onProviderRemoved('grok')}>
+				Sign out
+			</button>
+		)
+	);
+
+	mutation.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null);
+	fireEvent.click(screen.getByRole('button', { name: 'Manage Grok Subscription' }));
+	fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+	fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+	expect((await screen.findByRole('alert')).textContent).toContain("Couldn't remove Grok");
+	fireEvent.click(screen.getByRole('button', { name: 'Manage Grok Subscription' }));
+	fireEvent.click(screen.getByText('Remove from provider order without signing out'));
+	expect(mutation).toHaveBeenCalledTimes(2);
+	expect(screen.queryByRole('alert')).toBeNull();
 });

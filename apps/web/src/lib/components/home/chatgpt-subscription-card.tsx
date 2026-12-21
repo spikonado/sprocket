@@ -98,6 +98,7 @@ export default function ChatGptSubscriptionCard({
 	statusError: chatGptStatusError,
 	onStatusChange: onChatGptStatusChange,
 	onConnected,
+	onSignOutWarning,
 	onSignedOut
 }: {
 	userId: string;
@@ -107,6 +108,7 @@ export default function ChatGptSubscriptionCard({
 	statusError: string | null;
 	onStatusChange: (status: ChatGptStatus) => void;
 	onConnected: () => void;
+	onSignOutWarning: (warning: string | null) => void;
 	onSignedOut: () => void;
 }) {
 	const [chatGptPending, setChatGptPending] = useState(false);
@@ -200,11 +202,9 @@ export default function ChatGptSubscriptionCard({
 					return;
 				}
 
-				const status = await api.fetchChatGptStatus({ userId: pending.userId });
-
-				if (generation !== generationRef.current || api !== localApi) return;
-				onChatGptStatusChange(status);
+				// The login is complete. Enabling the provider can dismiss this card.
 				onConnected();
+				onChatGptStatusChange(await api.fetchChatGptStatus({ userId: pending.userId }));
 
 				return;
 			} catch (error) {
@@ -389,6 +389,7 @@ export default function ChatGptSubscriptionCard({
 				connectionId
 			});
 
+			onSignOutWarning(warning);
 			const statusAfterSignOut = api.fetchChatGptStatus({ userId: userIdAtStart });
 
 			// Runs even if the page moves on, so a finished sign-out always leaves the provider order.
