@@ -35,7 +35,7 @@ function ProviderGroup({
 			</h3>
 			<ul>
 				{providers.map((provider) => {
-					const modelCount = models.filter((model) => model.servedBy.includes(provider)).length;
+					const modelCount = models.filter((model) => model.servedBy?.includes(provider)).length;
 
 					return (
 						<li key={provider}>
