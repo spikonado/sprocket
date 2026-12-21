@@ -176,6 +176,15 @@ const localServerRequiredMessage = 'Connect to a running Sprocket server to use 
 const pendingUploadsMessage =
 	'Wait for file uploads to finish, or remove failed files before sending.';
 
+function mergeAttachments(current: ComposerAttachment[], added: ComposerAttachment[]) {
+	const addedFileIds = new Set(added.flatMap((attachment) => attachment.fileId ?? []));
+
+	return [
+		...current.filter((attachment) => !attachment.fileId || !addedFileIds.has(attachment.fileId)),
+		...added
+	];
+}
+
 const submissionPreparationTimeoutMs = 30_000;
 
 type SidebarProps = ComponentProps<typeof InboxSidebar>;
@@ -1699,17 +1708,9 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		if (continuationPrompt !== null) {
 			setComposerContinuationOfRunId(continuationOfRunId ?? null);
 			setPrompt(continuationPrompt);
-
-			const continuationFileIds = new Set(
-				continuationAttachments.map((attachment) => attachment.fileId)
+			composerAttachments.replace(
+				mergeAttachments(composerAttachments.snapshot(), continuationAttachments)
 			);
-
-			composerAttachments.replace([
-				...composerAttachments
-					.snapshot()
-					.filter((attachment) => !continuationFileIds.has(attachment.fileId)),
-				...continuationAttachments
-			]);
 
 			await submitPrompt(
 				{ answeredQuestionId: question.questionId, continuationOfRunId },
@@ -2334,18 +2335,15 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 
 		if (prompt === '') setPrompt(recovery.prompt);
 
-		const restoresAttachments =
-			!recovery.attachments?.length || composerAttachments.items.length === 0;
-
-		if (restoresAttachments && recovery.attachments?.length) {
-			composerAttachments.replace(recovery.attachments);
+		if (recovery.attachments?.length) {
+			composerAttachments.replace(
+				mergeAttachments(composerAttachments.snapshot(), recovery.attachments)
+			);
 		}
 
 		setComposerContinuationOfRunId(recovery.continuationOfRunId ?? null);
 		setAutoSubmitComposerContinuation(
-			recovery.autoSubmit === true &&
-				recovery.continuationOfRunId !== undefined &&
-				restoresAttachments
+			recovery.autoSubmit === true && recovery.continuationOfRunId !== undefined
 		);
 
 		setCurrentError(recovery.message);
