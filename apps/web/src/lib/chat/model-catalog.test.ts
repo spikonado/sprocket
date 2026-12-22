@@ -161,7 +161,7 @@ describe('gateway model catalog', () => {
 	});
 
 	it("parses the site's catalog proxy, which has no servedBy", async () => {
-		const { servedBy: _, ...model } = catalogPayload.sprocket.models[0];
+		const model = { ...catalogPayload.sprocket.models[0], servedBy: undefined };
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () =>
