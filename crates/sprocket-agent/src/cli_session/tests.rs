@@ -146,12 +146,17 @@ fn changed_history_starts_over_from_a_checkpoint() {
 }
 
 #[test]
-fn checkpoint_keeps_the_latest_prompt_and_its_images_as_content() {
+fn checkpoint_keeps_user_images_and_omits_tool_images() {
     let image = json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AAAA" } });
+    let mut screenshot = tool_result("toolu_1");
+    screenshot["content"][0]["content"]
+        .as_array_mut()
+        .unwrap()
+        .push(image.clone());
     let messages = turn(json!([
         user("List files"),
         tool_call("toolu_1"),
-        tool_result("toolu_1"),
+        screenshot,
         { "role": "assistant", "content": [{ "type": "text", "text": "Done" }] },
         { "role": "user", "content": [{ "type": "text", "text": "Look" }, image] },
     ]))
@@ -166,7 +171,8 @@ fn checkpoint_keeps_the_latest_prompt_and_its_images_as_content() {
          <conversation-checkpoint>\n\
          <user>\nList files\n</user>\n\
          <assistant>\n<tool_call id=\"toolu_1\" name=\"mcp__sprocket__exec_cmd\">{\"cmd\":\"ls\"}</tool_call>\n</assistant>\n\
-         <user>\n<tool_result id=\"toolu_1\">\nCargo.toml\n</tool_result>\n</user>\n\
+         <user>\n<tool_result id=\"toolu_1\">\nCargo.toml\n\
+         [This image output isn't replayed. Call the tool again to see it.]\n</tool_result>\n</user>\n\
          <assistant>\nDone\n</assistant>\n\
          </conversation-checkpoint>"
     );
