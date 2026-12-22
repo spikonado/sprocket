@@ -175,6 +175,31 @@ impl Host {
         self.integration_setups.sign_ins.submit_code(id, code)
     }
 
+    /// Uninstalls an installed integration whose CLI has signed out, such as after its token
+    /// expired, so setting it up again starts a fresh sign-in instead of showing it installed.
+    pub(crate) async fn uninstall_if_signed_out(&self, id: &str) -> anyhow::Result<()> {
+        let Ok((bundle, software)) = software_bundle(self, id) else {
+            return Ok(());
+        };
+        if bundle.login.is_none() || !software.software_state().await.is_available() {
+            return Ok(());
+        }
+        // The cache can predate the sign-out.
+        self.integration_setups.signed_in_cache().remove(id);
+        if self.integration_ready(bundle).await
+            || !self.integration_setups.claim(id, &self.lifetime)
+        {
+            return Ok(());
+        }
+        let uninstalled = self.uninstall_integration(id).await;
+        let failed = uninstalled.as_ref().err().map(|error| Setup::Failed {
+            error: format!("{error:#}"),
+            updating: false,
+        });
+        self.integration_setups.set(id, failed);
+        uninstalled
+    }
+
     /// Whether agents can use the integration: its software is ready and its CLI is signed in.
     pub(crate) async fn integration_ready(&self, bundle: &Bundle) -> bool {
         let Some(software) = self.software(bundle) else {
