@@ -86,6 +86,7 @@ const UNSUPPORTED_FIELDS: &[&str] = &[
     "multi_agent",
     "prompt",
     "prompt_cache_key",
+    "prompt_cache_options",
     "prompt_cache_retention",
     "previous_response_id",
     "safety_identifier",
