@@ -29,7 +29,7 @@
 	],
 	"installer": "azure",
 	"login": {
-		"check": ["account", "show"],
+		"check": ["account", "get-access-token"],
 		"steps": [["login", "--use-device-code", "--allow-no-subscriptions"]]
 	}
 }
