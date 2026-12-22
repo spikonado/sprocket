@@ -14,7 +14,9 @@ async function fetchOk(url) {
 
 const channels = {
 	'claude-code': async () =>
-		(await (await fetchOk('https://downloads.claude.ai/claude-code-releases/stable')).text()).trim(),
+		(
+			await (await fetchOk('https://downloads.claude.ai/claude-code-releases/stable')).text()
+		).trim(),
 	// `1.5.1-R11278.1` prints as `Muse Code 1.5.1 (1.5.1-R11278.1)`, and the host compares `x.y.z`.
 	muse: async () =>
 		(await (await fetchOk('https://api.meta.ai/muse-code/channels/muse-stable')).json()).version

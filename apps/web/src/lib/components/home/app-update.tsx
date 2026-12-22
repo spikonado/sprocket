@@ -65,10 +65,13 @@ export default function AppUpdate({
 	const revisionRef = useRef(0);
 	const reportedUpdateRef = useRef<string | null>(null);
 	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
-	const { clis, loadError: cliLoadError, replace: replaceCli } = useProviderCliUpdates(
-		userId,
-		localApi
-	);
+
+	const {
+		clis,
+		loadError: cliLoadError,
+		replace: replaceCli
+	} = useProviderCliUpdates(userId, localApi);
+
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
