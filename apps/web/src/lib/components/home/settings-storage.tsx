@@ -46,7 +46,8 @@ function RetentionSetting({
 	const id = useId();
 	const [draft, setDraft] = useState<RetentionDraft | null>(null);
 	const latestDraft = useRef<RetentionDraft | null>(null);
-	// Mutations from one client apply in order, so the last requested value is what the server will end with.
+	// Mutations from one client apply in order, so the last requested save is what the server will end with.
+	const lastSave = useRef(0);
 	const pending = useRef<{ count: number; target: string } | null>(null);
 	const [savingCount, setSavingCount] = useState(0);
 	const [saveError, setSaveError] = useState<string | null>(null);
@@ -54,7 +55,8 @@ function RetentionSetting({
 	const parsed = parseRetentionDraft(current, max);
 	const error = 'error' in parsed ? parsed.error : saveError;
 
-	function isLatest(target: string) {
+	function isLatest(save: number, target: string) {
+		if (save !== lastSave.current) return false;
 		const latest = latestDraft.current && parseRetentionDraft(latestDraft.current, max);
 
 		return !!latest && 'period' in latest && formatRetention(latest.period) === target;
@@ -66,8 +68,8 @@ function RetentionSetting({
 		setSaveError(null);
 	}
 
-	function settle(target: string) {
-		if (!isLatest(target)) return;
+	function settle(save: number, target: string) {
+		if (!isLatest(save, target)) return;
 		latestDraft.current = null;
 		setDraft(null);
 		setSaveError(null);
@@ -84,16 +86,19 @@ function RetentionSetting({
 		// The pending save settles this draft, or shows its error.
 		if (target === pendingTarget) return;
 
-		if (pendingTarget === undefined && target === formatRetention(saved)) return settle(target);
+		if (pendingTarget === undefined && target === formatRetention(saved)) {
+			return settle(lastSave.current, target);
+		}
 
+		const thisSave = ++lastSave.current;
 		pending.current = { count: (pending.current?.count ?? 0) + 1, target };
 		setSavingCount((count) => count + 1);
 
 		try {
 			await save({ retention: result.period });
-			settle(target);
+			settle(thisSave, target);
 		} catch (caught) {
-			if (isLatest(target)) {
+			if (isLatest(thisSave, target)) {
 				setSaveError(
 					(caught instanceof Error && convexClientErrorMessage(caught)) ||
 						"Couldn't save this setting. Try again."
@@ -121,6 +126,11 @@ function RetentionSetting({
 					event.preventDefault();
 					void commit(current);
 				}}
+				// Saving only when focus leaves both fields keeps a count from saving with the old unit.
+				onBlur={(event) => {
+					if (event.currentTarget.contains(event.relatedTarget)) return;
+					void commit(current);
+				}}
 			>
 				{current.unit !== 'forever' && (
 					<input
@@ -132,7 +142,6 @@ function RetentionSetting({
 						value={current.count}
 						className={cn(FIELD_CLASS, 'w-20', 'error' in parsed && 'border-destructive')}
 						onChange={(event) => change({ ...current, count: event.currentTarget.value })}
-						onBlur={() => void commit(current)}
 					/>
 				)}
 				<select
