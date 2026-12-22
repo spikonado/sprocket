@@ -142,7 +142,7 @@ it('keeps a reopened form active when an earlier save completes', async () => {
 	expect(screen.getByRole('dialog', { name: 'OpenAI API' })).toBeTruthy();
 });
 
-it('reports a failed order removal and lets a signed-out user retry it', async () => {
+it('reports a failed order removal', async () => {
 	const mutation = await mount(
 		[{ provider: 'grok', enabled: true }],
 		(_, { onProviderRemoved }) => (
@@ -152,13 +152,9 @@ it('reports a failed order removal and lets a signed-out user retry it', async (
 		)
 	);
 
-	mutation.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null);
+	mutation.mockRejectedValueOnce(new Error('offline'));
 	fireEvent.click(screen.getByRole('button', { name: 'Manage Grok Subscription' }));
 	fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 	fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 	expect((await screen.findByRole('alert')).textContent).toContain("Couldn't remove Grok");
-	fireEvent.click(screen.getByRole('button', { name: 'Manage Grok Subscription' }));
-	fireEvent.click(screen.getByText('Remove from provider order without signing out'));
-	expect(mutation).toHaveBeenCalledTimes(2);
-	expect(screen.queryByRole('alert')).toBeNull();
 });

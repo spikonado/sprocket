@@ -164,50 +164,31 @@ export default function SettingsProviders({
 	}
 
 	function providerForm(provider: ConnectableProvider) {
-		function finish(next: ConnectableProvider | null) {
+		function finish() {
 			setView((current) =>
-				current.dialog === dialog ? { dialog: null, highlighted: next } : current
+				current.dialog === dialog ? { dialog: null, highlighted: provider } : current
 			);
 		}
 
-		function removeFromOrder() {
-			setSaveError(null);
-			void removeProvider({ provider }).catch(() => {
-				setSaveError(
-					`Couldn't remove ${completionProviderLabels[provider]} from your provider order. Try again.`
-				);
-			});
-		}
-
-		return (
-			<>
-				{renderProviderForm?.(provider, {
-					onConnected: () => finish(provider),
-					onProviderConnected: () => {
-						setSaveError(null);
-						void enableProvider({ provider }).catch(() => {
-							setSaveError(`Couldn't enable ${completionProviderLabels[provider]}. Try again.`);
-						});
-						finish(provider);
-					},
-					onProviderRemoved: removeFromOrder,
-					onSignOutWarning: setSignOutWarning
-				})}
-				{(provider === 'chatgpt' || provider === 'grok') &&
-					order.some((entry) => entry.provider === provider) && (
-						<button
-							type="button"
-							className="text-muted-foreground hover:text-foreground mt-4 cursor-pointer text-sm underline"
-							onClick={() => {
-								removeFromOrder();
-								finish(null);
-							}}
-						>
-							Remove from provider order without signing out
-						</button>
-					)}
-			</>
-		);
+		return renderProviderForm?.(provider, {
+			onConnected: finish,
+			onProviderConnected: () => {
+				setSaveError(null);
+				void enableProvider({ provider }).catch(() => {
+					setSaveError(`Couldn't enable ${completionProviderLabels[provider]}. Try again.`);
+				});
+				finish();
+			},
+			onProviderRemoved: () => {
+				setSaveError(null);
+				void removeProvider({ provider }).catch(() => {
+					setSaveError(
+						`Couldn't remove ${completionProviderLabels[provider]} from your provider order. Try again.`
+					);
+				});
+			},
+			onSignOutWarning: setSignOutWarning
+		});
 	}
 
 	function manage(provider: CompletionProvider) {
