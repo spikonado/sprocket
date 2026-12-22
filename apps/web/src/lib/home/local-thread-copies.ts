@@ -20,7 +20,7 @@ export function useLocalThreadCopies(
 		currentUserId.current = userId;
 	}, [userId]);
 
-	/** Resolves to the newest list, so an older request's answer never wins. `null` means it couldn't be listed. */
+	/** Resolves to the newest successful list, so an older answer never wins. `null` means nothing could be listed. */
 	const refresh = useCallback(async (): Promise<LocalThreadCopy[] | null> => {
 		if (!api || !userId || currentUserId.current !== userId) return null;
 
@@ -40,7 +40,7 @@ export function useLocalThreadCopies(
 
 		while (latestRequest.current !== answered) {
 			answered = latestRequest.current;
-			threads = await answered;
+			threads = (await answered) ?? threads;
 		}
 
 		return threads;
