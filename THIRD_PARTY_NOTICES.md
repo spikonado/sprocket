@@ -134,7 +134,7 @@ version, file sizes, and SHA256 checksums are recorded in
 
 ## KiCad
 
-The KiCad integration downloads [KiCad](https://www.kicad.org) nightly builds
+The KiCad integration downloads [KiCad](https://www.kicad.org) release builds
 when the user installs it. KiCad is licensed under
 [GPL-3.0-or-later](https://gitlab.com/kicad/code/kicad/-/blob/master/LICENSE.GPLv3),
 and its bundled symbol, footprint, and 3D model libraries are licensed under
