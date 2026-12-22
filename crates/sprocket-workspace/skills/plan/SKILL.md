@@ -30,7 +30,7 @@ Each settled decision opens the branches that depend on it and closes the ones i
 
 ## Design tree artifact
 
-Draw the design tree as an HTML or React artifact named after the plan's topic, such as `auth-migration-plan.html`. Show each decision as a node linked to the decisions it unblocks, and mark it as settled with its answer and reason, on the frontier, or still blocked. Create the artifact with the first round, embed its card, and update it after every round so the user sees where the interview stands.
+Draw the design tree as a React artifact named after the plan's topic, such as `auth-migration-plan.jsx`. Show each decision as a node linked to the decisions it unblocks, and mark it as settled with its answer and reason, on the frontier, or still blocked. Create the artifact with the first round, embed its card, and update it after every round so the user sees where the interview stands.
 
 When the frontier is empty and nothing rests on an unstated assumption, add the rest of the plan beside the tree: the goal, the facts the decisions rest on, the ordered steps, and what is out of scope. A fresh agent should be able to carry out the plan from the artifact alone.
 
