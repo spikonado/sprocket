@@ -20,7 +20,7 @@ export function useLocalThreadCopies(
 	);
 
 	/** Listings started at or before a successful delete may still contain the deleted copy. */
-	const staleThrough = useRef(0);
+	const staleThrough = useRef(new Map<string, number>());
 
 	const pending = useRef(new Map<number, Promise<void>>());
 	const currentUserId = useRef(userId);
@@ -41,7 +41,7 @@ export function useLocalThreadCopies(
 				(threads) => {
 					const superseded = newest.current !== null && newest.current.request > request;
 
-					if (request <= staleThrough.current || superseded) return;
+					if (request <= (staleThrough.current.get(userId) ?? 0) || superseded) return;
 
 					newest.current = { request, userId, threads };
 					setCopies({ userId, threads });
@@ -67,7 +67,7 @@ export function useLocalThreadCopies(
 
 		return result &&
 			result.request >= request &&
-			result.request > staleThrough.current &&
+			result.request > (staleThrough.current.get(userId) ?? 0) &&
 			result.userId === userId
 			? result.threads
 			: null;
@@ -87,7 +87,7 @@ export function useLocalThreadCopies(
 			if (!api || !userId) throw new Error('This machine is not connected.');
 			await api.deleteLocalThreadCopy({ userId, threadId });
 
-			if (currentUserId.current === userId) staleThrough.current = started.current;
+			staleThrough.current.set(userId, started.current);
 
 			setCopies(
 				(previous) =>
