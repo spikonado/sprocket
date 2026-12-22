@@ -218,6 +218,10 @@ pub trait ServiceHub: Send + Sync {
     /// The name of an integration `request_integration` can set up by ID.
     fn integration_name(&self, id: &str) -> Option<String>;
 
+    /// Uninstalls the integration if its CLI signed out, so a request to set it up again offers
+    /// a fresh sign-in.
+    fn uninstall_if_signed_out<'a>(&'a self, id: &'a str) -> BoxFuture<'a, anyhow::Result<()>>;
+
     fn integration_access<'a>(
         &'a self,
         request: &'a IntegrationRequest,

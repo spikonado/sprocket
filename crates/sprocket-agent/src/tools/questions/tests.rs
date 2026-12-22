@@ -149,6 +149,10 @@ impl ServiceHub for IntegrationAccessStub {
         unreachable!()
     }
 
+    fn uninstall_if_signed_out<'a>(&'a self, _: &'a str) -> BoxFuture<'a, anyhow::Result<()>> {
+        unreachable!()
+    }
+
     fn integration_access<'a>(
         &'a self,
         request: &'a IntegrationRequest,

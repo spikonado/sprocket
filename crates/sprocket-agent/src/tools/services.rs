@@ -475,6 +475,11 @@ impl rig::tool::Tool for RequestIntegrationTool {
     ) -> Result<Self::Output, Self::Error> {
         let hub = service_hub(&self.0)?;
         let question = prepare_integration_request(&args, hub.as_ref())?;
+        if let IntegrationRequest::Known(id) = &args.integration {
+            hub.uninstall_if_signed_out(id.trim())
+                .await
+                .map_err(|error| tool_failure(format!("{error:#}")))?;
+        }
         let yield_time_ms = YieldMode::Action.normalize(args.yield_time_ms, self.0.max_yield_ms);
         let payload = serde_json::to_value(&args).map_err(|e| tool_error(e.into()))?;
         execute_tool_job_with_id(&self.0, Self::NAME, payload, |cancellation, job_id| {

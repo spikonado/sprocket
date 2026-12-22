@@ -799,6 +799,15 @@ impl ServiceHub for RunServiceHub {
             .find(|s| s.integration_id == id)
             .map(|s| s.name().to_owned())
     }
+
+    fn uninstall_if_signed_out<'a>(&'a self, id: &'a str) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            match integration::built_in(id) {
+                Some(bundle) => self.host.uninstall_if_signed_out(&bundle.id).await,
+                None => Ok(()),
+            }
+        })
+    }
 }
 
 fn find_mcp_server(

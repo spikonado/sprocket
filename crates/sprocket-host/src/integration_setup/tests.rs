@@ -99,6 +99,28 @@ async fn signed_in_cli_skips_sign_in_and_becomes_ready() {
 }
 
 #[tokio::test]
+async fn request_after_the_cli_signs_out_uninstalls_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let session = directory.path().join("session");
+    std::fs::write(&session, []).unwrap();
+    seed_railway(
+        directory.path(),
+        &format!("case \"$1\" in\nwhoami) test -e {session:?};;\n*) exit 1;;\nesac"),
+    );
+    let host = host(directory.path());
+    host.start_integration_setup("railway").await.unwrap();
+    assert_eq!(settled(&host, "railway").await, SetupState::Installed);
+
+    host.uninstall_if_signed_out("railway").await.unwrap();
+    assert_eq!(settled(&host, "railway").await, SetupState::Installed);
+
+    // The passed check stays cached, as it would after a token expires.
+    std::fs::remove_file(&session).unwrap();
+    host.uninstall_if_signed_out("railway").await.unwrap();
+    assert_eq!(settled(&host, "railway").await, SetupState::NotInstalled);
+}
+
+#[tokio::test]
 async fn local_session_still_signs_in_and_cancel_signs_out() {
     let directory = tempfile::tempdir().unwrap();
     let scanned = directory.path().join("scanned");
