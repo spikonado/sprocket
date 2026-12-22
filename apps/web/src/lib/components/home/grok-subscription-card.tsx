@@ -17,6 +17,7 @@ type Props = {
 	statusError: string | null;
 	onStatusChange: (status: GrokStatus) => void;
 	onConnected: () => void;
+	onSignOutWarning: (warning: string | null) => void;
 	onDisconnected: () => void;
 };
 
@@ -32,6 +33,7 @@ function UserGrokSubscriptionCard({
 	statusError,
 	onStatusChange,
 	onConnected,
+	onSignOutWarning,
 	onDisconnected
 }: Props) {
 	const [action, setAction] = useState<'signIn' | 'cancel' | 'signOut' | 'refresh' | null>(null);
@@ -251,6 +253,8 @@ function UserGrokSubscriptionCard({
 
 		try {
 			const warning = await localApi.disconnectGrok(userId);
+			onSignOutWarning(warning);
+			setSignOutWarning(warning);
 			onStatusChange({
 				connected: false,
 				account: null,
@@ -263,8 +267,6 @@ function UserGrokSubscriptionCard({
 			} catch (refreshCaught) {
 				setError(caughtError.parse(refreshCaught).message || 'Couldn’t refresh Grok status.');
 			}
-
-			setSignOutWarning(warning);
 		} catch (caught) {
 			setError(caughtError.parse(caught).message || 'Couldn’t sign out of Grok.');
 		} finally {

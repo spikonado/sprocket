@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { GripVertical, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { GripVertical, Plus } from 'lucide-react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { useSortable } from '@dnd-kit/react/sortable';
 import { move } from '@dnd-kit/helpers';
@@ -10,44 +10,63 @@ import {
 	useQuery_experimental as useConvexQueryResult
 } from 'convex/react';
 import { api } from '@convex/_generated/api';
-import { builtInProvider, type ProviderOrderEntry } from '@convex/lib/providerOrder';
+import type { ProviderOrderEntry } from '@convex/lib/providerOrder';
 import type { CompletionProvider } from '@convex/lib/validators';
-import { completionProviderLabels } from '$lib/chat/providers';
+import type { CatalogModel } from '@convex/lib/uiModelCatalog';
+import { completionProviderLabels, type ConnectableProvider } from '$lib/chat/providers';
 import { SwitchTrack } from '$lib/components/home/preference-toggle';
 import ProviderLogo from '$lib/components/provider-logo';
+import AddProviderDialog, { type AddProviderView } from './add-provider-dialog';
 
-type RemovalState = 'idle' | 'confirming' | 'removing';
+const highlightMs = 2_000;
 
-// Sprocket holds no credential for these, so removing them would only hide a provider that's still signed in.
-const unremovableProviders: readonly CompletionProvider[] = [builtInProvider, 'muse'];
+type ProviderView =
+	| { dialog: AddProviderView; highlighted: null }
+	| { dialog: null; highlighted: ConnectableProvider | null };
+
+type FormActions = {
+	onConnected: () => void;
+	onProviderConnected: (provider: ConnectableProvider) => void;
+	onProviderRemoved: (provider: ConnectableProvider) => void;
+	onSignOutWarning: (warning: string | null) => void;
+};
 
 function ProviderRow({
 	entry,
 	index,
 	disabled,
 	lastEnabled,
-	removal,
+	highlighted,
 	onToggle,
-	onRemovalChange,
-	onRemove
+	onManage
 }: {
 	entry: ProviderOrderEntry;
 	index: number;
 	disabled: boolean;
 	lastEnabled: boolean;
-	removal: RemovalState;
+	highlighted: boolean;
 	onToggle: () => void;
-	onRemovalChange: (removal: RemovalState) => void;
-	onRemove: () => void;
+	onManage: ((trigger: HTMLButtonElement) => void) | null;
 }) {
 	const { ref, handleRef, isDragging } = useSortable({ id: entry.provider, index, disabled });
 	const label = completionProviderLabels[entry.provider];
 
+	const name = (
+		<>
+			<ProviderLogo provider={entry.provider} className="size-5" />
+			<span className="text-foreground min-w-0 flex-1 truncate">{label}</span>
+		</>
+	);
+
 	return (
 		<li
 			ref={ref}
-			className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${
-				isDragging ? 'bg-hover-fill shadow-lg' : 'hover:bg-hover-fill'
+			className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors duration-700 ${
+				isDragging
+					? 'bg-hover-fill shadow-lg'
+					: highlighted
+						? 'bg-primary/15'
+						: 'hover:bg-hover-fill'
 			}`}
 		>
 			<button
@@ -59,66 +78,41 @@ function ProviderRow({
 			>
 				<GripVertical className="size-4" aria-hidden="true" />
 			</button>
-			<ProviderLogo provider={entry.provider} className="size-5" />
-			<p className="text-foreground min-w-0 flex-1">{label}</p>
-			{removal === 'idle' ? (
-				<>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={entry.enabled}
-						aria-label={label}
-						title={lastEnabled ? 'Keep at least one provider on.' : undefined}
-						disabled={disabled || lastEnabled}
-						className="focus-visible:ring-ring/60 rounded-full outline-none focus-visible:ring-2 enabled:cursor-pointer disabled:opacity-50"
-						onClick={onToggle}
-					>
-						<SwitchTrack enabled={entry.enabled} />
-					</button>
-					{unremovableProviders.includes(entry.provider) ? (
-						<span className="size-6" aria-hidden="true" />
-					) : (
-						<button
-							type="button"
-							aria-label={`Remove ${label}`}
-							disabled={disabled}
-							className="touch-target text-muted-foreground enabled:hover:text-destructive flex size-6 items-center justify-center rounded-md enabled:cursor-pointer disabled:opacity-50"
-							onClick={() => onRemovalChange('confirming')}
-						>
-							<Trash2 className="size-4" aria-hidden="true" />
-						</button>
-					)}
-				</>
+			{onManage ? (
+				<button
+					type="button"
+					aria-label={`Manage ${label}`}
+					className="focus-visible:ring-ring/60 -my-1 flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md py-1 text-left outline-none focus-visible:ring-2"
+					onClick={(event) => onManage(event.currentTarget)}
+				>
+					{name}
+				</button>
 			) : (
-				<>
-					<button
-						type="button"
-						disabled={removal === 'removing'}
-						className="text-destructive text-[13px] enabled:cursor-pointer disabled:opacity-50"
-						onClick={onRemove}
-					>
-						{removal === 'removing' ? 'Removing…' : 'Remove'}
-					</button>
-					<button
-						type="button"
-						disabled={removal === 'removing'}
-						className="text-muted-foreground hover:text-foreground text-[13px] enabled:cursor-pointer disabled:opacity-50"
-						onClick={() => onRemovalChange('idle')}
-					>
-						Cancel
-					</button>
-				</>
+				<div className="flex min-w-0 flex-1 items-center gap-3">{name}</div>
 			)}
+			<button
+				type="button"
+				role="switch"
+				aria-checked={entry.enabled}
+				aria-label={label}
+				title={lastEnabled ? 'Keep at least one provider on.' : undefined}
+				disabled={disabled || lastEnabled}
+				className="focus-visible:ring-ring/60 rounded-full outline-none focus-visible:ring-2 enabled:cursor-pointer disabled:opacity-50"
+				onClick={onToggle}
+			>
+				<SwitchTrack enabled={entry.enabled} />
+			</button>
 		</li>
 	);
 }
 
 export default function SettingsProviders({
-	onRemove,
-	children
+	models,
+	renderProviderForm
 }: {
-	onRemove: (provider: CompletionProvider) => Promise<string | null>;
-	children?: ReactNode;
+	models: readonly CatalogModel[];
+	/** Absent while signed out, when there's no account to save credentials to. */
+	renderProviderForm?: (provider: ConnectableProvider, actions: FormActions) => ReactNode;
 }) {
 	const convexAuth = useConvexAuth();
 
@@ -133,17 +127,94 @@ export default function SettingsProviders({
 		}
 	);
 
-	const [removal, setRemoval] = useState<{
-		provider: CompletionProvider;
-		state: Exclude<RemovalState, 'idle'>;
-	} | null>(null);
+	const enableProvider = useMutation(api.uiPreferences.enableProvider);
+	const removeProvider = useMutation(api.uiPreferences.removeProvider);
 
-	const [removalWarning, setRemovalWarning] = useState<string | null>(null);
+	const [{ dialog, highlighted }, setView] = useState<ProviderView>({
+		dialog: null,
+		highlighted: null
+	});
+
+	const [signOutWarning, setSignOutWarning] = useState<string | null>(null);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const listRef = useRef<HTMLOListElement>(null);
-	const disabled = orderQuery.status !== 'success' || removal?.state === 'removing';
+	const dialogTriggerRef = useRef<HTMLButtonElement>(null);
+	const disabled = orderQuery.status !== 'success';
 	const order = orderQuery.status === 'success' ? orderQuery.data : [];
 	const enabledCount = order.filter((entry) => entry.enabled).length;
+
+	useEffect(() => {
+		if (!highlighted) return;
+
+		const timeout = setTimeout(
+			() =>
+				setView((current) =>
+					current.highlighted === highlighted ? { dialog: null, highlighted: null } : current
+				),
+			highlightMs
+		);
+
+		return () => clearTimeout(timeout);
+	}, [highlighted]);
+
+	function openDialog(trigger: HTMLButtonElement, next: AddProviderView) {
+		dialogTriggerRef.current = trigger;
+		setSignOutWarning(null);
+		setView({ dialog: next, highlighted: null });
+	}
+
+	function providerForm(provider: ConnectableProvider) {
+		function finish(next: ConnectableProvider | null) {
+			setView((current) =>
+				current.dialog === dialog ? { dialog: null, highlighted: next } : current
+			);
+		}
+
+		function removeFromOrder() {
+			setSaveError(null);
+			void removeProvider({ provider }).catch(() => {
+				setSaveError(
+					`Couldn't remove ${completionProviderLabels[provider]} from your provider order. Try again.`
+				);
+			});
+		}
+
+		return (
+			<>
+				{renderProviderForm?.(provider, {
+					onConnected: () => finish(provider),
+					onProviderConnected: () => {
+						setSaveError(null);
+						void enableProvider({ provider }).catch(() => {
+							setSaveError(`Couldn't enable ${completionProviderLabels[provider]}. Try again.`);
+						});
+						finish(provider);
+					},
+					onProviderRemoved: removeFromOrder,
+					onSignOutWarning: setSignOutWarning
+				})}
+				{(provider === 'chatgpt' || provider === 'grok') &&
+					order.some((entry) => entry.provider === provider) && (
+						<button
+							type="button"
+							className="text-muted-foreground hover:text-foreground mt-4 cursor-pointer text-sm underline"
+							onClick={() => {
+								removeFromOrder();
+								finish(null);
+							}}
+						>
+							Remove from provider order without signing out
+						</button>
+					)}
+			</>
+		);
+	}
+
+	function manage(provider: CompletionProvider) {
+		if (!renderProviderForm || provider === 'spikonado') return null;
+
+		return (trigger: HTMLButtonElement) => openDialog(trigger, { search: '', provider });
+	}
 
 	async function save(next: ProviderOrderEntry[]) {
 		setSaveError(null);
@@ -152,20 +223,6 @@ export default function SettingsProviders({
 			await setProviderOrder({ providerOrder: next });
 		} catch {
 			setSaveError("Couldn't save your providers. Try again.");
-		}
-	}
-
-	async function remove(provider: CompletionProvider) {
-		setRemoval({ provider, state: 'removing' });
-		setRemovalWarning(null);
-		setSaveError(null);
-
-		try {
-			setRemovalWarning(await onRemove(provider));
-		} catch {
-			setSaveError(`Couldn't remove ${completionProviderLabels[provider]}. Try again.`);
-		} finally {
-			setRemoval(null);
 		}
 	}
 
@@ -185,7 +242,7 @@ export default function SettingsProviders({
 
 			<div className="min-h-0 flex-1 overflow-y-auto px-6 py-8">
 				<div className="max-w-xl space-y-4">
-					<h2 className="text-foreground px-3 text-sm">Order</h2>
+					<h2 className="text-foreground px-3 text-sm">Your providers</h2>
 					<p className="text-muted-foreground px-3 pb-3 text-sm leading-6">
 						Agents try enabled providers in this order, starting with the thread's last successful
 						provider when it still supports the selected model and service tier. Drag to reorder.
@@ -214,19 +271,16 @@ export default function SettingsProviders({
 									index={index}
 									disabled={disabled}
 									lastEnabled={entry.enabled && enabledCount === 1}
-									removal={removal?.provider === entry.provider ? removal.state : 'idle'}
+									highlighted={highlighted === entry.provider}
 									onToggle={() => toggle(entry.provider)}
-									onRemovalChange={(state) =>
-										setRemoval(state === 'idle' ? null : { provider: entry.provider, state })
-									}
-									onRemove={() => void remove(entry.provider)}
+									onManage={manage(entry.provider)}
 								/>
 							))}
 						</ol>
 					</DragDropProvider>
-					{removalWarning && (
-						<p role="status" className="text-muted-foreground px-3 text-sm">
-							{removalWarning}
+					{signOutWarning && !dialog && (
+						<p role="alert" className="text-destructive px-3 text-sm">
+							{signOutWarning}
 						</p>
 					)}
 					{saveError && (
@@ -240,14 +294,29 @@ export default function SettingsProviders({
 						</p>
 					)}
 
-					{children && (
-						<>
-							<h2 className="text-foreground px-3 pt-6 text-sm">Connect providers</h2>
-							{children}
-						</>
+					{renderProviderForm && (
+						<button
+							type="button"
+							className="text-muted-foreground hover:bg-hover-fill hover:text-foreground focus-visible:ring-ring/60 flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm outline-none focus-visible:ring-2"
+							onClick={(event) => openDialog(event.currentTarget, { search: '', provider: null })}
+						>
+							<Plus className="size-5" aria-hidden="true" />
+							Add provider
+						</button>
 					)}
 				</div>
 			</div>
+
+			{dialog && renderProviderForm && (
+				<AddProviderDialog
+					view={dialog}
+					models={models}
+					returnFocusRef={dialogTriggerRef}
+					form={dialog.provider && providerForm(dialog.provider)}
+					onViewChange={(dialog) => setView({ dialog, highlighted: null })}
+					onDismiss={() => setView({ dialog: null, highlighted: null })}
+				/>
+			)}
 		</section>
 	);
 }
