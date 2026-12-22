@@ -170,3 +170,10 @@ Newstroke stroke font, by Vladimir Uryvaev and released under
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Only the glyphs
 below U+4E00 ship. That leaves out KiCad's CJK ideographs, which come from
 Source Han Sans (OFL-1.1) through Lingdong Huang's MIT-licensed code.
+
+## Provider logos
+
+`apps/web/src/lib/components/provider-logo.tsx` inlines the official logos of
+AI labs and providers, taken from their brand kits and sites. They are
+trademarks of their owners, used only to identify each provider's models.
+Sprocket is not affiliated with or endorsed by them.
