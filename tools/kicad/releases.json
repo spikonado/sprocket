@@ -1,64 +1,63 @@
 {
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"kicad": {
-		"version": "10.99.0-7545-gd490f24a4e",
-		"commit": "d490f24a4e"
+		"version": "11.0.0-rc1"
 	},
 	"platforms": {
 		"darwin-arm64": {
-			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-unified-universal-20261215-0428-d490f24a4e.dmg",
-			"bytes": 876220585,
-			"sha256": "40a5e67eb45880a512456ca161478253f120c50c6d0d02aee176615c000825eb"
+			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-unified-universal-11.0.0-rc1.dmg",
+			"bytes": 1379192614,
+			"sha256": "37f7fbb470fcf78dff7f8f71e62b9e68097657d206e084e9dc8a3805ff8e93e3"
 		},
 		"darwin-x64": {
-			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-unified-universal-20261215-0428-d490f24a4e.dmg",
-			"bytes": 876220585,
-			"sha256": "40a5e67eb45880a512456ca161478253f120c50c6d0d02aee176615c000825eb"
+			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-unified-universal-11.0.0-rc1.dmg",
+			"bytes": 1379192614,
+			"sha256": "37f7fbb470fcf78dff7f8f71e62b9e68097657d206e084e9dc8a3805ff8e93e3"
 		},
 		"linux-x64": {
-			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-nightly-10.99.0.7545.gd490f24a4e-x86_64.AppImage",
-			"bytes": 490983088,
-			"sha256": "a4babad0a6ef7aee43778f0b354a89bf7584265b6db2426f0c8eb8eb07decb9d"
+			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-11.0.0-rc1-x86_64.AppImage",
+			"bytes": 486224868,
+			"sha256": "35901c791abc352357fb9e9aed8e7e99e4ec4165a6aa9bc593a26192dd6a247a"
 		},
 		"win32-arm64": {
-			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-nightly-10.99.0.7545.gd490f24a4e-arm64.exe",
-			"bytes": 903222568,
-			"sha256": "29cf783c6b3052acad93280ec07d928d2f2d7f47037748fd181c3e4c88c1d60c"
+			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-11.0.0-rc1-arm64.exe",
+			"bytes": 922597024,
+			"sha256": "2b055606a9cdece2f99244f8dc04ac6e0f9db3df2cc71afc0b922b9fc403492f"
 		},
 		"win32-x64": {
-			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-nightly-10.99.0.7545.gd490f24a4e-x86_64.exe",
-			"bytes": 908718360,
-			"sha256": "9b26a6c09699ced69b282b046f810f9465c4e032041ef6e0e7ad5dc69bcd066a"
+			"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-11.0.0-rc1-x86_64.exe",
+			"bytes": 960783640,
+			"sha256": "64fb3f3eff527ba3d4063245c3e2aa7acc2f1170908f0af2ae933847fdcb7331"
 		}
 	},
 	"kipy": {
 		"commit": "9d7f3c080fea7ad1b7318e1e60bc48eb556b2289",
-		"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad_python-0.10.0.dev0-py3-none-any.whl",
+		"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad_python-0.10.0.dev0-py3-none-any.whl",
 		"bytes": 364318,
 		"sha256": "3935e120e783f4be2d7c2d69afae37e857d64c9f4d4135e7cc4c4683d725588a"
 	},
 	"routingTools": {
-		"version": "0.24.18",
+		"version": "0.24.19",
 		"platforms": {
 			"darwin-arm64": {
-				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-routing-tools-0.24.18-darwin-arm64.tar.gz",
-				"bytes": 12306347,
-				"sha256": "cf30cece2d15296c5bba9fb7fc82492a1cdda088abda32b423de42470599be43"
+				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-routing-tools-0.24.19-darwin-arm64.tar.gz",
+				"bytes": 12751337,
+				"sha256": "2600af54f6e67d9c84082261bb0a76a2c93d74d37cffc1a9739baa53cd469681"
 			},
 			"darwin-x64": {
-				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-routing-tools-0.24.18-darwin-x64.tar.gz",
-				"bytes": 12390810,
-				"sha256": "d2231886956863b52b3325f10b6c79b3f4d85ca501ef0a986912e5922494a5eb"
+				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-routing-tools-0.24.19-darwin-x64.tar.gz",
+				"bytes": 12838370,
+				"sha256": "ae582b400f1279eed812db6f11088f08cba767e037136252ff27bbbeb7de2038"
 			},
 			"linux-x64": {
-				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-routing-tools-0.24.18-linux-x64.tar.gz",
-				"bytes": 12413769,
-				"sha256": "0ccd32b9a80ad3638d699f84a7390907952fb996e090b90b31d1678b0c692e9f"
+				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-routing-tools-0.24.19-linux-x64.tar.gz",
+				"bytes": 12860551,
+				"sha256": "4db53062353a060ea2bce11773be0f61db988bd96461dce30a00bc9e9ebb77f9"
 			},
 			"win32-x64": {
-				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.7.0/kicad-routing-tools-0.24.18-win32-x64.tar.gz",
-				"bytes": 12331550,
-				"sha256": "7235005f9468fa60549dd55c84f6e37d27b0cc2e75fac7372edcb2f668feb4d4"
+				"url": "https://github.com/spikonado/sprocket-kicad-integration/releases/download/v0.8.0/kicad-routing-tools-0.24.19-win32-x64.tar.gz",
+				"bytes": 12777262,
+				"sha256": "a903957d4f6a8c0b05277ae3815138c82fca4289f8c0f7e3a04a5c7d4ce46bd5"
 			}
 		}
 	}
