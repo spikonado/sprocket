@@ -842,7 +842,7 @@ describe('PromptComposer model selection', () => {
 		);
 	});
 
-	it('lists runnable models in recent, top-lab, and More tabs', async () => {
+	it('lists runnable models in recent, lab, and More tabs, ordering labs by recent use', async () => {
 		const model = (
 			id: string,
 			provider: string,
@@ -893,7 +893,7 @@ describe('PromptComposer model selection', () => {
 			within(menu)
 				.getAllByRole('tab')
 				.map((tab) => tab.getAttribute('aria-label'))
-		).toEqual(['Featured', 'Qwen', 'Moonshot AI', 'OpenAI', 'More']);
+		).toEqual(['Featured', 'Moonshot AI', 'OpenAI', 'Qwen', 'More']);
 
 		expect(panelModels()).toEqual(['kimi-b', 'gpt-a']);
 		expect(within(menu).queryByText('Unlimited')).toBeNull();
