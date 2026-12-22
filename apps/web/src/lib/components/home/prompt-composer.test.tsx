@@ -912,6 +912,26 @@ describe('PromptComposer model selection', () => {
 			within(within(menu).getByRole('button', { name: 'gpt-a' })).getByText('Unlimited')
 		).toBeTruthy();
 		expect(within(menu).queryByText(/another provider/)).toBeNull();
+
+		await click(screen.getByRole('button', { name: 'Select model' }));
+		const onModelMenuOpenChange = vi.fn();
+		rerender({
+			...props,
+			enabledProviders: ['opencode-go', 'spikonado'],
+			sprocketPause: { resumesIn: '3h' },
+			onModelMenuOpenChange
+		});
+		await click(screen.getByRole('button', { name: 'Select model' }));
+		expect(onModelMenuOpenChange).toHaveBeenLastCalledWith(true);
+		menu = screen.getByRole('dialog', { name: 'Model' });
+		expect(panelModels()).toEqual(['kimi-b', 'gpt-a']);
+		expect(within(menu).queryByText('Unlimited')).toBeNull();
+		expect(
+			within(menu).getByText(/1 more model resumes when your Sprocket usage resets in 3h/)
+		).toBeTruthy();
+		expect(within(menu).getByRole('link', { name: 'See plans' })).toBeTruthy();
+		await click(screen.getByRole('button', { name: 'Select model' }));
+		expect(onModelMenuOpenChange).toHaveBeenLastCalledWith(false);
 	});
 });
 

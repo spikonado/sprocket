@@ -8,12 +8,15 @@ import {
 	serviceTierLabel,
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
-import { builtInProvider } from '@convex/lib/providerOrder';
 import type { CompletionProvider } from '@convex/lib/validators';
 import MobileModelSelector from './mobile-model-selector';
 import { useMobileSelector } from './ui/use-mobile-selector';
 import ProviderLogo from './provider-logo';
-import ProviderTabs, { buildModelMenu, HiddenModelsNotice } from './provider-tabs';
+import ProviderTabs, {
+	buildModelMenu,
+	HiddenModelsNotice,
+	type SprocketPause
+} from './provider-tabs';
 import ServiceTierSelector from './service-tier-selector';
 import { listenOpenMenuDismiss } from './ui/menu-dismiss';
 import { cn } from '$lib/utils';
@@ -23,18 +26,21 @@ export default function ModelSelector({
 	featuredModelIds,
 	recentModelIds,
 	enabledProviders,
+	sprocketPause,
 	modelId,
 	reasoningEffort,
 	serviceTier,
 	disabled,
 	onSelect,
 	onServiceTierChange,
-	onOpenProviderSettings
+	onOpenProviderSettings,
+	onOpenChange
 }: {
 	models: readonly CatalogModel[];
 	featuredModelIds?: readonly string[];
 	recentModelIds?: readonly string[];
 	enabledProviders: readonly CompletionProvider[];
+	sprocketPause?: SprocketPause | null;
 	modelId: string;
 	reasoningEffort: string;
 	serviceTier: string;
@@ -42,6 +48,7 @@ export default function ModelSelector({
 	onSelect: (modelId: string, effort: string) => void;
 	onServiceTierChange?: (tier: string) => void;
 	onOpenProviderSettings?: () => void;
+	onOpenChange?: (open: boolean) => void;
 }) {
 	const [isOpen, setIsOpen] = useState(false);
 	const mobile = useMobileSelector();
@@ -62,13 +69,13 @@ export default function ModelSelector({
 	const selectedModel = findCatalogModel(models, modelId);
 	const showReasoning = Boolean(selectedModel && showsReasoningControl(selectedModel));
 
-	const { tabs, hiddenModelCount } = buildModelMenu(models, {
+	const { tabs, hidden, showUnlimited } = buildModelMenu(models, {
 		enabledProviders,
+		sprocketPause,
 		recentModelIds,
 		featuredModelIds
 	});
 
-	const showUnlimited = enabledProviders.includes(builtInProvider);
 	const activeTab = tabs.find((candidate) => candidate.id === activeTabId) ?? tabs[0];
 	const tabModels = activeTab?.models ?? [];
 
@@ -159,6 +166,13 @@ export default function ModelSelector({
 		if (disabled) closeMenu();
 	}, [disabled]);
 
+	useEffect(() => {
+		if (!isOpen) return;
+		onOpenChange?.(true);
+
+		return () => onOpenChange?.(false);
+	}, [isOpen, onOpenChange]);
+
 	return (
 		<div
 			ref={rootRef}
@@ -196,7 +210,7 @@ export default function ModelSelector({
 				<MobileModelSelector
 					models={models}
 					tabs={tabs}
-					hiddenModelCount={hiddenModelCount}
+					hidden={hidden}
 					showUnlimited={showUnlimited}
 					modelId={modelId}
 					reasoningEffort={reasoningEffort}
@@ -275,7 +289,7 @@ export default function ModelSelector({
 						})}
 					</div>
 					<HiddenModelsNotice
-						count={hiddenModelCount}
+						hidden={hidden}
 						className="shrink-0 border-t border-[var(--hairline)] px-3 py-2 text-xs"
 						onOpenProviderSettings={openProviderSettings}
 					/>

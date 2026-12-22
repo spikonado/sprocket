@@ -43,6 +43,7 @@ import CalmCentered from '$lib/components/home/calm-centered';
 import PromptComposer from '$lib/components/home/prompt-composer';
 import ConversationNotices from '$lib/components/home/conversation-notices';
 import SpikonadoUnavailableNotice, {
+	useSprocketPause,
 	useSprocketUsage
 } from '$lib/components/home/spikonado-unavailable-notice';
 import PurchaseApprovals from '$lib/components/home/purchase-approvals';
@@ -590,6 +591,9 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		uiPreferencesQuery.data?.providerOrder,
 		uiPreferencesQuery.data !== undefined
 	);
+
+	const [modelMenuOpen, setModelMenuOpen] = useState(false);
+	const sprocketPause = useSprocketPause(uiPreferencesQuery.data?.providerOrder, modelMenuOpen);
 
 	const authenticatedThreadQueryArgs =
 		currentThreadId && authenticatedQueryArgs !== 'skip' ? { threadId: currentThreadId } : 'skip';
@@ -2727,6 +2731,8 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 								enabledProviders={modelProviders}
 								recentModelIds={recentModelIds}
 								onOpenProviderSettings={() => openSettings('providers')}
+								sprocketPause={sprocketPause}
+								onModelMenuOpenChange={setModelMenuOpen}
 							/>
 						) : settingsPage === 'aiUsage' ? (
 							<SettingsAiUsage modelCatalog={modelCatalog} />
@@ -2931,6 +2937,8 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 													enabledProviders={modelProviders}
 													recentModelIds={recentModelIds}
 													onOpenProviderSettings={() => openSettings('providers')}
+													sprocketPause={sprocketPause}
+													onModelMenuOpenChange={setModelMenuOpen}
 													selectedModel={selectedModel}
 													onSelectedModelChange={setSelectedModel}
 													selectedReasoningEffort={selectedReasoningEffort}
