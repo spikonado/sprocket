@@ -466,9 +466,15 @@ impl AgentProvider {
             }
         };
         self.cli_resume = None;
-        let mut outcome =
-            run_with_completion_model(model, runtime, request, self, switch, omit_prior_reasoning)
-                .await;
+        let mut outcome = Box::pin(run_with_completion_model(
+            model,
+            runtime,
+            request,
+            self,
+            switch,
+            omit_prior_reasoning,
+        ))
+        .await;
         outcome.result = match outcome.result {
             AgentProviderResult::Failed { error } => AgentProviderResult::Failed {
                 error: user_facing_error(error),

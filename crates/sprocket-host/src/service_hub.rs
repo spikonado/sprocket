@@ -465,8 +465,16 @@ impl RunServiceHub {
         }
         *slot = None;
         let connected = match &remote {
-            Some((id, url)) => McpClient::connect_remote(&self.host, &self.user_id, id, url).await,
-            None => McpClient::connect(&self.host, server).await,
+            Some((id, url)) => {
+                Box::pin(McpClient::connect_remote(
+                    &self.host,
+                    &self.user_id,
+                    id,
+                    url,
+                ))
+                .await
+            }
+            None => Box::pin(McpClient::connect(&self.host, server)).await,
         };
         match connected {
             Ok(client) => {
