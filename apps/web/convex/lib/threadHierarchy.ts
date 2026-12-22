@@ -4,7 +4,7 @@ import { paginationOptsValidator } from 'convex/server';
 import type { Infer } from 'convex/values';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
-import { storedInbox, type Inbox } from '@convex/lib/inboxState';
+import { inboxMove, storedInbox, type Inbox } from '@convex/lib/inboxState';
 
 async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	const latest = await db
@@ -269,11 +269,8 @@ export async function currentRootInbox(
 	return stored;
 }
 
-async function moveInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, inbox: Inbox) {
-	await ctx.db.patch('threadRecords', rootId, {
-		inbox,
-		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
-	});
+async function moveInbox(ctx: MutationCtx, root: Doc<'threadRecords'>, inbox: Inbox) {
+	await ctx.db.patch('threadRecords', root._id, inboxMove(root, inbox));
 }
 
 async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, changes: CountChanges) {
@@ -283,7 +280,7 @@ async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, chan
 
 	const inbox = await currentRootInbox(ctx.db, root, changes);
 
-	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root._id, inbox);
+	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root, inbox);
 }
 
 export async function registerChildThread(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
@@ -381,7 +378,7 @@ export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): 
 
 	if ((await subtreeSummary(ctx.db, root)).anyActive) return false;
 
-	await moveInbox(ctx, root._id, { state: 'settled', settledAt: Date.now() });
+	await moveInbox(ctx, root, { state: 'settled', settledAt: Date.now() });
 
 	return true;
 }
@@ -389,7 +386,7 @@ export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): 
 export async function unsettleRoot(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
 	const root = await threadRoot(ctx.db, thread);
 
-	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root._id, { state: 'unsettled' });
+	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root, { state: 'unsettled' });
 }
 
 /** Working roots can't be snoozed, since any run wakes them anyway. */
@@ -404,13 +401,13 @@ export async function snoozeRoot(
 
 	if (state !== 'unsettled' && state !== 'snoozed') return false;
 
-	await moveInbox(ctx, root._id, { state: 'snoozed', wakeAt });
+	await moveInbox(ctx, root, { state: 'snoozed', wakeAt });
 
 	return true;
 }
 
 export async function wakeRoot(ctx: MutationCtx, root: Doc<'threadRecords'>) {
-	if (storedInbox(root).state === 'snoozed') await moveInbox(ctx, root._id, { state: 'unsettled' });
+	if (storedInbox(root).state === 'snoozed') await moveInbox(ctx, root, { state: 'unsettled' });
 }
 
 export async function listDirectChildrenPage(

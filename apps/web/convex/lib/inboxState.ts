@@ -36,3 +36,14 @@ export function storedInbox(root: { inbox?: Inbox; archivedAt?: number }): Inbox
 		? { state: 'unsettled' }
 		: { state: 'settled', settledAt: root.archivedAt };
 }
+
+/** Unsettled and Working sort by `lastMessageAt`, so bumping it puts arrivals at their section's top. */
+export function inboxMove(root: { lastMessageAt: number }, inbox: Inbox) {
+	const arrives = inbox.state === 'unsettled' || inbox.state === 'working';
+
+	return {
+		inbox,
+		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined,
+		...(arrives && { lastMessageAt: Math.max(root.lastMessageAt, Date.now()) })
+	};
+}
