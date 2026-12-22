@@ -13,27 +13,37 @@ export function useLocalThreadCopies(
 		threads: LocalThreadCopy[];
 	} | null>(null);
 
-	const generation = useRef(0);
+	const latestRequest = useRef<Promise<LocalThreadCopy[] | null>>(Promise.resolve(null));
 	const currentUserId = useRef(userId);
 
 	useEffect(() => {
 		currentUserId.current = userId;
 	}, [userId]);
 
+	/** Resolves to the newest list, so an older request's answer never wins. `null` means it couldn't be listed. */
 	const refresh = useCallback(async (): Promise<LocalThreadCopy[] | null> => {
 		if (!api || !userId || currentUserId.current !== userId) return null;
-		const current = ++generation.current;
 
-		try {
-			const threads = await api.listLocalThreadCopies({ userId });
+		const request: Promise<LocalThreadCopy[] | null> = api.listLocalThreadCopies({ userId }).then(
+			(threads) => {
+				if (latestRequest.current === request) setCopies({ userId, threads });
 
-			if (generation.current === current) setCopies({ userId, threads });
-
-			return threads;
-		} catch {
+				return threads;
+			},
 			// A failed refresh keeps the last list.
-			return null;
+			() => null
+		);
+
+		latestRequest.current = request;
+		let answered = request;
+		let threads = await answered;
+
+		while (latestRequest.current !== answered) {
+			answered = latestRequest.current;
+			threads = await answered;
 		}
+
+		return threads;
 	}, [api, userId]);
 
 	useEffect(() => {
