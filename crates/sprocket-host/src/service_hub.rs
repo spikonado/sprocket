@@ -6,6 +6,7 @@ use anyhow::{Context, bail, ensure};
 use futures::future::{BoxFuture, join_all, try_join_all};
 use futures::{FutureExt, StreamExt};
 use rmcp::model::Tool;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sprocket_agent::services::{
@@ -27,6 +28,7 @@ const MAX_SEARCH_RESULTS: usize = 10;
 const REMOTE_TIMEOUT: Duration = Duration::from_secs(5);
 const CUSTOM_PREFIX: &str = "custom:";
 const LIST_REMOTE_SERVERS: &str = "mcpServers:listMine";
+const LIST_PREFERENCES: &str = "integrations:listMine";
 const CUSTOM_MCP_DESCRIPTION: &str = "Custom MCP server.";
 
 /// The integration whose Convex row stores the remote MCP server `server_id`.
@@ -131,10 +133,81 @@ enum Connection {
 
 type ConnectionSlot = Arc<tokio::sync::Mutex<Option<Connection>>>;
 
+/// Only the first read waits on Convex. Later reads take the newest pushed result, so a
+/// tool call never stalls on a round trip while the shared connection reconnects.
+struct LiveQuery<T> {
+    function: &'static str,
+    name: &'static str,
+    state: tokio::sync::Mutex<Option<(sprocket_convex::Subscription, T)>>,
+}
+
+impl<T: DeserializeOwned + Clone> LiveQuery<T> {
+    fn new(function: &'static str, name: &'static str) -> Self {
+        Self {
+            function,
+            name,
+            state: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    async fn latest(
+        &self,
+        host: &Host,
+        user_id: &str,
+        on_change: impl FnOnce(&T),
+    ) -> anyhow::Result<T> {
+        let mut state = self.state.lock().await;
+        let (mut subscription, mut value, mut changed) = match state.take() {
+            Some((subscription, value)) => (subscription, value, false),
+            None => {
+                let (subscription, value) =
+                    tokio::time::timeout(REMOTE_TIMEOUT, self.subscribe(host, user_id))
+                        .await
+                        .with_context(|| {
+                            format!(
+                                "{} did not sync within {} seconds.",
+                                self.name,
+                                REMOTE_TIMEOUT.as_secs()
+                            )
+                        })??;
+                (subscription, value, true)
+            }
+        };
+        while let Some(update) = subscription.next().now_or_never() {
+            value = self.decode(update)?;
+            changed = true;
+        }
+        if changed {
+            on_change(&value);
+        }
+        Ok(state.insert((subscription, value)).1.clone())
+    }
+
+    async fn subscribe(
+        &self,
+        host: &Host,
+        user_id: &str,
+    ) -> anyhow::Result<(sprocket_convex::Subscription, T)> {
+        let mut subscription = host
+            .convex_client_for(user_id)
+            .await?
+            .subscribe(self.function, BTreeMap::new())
+            .await?;
+        let value = self.decode(subscription.next().await)?;
+        Ok((subscription, value))
+    }
+
+    fn decode(&self, update: Option<convex::FunctionResult>) -> anyhow::Result<T> {
+        let update = update.with_context(|| format!("{} subscription closed.", self.name))?;
+        sprocket_convex::decode_labeled_function_result(update, self.function)
+    }
+}
+
 struct RunServiceHub {
     host: Host,
     user_id: String,
-    subscription: tokio::sync::Mutex<Option<sprocket_convex::Subscription>>,
+    preference_query: LiveQuery<Vec<IntegrationPreference>>,
+    remote_query: LiveQuery<Vec<RemoteServer>>,
     remote: Mutex<Vec<RemoteServer>>,
     connections: Mutex<HashMap<String, ConnectionSlot>>,
 }
@@ -294,19 +367,17 @@ impl RunServiceHub {
         Self {
             host: host.clone(),
             user_id: user_id.to_owned(),
-            subscription: tokio::sync::Mutex::new(None),
+            preference_query: LiveQuery::new(LIST_PREFERENCES, "Integration preferences"),
+            remote_query: LiveQuery::new(LIST_REMOTE_SERVERS, "Remote integrations"),
             remote: Mutex::default(),
             connections: Mutex::default(),
         }
     }
 
     async fn preferences(&self) -> anyhow::Result<Vec<IntegrationPreference>> {
-        tokio::time::timeout(
-            REMOTE_TIMEOUT,
-            self.host.integration_preferences(&self.user_id),
-        )
-        .await
-        .context("Integration preferences did not sync in time.")?
+        self.preference_query
+            .latest(&self.host, &self.user_id, |_| {})
+            .await
     }
 
     async fn integration_ready(
@@ -326,50 +397,11 @@ impl RunServiceHub {
     }
 
     async fn remote_servers(&self) -> anyhow::Result<Vec<RemoteServer>> {
-        let mut subscription = self.subscription.lock().await;
-        let subscribed = match subscription.take() {
-            Some(subscribed) => subscribed,
-            None => tokio::time::timeout(REMOTE_TIMEOUT, self.subscribe_remote())
-                .await
-                .with_context(|| {
-                    format!(
-                        "Remote integrations did not sync within {} seconds.",
-                        REMOTE_TIMEOUT.as_secs()
-                    )
-                })??,
-        };
-        let subscribed = subscription.insert(subscribed);
-        while let Some(update) = subscribed.next().now_or_never() {
-            if let Err(error) = self.apply_remote(update) {
-                *subscription = None;
-                return Err(error);
-            }
-        }
-        Ok(self
-            .remote
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone())
-    }
-
-    async fn subscribe_remote(&self) -> anyhow::Result<sprocket_convex::Subscription> {
-        let mut subscribed = self
-            .host
-            .convex_client_for(&self.user_id)
-            .await?
-            .subscribe(LIST_REMOTE_SERVERS, BTreeMap::new())
-            .await?;
-        self.apply_remote(subscribed.next().await)?;
-        Ok(subscribed)
-    }
-
-    fn apply_remote(&self, update: Option<convex::FunctionResult>) -> anyhow::Result<()> {
-        let update = update.context("Remote integration subscription closed.")?;
-        self.update_remote(sprocket_convex::decode_labeled_function_result(
-            update,
-            LIST_REMOTE_SERVERS,
-        )?);
-        Ok(())
+        self.remote_query
+            .latest(&self.host, &self.user_id, |servers| {
+                self.update_remote(servers.clone());
+            })
+            .await
     }
 
     fn update_remote(&self, servers: Vec<RemoteServer>) {
