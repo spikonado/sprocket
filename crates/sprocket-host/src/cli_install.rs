@@ -58,7 +58,6 @@ pub(crate) struct InstallStatus {
     pub(crate) error: Option<String>,
 }
 
-/// What the update bar needs about a provider CLI.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CliUpdate {
@@ -114,14 +113,9 @@ impl CliInstall {
     }
 
     pub(crate) async fn status(&self) -> InstallStatus {
-        self.status_and_detected().await.0
-    }
-
-    async fn status_and_detected(&self) -> (InstallStatus, Detected) {
-        let detected = self.detect().await;
-        let (detected_state, version) = match &detected {
-            Detected::Usable(_, version) => (InstallState::Installed, Some(*version)),
-            Detected::Outdated(version) => (InstallState::Outdated, Some(*version)),
+        let (detected_state, version) = match self.detect().await {
+            Detected::Usable(_, version) => (InstallState::Installed, Some(version)),
+            Detected::Outdated(version) => (InstallState::Outdated, Some(version)),
             Detected::Missing => (InstallState::NotInstalled, None),
         };
         let (state, error) = match &*self.activity() {
@@ -129,22 +123,26 @@ impl CliInstall {
             Activity::Failed(error) => (detected_state, Some(error.clone())),
             Activity::Idle => (detected_state, None),
         };
-        let status = InstallStatus {
+        InstallStatus {
             state,
             version: version.map(|version| version.to_string()),
             error,
-        };
-        (status, detected)
+        }
     }
 
     async fn update_status(&self) -> CliUpdate {
-        let (status, detected) = self.status_and_detected().await;
+        let update_available = self.behind_pin(&self.detect().await);
+        let (installing, error) = match &*self.activity() {
+            Activity::Installing => (true, None),
+            Activity::Failed(error) => (false, Some(error.clone())),
+            Activity::Idle => (false, None),
+        };
         CliUpdate {
             id: self.cli.id,
             name: self.cli.name,
-            installing: status.state == InstallState::Installing,
-            update_available: self.behind_pin(&detected),
-            error: status.error,
+            installing,
+            update_available,
+            error,
         }
     }
 

@@ -63,7 +63,6 @@ jobs:
           else
             failed+=(KiCad)
           fi
-          # Provider CLIs pin each version on its own, so a failure still keeps the others.
           bun providers/update-releases.mjs || failed+=('provider CLIs')
           for entry in "claude-code:Claude Code" "muse:Muse Code"; do
             id="${entry%%:*}"

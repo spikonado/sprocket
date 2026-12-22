@@ -99,7 +99,7 @@ export default function AppUpdate({
 			.map((cli) => ({
 				label: cli.name,
 				installing: cli.installing,
-				error: cli.installing ? null : cli.error,
+				error: cli.error,
 				start: async (api: IntegrationUpdatesApi, forUserId: string) =>
 					replaceCli(await api.updateProviderCli(forUserId, cli.id))
 			}))

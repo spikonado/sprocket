@@ -253,7 +253,6 @@ export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | '
 		version: string | null;
 	};
 
-/** A provider's CLI, such as Claude Code, as the update bar sees it. */
 export type ProviderCliUpdate = {
 	id: string;
 	name: string;
