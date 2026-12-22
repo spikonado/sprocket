@@ -244,13 +244,13 @@ where
         .tool_call_tracker
         .claim_dispatch(kind, &payload)
         .ok_or_else(|| tool_failure("tool dispatch is missing its invocation assignment"))?;
-    execute_tool_job_with_assignment(
+    Box::pin(execute_tool_job_with_assignment(
         context,
         assignment,
         kind,
         payload,
         |cancellation, _job_id| operation(cancellation),
-    )
+    ))
     .await
 }
 
@@ -268,7 +268,10 @@ where
         .tool_call_tracker
         .claim_dispatch(kind, &payload)
         .ok_or_else(|| tool_failure("tool dispatch is missing its invocation assignment"))?;
-    execute_tool_job_with_assignment(context, assignment, kind, payload, operation).await
+    Box::pin(execute_tool_job_with_assignment(
+        context, assignment, kind, payload, operation,
+    ))
+    .await
 }
 
 async fn execute_tool_job_with_assignment<F, Fut>(
