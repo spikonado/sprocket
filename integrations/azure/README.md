@@ -13,6 +13,8 @@ The private runtime stays in `tools/azure-python` across CLI updates and removal
 
 Update the pin with `bun integrations/azure/update-release.mjs [version]`. Verify it without changing files with `bun integrations/azure/update-release.mjs --check`.
 
+Sign-in passes `--allow-no-subscriptions`, since `az login` otherwise fails for accounts without an Azure subscription. Those accounts can still run tenant-level commands such as `az ad`, and `az account list --refresh` picks up a subscription added later.
+
 Sources:
 
 - [Azure CLI releases](https://github.com/Azure/azure-cli/releases), including the Linux and macOS tarball launchers at `libexec/bin/az`.
