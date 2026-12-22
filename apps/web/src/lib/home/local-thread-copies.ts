@@ -4,7 +4,7 @@ import type { LocalApi, LocalThreadCopy } from '$lib/types/sprocket';
 
 /** Threads that expired from the cloud but this machine still has, refreshed on focus instead of polled. */
 export function useLocalThreadCopies(
-	api: LocalApi | null,
+	api: Pick<LocalApi, 'listLocalThreadCopies' | 'deleteLocalThreadCopy'> | null,
 	userId: string | null,
 	visible: boolean
 ) {
@@ -13,37 +13,47 @@ export function useLocalThreadCopies(
 		threads: LocalThreadCopy[];
 	} | null>(null);
 
-	const latestRequest = useRef<Promise<LocalThreadCopy[] | null>>(Promise.resolve(null));
+	const started = useRef(0);
+
+	const newest = useRef<{ request: number; userId: string; threads: LocalThreadCopy[] } | null>(
+		null
+	);
+
+	const unsettled = useRef<Promise<unknown>>(Promise.resolve());
 	const currentUserId = useRef(userId);
 
 	useEffect(() => {
 		currentUserId.current = userId;
 	}, [userId]);
 
-	/** Resolves to the newest successful list, so an older answer never wins. `null` means nothing could be listed. */
+	/** Resolves to the newest successful list once every request started so far settles. `null` means none since this call succeeded. */
 	const refresh = useCallback(async (): Promise<LocalThreadCopy[] | null> => {
 		if (!api || !userId || currentUserId.current !== userId) return null;
 
-		const request: Promise<LocalThreadCopy[] | null> = api.listLocalThreadCopies({ userId }).then(
-			(threads) => {
-				if (latestRequest.current === request) setCopies({ userId, threads });
+		const request = ++started.current;
 
-				return threads;
+		const listed = api.listLocalThreadCopies({ userId }).then(
+			(threads) => {
+				if (newest.current && newest.current.request > request) return;
+
+				newest.current = { request, userId, threads };
+				setCopies({ userId, threads });
 			},
 			// A failed refresh keeps the last list.
-			() => null
+			() => {}
 		);
 
-		latestRequest.current = request;
-		let answered = request;
-		let threads = await answered;
+		unsettled.current = Promise.all([unsettled.current, listed]);
+		let awaited: Promise<unknown>;
 
-		while (latestRequest.current !== answered) {
-			answered = latestRequest.current;
-			threads = (await answered) ?? threads;
-		}
+		do {
+			awaited = unsettled.current;
+			await awaited;
+		} while (awaited !== unsettled.current);
 
-		return threads;
+		const result = newest.current;
+
+		return result && result.request >= request && result.userId === userId ? result.threads : null;
 	}, [api, userId]);
 
 	useEffect(() => {

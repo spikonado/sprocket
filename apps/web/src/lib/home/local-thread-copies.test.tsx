@@ -1,0 +1,43 @@
+import { act, renderHook } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import { fixtureId } from '$lib/convex-test-client';
+import type { LocalThreadCopy } from '$lib/types/sprocket';
+import { useLocalThreadCopies } from './local-thread-copies';
+
+const kept: LocalThreadCopy = {
+	threadId: fixtureId<'threadRecords'>('kept'),
+	title: null,
+	repositoryKey: 'repo',
+	lastMessageAt: 0
+};
+
+it('answers overlapping refreshes with the newest successful list', async () => {
+	const requests: PromiseWithResolvers<LocalThreadCopy[]>[] = [];
+
+	const api = {
+		listLocalThreadCopies: () => {
+			const request = Promise.withResolvers<LocalThreadCopy[]>();
+			requests.push(request);
+
+			return request.promise;
+		},
+		deleteLocalThreadCopy: async () => {}
+	};
+
+	const { result } = renderHook(() => useLocalThreadCopies(api, 'user', false));
+
+	const first = result.current.refresh();
+	const second = result.current.refresh();
+	const third = result.current.refresh();
+
+	await act(async () => {
+		requests[1].resolve([kept]);
+		requests[0].resolve([]);
+		requests[2].reject(new Error('offline'));
+	});
+
+	expect(await first).toEqual([kept]);
+	expect(await second).toEqual([kept]);
+	expect(await third).toBeNull();
+	expect(result.current.threads).toEqual([kept]);
+});
