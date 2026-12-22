@@ -30,6 +30,6 @@
 	"installer": "azure",
 	"login": {
 		"check": ["account", "show"],
-		"steps": [["login", "--use-device-code"]]
+		"steps": [["login", "--use-device-code", "--allow-no-subscriptions"]]
 	}
 }
