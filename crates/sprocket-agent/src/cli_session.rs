@@ -368,7 +368,7 @@ fn resumed_content(tail: &[Value]) -> Option<Vec<Value>> {
     if !results.is_empty() {
         let mut text = String::from("Sprocket recorded these results for your tool calls:\n");
         for result in results {
-            render_block(result, &mut text, &mut content, "");
+            render_block(result, &mut text, &mut content, "", ToolImages::Attach);
         }
         content.push(json!({ "type": "text", "text": text }));
     }
@@ -394,7 +394,13 @@ fn checkpoint(messages: &[Value], tool_prefix: &str) -> Vec<Value> {
             let role = message["role"].as_str().unwrap_or("user");
             text.push_str(&format!("<{role}>\n"));
             for block in message["content"].as_array().into_iter().flatten() {
-                render_block(block, &mut text, &mut content, tool_prefix);
+                render_block(
+                    block,
+                    &mut text,
+                    &mut content,
+                    tool_prefix,
+                    ToolImages::Omit,
+                );
             }
             text.push_str(&format!("</{role}>\n"));
         }
@@ -409,7 +415,21 @@ fn checkpoint(messages: &[Value], tool_prefix: &str) -> Vec<Value> {
     content
 }
 
-fn render_block(block: &Value, text: &mut String, content: &mut Vec<Value>, tool_prefix: &str) {
+/// The CLI presents every image in a user message as one the user pasted, so replaying
+/// old tool output as images makes the model think the user sent them.
+#[derive(Clone, Copy, PartialEq)]
+enum ToolImages {
+    Attach,
+    Omit,
+}
+
+fn render_block(
+    block: &Value,
+    text: &mut String,
+    content: &mut Vec<Value>,
+    tool_prefix: &str,
+    tool_images: ToolImages,
+) {
     match block["type"].as_str() {
         Some("text") => {
             text.push_str(block["text"].as_str().unwrap_or_default());
@@ -442,7 +462,15 @@ fn render_block(block: &Value, text: &mut String, content: &mut Vec<Value>, tool
                 }
                 Value::Array(items) => {
                     for item in items {
-                        render_block(item, text, content, tool_prefix);
+                        if tool_images == ToolImages::Omit
+                            && let Some(kind @ ("image" | "document")) = item["type"].as_str()
+                        {
+                            text.push_str(&format!(
+                                "[This {kind} output isn't replayed. Call the tool again to see it.]\n"
+                            ));
+                        } else {
+                            render_block(item, text, content, tool_prefix, tool_images);
+                        }
                     }
                 }
                 _ => {}
