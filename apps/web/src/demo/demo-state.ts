@@ -1,5 +1,11 @@
 import type { Doc, Id } from '@convex/_generated/dataModel';
-import { INBOX_STATES, storedInbox, type Inbox, type InboxState } from '@convex/lib/inboxState';
+import {
+	INBOX_STATES,
+	inboxMove,
+	storedInbox,
+	type Inbox,
+	type InboxState
+} from '@convex/lib/inboxState';
 import { reasoningEffortIds, type SupportedReasoningEffort } from '@convex/lib/models';
 import type { TokenUsageTotals } from '@convex/lib/validators';
 import { fetchGatewayModelCatalog, type ModelCatalog } from '$lib/chat/model-catalog';
@@ -222,13 +228,9 @@ export class DemoState implements Store<number> {
 	}
 
 	setInbox(threadId: string, inbox: Inbox) {
-		const arrives = inbox.state === 'unsettled' || inbox.state === 'working';
+		const record = this.record(threadId);
 
-		this.#patch(threadId, {
-			inbox,
-			archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined,
-			...(arrives && { lastMessageAt: Date.now() })
-		});
+		if (record) this.#patch(threadId, inboxMove(record, inbox));
 	}
 
 	snooze(threadId: string, wakeAt: number) {

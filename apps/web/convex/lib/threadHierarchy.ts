@@ -4,7 +4,7 @@ import { paginationOptsValidator } from 'convex/server';
 import type { Infer } from 'convex/values';
 import { isRunFinalStatus } from '@convex/lib/validators';
 import { headActionablePendingQuestion } from '@convex/lib/agentQuestions';
-import { storedInbox, type Inbox } from '@convex/lib/inboxState';
+import { inboxMove, storedInbox, type Inbox } from '@convex/lib/inboxState';
 
 async function latestRunActive(db: DatabaseReader, threadId: Id<'threadRecords'>) {
 	const latest = await db
@@ -269,15 +269,8 @@ export async function currentRootInbox(
 	return stored;
 }
 
-/** Unsettled and Working sort by `lastMessageAt`, so bumping it puts arrivals at their section's top. */
 async function moveInbox(ctx: MutationCtx, root: Doc<'threadRecords'>, inbox: Inbox) {
-	const arrives = inbox.state === 'unsettled' || inbox.state === 'working';
-
-	await ctx.db.patch('threadRecords', root._id, {
-		inbox,
-		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined,
-		...(arrives && { lastMessageAt: Math.max(root.lastMessageAt, Date.now()) })
-	});
+	await ctx.db.patch('threadRecords', root._id, inboxMove(root, inbox));
 }
 
 async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, changes: CountChanges) {
