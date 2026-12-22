@@ -24,6 +24,7 @@ const catalogPayload = {
 				defaultReasoningEffort: 'medium',
 				serviceTiers: ['standard', 'fast'],
 				byokServiceTiers: ['ultrafast'],
+				servedBy: ['spikonado', 'openrouter'],
 				directApiPricing: {
 					input: 2,
 					cacheRead: 1,
@@ -56,7 +57,9 @@ describe('gateway model catalog', () => {
 		const catalog = fetchGatewayModelCatalog();
 		await vi.runAllTimersAsync();
 		expect(request).toHaveBeenCalledWith('/api/model-catalog', expect.anything());
-		await expect(catalog).resolves.toMatchObject({ defaultModelId: 'model-small' });
+		await expect(catalog).resolves.toMatchObject({
+			defaultModelId: 'model-small'
+		});
 	});
 
 	it('bounds retries when the gateway stalls while sending the body', async () => {
@@ -92,7 +95,9 @@ describe('gateway model catalog', () => {
 	it.each([
 		new Response(null, { status: 403 }),
 		Response.json({ sprocket: {} }),
-		Response.json({ sprocket: { ...catalogPayload.sprocket, protocolVersion: 999 } })
+		Response.json({
+			sprocket: { ...catalogPayload.sprocket, protocolVersion: 999 }
+		})
 	])('rejects permanent catalog failures without retrying (%#)', async (response) => {
 		vi.useFakeTimers();
 		const request = vi.fn().mockResolvedValue(response);
@@ -117,7 +122,10 @@ describe('gateway model catalog', () => {
 		expect(catalog.models[0]).not.toHaveProperty('autoCompactTokenLimit');
 		expect(catalog.models[0].serviceTiers).toEqual(['standard', 'fast']);
 		expect(catalog.models[0].byokServiceTiers).toEqual(['ultrafast']);
-		expect(catalog.models[0].directApiPricing?.serviceTierMultipliers).toEqual({ priority: 3 });
+		expect(catalog.models[0].servedBy).toEqual(['spikonado', 'openrouter']);
+		expect(catalog.models[0].directApiPricing?.serviceTierMultipliers).toEqual({
+			priority: 3
+		});
 	});
 
 	it('falls back to the catalog default rather than the first model', async () => {
@@ -150,6 +158,21 @@ describe('gateway model catalog', () => {
 		expect(catalog.models[0].serviceTiers).toEqual(['standard']);
 		expect(catalog.models[0].byokServiceTiers).toEqual(['fast', 'ultrafast']);
 		expect(modelServiceTiers(catalog.models[0])).toEqual(['standard', 'fast', 'ultrafast']);
+	});
+
+	it("parses the site's catalog proxy, which has no servedBy", async () => {
+		const model = { ...catalogPayload.sprocket.models[0], servedBy: undefined };
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () =>
+				Response.json({
+					sprocket: { ...catalogPayload.sprocket, models: [model] }
+				})
+			)
+		);
+
+		const catalog = await fetchGatewayModelCatalog();
+		expect(catalog.models[0].servedBy).toBeUndefined();
 	});
 
 	it('parses featuredModelIds, aliases, and BYOK-only status', async () => {

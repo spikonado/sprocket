@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import type { CompletionProvider } from '@convex/lib/validators';
 import type { ModelCatalog } from '$lib/chat/model-catalog';
 import PromptComposerTestHarness from './prompt-composer-test-harness';
 import type { PromptComposerProps } from './prompt-composer';
@@ -21,7 +22,8 @@ const modelCatalog: ModelCatalog = {
 			reasoningEfforts: ['low', 'medium'],
 			defaultReasoningEffort: 'medium',
 			serviceTiers: ['standard', 'fast'],
-			byokServiceTiers: ['priority']
+			byokServiceTiers: ['priority'],
+			servedBy: ['spikonado']
 		},
 		{
 			id: 'model-two',
@@ -33,7 +35,8 @@ const modelCatalog: ModelCatalog = {
 			reasoningEfforts: ['high'],
 			defaultReasoningEffort: 'high',
 			serviceTiers: ['standard'],
-			byokServiceTiers: []
+			byokServiceTiers: [],
+			servedBy: ['spikonado']
 		}
 	]
 };
@@ -52,6 +55,7 @@ function composerProps(overrides: Partial<PromptComposerProps> = {}): PromptComp
 		submitting: null,
 		isRunning: false,
 		isWorking: false,
+		enabledProviders: ['spikonado'],
 		onSubmit: vi.fn(),
 		onCancel: vi.fn(),
 		...overrides
@@ -838,53 +842,76 @@ describe('PromptComposer model selection', () => {
 		);
 	});
 
-	it('orders Featured, Google, Anthropic, OpenAI, and More tabs with BYOK badges', async () => {
-		renderComposer({
+	it('lists runnable models in recent, lab, and More tabs, ordering labs by recent use', async () => {
+		const model = (
+			id: string,
+			provider: string,
+			servedBy: CompletionProvider[] = ['opencode-go']
+		) => ({
+			...modelCatalog.models[1],
+			id,
+			label: id,
+			provider,
+			servedBy
+		});
+
+		const onOpenProviderSettings = vi.fn();
+
+		const props = composerProps({
 			modelCatalog: {
 				...modelCatalog,
-				featuredModelIds: ['model-two'],
+				featuredModelIds: ['claude', 'gpt-a'],
 				models: [
-					{ ...modelCatalog.models[0], provider: 'openai' },
-					{ ...modelCatalog.models[1], provider: 'anthropic' },
-					{
-						...modelCatalog.models[1],
-						id: 'model-google',
-						label: 'Gemini 4 Neon',
-						provider: 'google',
-						byokOnly: true
-					},
-					{
-						...modelCatalog.models[1],
-						id: 'model-meta',
-						label: 'Muse Wonder Full',
-						provider: 'meta',
-						byokOnly: true
-					}
+					model('qwen-a', 'alibaba'),
+					model('qwen-b', 'alibaba'),
+					model('qwen-c', 'alibaba'),
+					model('kimi-a', 'moonshotai'),
+					model('kimi-b', 'moonshotai'),
+					{ ...model('gpt-a', 'openai'), usagePolicy: 'unlimited' },
+					model('gpt-b', 'openai'),
+					model('glm', 'zhipuai'),
+					model('claude', 'anthropic', ['spikonado'])
 				]
 			},
-			selectedModel: 'model-one',
-			selectedReasoningEffort: 'medium'
+			enabledProviders: ['opencode-go'],
+			recentModelIds: ['kimi-b'],
+			onOpenProviderSettings,
+			selectedModel: 'gpt-a',
+			selectedReasoningEffort: 'high'
 		});
+
+		const { rerender } = renderComposer(props);
 		await click(screen.getByRole('button', { name: 'Select model' }));
-		const menu = screen.getByRole('dialog', { name: 'Model' });
-		const tabs = within(menu).getAllByRole('tab');
-		expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual([
-			'Featured',
-			'Google',
-			'Anthropic',
-			'OpenAI',
-			'More'
-		]);
-		expect(within(menu).getByRole('tab', { name: 'Featured', selected: true })).toBeTruthy();
-		expect(within(menu).getByRole('button', { name: 'Model Two' })).toBeTruthy();
-		expect(within(menu).queryByRole('button', { name: 'Model One' })).toBeNull();
-		await click(within(menu).getByRole('tab', { name: 'Google' }));
-		expect(within(menu).getByRole('button', { name: 'Gemini 4 Neon' })).toBeTruthy();
+		let menu = screen.getByRole('dialog', { name: 'Model' });
+
+		const panelModels = () =>
+			within(within(menu).getByRole('tabpanel'))
+				.getAllByRole('button')
+				.map((button) => button.getAttribute('aria-label'));
+
 		expect(
-			within(within(menu).getByRole('button', { name: 'Gemini 4 Neon' })).getByText('BYOK')
-		).toBeTruthy();
+			within(menu)
+				.getAllByRole('tab')
+				.map((tab) => tab.getAttribute('aria-label'))
+		).toEqual(['Featured', 'Moonshot AI', 'OpenAI', 'Qwen', 'More']);
+
+		expect(panelModels()).toEqual(['kimi-b', 'gpt-a']);
+		expect(within(menu).queryByText('Unlimited')).toBeNull();
 		await click(within(menu).getByRole('tab', { name: 'More' }));
-		expect(within(menu).getByRole('button', { name: 'Muse Wonder Full' })).toBeTruthy();
+		expect(panelModels()).toEqual(['glm']);
+		expect(within(menu).getByText(/1 more model needs another provider/)).toBeTruthy();
+		await click(within(menu).getByRole('button', { name: 'Connect' }));
+		expect(onOpenProviderSettings).toHaveBeenCalledOnce();
+		expect(screen.queryByRole('dialog', { name: 'Model' })).toBeNull();
+
+		rerender({ ...props, enabledProviders: ['opencode-go', 'spikonado'] });
+		await click(screen.getByRole('button', { name: 'Select model' }));
+		menu = screen.getByRole('dialog', { name: 'Model' });
+		expect(panelModels()).toEqual(['kimi-b', 'claude', 'gpt-a']);
+		expect(
+			within(within(menu).getByRole('button', { name: 'gpt-a' })).getByText('Unlimited')
+		).toBeTruthy();
+		expect(within(menu).queryByText(/another provider/)).toBeNull();
 	});
 });
 

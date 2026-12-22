@@ -34,6 +34,7 @@ function composer(children: ReactNode) {
 			submitting={null}
 			isRunning={false}
 			isWorking={false}
+			enabledProviders={['spikonado']}
 			onSubmit={vi.fn()}
 			onCancel={vi.fn()}
 		/>

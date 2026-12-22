@@ -1,5 +1,6 @@
 import type { CatalogModel, ModelCatalog } from '@convex/lib/uiModelCatalog';
 import { CATALOG_UNAVAILABLE_MESSAGE, GATEWAY_PROTOCOL_VERSION } from '@convex/lib/gatewayProtocol';
+import { completionProviderIds } from '@convex/lib/validators';
 import { z } from 'zod';
 
 export type { CatalogModel, ModelCatalog };
@@ -96,7 +97,8 @@ const gatewayModelSchema = z.looseObject({
 	byokServiceTiers: z.array(z.string()).default([]),
 	usageWeights: z.looseObject({}).nullable().optional(),
 	usagePolicy: z.literal('unlimited').optional(),
-	directApiPricing: directApiPricingSchema.nullable().catch(null)
+	directApiPricing: directApiPricingSchema.nullable().catch(null),
+	servedBy: z.array(z.enum(completionProviderIds)).optional()
 });
 
 const gatewayModelsResponseSchema = z.object({
@@ -141,7 +143,8 @@ function catalogFromGatewayPayload(
 				byokServiceTiers: model.byokServiceTiers,
 				byokOnly: model.usageWeights === null,
 				usagePolicy: model.usagePolicy,
-				directApiPricing: model.directApiPricing
+				directApiPricing: model.directApiPricing,
+				servedBy: model.servedBy
 			}))
 			.sort((a, b) => labelCollator.compare(a.label, b.label))
 	};

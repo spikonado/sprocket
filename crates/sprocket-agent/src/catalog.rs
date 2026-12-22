@@ -245,6 +245,31 @@ pub async fn model_catalog(gateway_url: &str) -> anyhow::Result<ModelCatalog> {
     })
 }
 
+/// Adds `servedBy` to each model in the gateway's catalog JSON, keeping its other fields.
+pub async fn add_served_by(catalog: &mut serde_json::Value) -> anyhow::Result<()> {
+    let models = catalog
+        .pointer_mut("/sprocket/models")
+        .and_then(serde_json::Value::as_array_mut)
+        .context("AI gateway catalog has no models")?;
+    let mut routes = models
+        .iter()
+        .map(ModelRoute::deserialize)
+        .collect::<Result<Vec<_>, _>>()
+        .context("AI gateway catalog has an invalid model route")?;
+    crate::models_dev::resolve(&mut routes).await;
+    for (model, route) in models.iter_mut().zip(&routes) {
+        let served_by: Vec<_> = CompletionProvider::ALL
+            .into_iter()
+            .filter(|provider| provider.serves(route))
+            .collect();
+        model
+            .as_object_mut()
+            .context("AI gateway catalog model is not an object")?
+            .insert("servedBy".to_owned(), serde_json::to_value(served_by)?);
+    }
+    Ok(())
+}
+
 fn select_catalog_model(
     catalog: &GatewaySprocketCatalog,
     model_id: &str,

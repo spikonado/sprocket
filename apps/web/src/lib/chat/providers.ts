@@ -9,7 +9,7 @@ export const completionProviderLabels: Record<CompletionProvider, string> = {
 	anthropic: 'Anthropic API',
 	vercel: 'Vercel AI Gateway',
 	openrouter: 'OpenRouter',
-	opencode: 'OpenCode',
+	opencode: 'OpenCode Zen',
 	'opencode-go': 'OpenCode Go',
 	muse: 'Muse Code Subscription',
 	morph: 'Morph',

@@ -35,7 +35,7 @@ mod vertex;
 mod workspace_context;
 
 pub use analytics::is_sprocket_run_fault;
-pub use catalog::model_catalog;
+pub use catalog::{add_served_by, model_catalog};
 pub use claude_code::ClaudeCode;
 pub use muse::Muse;
 pub use output::{RunOutcome, RunOutput};

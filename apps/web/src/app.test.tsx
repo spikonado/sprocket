@@ -35,7 +35,8 @@ const modelCatalog: ModelCatalog = {
 			reasoningEfforts: ['low', 'medium'],
 			defaultReasoningEffort: 'medium',
 			serviceTiers: ['standard', 'fast'],
-			byokServiceTiers: []
+			byokServiceTiers: [],
+			servedBy: ['spikonado']
 		}
 	]
 };

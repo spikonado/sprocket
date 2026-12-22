@@ -36,7 +36,7 @@ pub enum CompletionProvider {
 }
 
 impl CompletionProvider {
-    const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Spikonado,
         Self::Openai,
         Self::Chatgpt,
@@ -160,7 +160,7 @@ impl CompletionProvider {
             Self::Anthropic => "Anthropic API",
             Self::Vercel => "Vercel AI Gateway",
             Self::Openrouter => "OpenRouter",
-            Self::Opencode => "OpenCode",
+            Self::Opencode => "OpenCode Zen",
             Self::Muse => "Muse Code Subscription",
             Self::Morph => "Morph",
             Self::Google => "Gemini API",
