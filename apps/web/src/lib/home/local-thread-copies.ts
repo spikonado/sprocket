@@ -19,41 +19,58 @@ export function useLocalThreadCopies(
 		null
 	);
 
-	const unsettled = useRef<Promise<unknown>>(Promise.resolve());
+	/** Listings started at or before a successful delete may still contain the deleted copy. */
+	const staleThrough = useRef(0);
+
+	const pending = useRef(new Map<number, Promise<void>>());
 	const currentUserId = useRef(userId);
 
 	useEffect(() => {
 		currentUserId.current = userId;
 	}, [userId]);
 
-	/** Resolves to the newest successful list once every request started so far settles. `null` means none since this call succeeded. */
+	/** Resolves to the newest successful list once no newer request can replace it. `null` means none since this call succeeded. */
 	const refresh = useCallback(async (): Promise<LocalThreadCopy[] | null> => {
 		if (!api || !userId || currentUserId.current !== userId) return null;
 
 		const request = ++started.current;
 
-		const listed = api.listLocalThreadCopies({ userId }).then(
-			(threads) => {
-				if (newest.current && newest.current.request > request) return;
+		const listed = api
+			.listLocalThreadCopies({ userId })
+			.then(
+				(threads) => {
+					const superseded = newest.current !== null && newest.current.request > request;
 
-				newest.current = { request, userId, threads };
-				setCopies({ userId, threads });
-			},
-			// A failed refresh keeps the last list.
-			() => {}
-		);
+					if (request <= staleThrough.current || superseded) return;
 
-		unsettled.current = Promise.all([unsettled.current, listed]);
-		let awaited: Promise<unknown>;
+					newest.current = { request, userId, threads };
+					setCopies({ userId, threads });
+				},
+				// A failed refresh keeps the last list.
+				() => {}
+			)
+			.finally(() => pending.current.delete(request));
 
-		do {
-			awaited = unsettled.current;
-			await awaited;
-		} while (awaited !== unsettled.current);
+		pending.current.set(request, listed);
+
+		for (;;) {
+			const answered =
+				newest.current && newest.current.request >= request ? newest.current.request : request - 1;
+
+			const newer = [...pending.current].filter(([sequence]) => sequence > answered);
+
+			if (newer.length === 0) break;
+			await Promise.race(newer.map(([, settled]) => settled));
+		}
 
 		const result = newest.current;
 
-		return result && result.request >= request && result.userId === userId ? result.threads : null;
+		return result &&
+			result.request >= request &&
+			result.request > staleThrough.current &&
+			result.userId === userId
+			? result.threads
+			: null;
 	}, [api, userId]);
 
 	useEffect(() => {
@@ -69,6 +86,7 @@ export function useLocalThreadCopies(
 		async (threadId: Id<'threadRecords'>) => {
 			if (!api || !userId) throw new Error('This machine is not connected.');
 			await api.deleteLocalThreadCopy({ userId, threadId });
+			staleThrough.current = started.current;
 			setCopies(
 				(previous) =>
 					previous && {

@@ -11,7 +11,7 @@ const kept: LocalThreadCopy = {
 	lastMessageAt: 0
 };
 
-it('answers overlapping refreshes with the newest successful list', async () => {
+function controlledApi() {
 	const requests: PromiseWithResolvers<LocalThreadCopy[]>[] = [];
 
 	const api = {
@@ -24,6 +24,11 @@ it('answers overlapping refreshes with the newest successful list', async () => 
 		deleteLocalThreadCopy: async () => {}
 	};
 
+	return { api, requests };
+}
+
+it('answers overlapping refreshes with the newest successful list', async () => {
+	const { api, requests } = controlledApi();
 	const { result } = renderHook(() => useLocalThreadCopies(api, 'user', false));
 
 	const first = result.current.refresh();
@@ -40,4 +45,31 @@ it('answers overlapping refreshes with the newest successful list', async () => 
 	expect(await second).toEqual([kept]);
 	expect(await third).toBeNull();
 	expect(result.current.threads).toEqual([kept]);
+});
+
+it('answers a successful refresh without waiting for a stalled older one', async () => {
+	const { api, requests } = controlledApi();
+	const { result } = renderHook(() => useLocalThreadCopies(api, 'user', false));
+	void result.current.refresh();
+	const second = result.current.refresh();
+
+	await act(async () => requests[1].resolve([]));
+
+	expect(await second).toEqual([]);
+});
+
+it('keeps a deleted copy out when a listing from before the delete lands later', async () => {
+	const { api, requests } = controlledApi();
+	const { result } = renderHook(() => useLocalThreadCopies(api, 'user', false));
+	const first = result.current.refresh();
+
+	await act(() => result.current.remove(kept.threadId));
+
+	await act(async () => {
+		requests[1].reject(new Error('offline'));
+		requests[0].resolve([kept]);
+	});
+
+	expect(await first).toBeNull();
+	expect(result.current.threads).toEqual([]);
 });
