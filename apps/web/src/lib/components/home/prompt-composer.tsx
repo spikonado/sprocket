@@ -31,6 +31,7 @@ import ThreadUsageButton from '$lib/components/home/thread-usage-button';
 import { useComposerPaths, type ComposerPathSource } from '$lib/home/composer-paths';
 import type { CommandApi } from '$lib/home/running-commands';
 import ModelSelector from '$lib/components/model-selector';
+import type { SprocketPause } from '$lib/components/provider-tabs';
 import type {
 	SkillSummary,
 	TranscriptScopeRequest,
@@ -61,6 +62,8 @@ export type PromptComposerProps = {
 	enabledProviders: readonly CompletionProvider[];
 	recentModelIds?: readonly string[];
 	onOpenProviderSettings?: () => void;
+	sprocketPause?: SprocketPause | null;
+	onModelMenuOpenChange?: (open: boolean) => void;
 	selectedModel?: CatalogModelId;
 	onSelectedModelChange?: (modelId: CatalogModelId) => void;
 	selectedReasoningEffort?: string;
@@ -119,6 +122,8 @@ export default function PromptComposer({
 	enabledProviders,
 	recentModelIds,
 	onOpenProviderSettings,
+	sprocketPause,
+	onModelMenuOpenChange,
 	selectedModel,
 	onSelectedModelChange,
 	selectedReasoningEffort,
@@ -753,6 +758,8 @@ export default function PromptComposer({
 													recentModelIds={recentModelIds}
 													enabledProviders={enabledProviders}
 													onOpenProviderSettings={onOpenProviderSettings}
+													sprocketPause={sprocketPause}
+													onOpenChange={onModelMenuOpenChange}
 													reasoningEffort={selectedReasoningEffort}
 													serviceTier={serviceTier}
 													disabled={composerLocked || answeringQuestion}

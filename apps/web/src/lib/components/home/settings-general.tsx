@@ -6,6 +6,7 @@ import { defaultThreadTitleModel } from '@convex/lib/uiPreferences';
 import type { CompletionProvider } from '@convex/lib/validators';
 import type { ModelCatalog } from '$lib/chat/model-catalog';
 import ModelSelector from '$lib/components/model-selector';
+import type { SprocketPause } from '$lib/components/provider-tabs';
 import PreferenceToggle, { useMyPreferences } from '$lib/components/home/preference-toggle';
 
 type ThreadTitleModel = NonNullable<Doc<'uiPreferences'>['threadTitleModel']>;
@@ -14,6 +15,8 @@ type ModelMenuProps = {
 	enabledProviders: readonly CompletionProvider[];
 	recentModelIds: readonly string[];
 	onOpenProviderSettings: () => void;
+	sprocketPause: SprocketPause | null;
+	onModelMenuOpenChange: (open: boolean) => void;
 };
 
 function ThreadTitleModelSetting({
@@ -69,7 +72,11 @@ function ThreadTitleModelSetting({
 				<ModelSelector
 					models={modelCatalog.models}
 					featuredModelIds={modelCatalog.featuredModelIds}
-					{...modelMenu}
+					enabledProviders={modelMenu.enabledProviders}
+					recentModelIds={modelMenu.recentModelIds}
+					onOpenProviderSettings={modelMenu.onOpenProviderSettings}
+					sprocketPause={modelMenu.sprocketPause}
+					onOpenChange={modelMenu.onModelMenuOpenChange}
 					modelId={current.model}
 					reasoningEffort={current.reasoningEffort}
 					serviceTier={current.serviceTier}

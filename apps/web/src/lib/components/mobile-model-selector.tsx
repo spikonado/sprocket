@@ -8,7 +8,11 @@ import {
 	showsReasoningControl
 } from '$lib/chat/model-catalog';
 import ProviderLogo from './provider-logo';
-import ProviderTabs, { HiddenModelsNotice, type ModelTab } from './provider-tabs';
+import ProviderTabs, {
+	HiddenModelsNotice,
+	type HiddenModels,
+	type ModelTab
+} from './provider-tabs';
 import ServiceTierSelector from './service-tier-selector';
 import MobileSelectorSheet from './ui/mobile-selector-sheet';
 import { cn } from '$lib/utils';
@@ -16,7 +20,7 @@ import { cn } from '$lib/utils';
 export default function MobileModelSelector({
 	models,
 	tabs,
-	hiddenModelCount,
+	hidden,
 	showUnlimited,
 	modelId,
 	reasoningEffort,
@@ -28,7 +32,7 @@ export default function MobileModelSelector({
 }: {
 	models: readonly CatalogModel[];
 	tabs: readonly ModelTab[];
-	hiddenModelCount: number;
+	hidden: HiddenModels;
 	showUnlimited: boolean;
 	modelId: string;
 	reasoningEffort: string;
@@ -116,7 +120,7 @@ export default function MobileModelSelector({
 				})}
 			</div>
 			<HiddenModelsNotice
-				count={hiddenModelCount}
+				hidden={hidden}
 				className="px-1 pb-4 text-sm"
 				onOpenProviderSettings={onOpenProviderSettings}
 			/>

@@ -1,4 +1,6 @@
 import { Ellipsis, Star } from 'lucide-react';
+import { builtInProvider } from '@convex/lib/providerOrder';
+import { PRICING_URL } from '@convex/lib/usageMeters';
 import type { CompletionProvider } from '@convex/lib/validators';
 import { findCatalogModel, type CatalogModel } from '$lib/chat/model-catalog';
 import ProviderLogo, { providerLabel } from './provider-logo';
@@ -13,22 +15,40 @@ export type ModelTab = {
 
 const LAB_TAB_COUNT = 3;
 
+/** Sprocket is enabled but out of usage. `resumesIn` is null when no reset is coming. */
+export type SprocketPause = { resumesIn: string | null };
+
+export type HiddenModels = { paused: number; needProvider: number; resumesIn: string | null };
+
+function servedByAny(model: CatalogModel, providers: readonly CompletionProvider[]) {
+	return model.servedBy?.some((provider) => providers.includes(provider)) ?? false;
+}
+
 export function buildModelMenu(
 	models: readonly CatalogModel[],
 	{
 		enabledProviders,
+		sprocketPause,
 		recentModelIds = [],
 		featuredModelIds = []
 	}: {
 		enabledProviders: readonly CompletionProvider[];
+		sprocketPause?: SprocketPause | null;
 		recentModelIds?: readonly string[];
 		featuredModelIds?: readonly string[];
 	}
 ) {
-	const runnable = models.filter(
-		(model) =>
-			!model.servedBy || model.servedBy.some((provider) => enabledProviders.includes(provider))
+	const pausedProviders = sprocketPause ? [builtInProvider] : [];
+
+	const usableProviders = enabledProviders.filter(
+		(provider) => !pausedProviders.includes(provider)
 	);
+
+	const runnable = models.filter((model) => !model.servedBy || servedByAny(model, usableProviders));
+
+	const paused = models.filter(
+		(model) => !runnable.includes(model) && servedByAny(model, pausedProviders)
+	).length;
 
 	const starred = new Map<string, CatalogModel>();
 
@@ -69,38 +89,71 @@ export function buildModelMenu(
 
 	return {
 		tabs: tabs.filter((tab) => tab.models.length > 0),
-		hiddenModelCount: models.length - runnable.length
+		hidden: {
+			paused,
+			needProvider: models.length - runnable.length - paused,
+			resumesIn: sprocketPause?.resumesIn ?? null
+		} satisfies HiddenModels,
+		showUnlimited: usableProviders.includes(builtInProvider)
 	};
 }
 
+const noticeActionClass =
+	'text-foreground focus-visible:ring-ring/60 rounded font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2';
+
+function modelCount(count: number, singularVerb: string, pluralVerb: string) {
+	return count === 1 ? `1 more model ${singularVerb}` : `${count} more models ${pluralVerb}`;
+}
+
 export function HiddenModelsNotice({
-	count,
+	hidden,
 	onOpenProviderSettings,
 	className
 }: {
-	count: number;
+	hidden: HiddenModels;
 	onOpenProviderSettings?: () => void;
 	className?: string;
 }) {
-	if (count === 0) return null;
+	if (hidden.paused === 0 && hidden.needProvider === 0) return null;
 
 	return (
-		<p className={cn('text-muted-foreground', className)}>
-			{count} more {count === 1 ? 'model needs' : 'models need'} another provider
-			{onOpenProviderSettings ? (
-				<>
+		<div className={cn('text-muted-foreground space-y-1', className)}>
+			{hidden.paused > 0 ? (
+				<p>
+					{hidden.resumesIn
+						? `${modelCount(hidden.paused, 'resumes', 'resume')} when your Sprocket usage resets in ${hidden.resumesIn}`
+						: modelCount(hidden.paused, 'needs', 'need') + ' Sprocket usage'}
 					{' · '}
-					<button
-						type="button"
-						className="text-foreground focus-visible:ring-ring/60 rounded font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2"
-						data-ph-capture-attribute-action="open_provider_settings"
-						onClick={onOpenProviderSettings}
+					<a
+						href={PRICING_URL}
+						target="_blank"
+						rel="noreferrer"
+						className={noticeActionClass}
+						data-ph-capture-attribute-action="open_pricing_from_model_menu"
 					>
-						Connect
-					</button>
-				</>
+						See plans
+					</a>
+				</p>
 			) : null}
-		</p>
+			{hidden.needProvider > 0 ? (
+				<p>
+					{modelCount(hidden.needProvider, 'needs', 'need')} another provider
+					{onOpenProviderSettings ? (
+						<>
+							{' · '}
+							<button
+								type="button"
+								className={noticeActionClass}
+								data-ph-capture-attribute-action="open_provider_settings"
+								onClick={onOpenProviderSettings}
+							>
+								Connect
+							</button>
+						</>
+					) : null}
+				</p>
+			) : null}
+		</div>
 	);
 }
 

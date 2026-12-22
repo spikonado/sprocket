@@ -49,6 +49,8 @@ async function mount(client: ConvexTestClient) {
 					enabledProviders={['spikonado']}
 					recentModelIds={[]}
 					onOpenProviderSettings={vi.fn()}
+					sprocketPause={null}
+					onModelMenuOpenChange={vi.fn()}
 				/>
 			</ConvexTestProvider>
 		);
