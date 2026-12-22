@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { convexClientErrorMessage } from '$lib/convex-error';
-import type { IntegrationBundleStatus, LocalApi, ToolInstall } from '$lib/types/sprocket';
+import type {
+	IntegrationBundleStatus,
+	LocalApi,
+	ProviderCliUpdate,
+	ToolInstall
+} from '$lib/types/sprocket';
 
 const INSTALL_POLL_MS = 2000;
 const UPDATE_POLL_MS = 10 * 60_000;
@@ -107,4 +112,29 @@ export function useIntegrationBundles(
 		);
 
 	return { bundles, loadError, replace, reload };
+}
+
+export function useProviderCliUpdates(
+	userId: string | null,
+	localApi: Pick<LocalApi, 'fetchProviderCliUpdates'> | null
+) {
+	const fetchClis = useMemo(
+		() => (localApi && userId ? () => localApi.fetchProviderCliUpdates(userId) : null),
+		[localApi, userId]
+	);
+
+	const {
+		status: clis,
+		setStatus,
+		loadError
+	} = usePolledStatus(
+		fetchClis,
+		(statuses) => (statuses?.some((cli) => cli.installing) ? INSTALL_POLL_MS : UPDATE_POLL_MS),
+		"Couldn't check provider CLIs on this computer."
+	);
+
+	const replace = (next: ProviderCliUpdate) =>
+		setStatus((current) => current && current.map((cli) => (cli.id === next.id ? next : cli)));
+
+	return { clis, loadError, replace };
 }

@@ -78,10 +78,12 @@ impl MuseCli {
     pub(crate) fn new() -> Self {
         Self {
             install: CliInstall::new(Cli {
+                id: "muse",
                 name: "Muse Code",
                 command: "muse",
                 // The oldest release with session MCP servers and the settings Sprocket's runs set.
                 minimum_version: Version(1, 4, 14),
+                pinned_version: Version::pinned("muse"),
                 install_command: INSTALL_COMMAND,
             }),
             login: Mutex::new(None),
@@ -93,6 +95,10 @@ impl MuseCli {
         self.login
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn install(&self) -> &Arc<CliInstall> {
+        &self.install
     }
 
     pub async fn status(&self) -> MuseStatus {

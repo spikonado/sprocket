@@ -171,6 +171,8 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		installMuse: unused,
 		startMuseLogin: unused,
 		cancelMuseLogin: async () => {},
+		fetchProviderCliUpdates: async () => [],
+		updateProviderCli: unused,
 		fetchGrokStatus: async () => grokFixture(),
 		startGrokLogin: unused,
 		cancelGrokLogin: async () => {},

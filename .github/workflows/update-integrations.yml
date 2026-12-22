@@ -63,6 +63,19 @@ jobs:
           else
             failed+=(KiCad)
           fi
+          # Provider CLIs pin each version on its own, so a failure still keeps the others.
+          bun providers/update-releases.mjs || failed+=('provider CLIs')
+          for entry in "claude-code:Claude Code" "muse:Muse Code"; do
+            id="${entry%%:*}"
+            label="${entry#*:}"
+            version="$(jq -r --arg id "$id" '.[$id]' providers/releases.json)"
+            if [[ "$(git show HEAD:providers/releases.json | jq -r --arg id "$id" '.[$id]')" != "$version" ]]; then
+              changes+=("$label to $version")
+            fi
+          done
+          if [[ -n "$(git status --porcelain -- providers/releases.json)" ]]; then
+            paths+=(providers/releases.json)
+          fi
 
           summary="$(IFS=,; echo "${changes[*]}" | sed 's/,/, /g')"
           {

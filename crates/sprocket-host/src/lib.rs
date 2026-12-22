@@ -10,7 +10,7 @@ mod bun_install;
 pub mod chatgpt_credentials;
 mod checkout_pulls;
 pub mod claude_code_cli;
-mod cli_install;
+pub mod cli_install;
 pub mod cli_integration;
 pub mod command_sessions;
 pub mod convex_clients;

@@ -17,6 +17,7 @@ pub(crate) mod mcp;
 pub(crate) mod model_catalog;
 pub(crate) mod muse;
 pub mod pull_requests;
+pub(crate) mod provider_clis;
 mod run_settings;
 pub(crate) mod session;
 pub mod threads;

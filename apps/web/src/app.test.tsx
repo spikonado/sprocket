@@ -181,6 +181,8 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		installMuse: unused,
 		startMuseLogin: unused,
 		cancelMuseLogin: unused,
+		fetchProviderCliUpdates: async () => [],
+		updateProviderCli: unused,
 		fetchGrokStatus: async () => ({
 			connected: false,
 			account: null,

@@ -292,6 +292,14 @@ const gitHubStatusSchema = z.object({
 
 const GITHUB_SIGN_IN_PATH = '/api/connectors/github/sign-in';
 
+const providerCliUpdateSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	installing: z.boolean(),
+	updateAvailable: z.boolean(),
+	error: z.string().nullable()
+});
+
 const integrationBundleSchema = z
 	.object({
 		id: z.string(),
@@ -1010,6 +1018,16 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				body: JSON.stringify({ userId, loginId })
 			});
 		},
+		fetchProviderCliUpdates: (userId) =>
+			request(
+				`/api/provider-clis?${new URLSearchParams({ userId })}`,
+				z.array(providerCliUpdateSchema)
+			),
+		updateProviderCli: (userId, id) =>
+			request(`/api/provider-clis/${encodeURIComponent(id)}/update`, providerCliUpdateSchema, {
+				method: 'POST',
+				body: JSON.stringify({ userId })
+			}),
 		fetchGrokStatus: async (userId) =>
 			await request(`/api/grok?${new URLSearchParams({ userId }).toString()}`, grokStatusSchema),
 		startGrokLogin: async (userId) =>

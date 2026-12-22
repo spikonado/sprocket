@@ -4,7 +4,7 @@ import { api } from '@convex/_generated/api';
 import type { Doc } from '@convex/_generated/dataModel';
 import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
 import { stubWebSocket } from '$lib/local/socket-test-support';
-import type { IntegrationBundleStatus } from '$lib/types/sprocket';
+import type { IntegrationBundleStatus, ProviderCliUpdate } from '$lib/types/sprocket';
 import type { UpdateState } from '$lib/updates';
 import AppUpdate, { type IntegrationUpdatesApi } from './app-update';
 
@@ -137,14 +137,35 @@ function connectorApi() {
 			.mockImplementation(async (_userId, id) => ({
 				...outdatedConnector(id),
 				state: 'installing'
+			})),
+		fetchProviderCliUpdates: vi.fn().mockResolvedValue([] satisfies ProviderCliUpdate[]),
+		updateProviderCli: vi
+			.fn<IntegrationUpdatesApi['updateProviderCli']>()
+			.mockImplementation(async (_userId, id) => ({
+				...outdatedClaudeCode,
+				id,
+				installing: true
 			}))
 	};
 }
 
+const outdatedClaudeCode: ProviderCliUpdate = {
+	id: 'claude-code',
+	name: 'Claude Code',
+	installing: false,
+	updateAvailable: true,
+	error: null
+};
+
 it.each(['outdated', 'failed'])(
-	'updates every %s integration when Sprocket itself is current',
+	'updates every %s integration and provider CLI when Sprocket itself is current',
 	async (state) => {
 		const localApi = connectorApi();
+
+		localApi.fetchProviderCliUpdates.mockResolvedValue([
+			{ ...outdatedClaudeCode, error: state === 'failed' ? 'Installer failed' : null },
+			{ ...outdatedClaudeCode, id: 'muse', name: 'Muse Code', updateAvailable: false }
+		]);
 
 		if (state === 'failed') {
 			localApi.fetchIntegrationBundles.mockResolvedValue(
@@ -170,13 +191,16 @@ it.each(['outdated', 'failed'])(
 			name: state === 'failed' ? 'Retry update' : 'Update available'
 		});
 
-		expect(button.title).toBe('Vercel integration, KiCad integration');
+		await waitFor(() =>
+			expect(button.title).toBe('Vercel integration, KiCad integration, Claude Code')
+		);
 
 		await act(async () => fireEvent.click(button));
 		expect(localApi.updateIntegration.mock.calls).toEqual([
 			['user-test', 'vercel'],
 			['user-test', 'kicad']
 		]);
+		expect(localApi.updateProviderCli.mock.calls).toEqual([['user-test', 'claude-code']]);
 		expect(screen.getByRole('button', { name: 'Installing update…' })).toHaveProperty(
 			'disabled',
 			true
