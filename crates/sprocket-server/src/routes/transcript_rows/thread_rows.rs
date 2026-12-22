@@ -50,6 +50,11 @@ impl ThreadRowsRegistry {
         threads.insert(key, Arc::downgrade(&rows));
         ThreadRowsLease::new(rows)
     }
+
+    /// Makes the next open rebuild the thread's rows, so a removed copy isn't served from memory.
+    pub(crate) fn forget(&self, user: &str, thread: &str) {
+        lock(&self.threads).remove(&(user.to_owned(), thread.to_owned()));
+    }
 }
 
 fn convex_fetch(state: &AppState, user: &str, thread: &str) -> Fetch {

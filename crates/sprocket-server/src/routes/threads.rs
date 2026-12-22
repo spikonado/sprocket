@@ -175,6 +175,9 @@ async fn delete_local_copy_handler(
         .remove_thread(&payload.user_id, &payload.thread_id)
         .await
         .map_err(|error| ApiError::internal_with("failed to delete the local thread", error))?;
+    state
+        .thread_rows
+        .forget(&payload.user_id, &payload.thread_id);
     Ok(Json(serde_json::Value::Null))
 }
 

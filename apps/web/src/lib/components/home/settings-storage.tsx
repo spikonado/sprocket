@@ -54,6 +54,7 @@ function RetentionSetting({
 	const current = draft ?? retentionDraft(saved);
 	const parsed = parseRetentionDraft(current, max);
 	const error = 'error' in parsed ? parsed.error : saveError;
+	const errorId = error ? `${id}-error` : undefined;
 
 	function isLatest(save: number, target: string) {
 		if (save !== lastSave.current) return false;
@@ -135,7 +136,7 @@ function RetentionSetting({
 				{current.unit !== 'forever' && (
 					<input
 						aria-label={`${title} length`}
-						aria-describedby={`${id}-description`}
+						aria-describedby={errorId ? `${id}-description ${errorId}` : `${id}-description`}
 						aria-invalid={'error' in parsed}
 						inputMode="numeric"
 						autoComplete="off"
@@ -146,6 +147,8 @@ function RetentionSetting({
 				)}
 				<select
 					aria-label={`${title} unit`}
+					aria-describedby={errorId}
+					aria-invalid={'error' in parsed}
 					value={current.unit}
 					className={FIELD_CLASS}
 					onChange={(event) => {
@@ -153,7 +156,7 @@ function RetentionSetting({
 						const unit = unitOptions.find((option) => option.value === value)?.value;
 
 						if (!unit) return;
-						const next = { count: current.count || '1', unit };
+						const next = { count: current.unit === 'forever' ? '1' : current.count, unit };
 						change(next);
 						void commit(next);
 					}}
@@ -171,7 +174,7 @@ function RetentionSetting({
 				{savingCount > 0 && <span className="text-muted-foreground text-[13px]">Saving…</span>}
 			</form>
 			{error && (
-				<p role="alert" className="text-destructive text-[13px]">
+				<p id={errorId} role="alert" className="text-destructive text-[13px]">
 					{error}
 				</p>
 			)}
