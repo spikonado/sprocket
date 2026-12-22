@@ -166,9 +166,6 @@ export const wakeSnoozed = internalMutation({
 		if (root?.inbox?.state !== 'snoozed' || root.inbox.wakeAt !== args.wakeAt) return null;
 
 		await wakeRoot(ctx, root);
-		await ctx.db.patch('threadRecords', root._id, {
-			lastMessageAt: Math.max(root.lastMessageAt, Date.now())
-		});
 
 		return null;
 	}

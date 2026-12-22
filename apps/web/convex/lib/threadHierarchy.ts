@@ -269,10 +269,14 @@ export async function currentRootInbox(
 	return stored;
 }
 
-async function moveInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, inbox: Inbox) {
-	await ctx.db.patch('threadRecords', rootId, {
+/** Unsettled and Working sort by `lastMessageAt`, so bumping it puts arrivals at their section's top. */
+async function moveInbox(ctx: MutationCtx, root: Doc<'threadRecords'>, inbox: Inbox) {
+	const arrives = inbox.state === 'unsettled' || inbox.state === 'working';
+
+	await ctx.db.patch('threadRecords', root._id, {
 		inbox,
-		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
+		archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined,
+		...(arrives && { lastMessageAt: Math.max(root.lastMessageAt, Date.now()) })
 	});
 }
 
@@ -283,7 +287,7 @@ async function syncRootInbox(ctx: MutationCtx, rootId: Id<'threadRecords'>, chan
 
 	const inbox = await currentRootInbox(ctx.db, root, changes);
 
-	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root._id, inbox);
+	if (root.inbox?.state !== inbox.state) await moveInbox(ctx, root, inbox);
 }
 
 export async function registerChildThread(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
@@ -381,7 +385,7 @@ export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): 
 
 	if ((await subtreeSummary(ctx.db, root)).anyActive) return false;
 
-	await moveInbox(ctx, root._id, { state: 'settled', settledAt: Date.now() });
+	await moveInbox(ctx, root, { state: 'settled', settledAt: Date.now() });
 
 	return true;
 }
@@ -389,7 +393,7 @@ export async function settleRoot(ctx: MutationCtx, root: Doc<'threadRecords'>): 
 export async function unsettleRoot(ctx: MutationCtx, thread: Doc<'threadRecords'>) {
 	const root = await threadRoot(ctx.db, thread);
 
-	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root._id, { state: 'unsettled' });
+	if (storedInbox(root).state === 'settled') await moveInbox(ctx, root, { state: 'unsettled' });
 }
 
 /** Working roots can't be snoozed, since any run wakes them anyway. */
@@ -404,13 +408,13 @@ export async function snoozeRoot(
 
 	if (state !== 'unsettled' && state !== 'snoozed') return false;
 
-	await moveInbox(ctx, root._id, { state: 'snoozed', wakeAt });
+	await moveInbox(ctx, root, { state: 'snoozed', wakeAt });
 
 	return true;
 }
 
 export async function wakeRoot(ctx: MutationCtx, root: Doc<'threadRecords'>) {
-	if (storedInbox(root).state === 'snoozed') await moveInbox(ctx, root._id, { state: 'unsettled' });
+	if (storedInbox(root).state === 'snoozed') await moveInbox(ctx, root, { state: 'unsettled' });
 }
 
 export async function listDirectChildrenPage(

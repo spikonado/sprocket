@@ -222,9 +222,12 @@ export class DemoState implements Store<number> {
 	}
 
 	setInbox(threadId: string, inbox: Inbox) {
+		const arrives = inbox.state === 'unsettled' || inbox.state === 'working';
+
 		this.#patch(threadId, {
 			inbox,
-			archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined
+			archivedAt: inbox.state === 'settled' ? inbox.settledAt : undefined,
+			...(arrives && { lastMessageAt: Date.now() })
 		});
 	}
 
@@ -236,7 +239,7 @@ export class DemoState implements Store<number> {
 			const inbox = record && storedInbox(record);
 
 			if (inbox?.state !== 'snoozed' || inbox.wakeAt !== wakeAt) return;
-			this.#patch(threadId, { inbox: { state: 'unsettled' }, lastMessageAt: Date.now() });
+			this.setInbox(threadId, { state: 'unsettled' });
 		}, wakeAt - Date.now());
 	}
 

@@ -53,7 +53,7 @@ async function inbox(t: Backend, threadId: Id<'threadRecords'>) {
 }
 
 describe('thread hierarchy', () => {
-	it('maintains complete wide-tree counts and any-depth activity without changing root ordering', async () => {
+	it('maintains complete wide-tree counts and moves roots unsettled by any-depth activity to the top', async () => {
 		const t = initConvexTest();
 		const { threadId, asUser, repositoryKey } = await seedOwnedThread(t);
 		const children = [];
@@ -68,7 +68,7 @@ describe('thread hierarchy', () => {
 			waitingForInput: false
 		});
 
-		const before = await t.run((ctx) => ctx.db.get('threadRecords', threadId));
+		await t.run((ctx) => ctx.db.patch('threadRecords', threadId, { lastMessageAt: 0 }));
 		await asUser.mutation(api.threads.settle, { threadId });
 		await t.run((ctx) =>
 			changeThreadActivity(ctx, grandchild, () =>
@@ -103,7 +103,7 @@ describe('thread hierarchy', () => {
 		const after = await t.run((ctx) => ctx.db.get('threadRecords', threadId));
 		expect(after?.archivedAt).toBeUndefined();
 		expect(after?.inbox).toEqual({ state: 'unsettled' });
-		expect(after?.lastMessageAt).toBe(before?.lastMessageAt);
+		expect(after?.lastMessageAt).toBeGreaterThan(0);
 		await expect(asUser.mutation(api.threads.settle, { threadId })).rejects.toThrow(/active work/);
 
 		const inbox = await asUser.query(api.inbox.list, {
