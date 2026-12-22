@@ -936,14 +936,6 @@ it.each([
 	);
 	fireEvent.click(screen.getByRole('button', { name: 'Install' }));
 
-	if (id === 'gmail') {
-		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-		fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-		expect(addRemote).not.toHaveBeenCalled();
-		expect(onAnswer).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole('button', { name: 'Continue to Google' }));
-	}
-
 	await waitFor(() => expect(addRemote).toHaveBeenCalledTimes(1));
 	await act(async () => convex.registerQuery(api.mcpServers.listMine, [server]));
 

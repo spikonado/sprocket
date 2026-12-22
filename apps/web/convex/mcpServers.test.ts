@@ -244,38 +244,40 @@ describe('remote MCP servers', () => {
 		});
 
 		it.each([
-			['built-in:gmail', ['gmail.modify', 'gmail.settings.filters'], undefined],
+			['built-in:gmail', ['gmail.send', 'gmail.drafts.create'], undefined, true],
 			[
 				'built-in:google-calendar',
 				['calendar.calendarlist.readonly', 'calendar.events'],
-				'https://api.example.com'
+				'https://api.example.com',
+				true
 			],
 			[
 				'built-in:google-chat',
 				[
 					'chat.spaces',
 					'chat.memberships',
-					'chat.messages.readonly',
 					'chat.messages.create',
 					'chat.messages.reactions.create',
 					'chat.users.readstate',
 					'chat.users.spacesettings'
 				],
-				undefined
+				undefined,
+				true
 			],
 			[
 				'built-in:google-contacts',
 				['contacts.readonly', 'directory.readonly', 'userinfo.profile'],
-				undefined
+				undefined,
+				true
 			],
-			['built-in:google-docs', ['documents'], undefined],
-			['built-in:google-drive', ['drive'], undefined],
-			['built-in:google-sheets', ['spreadsheets'], undefined],
-			['built-in:google-slides', ['presentations'], undefined],
-			['built-in:google-tasks', ['tasks'], undefined]
+			['built-in:google-docs', ['documents'], undefined, true],
+			['built-in:google-drive', ['drive.file'], undefined, false],
+			['built-in:google-sheets', ['spreadsheets'], undefined, true],
+			['built-in:google-slides', ['presentations'], undefined, true],
+			['built-in:google-tasks', ['tasks'], undefined, true]
 		] as const)(
 			'reinstalls and refreshes %s without discovery or sharing grants',
-			async (integrationId, scopes, origin) => {
+			async (integrationId, scopes, origin, preview) => {
 				vi.stubEnv('MCP_OAUTH_ORIGIN', origin);
 				const redirectUri = `${origin ?? SITE_URL}/oauth/mcp/callback`;
 				const scope = scopes.map((name) => `https://www.googleapis.com/auth/${name}`).join(' ');
@@ -338,9 +340,14 @@ describe('remote MCP servers', () => {
 
 				expect(issued.headers).toEqual({ Authorization: 'Bearer second' });
 				vi.stubEnv('GOOGLE_WORKSPACE_PREVIEW_USERS', 'user_bob');
-				await expect(asUser.action(api.mcpServers.issueCredential, ownerProcess)).rejects.toThrow(
-					'Google Workspace preview'
-				);
+				const reissued = asUser.action(api.mcpServers.issueCredential, ownerProcess);
+
+				if (preview) {
+					await expect(reissued).rejects.toThrow('Google Workspace preview');
+				} else {
+					await expect(reissued).resolves.toEqual(issued);
+				}
+
 				expect(requests.map((body) => Object.fromEntries(body))).toEqual([
 					{
 						grant_type: 'authorization_code',
