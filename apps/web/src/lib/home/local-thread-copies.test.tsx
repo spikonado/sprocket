@@ -73,3 +73,26 @@ it('keeps a deleted copy out when a listing from before the delete lands later',
 	expect(await first).toBeNull();
 	expect(result.current.threads).toEqual([]);
 });
+
+it('keeps listings of the next account when a delete finishes after switching to it', async () => {
+	const { api, requests } = controlledApi();
+	const deleted = Promise.withResolvers<void>();
+	api.deleteLocalThreadCopy = () => deleted.promise;
+
+	const { result, rerender } = renderHook(
+		({ userId }) => useLocalThreadCopies(api, userId, false),
+		{ initialProps: { userId: 'a' } }
+	);
+
+	const removed = result.current.remove(kept.threadId);
+	rerender({ userId: 'b' });
+	const listed = result.current.refresh();
+
+	await act(async () => {
+		deleted.resolve();
+		await removed;
+		requests[0].resolve([kept]);
+	});
+
+	expect(await listed).toEqual([kept]);
+});

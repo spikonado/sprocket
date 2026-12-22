@@ -86,7 +86,9 @@ export function useLocalThreadCopies(
 		async (threadId: Id<'threadRecords'>) => {
 			if (!api || !userId) throw new Error('This machine is not connected.');
 			await api.deleteLocalThreadCopy({ userId, threadId });
-			staleThrough.current = started.current;
+
+			if (currentUserId.current === userId) staleThrough.current = started.current;
+
 			setCopies(
 				(previous) =>
 					previous && {
