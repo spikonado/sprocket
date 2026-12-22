@@ -1527,10 +1527,25 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	}
 
 	const leaveCurrentThreadRef = useLatest(leaveCurrentThread);
+	const refreshLocalCopiesRef = useLatest(localThreadCopies.refresh);
 
 	useEffect(() => {
-		if (currentThreadDeleted) leaveCurrentThreadRef.current();
-	}, [currentThreadDeleted, leaveCurrentThreadRef]);
+		if (!currentThreadDeleted) return;
+		const threadId = currentThreadId;
+
+		// An expired thread may still have a copy on this machine, which replaces it instead.
+		void refreshLocalCopiesRef.current().then((threads) => {
+			if (currentThreadIdRef.current !== threadId) return;
+
+			if (!threads?.some((thread) => thread.threadId === threadId)) leaveCurrentThreadRef.current();
+		});
+	}, [
+		currentThreadDeleted,
+		currentThreadId,
+		currentThreadIdRef,
+		leaveCurrentThreadRef,
+		refreshLocalCopiesRef
+	]);
 
 	async function settleAgentQuestion(action: 'answer' | 'skip', optionId?: string) {
 		const question = pendingAgentQuestion;
@@ -2624,7 +2639,9 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 								threads: localThreadCopies.threads.filter(
 									(thread) =>
 										inboxProjectKeys.includes(thread.repositoryKey) &&
-										(thread.title ?? '').toLowerCase().includes(threadSearch.trim().toLowerCase())
+										(thread.title ?? 'New thread')
+											.toLowerCase()
+											.includes(threadSearch.trim().toLowerCase())
 								),
 								currentThreadId,
 								onSelect: selectLocalThreadCopy

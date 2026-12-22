@@ -20,16 +20,19 @@ export function useLocalThreadCopies(
 		currentUserId.current = userId;
 	}, [userId]);
 
-	const refresh = useCallback(async () => {
-		if (!api || !userId || currentUserId.current !== userId) return;
+	const refresh = useCallback(async (): Promise<LocalThreadCopy[] | null> => {
+		if (!api || !userId || currentUserId.current !== userId) return null;
 		const current = ++generation.current;
 
 		try {
 			const threads = await api.listLocalThreadCopies({ userId });
 
 			if (generation.current === current) setCopies({ userId, threads });
+
+			return threads;
 		} catch {
 			// A failed refresh keeps the last list.
+			return null;
 		}
 	}, [api, userId]);
 
@@ -60,5 +63,5 @@ export function useLocalThreadCopies(
 
 	const threads = copies && copies.userId === userId ? copies.threads : [];
 
-	return { threads, remove };
+	return { threads, refresh, remove };
 }
