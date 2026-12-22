@@ -23,14 +23,15 @@ permissions:
 
 concurrency:
   # Events that won't release get their own group so they can't replace a pending release.
-  # Dev releases never cancel a running publish; GitHub keeps only the newest pending one, so they publish in order.
+  # A newer dev release cancels the running one; publish skips packages that are already
+  # on npm and publishes the root last, so a cancelled publish leaves @dev on a complete release.
   group: >-
     npm-release-${{
       github.event_name != 'workflow_run' && github.ref ||
       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && 'main-dev' ||
       github.run_id
     }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'workflow_run' }}
 
 jobs:
   prepare:
@@ -149,25 +150,29 @@ jobs:
             rust-target: aarch64-unknown-linux-gnu
             glibc-version: '2.17'
           # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
-          - id: darwin-x64
-            runner: blacksmith-6vcpu-macos-latest
+          - &darwin-x64
+            id: darwin-x64
+            runner: macos-latest
             executable: sprocket
             rust-target: x86_64-apple-darwin
-          - id: darwin-arm64
-            runner: blacksmith-6vcpu-macos-latest
+          - &darwin-arm64
+            id: darwin-arm64
+            runner: macos-latest
             executable: sprocket
           - id: win32-x64-msvc
             runner: windows-2022
             executable: sprocket.exe
-    runs-on: ${{ needs.prepare.outputs.npm-tag == 'dev' && startsWith(matrix.id, 'darwin-') && 'macos-latest' || matrix.runner }}
-    env:
+    runs-on: ${{ matrix.runner }}
+    # Non-dev macOS builds retry on Blacksmith in native-fallback-* instead of failing the run.
+    continue-on-error: ${{ needs.prepare.outputs.npm-tag != 'dev' && startsWith(matrix.id, 'darwin-') }}
+    env: &native-env
+      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
       # Dev builds publish on every main push, and LTO triples their build time.
       CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.npm-tag == 'dev' && 'false' || 'true' }}
-      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
       CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.runner, 'windows-') && 'none' || 'symbols' }}
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ startsWith(matrix.id, 'darwin-') && 'packed' || 'off' }}
       CLI_PATH: ${{ matrix.rust-target && format('target/{0}/release', matrix.rust-target) || 'target/release' }}/${{ matrix.executable }}
-    steps:
+    steps: &native-steps
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.source-sha }}
@@ -220,8 +225,61 @@ jobs:
           path: artifact/${{ matrix.executable }}
           if-no-files-found: error
 
+  native-fallback-plan:
+    needs: [prepare, native]
+    if: needs.prepare.outputs.npm-tag != 'dev'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      built: ${{ steps.built.outputs.artifacts }}
+    steps:
+      - id: built
+        name: List built artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifacts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tr '\n' ' ')"
+          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
+
+  native-fallback-darwin-x64:
+    name: native (${{ matrix.id }}, Blacksmith)
+    needs: [prepare, native-fallback-plan]
+    if: ${{ !contains(needs.native-fallback-plan.outputs.built, 'darwin-x64') }}
+    strategy:
+      matrix:
+        include: [*darwin-x64]
+    runs-on: blacksmith-6vcpu-macos-latest
+    env: *native-env
+    steps: *native-steps
+
+  native-fallback-darwin-arm64:
+    name: native (${{ matrix.id }}, Blacksmith)
+    needs: [prepare, native-fallback-plan]
+    if: ${{ !contains(needs.native-fallback-plan.outputs.built, 'darwin-arm64') }}
+    strategy:
+      matrix:
+        include: [*darwin-arm64]
+    runs-on: blacksmith-6vcpu-macos-latest
+    env: *native-env
+    steps: *native-steps
+
   package:
-    needs: [prepare, web, native]
+    needs:
+      [
+        prepare,
+        web,
+        native,
+        native-fallback-plan,
+        native-fallback-darwin-x64,
+        native-fallback-darwin-arm64
+      ]
+    # The fallback jobs are skipped when GitHub's runners built every target.
+    if: >-
+      !cancelled() &&
+      needs.web.result == 'success' &&
+      needs.native.result == 'success' &&
+      !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -267,7 +325,9 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' || github.event_name == 'workflow_run' || inputs.publish
+    if: >-
+      !cancelled() && needs.package.result == 'success' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_run' || inputs.publish)
     needs: [prepare, package]
     runs-on: ubuntu-latest
     permissions:
