@@ -1,14 +1,21 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
+use futures::future::join_all;
+use serde::Serialize;
 use tokio::process::Command;
+
+use crate::Host;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const INSTALL_ERROR_TAIL: usize = 600;
+/// Each provider CLI's stable release, which a weekly workflow keeps current.
+const PINNED_RELEASES: &str = include_str!("../../../providers/releases.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Version(pub(crate) u32, pub(crate) u32, pub(crate) u32);
@@ -21,6 +28,13 @@ impl Version {
             let mut next = || parts.next()?.parse().ok();
             Some(Self(next()?, next()?, next()?))
         })
+    }
+
+    pub(crate) fn pinned(id: &str) -> Self {
+        serde_json::from_str::<HashMap<&str, &str>>(PINNED_RELEASES)
+            .ok()
+            .and_then(|releases| Self::parse(releases.get(id)?))
+            .unwrap_or_else(|| panic!("providers/releases.json pins no x.y.z version for {id}"))
     }
 }
 
@@ -44,6 +58,16 @@ pub(crate) struct InstallStatus {
     pub(crate) error: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliUpdate {
+    id: &'static str,
+    name: &'static str,
+    installing: bool,
+    update_available: bool,
+    error: Option<String>,
+}
+
 enum Activity {
     Idle,
     Installing,
@@ -51,9 +75,11 @@ enum Activity {
 }
 
 pub(crate) struct Cli {
+    pub(crate) id: &'static str,
     pub(crate) name: &'static str,
     pub(crate) command: &'static str,
     pub(crate) minimum_version: Version,
+    pub(crate) pinned_version: Version,
     pub(crate) install_command: &'static str,
 }
 
@@ -101,6 +127,31 @@ impl CliInstall {
             state,
             version: version.map(|version| version.to_string()),
             error,
+        }
+    }
+
+    async fn update_status(&self) -> CliUpdate {
+        let update_available = self.behind_pin(&self.detect().await);
+        let (installing, error) = match &*self.activity() {
+            Activity::Installing => (true, None),
+            Activity::Failed(error) => (false, Some(error.clone())),
+            Activity::Idle => (false, None),
+        };
+        CliUpdate {
+            id: self.cli.id,
+            name: self.cli.name,
+            installing,
+            update_available,
+            error,
+        }
+    }
+
+    fn behind_pin(&self, detected: &Detected) -> bool {
+        match detected {
+            Detected::Usable(_, version) | Detected::Outdated(version) => {
+                *version < self.cli.pinned_version
+            }
+            Detected::Missing => false,
         }
     }
 
@@ -161,7 +212,7 @@ impl CliInstall {
     async fn run_installer(&self) -> anyhow::Result<()> {
         let Cli {
             name,
-            minimum_version,
+            pinned_version,
             install_command,
             ..
         } = &self.cli;
@@ -197,10 +248,39 @@ impl CliInstall {
                 tail(&log, INSTALL_ERROR_TAIL)
             );
         }
-        if let Detected::Usable(..) = self.detect().await {
-            return Ok(());
+        let detected = self.detect().await;
+        match &detected {
+            Detected::Usable(..) if !self.behind_pin(&detected) => Ok(()),
+            // Another install earlier on `PATH`, such as Homebrew's, shadows the new one.
+            Detected::Usable(path, version) => bail!(
+                "The installer finished, but Sprocket still finds {name} {version} at {}. Update or remove that copy.",
+                path.display()
+            ),
+            _ => bail!(
+                "The installer finished, but Sprocket can't find {name} {pinned_version} or newer."
+            ),
         }
-        bail!("The installer finished, but Sprocket can't find {name} {minimum_version} or newer.")
+    }
+}
+
+impl Host {
+    fn provider_clis(&self) -> [&Arc<CliInstall>; 2] {
+        [self.claude_code_cli.install(), self.muse_cli.install()]
+    }
+
+    pub async fn provider_cli_updates(&self) -> Vec<CliUpdate> {
+        join_all(self.provider_clis().map(|cli| cli.update_status())).await
+    }
+
+    /// Reruns the official installer, which installs the stable release the pin follows.
+    pub async fn start_provider_cli_update(&self, id: &str) -> anyhow::Result<CliUpdate> {
+        let cli = self
+            .provider_clis()
+            .into_iter()
+            .find(|cli| cli.cli.id == id)
+            .with_context(|| format!("No provider CLI is called '{id}'."))?;
+        cli.start_install_or_update();
+        Ok(cli.update_status().await)
     }
 }
 

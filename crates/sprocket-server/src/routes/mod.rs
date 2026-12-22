@@ -16,6 +16,7 @@ pub(crate) mod integrations;
 pub(crate) mod mcp;
 pub(crate) mod model_catalog;
 pub(crate) mod muse;
+pub(crate) mod provider_clis;
 pub mod pull_requests;
 mod run_settings;
 pub(crate) mod session;

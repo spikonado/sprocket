@@ -13,13 +13,24 @@ import {
 } from '$lib/updates';
 import { captureDesktopUpdate } from '$lib/analytics';
 import ConfirmDialog from './confirm-dialog';
-import { caughtMessage, useIntegrationBundles } from './use-connectors';
+import { caughtMessage, useIntegrationBundles, useProviderCliUpdates } from './use-connectors';
 
-export type IntegrationUpdatesApi = Pick<LocalApi, 'fetchIntegrationBundles' | 'updateIntegration'>;
+export type IntegrationUpdatesApi = Pick<
+	LocalApi,
+	'fetchIntegrationBundles' | 'updateIntegration' | 'fetchProviderCliUpdates' | 'updateProviderCli'
+>;
 
 type FailedRequest = { error: string; status: UpdateState['status'] | null };
 
 type TrackedUpdate = { state: UpdateState; restartWhenReady: boolean };
+
+/** An integration's or provider CLI's update, which installs without restarting Sprocket. */
+type SoftwareUpdate = {
+	label: string;
+	installing: boolean;
+	error: string | null;
+	start: (localApi: IntegrationUpdatesApi, userId: string) => Promise<void>;
+};
 
 function withState(state: UpdateState | null) {
 	return (current: TrackedUpdate | null): TrackedUpdate | null =>
@@ -54,34 +65,60 @@ export default function AppUpdate({
 	const revisionRef = useRef(0);
 	const reportedUpdateRef = useRef<string | null>(null);
 	const { bundles, loadError, replace } = useIntegrationBundles(userId, localApi);
+
+	const {
+		clis,
+		loadError: cliLoadError,
+		replace: replaceCli
+	} = useProviderCliUpdates(userId, localApi);
+
 	const updateState = tracked?.state ?? null;
 	const sprocketLabel = updateState ? updateLabel(updateState) : null;
 
-	// A restart during a sign-in would make startup uninstall that integration.
-	const bundlesInstalling =
-		bundles?.some((bundle) => bundle.state === 'installing' || bundle.state === 'signingIn') ??
-		false;
+	// A restart during a sign-in would make startup uninstall that integration, and one during
+	// a CLI install would stop its installer.
+	const softwareInstalling =
+		(bundles?.some((bundle) => bundle.state === 'installing' || bundle.state === 'signingIn') ??
+			false) ||
+		(clis?.some((cli) => cli.installing) ?? false);
 
-	const outdated =
-		bundles?.filter(
-			(bundle) =>
-				integrationCatalog.some((entry) => entry.id === bundle.id && installsSoftware(entry)) &&
-				// A failed update stays available; a failed Install belongs to its integration.
-				(bundle.updateAvailable || bundle.state === 'installing')
-		) ?? [];
+	const outdated: SoftwareUpdate[] = [
+		...(bundles ?? [])
+			.filter(
+				(bundle) =>
+					integrationCatalog.some((entry) => entry.id === bundle.id && installsSoftware(entry)) &&
+					// A failed update stays available; a failed Install belongs to its integration.
+					(bundle.updateAvailable || bundle.state === 'installing')
+			)
+			.map((bundle) => ({
+				label: `${bundle.name} integration`,
+				installing: bundle.state === 'installing',
+				error: bundle.state === 'failed' ? bundle.error : null,
+				start: async (api: IntegrationUpdatesApi, forUserId: string) =>
+					replace(await api.updateIntegration(forUserId, bundle.id))
+			})),
+		...(clis ?? [])
+			.filter((cli) => cli.updateAvailable || cli.installing)
+			.map((cli) => ({
+				label: cli.name,
+				installing: cli.installing,
+				error: cli.error,
+				start: async (api: IntegrationUpdatesApi, forUserId: string) =>
+					replaceCli(await api.updateProviderCli(forUserId, cli.id))
+			}))
+	];
 
-	const pending = outdated.filter((bundle) => bundle.state !== 'installing');
-	const failed = outdated.find((bundle) => bundle.state === 'failed');
-	const bundleError = failed?.state === 'failed' ? failed.error : null;
+	const pending = outdated.filter((software) => !software.installing);
+	const softwareError = outdated.find((software) => software.error)?.error ?? null;
 
 	const sprocketWorking =
 		updateState?.status === 'downloading' || updateState?.status === 'installing';
 
 	const bundlesLoading = Boolean(localApi && userId && bundles === null);
-	const working = busy || sprocketWorking || bundlesInstalling || bundlesLoading;
+	const working = busy || sprocketWorking || softwareInstalling || bundlesLoading;
 	const restartReady = updateState?.status === 'installed' || updateState?.status === 'downloaded';
-	const restartAwaitsBundles = restartReady && pending.some((bundle) => bundle.state !== 'failed');
-	const restartNow = restartReady && !restartAwaitsBundles;
+	const restartAwaitsSoftware = restartReady && pending.some((software) => !software.error);
+	const restartNow = restartReady && !restartAwaitsSoftware;
 
 	const requestError =
 		failedRequest && failedRequest.status === (updateState?.status ?? null)
@@ -91,20 +128,24 @@ export default function AppUpdate({
 	const continuesAgents =
 		preferences.status === 'success' && preferences.data?.automaticAgentContinuation !== false;
 
-	const bundleLabel = outdated.length ? (bundleError ? 'Retry update' : 'Update available') : null;
+	const softwareLabel = outdated.length
+		? softwareError
+			? 'Retry update'
+			: 'Update available'
+		: null;
 
 	const label =
 		busy && restartNow
 			? 'Restarting Sprocket...'
-			: bundlesInstalling && !sprocketWorking
+			: softwareInstalling && !sprocketWorking
 				? 'Installing update…'
-				: restartAwaitsBundles
-					? bundleLabel
-					: (sprocketLabel ?? bundleLabel);
+				: restartAwaitsSoftware
+					? softwareLabel
+					: (sprocketLabel ?? softwareLabel);
 
 	const title = [
 		sprocketLabel && updateState?.version ? `Sprocket ${updateState.version}` : null,
-		...outdated.map((bundle) => `${bundle.name} integration`)
+		...outdated.map((software) => software.label)
 	]
 		.filter(Boolean)
 		.join(', ');
@@ -213,12 +254,10 @@ export default function AppUpdate({
 		setFailedRequest(null);
 
 		try {
-			const [sprocketResult, ...bundleResults] = await Promise.allSettled([
-				restartAwaitsBundles ? undefined : updateSprocket(startedRevision),
+			const [sprocketResult, ...softwareResults] = await Promise.allSettled([
+				restartAwaitsSoftware ? undefined : updateSprocket(startedRevision),
 				...(!restartNow && userId && localApi
-					? pending.map(async (bundle) =>
-							replace(await localApi.updateIntegration(userId, bundle.id))
-						)
+					? pending.map((software) => software.start(localApi, userId))
 					: [])
 			]);
 
@@ -236,7 +275,7 @@ export default function AppUpdate({
 				}
 			}
 
-			const failure = [sprocketResult, ...bundleResults].find(
+			const failure = [sprocketResult, ...softwareResults].find(
 				(result) => result.status === 'rejected'
 			);
 
@@ -259,7 +298,7 @@ export default function AppUpdate({
 
 	if (!label) return null;
 
-	const error = requestError || updateState?.error || bundleError || loadError;
+	const error = requestError || updateState?.error || softwareError || loadError || cliLoadError;
 
 	return (
 		<div className="mb-1" aria-live="polite">

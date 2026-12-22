@@ -45,14 +45,20 @@ impl ClaudeCodeCli {
     pub(crate) fn new() -> Self {
         Self {
             install: CliInstall::new(Cli {
+                id: "claude-code",
                 name: "Claude Code",
                 command: "claude",
                 // The oldest release with every flag and stream-json field Sprocket's runs use.
                 minimum_version: Version(2, 1, 257),
+                pinned_version: Version::pinned("claude-code"),
                 install_command: INSTALL_COMMAND,
             }),
             logins: Logins::default(),
         }
+    }
+
+    pub(crate) fn install(&self) -> &Arc<CliInstall> {
+        &self.install
     }
 
     pub async fn status(&self) -> ClaudeCodeStatus {

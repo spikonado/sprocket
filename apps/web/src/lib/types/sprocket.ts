@@ -253,6 +253,14 @@ export type IntegrationBundleStatus = Pick<IntegrationPackage, 'id' | 'name' | '
 		version: string | null;
 	};
 
+export type ProviderCliUpdate = {
+	id: string;
+	name: string;
+	installing: boolean;
+	updateAvailable: boolean;
+	error: string | null;
+};
+
 export type ToolPolicy = 'enabled' | 'ask' | 'disabled';
 
 /** Env and header values are write-only, so connectors list their names only. */
@@ -553,6 +561,8 @@ export type LocalApi = {
 	installMuse: (userId: string) => Promise<MuseStatus>;
 	startMuseLogin: (userId: string) => Promise<MuseLoginStart>;
 	cancelMuseLogin: (userId: string, loginId: string) => Promise<void>;
+	fetchProviderCliUpdates: (userId: string) => Promise<ProviderCliUpdate[]>;
+	updateProviderCli: (userId: string, id: string) => Promise<ProviderCliUpdate>;
 	fetchGrokStatus: (userId: string) => Promise<GrokStatus>;
 	startGrokLogin: (userId: string) => Promise<GrokLoginStart>;
 	cancelGrokLogin: (userId: string, loginId: string) => Promise<void>;
