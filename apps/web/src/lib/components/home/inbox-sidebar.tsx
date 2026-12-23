@@ -55,8 +55,6 @@ import LinkedPullRequests from './linked-pull-requests';
 import SidebarTopActions from './sidebar-top-actions';
 import ProjectSelectorMenu from './project-selector-menu';
 
-const sectionOpenKey = (state: CollapsibleInboxState) => `sprocket.inbox.${state}-open`;
-
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Match rootThreadsPage's index order. Search results use relevance instead.
@@ -195,7 +193,6 @@ function useSectionToggle(
 
 		const commit = () => {
 			latest.current.onOpenSectionsChange({ ...latest.current.openSections, [state]: open });
-			writeStorage(sectionOpenKey(state), String(open));
 		};
 
 		const section = list.current?.querySelector<HTMLElement>(`#inbox-${state}`);
@@ -421,6 +418,25 @@ export default function InboxSidebar({
 	// Free space goes below the unsettled threads so collapsed sections sit at the bottom.
 	const spacerIndex = visibleSections[0]?.state === 'unsettled' ? 1 : 0;
 
+	const emptiedKey =
+		resultScope !== null && !search.trim()
+			? sections
+					.filter(
+						(section) =>
+							section.state !== 'unsettled' &&
+							openSections[section.state] &&
+							!visibleSections.includes(section)
+					)
+					.map((section) => section.state)
+					.join()
+			: '';
+
+	useEffect(() => {
+		if (!emptiedKey) return;
+		const closed = Object.fromEntries(emptiedKey.split(',').map((state) => [state, false]));
+		onOpenSectionsChangeRef.current({ ...openSections, ...closed });
+	}, [emptiedKey, openSections, onOpenSectionsChangeRef]);
+
 	const projectFilterLabel =
 		selectedProjects.length === 0
 			? 'All projects'
@@ -436,16 +452,6 @@ export default function InboxSidebar({
 		threadId: menuThread?._id ?? null,
 		enabled: mutationsEnabled
 	});
-
-	useEffect(() => {
-		const saved = (state: CollapsibleInboxState) => readStorage(sectionOpenKey(state)) === 'true';
-
-		onOpenSectionsChangeRef.current({
-			working: saved('working'),
-			snoozed: saved('snoozed'),
-			settled: saved('settled')
-		});
-	}, [onOpenSectionsChangeRef]);
 
 	useEffect(() => {
 		if (!renameThread || !renameInputRef.current) return;
