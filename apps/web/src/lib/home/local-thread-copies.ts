@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Id } from '@convex/_generated/dataModel';
 import type { LocalApi, LocalThreadCopy } from '$lib/types/sprocket';
+import { useLatest } from '$lib/use-latest';
 
 type Listing = { userId: string; threads: LocalThreadCopy[] };
 
@@ -15,6 +16,7 @@ export function useLocalThreadCopies(
 	const started = useRef(0);
 	// Listings started before the shown one, or before a delete, may be stale.
 	const shownThrough = useRef(0);
+	const signedInUserId = useLatest(userId);
 
 	const show = useCallback((next: Listing) => {
 		newest.current = next;
@@ -50,6 +52,8 @@ export function useLocalThreadCopies(
 			if (!api || !userId) throw new Error('This machine is not connected.');
 			await api.deleteLocalThreadCopy({ userId, threadId });
 
+			if (signedInUserId.current !== userId) return;
+
 			shownThrough.current = started.current;
 			const current = newest.current;
 
@@ -59,7 +63,7 @@ export function useLocalThreadCopies(
 
 			void refresh();
 		},
-		[api, userId, refresh, show]
+		[api, userId, refresh, show, signedInUserId]
 	);
 
 	const threads = listing?.userId === userId ? listing.threads : [];
