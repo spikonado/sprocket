@@ -1,6 +1,6 @@
 {
 	"name": "usesprocket",
-	"version": "0.6.3",
+	"version": "0.6.4",
 	"description": "The best AI agent for hardware and software",
 	"license": "AGPL-3.0-only",
 	"type": "module",
