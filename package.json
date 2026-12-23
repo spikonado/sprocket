@@ -1,7 +1,7 @@
 {
 	"name": "@sprocket/monorepo",
 	"private": true,
-	"license": "FSL-1.1-ALv2",
+	"license": "AGPL-3.0-only",
 	"scripts": {
 		"dev": "bun scripts/run-dev.mjs --env-file=apps/web/.env.local --data-dir=.sprocket-dev",
 		"dev:prod": "bun scripts/run-dev.mjs --env-file=apps/web/.env.prod",

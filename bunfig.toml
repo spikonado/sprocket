@@ -4,6 +4,7 @@ singleQuote = true
 trailingComma = "none"
 printWidth = 100
 sortTailwindcss = true
+ignorePatterns = ["LICENSE.md"]
 
 [install]
 minimumReleaseAge = "7d"
