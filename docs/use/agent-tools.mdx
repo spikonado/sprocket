@@ -21,9 +21,23 @@ Sprocket can click through websites, fill forms, take screenshots, and test your
 
 Sprocket can use your signed-in browser for sites that need your existing login. It can also operate native desktop apps by clicking controls, typing, and inspecting the screen.
 
+<Frame caption="Open a Browser tab beside the thread to watch the agent's browser.">
+	<img
+		src="/images/agent-browser.webp"
+		alt="A thread where the agent checked a website's download links, with its live browser open in a panel on the right."
+	/>
+</Frame>
+
 ## Questions and approvals
 
 When the agent needs a decision, it asks in the composer. Pick an option, write your own answer, or let it decide. Questions can expire if the agent sets a timeout.
+
+<Frame>
+	<img
+		src="/images/agent-question.webp"
+		alt="The agent asking where to mount a camera on a robot, with three positions, a Let me (the agent) decide option, and a field for a custom answer."
+	/>
+</Frame>
 
 [Purchases](/use/purchases) need your approval at checkout. Runs started with `sprocket run` can't ask questions or start purchases.
 
@@ -32,6 +46,13 @@ When the agent needs a decision, it asks in the composer. Pick an option, write 
 Sprocket can split independent tasks across subagents, such as researching parts while another agent reviews the design. Each subagent appears under its parent in the sidebar and works on the same computer with your enabled providers.
 
 Subagents receive their assigned task and project instructions, not the parent's full conversation. Stopping one also stops its own subagents. Subagents can't start purchases.
+
+<Frame caption="Click the subagent count on a thread to show or hide its subagents.">
+	<img
+		src="/images/subagents.webp"
+		alt="A thread that checked a robot's wiring and parts list, with its two subagents listed under it in the sidebar."
+	/>
+</Frame>
 
 ## Other threads and pull requests
 

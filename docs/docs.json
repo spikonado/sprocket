@@ -43,7 +43,6 @@
 			{
 				"header": "Source",
 				"items": [
-					{ "label": "GitHub", "href": "https://github.com/spikonado/sprocket" },
 					{ "label": "Releases", "href": "https://github.com/spikonado/sprocket/releases" },
 					{ "label": "Issues", "href": "https://github.com/spikonado/sprocket/issues" }
 				]
