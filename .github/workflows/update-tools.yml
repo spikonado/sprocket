@@ -16,12 +16,15 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-nix-shell
 
       - name: Pin the latest releases
         id: pin
@@ -52,6 +55,9 @@ jobs:
             if [[ -n "$(git status --porcelain -- "tools/$tool/releases.json")" ]]; then
               changes+=("${labels[$tool]} to $(jq -r .version "tools/$tool/releases.json")")
               paths+=("tools/$tool/releases.json")
+              if [[ "$tool" == bun ]]; then
+                paths+=(package.json)
+              fi
               if [[ "$tool" == agent-browser ]]; then
                 note=$'\n\nCheck the dashboard adapters in `crates/sprocket-server/src/routes/browser.rs` against the new agent-browser release before merging: dashboard loading, dynamic chunks, session creation, and live input.'
               fi

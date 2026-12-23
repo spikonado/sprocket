@@ -16,13 +16,16 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     env:
       BRANCH_NAME: bot/update-integrations
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-nix-shell
 
       - name: Pin the latest releases
         id: pin

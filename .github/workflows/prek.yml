@@ -17,15 +17,14 @@ concurrency:
 jobs:
   run_prek:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     steps:
       - uses: actions/checkout@v7.0.1
 
       - uses: ./.github/actions/setup-nix-shell
 
-      - name: Install dependencies
-        shell: 'nix develop ./sprocket-shell -c bash -e {0}'
-        run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
 
-      - name: Run prek
-        shell: 'nix develop ./sprocket-shell -c bash -e {0}'
-        run: prek run -a
+      - run: prek run -a

@@ -1,7 +1,8 @@
-// Pins the latest Bun release (or the version passed as the first argument) in releases.json.
+// Pins the latest Bun release (or the version passed as the first argument) in releases.json,
+// and in package.json's packageManager, which setup-bun and Vercel read.
 // Bun is downloaded from its per-platform npm packages, whose tarballs the host can unpack with tar.
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,9 @@ const PACKAGES = {
 	'win32-x64': 'bun-windows-x64-baseline'
 };
 
-const releasesPath = join(dirname(fileURLToPath(import.meta.url)), 'releases.json');
+const toolDir = dirname(fileURLToPath(import.meta.url));
+const releasesPath = join(toolDir, 'releases.json');
+const packageJsonPath = join(toolDir, '../../package.json');
 
 async function fetchOk(url) {
 	const response = await fetch(url);
@@ -55,5 +58,18 @@ for (const [platform, name] of Object.entries(PACKAGES)) {
 }
 
 await writeFile(releasesPath, `${JSON.stringify({ version, platforms }, null, '\t')}\n`);
+
+const packageManager = `"packageManager": "bun@${version}"`;
+
+const packageJson = (await readFile(packageJsonPath, 'utf8')).replace(
+	/"packageManager": "bun@[^"]*"/,
+	packageManager
+);
+
+if (!packageJson.includes(packageManager)) {
+	throw new Error(`${packageJsonPath} has no "packageManager": "bun@..." field to pin`);
+}
+
+await writeFile(packageJsonPath, packageJson);
 
 console.log(`Pinned Bun ${version}.`);

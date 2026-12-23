@@ -1,16 +1,20 @@
 name: Setup Nix shell
 description: >-
-  Installs Nix and realises the sprocket-shell dev shell profile so later steps
-  can run `nix develop ./sprocket-shell`.
+  Installs Nix, realises a dev shell profile, and puts a `devshell` command on
+  PATH, so later steps can set `shell: devshell {0}` to run inside it.
 
 inputs:
   dev-shell:
     description: >-
       Flake installable to realise into the profile, for example ".#convex".
-      Defaults to the flake's default dev shell. Later steps keep referring to
-      the profile by name, so they do not need to repeat this.
+      Defaults to the flake's default dev shell.
     required: false
     default: ''
+
+outputs:
+  profile:
+    description: Path of the realised dev shell profile, for tools that take a command format.
+    value: ${{ steps.build.outputs.profile }}
 
 runs:
   using: composite
@@ -18,5 +22,16 @@ runs:
     - uses: nixbuild/nix-quick-install-action@v36
 
     - name: Build shell environment
+      id: build
       shell: bash
-      run: nix develop ${{ inputs.dev-shell }} --profile sprocket-shell -c true
+      env:
+        DEV_SHELL: ${{ inputs.dev-shell }}
+      # The profile lives outside the checkout so it never shows up in git status.
+      run: |
+        profile="$RUNNER_TEMP/sprocket-shell"
+        nix develop $DEV_SHELL --profile "$profile" -c true
+        mkdir -p "$RUNNER_TEMP/bin"
+        printf '#!/bin/sh\nexec nix develop "%s" -c bash -e "$@"\n' "$profile" >"$RUNNER_TEMP/bin/devshell"
+        chmod +x "$RUNNER_TEMP/bin/devshell"
+        echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+        echo "profile=$profile" >>"$GITHUB_OUTPUT"
