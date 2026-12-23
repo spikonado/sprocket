@@ -14,14 +14,48 @@
 		"href": "https://usesprocket.dev"
 	},
 	"favicon": "/favicon.svg",
+	"fonts": { "family": "Geist" },
+	"styling": { "codeblocks": "dark" },
 	"contextual": {
 		"options": ["copy", "view", "chatgpt", "claude"]
 	},
 	"navbar": {
-		"links": [{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" }],
-		"primary": { "type": "github", "href": "https://github.com/spikonado/sprocket" }
+		"links": [
+			{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" },
+			{ "label": "GitHub", "href": "https://github.com/spikonado/sprocket" }
+		],
+		"primary": {
+			"type": "button",
+			"label": "Download",
+			"href": "https://usesprocket.dev/#download"
+		}
 	},
 	"footer": {
+		"links": [
+			{
+				"header": "Sprocket",
+				"items": [
+					{ "label": "Website", "href": "https://usesprocket.dev" },
+					{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" },
+					{ "label": "Download", "href": "https://usesprocket.dev/#download" }
+				]
+			},
+			{
+				"header": "Source",
+				"items": [
+					{ "label": "Releases", "href": "https://github.com/spikonado/sprocket/releases" },
+					{ "label": "Issues", "href": "https://github.com/spikonado/sprocket/issues" }
+				]
+			},
+			{
+				"header": "Company",
+				"items": [
+					{ "label": "Contact", "href": "mailto:aarav@usesprocket.dev" },
+					{ "label": "Terms of service", "href": "https://usesprocket.dev/terms" },
+					{ "label": "Privacy policy", "href": "https://usesprocket.dev/privacy" }
+				]
+			}
+		],
 		"socials": {
 			"github": "https://github.com/spikonado",
 			"x": "https://x.com/spikonado",
@@ -76,6 +110,21 @@
 		]
 	},
 	"x-margin": {
+		"tokens": {
+			"background": { "light": "#F0F4EB", "dark": "#0D1420" },
+			"foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
+			"card": { "light": "#FAFCF8", "dark": "#131C2A" },
+			"card-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
+			"popover": { "light": "#FAFCF8", "dark": "#131C2A" },
+			"popover-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
+			"muted": { "light": "#E3E9DE", "dark": "#1A2534" },
+			"muted-foreground": { "light": "#555D68", "dark": "#9AA7B4" },
+			"secondary": { "light": "#E6ECE1", "dark": "#182231" },
+			"secondary-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
+			"accent": { "light": "#DDE8E6", "dark": "#1D2A3B" },
+			"accent-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
+			"border": { "light": "#D3D8CE", "dark": "#273447" }
+		},
 		"search": { "mode": "static" }
 	}
 }

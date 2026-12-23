@@ -186,14 +186,16 @@ impl Drop for Session {
     }
 }
 
-/// The sign-in link, which Claude Code prints as an OSC 8 hyperlink.
+/// The sign-in link from the visible text, once a space after it shows it arrived whole. Claude
+/// Code only wraps it in an OSC 8 hyperlink when it detects a terminal that supports them, which
+/// Windows pseudoconsoles don't.
 fn authorize_url(raw: &str) -> Option<String> {
-    raw.split("\x1b]8;").skip(1).find_map(|link| {
-        let (_params, rest) = link.split_once(';')?;
-        let end = rest.find(['\x07', '\x1b'])?;
-        let url = &rest[..end];
-        url.contains("oauth/authorize").then(|| url.to_string())
-    })
+    let text = screen_text(raw);
+    let mut words = text.split(' ');
+    words.next_back();
+    words
+        .find(|word| word.starts_with("https://") && word.contains("/oauth/authorize"))
+        .map(str::to_string)
 }
 
 /// The visible text with whitespace collapsed. Cursor moves read as spaces, since Claude Code
