@@ -10,7 +10,7 @@ import { faqSchema, ORGANIZATION_NAME, SITE_URL } from '@/lib/seo';
 export const prerender = false;
 
 const description =
-	'Sprocket is free and open source. Bring your own AI subscription or API key, get monthly AI usage with Go, or buy one-time credit packs.';
+	'Compare Sprocket Free and Go. Bring your own AI subscription or API key, get monthly AI usage with Go, or buy one-time credit packs.';
 
 const catalog = await fetchPricingCatalog().catch(() => null);
 
@@ -49,7 +49,7 @@ const productLd = {
 				Pricing
 			</h1>
 			<p class="mx-auto mt-4 mb-6 max-w-xl text-center text-lg text-balance text-muted-foreground">
-				Sprocket is free and open source. Paid plans include a monthly AI allowance and some extra features.
+				Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.
 			</p>
 			<PricingPlans client:load {catalog} />
 

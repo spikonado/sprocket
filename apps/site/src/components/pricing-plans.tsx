@@ -512,7 +512,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 									strokeWidth="2"
 									className={cn(
 										'absolute top-0 right-0 w-1/3',
-										card.isFree ? 'text-foreground/20' : 'text-accent-strong/55'
+										card.isFree ? 'text-foreground/20 max-lg:hidden' : 'text-accent-strong/55'
 									)}
 								>
 									<path d="M160 24h-46L84 54H46M160 36h-40L90 66H72M126 0l-12 12H80L60 32H26" />
