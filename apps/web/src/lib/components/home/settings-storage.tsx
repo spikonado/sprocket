@@ -45,69 +45,43 @@ function RetentionSetting({
 }) {
 	const id = useId();
 	const [draft, setDraft] = useState<RetentionDraft | null>(null);
-	const latestDraft = useRef<RetentionDraft | null>(null);
-	// Mutations from one client apply in order, so the last requested save is what the server will end with.
+	// Mutations from one client apply in order, so only the last requested save's outcome matters.
 	const lastSave = useRef(0);
-	const pending = useRef<{ count: number; target: string } | null>(null);
-	const [savingCount, setSavingCount] = useState(0);
+	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const current = draft ?? retentionDraft(saved);
 	const parsed = parseRetentionDraft(current, max);
 	const error = 'error' in parsed ? parsed.error : saveError;
 	const errorId = error ? `${id}-error` : undefined;
 
-	function isLatest(save: number, target: string) {
-		if (save !== lastSave.current) return false;
-		const latest = latestDraft.current && parseRetentionDraft(latestDraft.current, max);
-
-		return !!latest && 'period' in latest && formatRetention(latest.period) === target;
-	}
-
 	function change(next: RetentionDraft) {
-		latestDraft.current = next;
 		setDraft(next);
 		setSaveError(null);
 	}
 
-	function settle(save: number, target: string) {
-		if (!isLatest(save, target)) return;
-		latestDraft.current = null;
-		setDraft(null);
-		setSaveError(null);
-	}
-
-	async function commit(next: RetentionDraft) {
+	async function commit(next: RetentionDraft | null) {
+		if (!next) return;
 		const result = parseRetentionDraft(next, max);
 
 		if ('error' in result) return;
 
-		const target = formatRetention(result.period);
-		const pendingTarget = pending.current?.target;
-
-		// The pending save settles this draft, or shows its error.
-		if (target === pendingTarget) return;
-
-		if (pendingTarget === undefined && target === formatRetention(saved)) {
-			return settle(lastSave.current, target);
-		}
-
 		const thisSave = ++lastSave.current;
-		pending.current = { count: (pending.current?.count ?? 0) + 1, target };
-		setSavingCount((count) => count + 1);
+		setSaving(true);
 
 		try {
 			await save({ retention: result.period });
-			settle(thisSave, target);
+
+			// Edits made while saving stay.
+			if (thisSave === lastSave.current) setDraft((latest) => (latest === next ? null : latest));
 		} catch (caught) {
-			if (isLatest(thisSave, target)) {
+			if (thisSave === lastSave.current) {
 				setSaveError(
 					(caught instanceof Error && convexClientErrorMessage(caught)) ||
 						"Couldn't save this setting. Try again."
 				);
 			}
 		} finally {
-			if (pending.current && --pending.current.count === 0) pending.current = null;
-			setSavingCount((count) => count - 1);
+			if (thisSave === lastSave.current) setSaving(false);
 		}
 	}
 
@@ -125,12 +99,12 @@ function RetentionSetting({
 				className="flex items-center gap-2"
 				onSubmit={(event) => {
 					event.preventDefault();
-					void commit(current);
+					void commit(draft);
 				}}
 				// Saving only when focus leaves both fields keeps a count from saving with the old unit.
 				onBlur={(event) => {
 					if (event.currentTarget.contains(event.relatedTarget)) return;
-					void commit(current);
+					void commit(draft);
 				}}
 			>
 				{current.unit !== 'forever' && (
@@ -171,7 +145,7 @@ function RetentionSetting({
 						</option>
 					))}
 				</select>
-				{savingCount > 0 && <span className="text-muted-foreground text-[13px]">Saving…</span>}
+				{saving && <span className="text-muted-foreground text-[13px]">Saving…</span>}
 			</form>
 			{error && (
 				<p id={errorId} role="alert" className="text-destructive text-[13px]">
