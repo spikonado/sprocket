@@ -1,5 +1,9 @@
 import * as z from 'zod/mini';
-import { parseSprocketDesktopAssets, type SprocketRelease } from './sprocket-releases';
+import {
+	parseSprocketDesktopAssets,
+	SPROCKET_GITHUB_API_URL,
+	type SprocketRelease
+} from './sprocket-releases';
 
 const gitHubReleaseSchema = z.object({
 	tag_name: z.string(),
@@ -9,7 +13,7 @@ const gitHubReleaseSchema = z.object({
 
 // Throws so a failed fetch fails the build and keeps the last deployment, whose download links work.
 export async function fetchLatestSprocketRelease(): Promise<SprocketRelease> {
-	const response = await fetch('https://api.github.com/repos/spikonado/sprocket/releases/latest', {
+	const response = await fetch(`${SPROCKET_GITHUB_API_URL}/releases/latest`, {
 		headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'usesprocket.dev' }
 	});
 
