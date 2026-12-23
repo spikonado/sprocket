@@ -14,7 +14,7 @@ use super::{
 use crate::provider::provider_failures;
 use crate::provider::test_support::coded_convex_error;
 use crate::provider_error::{ClassifiedProviderError, ProviderErrorKind, classify_error};
-use crate::types::ChatGptConnectionUnavailable;
+use crate::types::{ChatGptConnectionUnavailable, CliUnavailable};
 use crate::types::{CompletionProvider, UsagePricing};
 use crate::usage::UsageSource;
 
@@ -216,6 +216,13 @@ fn model_failures_are_reported_only_when_sprocket_is_at_fault() {
         ProviderError::from_provider_body(
             r#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#,
         ),
+        ProviderError::from_provider_body(
+            crate::cli_session::error_event(
+                crate::claude_code::OUTDATED_CODE,
+                "Claude Code 2.1.274 does not support this model; version 2.1.280 or newer is required.",
+            )
+            .to_string(),
+        ),
     ] {
         assert!(!reportable_model_failure(error));
     }
@@ -282,6 +289,13 @@ fn run_failures_split_sprocket_faults_from_user_states() {
             CompletionProvider::Chatgpt,
             anyhow!(ChatGptConnectionUnavailable(
                 "ChatGPT is not connected. Connect in Settings.".to_string()
+            )),
+        ),
+        (
+            CompletionProvider::Claude,
+            anyhow!(CliUnavailable(
+                "Claude Code isn't installed on this computer. Install it in Settings > Providers."
+                    .to_string()
             )),
         ),
     ])));

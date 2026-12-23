@@ -7,6 +7,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use futures::future::join_all;
 use serde::Serialize;
+use sprocket_agent::CliUnavailable;
 use tokio::process::Command;
 
 use crate::Host;
@@ -182,17 +183,16 @@ impl CliInstall {
             minimum_version,
             ..
         } = &self.cli;
-        match self.detect().await {
-            Detected::Usable(path, _) => Ok(path),
-            Detected::Outdated(version) => bail!(
+        let message = match self.detect().await {
+            Detected::Usable(path, _) => return Ok(path),
+            Detected::Outdated(version) => format!(
                 "{name} {version} is older than {minimum_version}, which Sprocket needs. Update it in Settings > Providers."
             ),
-            Detected::Missing => {
-                bail!(
-                    "{name} isn't installed on this computer. Install it in Settings > Providers."
-                )
-            }
-        }
+            Detected::Missing => format!(
+                "{name} isn't installed on this computer. Install it in Settings > Providers."
+            ),
+        };
+        Err(CliUnavailable(message).into())
     }
 
     async fn detect(&self) -> Detected {
