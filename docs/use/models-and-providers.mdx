@@ -70,16 +70,6 @@ Azure serves OpenAI and Claude models from your Microsoft Foundry resource and b
 
 By default, Sprocket calls each model through a deployment with the name Foundry suggests when you deploy it. That name is the model's Azure ID, which can differ from the model ID Sprocket shows. If you named a deployment differently, add it under **Deployment names**. A model without a deployment fails on Azure and falls back to your next provider.
 
-### Neon AI Gateway
-
-Neon AI Gateway serves OpenAI and Claude models from your Neon branch and bills your Neon AI Gateway credits. To connect it:
-
-1. Create a Neon project in a region that has AI Gateway, and buy AI Gateway credits.
-2. In the Neon Console, click **Connect** and open the **AI Gateway** tab. Or run `neon env pull --service ai-gateway`.
-3. Paste `NEON_AI_GATEWAY_BASE_URL` and `NEON_AI_GATEWAY_TOKEN` into the Neon AI Gateway card.
-
-Sprocket calls OpenAI models through Neon's Responses endpoint and Claude models through its Anthropic Messages endpoint. It doesn't call Neon's other models yet.
-
 ### Provider order and fallback
 
 In **Settings → Providers**, drag providers into the order you want and turn each on or off. At least one provider must stay on.
