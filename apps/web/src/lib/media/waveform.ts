@@ -5,7 +5,7 @@ const DECODE_SAMPLE_RATE = 8000;
 export const MAX_WAVEFORM_SECONDS = 20 * 60;
 
 /** The loudness of `count` equal slices, scaled so the loudest is 1. */
-export function loudnessBars(samples: Float32Array, count: number) {
+function loudnessBars(samples: Float32Array, count: number) {
 	const bars = Array.from({ length: count }, (_, bar) => {
 		const start = Math.floor((bar * samples.length) / count);
 		const end = Math.floor(((bar + 1) * samples.length) / count);

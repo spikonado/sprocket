@@ -7,6 +7,8 @@ export type MarkdownImageScope = {
 	documentPath?: string;
 };
 
+type LocalFileRoute = 'image' | 'media' | 'model';
+
 export function decodeImagePath(source: string) {
 	const path = source.split(/[?#]/, 1)[0];
 
@@ -19,7 +21,7 @@ export function decodeImagePath(source: string) {
 
 /** Remote sources pass through. Local paths load from the local server, reloading when `version` changes. */
 export function localFileUrl(
-	route: 'image' | 'media' | 'model',
+	route: LocalFileRoute,
 	source: string,
 	scope?: MarkdownImageScope,
 	version?: string
@@ -56,7 +58,7 @@ export function localFileUrl(
 }
 
 export function workspaceFileUrl(
-	route: 'image' | 'media' | 'model',
+	route: LocalFileRoute,
 	{ workspacePath, path }: WorkspaceFileTarget,
 	version?: string
 ) {
