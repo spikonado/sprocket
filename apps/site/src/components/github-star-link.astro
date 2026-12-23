@@ -1,0 +1,48 @@
+---
+import github from '@/assets/github_logo.svg';
+import { sprocketStarCount } from '@/lib/github-stars';
+import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
+import { cn } from '@/utils';
+
+interface Props {
+	class?: string;
+	showLabel?: boolean;
+}
+
+const { class: className, showLabel = false } = Astro.props;
+const stars = await sprocketStarCount;
+---
+
+<a
+	href={SPROCKET_GITHUB_URL}
+	target="_blank"
+	rel="noopener noreferrer"
+	class={cn(
+		'group/star inline-flex h-10 items-stretch rounded-full border border-foreground/15 bg-surface text-sm font-medium transition-colors hover:border-foreground/30',
+		className
+	)}
+>
+	<span class={cn('flex items-center justify-center gap-2 pr-2.5 pl-3', showLabel && 'flex-1', !stars && 'px-4')}>
+		<img src={github.src} alt="" class="size-5" />
+		<span class={cn(!showLabel && stars && 'sr-only')}>Star on GitHub</span>
+	</span>
+	{
+		stars && (
+			<span class="flex items-center gap-1.5 border-l border-foreground/15 pr-3.5 pl-2.5 tabular-nums">
+				<svg
+					viewBox="0 0 24 24"
+					stroke-width="2"
+					stroke-linejoin="round"
+					aria-hidden="true"
+					class="size-4 fill-transparent stroke-muted-foreground transition duration-300 ease-out group-hover/star:scale-115 group-hover/star:rotate-72 group-hover/star:fill-amber-400 group-hover/star:stroke-amber-500 group-focus-visible/star:fill-amber-400 group-focus-visible/star:stroke-amber-500 motion-reduce:transform-none motion-reduce:transition-none"
+				>
+					<path d="m12 2.5 2.94 5.95 6.57.96-4.75 4.63 1.12 6.54L12 17.49l-5.88 3.09 1.12-6.54-4.75-4.63 6.57-.96Z" />
+				</svg>
+				<span>
+					{stars}
+					<span class="sr-only">stars</span>
+				</span>
+			</span>
+		)
+	}
+</a>

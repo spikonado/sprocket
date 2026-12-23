@@ -1,7 +1,6 @@
 ---
-import github from '@/assets/github_logo.svg';
 import SprocketLockup from '@/assets/sprocket-lockup.svg';
-import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
+import GitHubStarLink from '@/components/github-star-link.astro';
 import { marketingButtonPrimaryClass } from '@/styles/marketing';
 import { cn } from '@/utils';
 
@@ -37,7 +36,7 @@ const iconProps = {
 		</a>
 
 		<nav
-			class="hidden items-center gap-8 min-[880px]:flex"
+			class="hidden items-center gap-5 whitespace-nowrap min-[880px]:flex lg:gap-8"
 			aria-label="Primary"
 		>
 			{
@@ -53,15 +52,7 @@ const iconProps = {
 		</nav>
 
 		<div class="flex shrink-0 items-center gap-2 sm:gap-3">
-			<a
-				href={SPROCKET_GITHUB_URL}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="mr-3 hidden items-center gap-2 text-[15px] font-medium hover:text-accent-strong min-[880px]:inline-flex"
-			>
-				<img src={github.src} alt="" class="size-5" />
-				<span>GitHub</span>
-			</a>
+			<GitHubStarLink class="hidden min-[880px]:inline-flex" />
 			<a
 				href="/#download"
 				class={cn(marketingButtonPrimaryClass, 'gap-2 px-4 max-[380px]:hidden')}
@@ -105,15 +96,7 @@ const iconProps = {
 			}
 
 			<div class="mt-3 flex flex-col gap-3 border-t border-border/50 pt-4">
-				<a
-					href={SPROCKET_GITHUB_URL}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="inline-flex items-center justify-center gap-2 rounded-xl border bg-surface px-4 py-3 font-medium transition-colors hover:bg-accent-soft"
-				>
-					<img src={github.src} alt="" class="h-5 w-5" />
-					<span>GitHub</span>
-				</a>
+				<GitHubStarLink showLabel class="h-12 w-full text-base" />
 				<a href="/#download" class={cn(marketingButtonPrimaryClass, 'w-full py-3 text-base')}>
 					Download
 				</a>
