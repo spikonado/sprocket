@@ -10,22 +10,18 @@ use crate::types::CompletionProvider;
 
 const OMITTED_IMAGE: &str = "[Image omitted to stay under the provider's image limit.]";
 
-/// Providers reject a whole request past these image counts, and every later request in the
-/// thread carries the same history.
-fn max_request_images(provider: CompletionProvider, vendor: &str) -> Option<usize> {
-    match (provider, vendor) {
-        (CompletionProvider::Azure, "openai") | (CompletionProvider::Muse, _) => Some(50),
-        (_, "anthropic") => Some(100),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct ImageLimit(Option<usize>);
 
 impl ImageLimit {
+    /// Providers reject a whole request past these image counts, and every later request in the
+    /// thread carries the same history.
     pub(crate) fn new(provider: CompletionProvider, vendor: &str) -> Self {
-        Self(max_request_images(provider, vendor))
+        Self(match (provider, vendor) {
+            (CompletionProvider::Azure, "openai") | (CompletionProvider::Muse, _) => Some(50),
+            (_, "anthropic") => Some(100),
+            _ => None,
+        })
     }
 }
 
@@ -33,10 +29,9 @@ impl ImageLimit {
 /// it the provider's prompt cache, stays put until the next step.
 fn capped_history(history: &[Arc<Message>], prompt: &Message, max: usize) -> Option<Vec<Message>> {
     let history_images: usize = history.iter().map(|message| message.images().count()).sum();
-    let excess = (history_images + prompt.images().count()).checked_sub(max)?;
-    if excess == 0 {
-        return None;
-    }
+    let excess = (history_images + prompt.images().count())
+        .checked_sub(max)
+        .filter(|&excess| excess > 0)?;
     let step = (max / 2).max(1);
     let mut to_omit = excess
         .div_ceil(step)
