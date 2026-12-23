@@ -1,4 +1,6 @@
+use rig::catalog::Catalog;
 use rig::completion::CompletionRequest;
+use rig::providers::registry::ProviderId;
 use rig::wire::{Body, Encoded, Mode, Wire};
 use serde_json::Value;
 

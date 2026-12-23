@@ -231,7 +231,8 @@ const noProvidersConfigured = {
 	google: false,
 	xai: false,
 	vertex: false,
-	azure: false
+	azure: false,
+	neon: false
 };
 
 function createConvexFixtures(): ConvexTestClient {

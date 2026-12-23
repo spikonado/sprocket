@@ -24,6 +24,7 @@ struct Api {
     #[serde(rename = "google-vertex")]
     google_vertex: Option<Provider>,
     morph: Option<Provider>,
+    neon: Option<Provider>,
     opencode: Option<Provider>,
     #[serde(rename = "opencode-go")]
     opencode_go: Option<Provider>,
@@ -108,6 +109,7 @@ fn index(api: Api) -> Index {
         ("google", api.google),
         ("google-vertex", api.google_vertex),
         ("morph", api.morph),
+        ("neon", api.neon),
         ("opencode", api.opencode),
         ("opencode-go", api.opencode_go),
         ("openrouter", api.openrouter),

@@ -9,23 +9,9 @@ import ProviderLogo from '$lib/components/provider-logo';
 import { completionProviderLabels } from '$lib/chat/providers';
 import { convexClientErrorMessage } from '$lib/convex-error';
 
-export type ApiKeyProvider = FunctionArgs<typeof api.providerCredentials.saveApiKey>['provider'];
-
-/** Sorted by label so an added or renamed provider lands in place without hand-ordering. */
-export const apiKeyProviders: readonly ApiKeyProvider[] = (
-	[
-		'anthropic',
-		'google',
-		'morph',
-		'openai',
-		'opencode',
-		'opencode-go',
-		'openrouter',
-		'vercel',
-		'vertex',
-		'xai'
-	] satisfies ApiKeyProvider[]
-).toSorted((a, b) => completionProviderLabels[a].localeCompare(completionProviderLabels[b]));
+/** Neon also needs its branch's gateway URL. */
+export type ApiKeyProvider =
+	FunctionArgs<typeof api.providerCredentials.saveApiKey>['provider'] | 'neon';
 
 type ProviderConfiguration = FunctionReturnType<typeof api.providerCredentials.getMyConfiguration>;
 
@@ -45,11 +31,14 @@ const keyPlaceholders: Record<ApiKeyProvider, string> = {
 	morph: 'sk-…',
 	google: 'AIza…',
 	xai: 'xai-…',
-	vertex: '{"type": "service_account", …}'
+	vertex: '{"type": "service_account", …}',
+	neon: 'nt_live_…'
 };
 
 function credentialNoun(provider: ApiKeyProvider) {
-	return provider === 'vertex' ? 'service account key' : 'API key';
+	if (provider === 'vertex') return 'service account key';
+
+	return provider === 'neon' ? 'token' : 'API key';
 }
 
 const caughtError = z.instanceof(Error).catch(new Error());
@@ -66,7 +55,9 @@ export default function ApiKeyCard({
 	onConfiguredChange: (configured: boolean) => void;
 }) {
 	const saveApiKey = useAction(api.providerCredentials.saveApiKey);
+	const saveNeon = useAction(api.providerCredentials.saveNeon);
 	const removeApiKey = useAction(api.providerCredentials.removeApiKey);
+	const [baseUrl, setBaseUrl] = useState('');
 	const [apiKey, setApiKey] = useState('');
 	const [showKey, setShowKey] = useState(false);
 	const [pending, setPending] = useState(false);
@@ -75,17 +66,20 @@ export default function ApiKeyCard({
 	const [saved, setSaved] = useState(false);
 	const title = completionProviderLabels[provider];
 	const noun = credentialNoun(provider);
+	const incomplete = !apiKey.trim() || (provider === 'neon' && !baseUrl.trim());
 
 	async function saveKey(event: FormEvent) {
 		event.preventDefault();
 
-		if (!apiKey.trim() || pending) return;
+		if (incomplete || pending) return;
 		setPending(true);
 		setError(null);
 		setSaved(false);
 
 		try {
-			await saveApiKey({ provider, apiKey });
+			await (provider === 'neon'
+				? saveNeon({ baseUrl, apiKey })
+				: saveApiKey({ provider, apiKey }));
 			setApiKey('');
 			setShowKey(false);
 			setSaved(true);
@@ -131,6 +125,21 @@ export default function ApiKeyCard({
 			</div>
 
 			<form className="mt-5 space-y-3" onSubmit={(event) => void saveKey(event)}>
+				{provider === 'neon' && (
+					<label className="block space-y-1.5">
+						<span className="text-muted-foreground text-[12px]">Base URL</span>
+						<input
+							value={baseUrl}
+							onChange={(event) => setBaseUrl(event.currentTarget.value)}
+							autoComplete="off"
+							spellCheck={false}
+							placeholder="https://br-…-api.ai.c-2.us-east-2.aws.neon.tech"
+							disabled={pending || loading}
+							className="border-border bg-hover-fill text-foreground placeholder:text-muted-foreground focus:border-ring h-10 w-full rounded-lg border px-3 font-mono text-[13px] outline-none disabled:opacity-50"
+						/>
+					</label>
+				)}
+
 				<label className="block space-y-1.5">
 					<span className="text-muted-foreground text-[12px]">
 						{noun.charAt(0).toUpperCase() + noun.slice(1)}
@@ -165,8 +174,15 @@ export default function ApiKeyCard({
 					</p>
 				)}
 
+				{provider === 'neon' && (
+					<p className="text-muted-foreground text-[12px] leading-5">
+						Paste NEON_AI_GATEWAY_BASE_URL and NEON_AI_GATEWAY_TOKEN from the AI Gateway tab of your
+						project’s Connect dialog. Sprocket calls OpenAI, Grok, and Claude models through it.
+					</p>
+				)}
+
 				<div className="flex flex-wrap items-center gap-3">
-					<Button type="submit" disabled={pending || loading || !apiKey.trim()}>
+					<Button type="submit" disabled={pending || loading || incomplete}>
 						{pending ? 'Saving…' : configured ? 'Replace key' : `Connect ${noun}`}
 					</Button>
 					{configured && !confirmRemove ? (

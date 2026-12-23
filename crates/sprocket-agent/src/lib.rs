@@ -14,6 +14,7 @@ mod hooks;
 mod image_limit;
 mod models_dev;
 pub mod muse;
+mod neon;
 mod openai;
 mod output;
 mod provider;

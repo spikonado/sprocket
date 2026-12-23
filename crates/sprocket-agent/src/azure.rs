@@ -1,14 +1,13 @@
 use anyhow::anyhow;
-use rig::catalog::{Catalog, ModelFacts};
 use rig::operation::Completion;
 use rig::providers::anthropic::{AnthropicConfig, Messages};
 use rig::providers::openai::OpenAIConfig;
 use rig::providers::openai::responses_api::wire::Responses;
 use rig::providers::openai::wire::Auth;
-use rig::providers::registry::ProviderId;
 use rig::{DynModel, Model};
 
 use crate::anthropic;
+use crate::catalog::facts_under_id;
 use crate::openai::stateless;
 use crate::types::AzureCredential;
 
@@ -53,7 +52,7 @@ fn responses_wire(
         responses_config(credential).with_instructions(instructions),
         deployment,
     );
-    match deployment_facts("openai", model, deployment) {
+    match facts_under_id("openai", model, deployment) {
         Some(facts) => wire.with_facts(facts),
         None => wire,
     }
@@ -62,19 +61,10 @@ fn responses_wire(
 fn messages_wire(credential: &AzureCredential, model: &str, default_deployment: &str) -> Messages {
     let deployment = deployment_name(credential, model, default_deployment);
     let wire = messages_config(credential).completion(deployment);
-    match deployment_facts("anthropic", model, deployment) {
+    match facts_under_id("anthropic", model, deployment) {
         Some(facts) => wire.with_facts(facts),
         None => wire,
     }
-}
-
-/// Rig reads a model's limits and features by the name a request sends, so the deployment
-/// carries the selected model's catalog entry under its own name.
-fn deployment_facts(vendor: &str, model: &str, deployment: &str) -> Option<ModelFacts> {
-    let found = Catalog::builtin().get(ProviderId::catalog(vendor)?, model)?;
-    let mut spec = found.spec.clone();
-    spec.id = deployment.to_string();
-    Some(ModelFacts::new(spec))
 }
 
 fn responses_config(credential: &AzureCredential) -> OpenAIConfig {

@@ -1,6 +1,8 @@
 use std::time::Duration;
 
 use anyhow::{Context, anyhow};
+use rig::catalog::{Catalog, ModelFacts};
+use rig::providers::registry::ProviderId;
 use serde::Deserialize;
 
 use crate::types::{
@@ -10,6 +12,15 @@ use crate::types::{
 
 const GATEWAY_PROTOCOL_VERSION: u64 = 1;
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Rig reads a model's limits and features by the name a request sends, so a provider that
+/// names `model` differently carries its catalog entry under `id`.
+pub(crate) fn facts_under_id(vendor: &str, model: &str, id: &str) -> Option<ModelFacts> {
+    let found = Catalog::builtin().get(ProviderId::catalog(vendor)?, model)?;
+    let mut spec = found.spec.clone();
+    spec.id = id.to_string();
+    Some(ModelFacts::new(spec))
+}
 
 fn catalog_client(gateway_url: &str) -> anyhow::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder().timeout(CATALOG_TIMEOUT);

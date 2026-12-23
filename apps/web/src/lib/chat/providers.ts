@@ -19,5 +19,6 @@ export const completionProviderLabels: Record<CompletionProvider, string> = {
 	google: 'Gemini API',
 	xai: 'xAI API',
 	vertex: 'Google Vertex AI',
-	azure: 'Microsoft Azure'
+	azure: 'Microsoft Azure',
+	neon: 'Neon AI Gateway'
 };

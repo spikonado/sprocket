@@ -288,7 +288,8 @@ describe('provider credentials', () => {
 			google: false,
 			xai: false,
 			vertex: false,
-			azure: false
+			azure: false,
+			neon: false
 		});
 
 		const created = await insertQueuedRun(t, asUser, {
@@ -336,7 +337,8 @@ describe('provider credentials', () => {
 			google: false,
 			xai: false,
 			vertex: false,
-			azure: false
+			azure: false,
+			neon: false
 		});
 
 		stubVaultFetch(new Map());
@@ -360,7 +362,8 @@ describe('provider credentials', () => {
 			google: false,
 			xai: false,
 			vertex: false,
-			azure: false
+			azure: false,
+			neon: false
 		});
 		expect(await asUser.query(api.uiPreferences.getMyProviderOrder, {})).toEqual([
 			{ provider: 'spikonado', enabled: true },
@@ -581,5 +584,67 @@ describe('provider credentials', () => {
 			resource: 'contoso',
 			deployments: [{ model: 'claude-opus-5-5', deployment: 'opus' }]
 		});
+	}, 30_000);
+
+	it('sends a Neon token only to a neon.tech gateway and issues it to Neon runs', async () => {
+		const t = initConvexTest();
+		const { asUser, threadId } = await seedOwnedThread(t);
+		const executionSecret = 'executor-secret';
+		const claimId = 'claim-neon';
+		const validations: { url: string; authorization: string | null }[] = [];
+		stubVaultFetch(new Map());
+		const vaultFetch = vi.mocked(fetch);
+		vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+			if (new URL(String(input)).origin === 'https://api.workos.com')
+				return vaultFetch(input, init);
+			validations.push({
+				url: String(input),
+				authorization: new Headers(init?.headers).get('authorization')
+			});
+
+			return new Response('{}');
+		});
+
+		await expect(
+			asUser.action(api.providerCredentials.saveNeon, {
+				baseUrl: 'https://attacker.example/neon.tech',
+				apiKey: 'nt_live_token'
+			})
+		).rejects.toThrow('Enter your branch’s AI Gateway URL, ending in neon.tech.');
+		expect(validations).toEqual([]);
+
+		await asUser.action(api.providerCredentials.saveNeon, {
+			baseUrl: ' br-pond-api.ai.c-2.us-east-2.aws.neon.tech/v1 ',
+			apiKey: ' nt_live_token '
+		});
+		const baseUrl = 'https://br-pond-api.ai.c-2.us-east-2.aws.neon.tech';
+		expect(validations).toEqual([
+			{ url: `${baseUrl}/v1/models`, authorization: 'Bearer nt_live_token' }
+		]);
+		expect(await asUser.query(api.uiPreferences.getMyProviderOrder, {})).toContainEqual({
+			provider: 'neon',
+			enabled: true
+		});
+
+		const created = await insertQueuedRun(t, asUser, {
+			threadId,
+			submissionId: 'neon-run',
+			executionSecret,
+			prompt: 'Use my Neon gateway',
+			completionProvider: 'neon'
+		});
+
+		await asUser.mutation(api.agentRuntime.start, {
+			runId: created.runId,
+			claimId,
+			executionSecret
+		});
+		await expect(
+			t.action(api.providerCredentials.issueNeonCredential, {
+				runId: created.runId,
+				claimId,
+				executionSecret
+			})
+		).resolves.toEqual({ apiKey: 'nt_live_token', baseUrl });
 	}, 30_000);
 });

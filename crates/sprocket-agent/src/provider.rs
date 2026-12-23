@@ -40,6 +40,7 @@ use crate::history::without_reasoning_traces;
 use crate::hooks::{AgentPromptHook, ToolCallTracker};
 use crate::image_limit::ImageLimit;
 use crate::muse::Muse;
+use crate::neon::neon_model;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
 use crate::responses_gateway::{ResponsesGateway, gateway_responses_model, xai_subscription_model};
@@ -740,6 +741,14 @@ impl AgentProvider {
             }
             CompletionProvider::Azure => azure_model(
                 credentials.azure().await?,
+                &self.model_route.vendor,
+                &self.model,
+                model,
+                base_instructions,
+                self.cache_write_ttl.as_deref(),
+            ),
+            CompletionProvider::Neon => neon_model(
+                credentials.neon().await?,
                 &self.model_route.vendor,
                 &self.model,
                 model,

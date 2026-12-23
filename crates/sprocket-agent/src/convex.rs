@@ -12,8 +12,8 @@ use tokio::time::sleep;
 use crate::secret_redaction::{redact_completion_item, redact_secrets};
 use crate::types::{
     ApiKeyCredential, AzureCredential, BearerCredential, ClaudeCredential, CompletionProvider,
-    CreateRunResponse, RenewClaimResponse, RunAgentRequest, RunContextResponse, StartRunResponse,
-    VertexCredential,
+    CreateRunResponse, NeonCredential, RenewClaimResponse, RunAgentRequest, RunContextResponse,
+    StartRunResponse, VertexCredential,
 };
 use crate::workspace_context::HiddenPrompt;
 
@@ -191,6 +191,24 @@ impl CredentialSource {
                     .await
             }
             Self::ThreadTitle(grant) => grant.credential(CompletionProvider::Azure).await,
+        }
+    }
+
+    pub(crate) async fn neon(&self) -> anyhow::Result<NeonCredential> {
+        match self {
+            Self::Run {
+                runtime,
+                run_id,
+                claim_id,
+            } => {
+                runtime
+                    .action_json(
+                        "providerCredentials:issueNeonCredential",
+                        runtime.run_args_with_claim(run_id, claim_id),
+                    )
+                    .await
+            }
+            Self::ThreadTitle(grant) => grant.credential(CompletionProvider::Neon).await,
         }
     }
 }

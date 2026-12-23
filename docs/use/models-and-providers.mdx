@@ -45,6 +45,7 @@ The Sprocket provider uses your plan's [monthly AI allowance](/account/plans-and
 | xAI API                | API key from [xAI Console](https://console.x.ai/)                                                   |
 | Google Vertex AI       | Service account JSON key. See [Google Vertex AI](#google-vertex-ai).                                |
 | Microsoft Azure        | Resource name and API key. See [Microsoft Azure](#microsoft-azure).                                 |
+| Neon AI Gateway        | Branch gateway URL and token. See [Neon AI Gateway](#neon-ai-gateway).                              |
 | Muse Code Subscription | Sign in with Muse through the Muse CLI. Sprocket can install the Muse CLI for you.                  |
 
 Add keys and subscriptions in **Settings → Providers**.
@@ -68,6 +69,16 @@ Azure serves OpenAI and Claude models from your Microsoft Foundry resource and b
 3. Paste them into the Microsoft Azure card.
 
 By default, Sprocket calls each model through a deployment with the name Foundry suggests when you deploy it. That name is the model's Azure ID, which can differ from the model ID Sprocket shows. If you named a deployment differently, add it under **Deployment names**. A model without a deployment fails on Azure and falls back to your next provider.
+
+### Neon AI Gateway
+
+Neon AI Gateway serves OpenAI, Grok, and Claude models from your Neon branch and bills your Neon AI Gateway credits. To connect it:
+
+1. Create a Neon project in a region that has AI Gateway, and buy AI Gateway credits.
+2. In the Neon Console, click **Connect** and open the **AI Gateway** tab. Or run `neon env pull --service ai-gateway`.
+3. Paste `NEON_AI_GATEWAY_BASE_URL` and `NEON_AI_GATEWAY_TOKEN` into the Neon AI Gateway card.
+
+Sprocket calls OpenAI and Grok models through Neon's Responses endpoint and Claude models through its Anthropic Messages endpoint. Neon serves other models only through Chat Completions, which Sprocket doesn't use.
 
 ### Provider order and fallback
 

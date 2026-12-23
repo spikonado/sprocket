@@ -83,6 +83,7 @@ impl UsageSource {
                 | CompletionProvider::Anthropic
                 | CompletionProvider::Vertex
                 | CompletionProvider::Azure
+                | CompletionProvider::Neon
         )
             // Rig preserves the native delta's fields in its reassembled raw reply.
             && let Some(internal) = raw.get(CLAUDE_INTERNAL_USAGE)

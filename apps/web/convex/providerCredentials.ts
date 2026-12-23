@@ -32,13 +32,18 @@ type ApiKeyProvider = (typeof apiKeyProviderIds)[number];
 
 type KeyProvider = ApiKeyProvider | 'vertex';
 
-type CredentialProvider = KeyProvider | 'claude' | 'azure';
+type CredentialProvider = KeyProvider | 'claude' | 'azure' | 'neon';
 
 const vApiKeyProvider = v.union(...apiKeyProviderIds.map((provider) => v.literal(provider)));
 
 const vKeyProvider = v.union(vApiKeyProvider, v.literal('vertex'));
 
-const vCredentialProvider = v.union(vKeyProvider, v.literal('claude'), v.literal('azure'));
+const vCredentialProvider = v.union(
+	vKeyProvider,
+	v.literal('claude'),
+	v.literal('azure'),
+	v.literal('neon')
+);
 
 function bearer(apiKey: string): HeadersInit {
 	return { authorization: `Bearer ${apiKey}` };
@@ -107,6 +112,9 @@ const AZURE_RESOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/i;
 
 const AZURE_DEPLOYMENT_PATTERN = /^[\w.-]{1,64}$/;
 
+/** The token is sent to this host, so it must be one of Neon's branch gateways. */
+const NEON_HOST_SUFFIX = '.neon.tech';
+
 function vaultName(provider: CredentialProvider, userId: string) {
 	return credentialName(`sprocket-${provider}-`, userId);
 }
@@ -137,7 +145,8 @@ export const getMyConfiguration = action({
 		google: v.boolean(),
 		xai: v.boolean(),
 		vertex: v.boolean(),
-		azure: v.boolean()
+		azure: v.boolean(),
+		neon: v.boolean()
 	}),
 	handler: async (ctx) => {
 		const [
@@ -152,7 +161,8 @@ export const getMyConfiguration = action({
 			google,
 			xai,
 			vertex,
-			azure
+			azure,
+			neon
 		] = await Promise.all(
 			(
 				[
@@ -167,7 +177,8 @@ export const getMyConfiguration = action({
 					'google',
 					'xai',
 					'vertex',
-					'azure'
+					'azure',
+					'neon'
 				] as const
 			).map((provider) => isConfigured(ctx, provider))
 		);
@@ -184,7 +195,8 @@ export const getMyConfiguration = action({
 			google,
 			xai,
 			vertex,
-			azure
+			azure,
+			neon
 		};
 	}
 });
@@ -243,7 +255,7 @@ export const saveApiKey = action({
 });
 
 export const removeApiKey = action({
-	args: { provider: v.union(vKeyProvider, v.literal('azure')) },
+	args: { provider: v.union(vKeyProvider, v.literal('azure'), v.literal('neon')) },
 	returns: v.null(),
 	handler: (ctx, args) => removeCredential(ctx, args.provider)
 });
@@ -370,6 +382,77 @@ export const saveAzure = action({
 		if (newKey) {
 			await ctx.runMutation(api.uiPreferences.enableProvider, { provider: 'azure' });
 		}
+
+		return null;
+	}
+});
+
+const vNeonCredential = v.object({ apiKey: v.string(), baseUrl: v.string() });
+
+type NeonCredential = Infer<typeof vNeonCredential>;
+
+function parseNeonCredential(saved: string | null): NeonCredential | null {
+	if (saved === null) return null;
+
+	try {
+		return parse(vNeonCredential, JSON.parse(saved));
+	} catch {
+		return null;
+	}
+}
+
+/** Accepts the branch host with or without a dialect path, such as `https://<branch-host>/v1`. */
+function neonGatewayOrigin(input: string): string | null {
+	const trimmed = input.trim();
+
+	try {
+		const url = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+
+		return url.protocol === 'https:' && url.hostname.endsWith(NEON_HOST_SUFFIX) ? url.origin : null;
+	} catch {
+		return null;
+	}
+}
+
+async function validateNeonToken(baseUrl: string, apiKey: string) {
+	const response = await providerFetch(`${baseUrl}/v1/models`, { headers: bearer(apiKey) }).catch(
+		() => {
+			throw new ConvexError('Couldn’t reach this Neon AI Gateway. Check the base URL.');
+		}
+	);
+
+	if (response.status === 401) throw new ConvexError('Neon rejected this token.');
+
+	if (response.status === 403) {
+		throw new ConvexError(
+			'Neon refused this token. Use a credential with the ai_gateway:invoke scope from this branch or one of its parents.'
+		);
+	}
+
+	if (response.status === 404) {
+		throw new ConvexError('This Neon branch has no AI Gateway. Check the base URL.');
+	}
+
+	if (!response.ok) {
+		throw new ConvexError('Neon could not validate this token. Try again in a moment.');
+	}
+}
+
+export const saveNeon = action({
+	args: { baseUrl: v.string(), apiKey: v.string() },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const name = await userCredentialName(ctx, 'neon');
+		const baseUrl = neonGatewayOrigin(args.baseUrl);
+
+		if (!baseUrl) throw new ConvexError('Enter your branch’s AI Gateway URL, ending in neon.tech.');
+
+		const apiKey = args.apiKey.trim();
+
+		if (!apiKey || apiKey.length > 512) throw new ConvexError('Enter a valid Neon token.');
+		await validateNeonToken(baseUrl, apiKey);
+		await storeVaultObject(name, JSON.stringify({ apiKey, baseUrl }));
+		await ctx.runMutation(api.uiPreferences.enableProvider, { provider: 'neon' });
 
 		return null;
 	}
@@ -507,6 +590,19 @@ function azureCredential(saved: string | null): AzureCredential {
 	return credential;
 }
 
+function neonCredential(saved: string | null): NeonCredential {
+	const credential = parseNeonCredential(saved);
+
+	if (!credential) {
+		throw new ConvexError({
+			code: 'PROVIDER_NOT_CONFIGURED',
+			message: 'Neon AI Gateway is no longer configured. Add it again in Settings.'
+		});
+	}
+
+	return credential;
+}
+
 const vApiKeyCredential = v.object({ apiKey: v.string() });
 
 const vClaudeCredential = v.object({ token: v.string() });
@@ -521,7 +617,8 @@ export const vUserCredential = v.union(
 	vApiKeyCredential,
 	vClaudeCredential,
 	vVertexCredential,
-	vAzureCredential
+	vAzureCredential,
+	vNeonCredential
 );
 
 function isApiKeyProvider(provider: string): provider is ApiKeyProvider {
@@ -541,6 +638,8 @@ export async function issueUserCredential(
 	if (provider === 'vertex') return await vertexCredential(await read(provider));
 
 	if (provider === 'azure') return azureCredential(await read(provider));
+
+	if (provider === 'neon') return neonCredential(await read(provider));
 
 	if (isApiKeyProvider(provider)) return apiKeyCredential(provider, await read(provider));
 	throw new ConvexError(`${provider} credentials stay on the machine.`);
@@ -569,4 +668,10 @@ export const issueAzureCredential = action({
 	args: runCredentialArgs,
 	returns: vAzureCredential,
 	handler: async (ctx, args) => azureCredential(await readRunCredential(ctx, args, 'azure'))
+});
+
+export const issueNeonCredential = action({
+	args: runCredentialArgs,
+	returns: vNeonCredential,
+	handler: async (ctx, args) => neonCredential(await readRunCredential(ctx, args, 'neon'))
 });
