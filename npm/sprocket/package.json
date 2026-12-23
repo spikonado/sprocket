@@ -1,7 +1,7 @@
 {
 	"name": "usesprocket",
 	"version": "0.6.3",
-	"description": "Agentic platform for streamlining hardware and software development",
+	"description": "The best AI agent for hardware and software",
 	"license": "FSL-1.1-ALv2",
 	"type": "module",
 	"bin": {

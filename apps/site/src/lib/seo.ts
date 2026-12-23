@@ -9,7 +9,9 @@ export const ORGANIZATION_ID = `${ORGANIZATION_URL}/#organization`;
 export const ORGANIZATION_DESCRIPTION =
 	'Spikonado helps anyone build apps, robots, devices, and the systems that glue them together.';
 
-export const DEFAULT_TITLE = 'Sprocket | The best AI agent for building real products';
+export const TAGLINE = 'The best AI agent for building real products';
+
+export const DEFAULT_TITLE = `${SITE_NAME} | ${TAGLINE}`;
 
 export const DEFAULT_DESCRIPTION =
 	'Sprocket is the best AI agent for building real products. Design circuit boards and enclosures, write firmware, build apps and games, and animate 3D models.';
