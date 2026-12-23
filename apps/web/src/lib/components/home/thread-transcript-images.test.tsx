@@ -83,7 +83,7 @@ it.each([false, true])(
 
 it('opens a transcript attachment in the image viewer and closes only the viewer on Escape', async () => {
 	const imageUrl = 'https://example.com/board.png';
-	const loadAttachment = vi.fn(async () => imageUrl);
+	const attachmentUrl = vi.fn(() => imageUrl);
 
 	const message = {
 		id: 'prompt:1',
@@ -107,11 +107,11 @@ it('opens a transcript attachment in the image viewer and closes only the viewer
 			store={store}
 			activeRunId={null}
 			project={null}
-			loadAttachment={loadAttachment}
+			attachmentUrl={attachmentUrl}
 		/>
 	);
 	const trigger = await screen.findByRole('button', { name: 'View board.png' });
-	expect(loadAttachment).toHaveBeenCalledWith(message.attachments[0].fileId);
+	expect(attachmentUrl).toHaveBeenCalledWith(message.attachments[0].fileId);
 
 	const closeMenu = vi.fn();
 

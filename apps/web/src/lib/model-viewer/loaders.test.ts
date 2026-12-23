@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'three/addons/libs/fflate.module.js';
 import { loadModel } from '$lib/model-viewer/loaders';
-import { detectModelFormat, workspaceModelUrl } from '$lib/viewer-3d/formats';
+import { workspaceFileUrl } from '$lib/chat/markdown-images';
+import { detectModelFormat } from '$lib/viewer-3d/formats';
 
 describe('3D model loaders and format detection', () => {
 	it('preserves literal # and ? in filesystem paths and workspace model URLs', () => {
 		expect(detectModelFormat('cad/bracket#2.stl')).toBe('stl');
 		expect(detectModelFormat('cad/part?rev1.step')).toBe('step');
 
-		const hashUrl = workspaceModelUrl({ workspacePath: '/repo', path: 'cad/bracket#2.stl' });
-		const queryUrl = workspaceModelUrl({ workspacePath: '/repo', path: 'cad/part?rev1.step' });
+		const hashUrl = workspaceFileUrl('model', {
+			workspacePath: '/repo',
+			path: 'cad/bracket#2.stl'
+		});
+
+		const queryUrl = workspaceFileUrl('model', {
+			workspacePath: '/repo',
+			path: 'cad/part?rev1.step'
+		});
 
 		expect(hashUrl).toContain('path=cad%2Fbracket%232.stl');
 		expect(queryUrl).toContain('path=cad%2Fpart%3Frev1.step');

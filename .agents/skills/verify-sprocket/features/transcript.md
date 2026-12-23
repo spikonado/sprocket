@@ -6,6 +6,7 @@ How a reply renders in `region "Conversation history"`: code blocks with copy an
 
 - `transcript-code` adds a language icon and copy and line-wrap buttons to fenced code.
 - `transcript-image` shows markdown images and opens one in a preview dialog.
+- `transcript-media` plays video and audio embeds and attachments.
 - `transcript-mermaid` renders a mermaid fence as a diagram.
 - `transcript-visual` renders `html-visual` and `jsx-visual` fences in a sandboxed iframe, and `json-render` fences with the app's components.
 - `transcript-kicad` shows a card for a `kicad:<path>.kicad_pro` line that opens the project in a workspace tab.
@@ -29,6 +30,7 @@ Precondition: an open thread, and the dev `tiers` table has rows, as in [threads
 - **KiCad card.** The card shows `verify`, `KiCad project` and `button "View verify"`. Click it. The workspace opens `tab "verify.kicad_pro" [selected]` with `Iframe "KiCanvas viewer for verify.kicad_pro"`.
 - **Image.** The image is `button "View shot"`. Click it. `dialog "Image preview: shot"` has `button "Close image preview"` and, for a remote URL, `link "Open original image"`. Escape closes it.
 - **Running commands.** After the reply, `region "Running commands"` sits above the composer with `button "Running commands" [expanded=false]` and the count `1`. Click it. The row shows `sleep 300`, the directory `/tmp/verify-sprocket-scratch` and `button "Stop command: sleep 300"`. Click Stop. The region goes away and `pgrep -af "sleep 300"` finds nothing.
+- **Media.** Make `demo.mp4` as in [files.md](./files.md), attach it, and ask for `![Demo](demo.mp4)` on its own line. The prompt shows `group "Video: demo.mp4"` and the reply `group "Video: Demo"`. Playing one pauses the other. `button "Open in file viewer"` in the reply opens `tab "demo.mp4" [selected]`.
 
 ## Gotchas
 

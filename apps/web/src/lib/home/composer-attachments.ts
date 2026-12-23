@@ -8,6 +8,7 @@ import {
 	type ComposerAttachment
 } from '$lib/chat/attachments';
 import { useStore, type Store } from '$lib/store';
+import { mediaKindOfType } from '$lib/media/formats';
 import type { LocalApi } from '$lib/types/sprocket';
 import { useLatest } from '$lib/use-latest';
 
@@ -62,7 +63,10 @@ export class ComposerAttachments implements Store<ComposerAttachment[]> {
 					name,
 					mediaType,
 					size: file.size,
-					previewFile: isPreviewableImageMediaType(mediaType) ? file : undefined,
+					previewFile:
+						isPreviewableImageMediaType(mediaType) || mediaKindOfType(mediaType) === 'video'
+							? file
+							: undefined,
 					status: 'uploading'
 				}
 			]);

@@ -9,6 +9,7 @@ import {
 	type Placeholders
 } from './markdown-placeholders';
 import { decodeImagePath } from './markdown-images';
+import { detectMediaKind, type MediaKind } from '$lib/media/formats';
 import { detectModelFormat } from '$lib/viewer-3d/formats';
 
 DOMPurify.addHook('uponSanitizeAttribute', (node, attribute) => {
@@ -38,6 +39,7 @@ export type MarkdownBlock =
 	| { type: 'html'; html: string }
 	| MarkdownReference
 	| { type: 'model'; path: string; alt: string }
+	| { type: 'media'; kind: MediaKind; path: string; alt: string }
 	| { type: 'visual'; kind: VisualKind; source: string }
 	| { type: 'mermaid'; source: string; codeHtml: string }
 	| { type: 'json-render'; source: string; codeHtml: string };
@@ -61,7 +63,9 @@ function decodeHtml(html: string) {
 	);
 }
 
-function standaloneModelBlock(html: string): Extract<MarkdownBlock, { type: 'model' }> | null {
+function standaloneFileBlock(
+	html: string
+): Extract<MarkdownBlock, { type: 'model' | 'media' }> | null {
 	const match = STANDALONE_IMAGE.exec(html);
 
 	if (!match) return null;
@@ -74,9 +78,12 @@ function standaloneModelBlock(html: string): Extract<MarkdownBlock, { type: 'mod
 		else if (attr[1] === 'alt') alt = decodeHtml(attr[2]);
 	}
 
-	if (!src || !detectModelFormat(decodeImagePath(src))) return null;
+	const path = decodeImagePath(src);
+	const kind = detectMediaKind(path);
 
-	return { type: 'model', path: src, alt };
+	if (kind) return { type: 'media', kind, path: src, alt };
+
+	return detectModelFormat(path) ? { type: 'model', path: src, alt } : null;
 }
 
 function parseMarkdown(value: string, placeholders: Placeholders) {
@@ -237,9 +244,9 @@ function toBlock(rendered: string, isOpenFence: boolean, context: BlockContext):
 	}
 
 	const html = context.placeholders.restore(softBreaks(rendered));
-	const modelBlock = standaloneModelBlock(html);
+	const fileBlock = standaloneFileBlock(html);
 
-	if (modelBlock) return modelBlock;
+	if (fileBlock) return fileBlock;
 
 	const code = CODE_BLOCK.exec(html);
 	const flagged = isOpenFence ? html.replace('<pre>', '<pre data-markdown-incomplete>') : html;

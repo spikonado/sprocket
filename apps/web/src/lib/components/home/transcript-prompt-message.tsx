@@ -4,6 +4,7 @@ import type { MarkdownImageScope } from '$lib/chat/markdown-images';
 import ChatMarkdown from '$lib/components/chat-markdown';
 import TranscriptAttachment from '$lib/components/home/transcript-attachment';
 import type { ViewerImage } from '$lib/components/image-viewer';
+import { mediaKindOfType } from '$lib/media/formats';
 import type { TranscriptRow } from '$lib/types/sprocket';
 
 type PromptMessage = Extract<TranscriptRow, { kind: 'prompt' }>;
@@ -12,7 +13,7 @@ type Props = {
 	message: PromptMessage;
 	imageScope?: MarkdownImageScope;
 	copied: boolean;
-	loadAttachment?: (fileId: Id<'files'>) => Promise<string | null>;
+	attachmentUrl?: (fileId: Id<'files'>) => string | null;
 	onCopy: () => void;
 	onOpenImage: (image: ViewerImage) => void;
 };
@@ -24,7 +25,7 @@ export default function TranscriptPromptMessage({
 	message,
 	imageScope,
 	copied,
-	loadAttachment,
+	attachmentUrl,
 	onCopy,
 	onOpenImage
 }: Props) {
@@ -37,12 +38,20 @@ export default function TranscriptPromptMessage({
 			className="flex flex-col items-end gap-1.5"
 		>
 			{attachments.length > 0 ? (
-				<ul className="flex max-w-132 flex-wrap justify-end gap-2" aria-label="Attached files">
+				<ul
+					className="flex w-full max-w-132 flex-wrap justify-end gap-2"
+					aria-label="Attached files"
+				>
 					{attachments.map((attachment, index) => (
-						<li key={attachment.fileId ?? index}>
+						<li
+							key={attachment.fileId ?? index}
+							className={
+								mediaKindOfType(attachment.mediaType) ? 'flex w-full justify-end' : undefined
+							}
+						>
 							<TranscriptAttachment
 								attachment={attachment}
-								loadAttachment={loadAttachment}
+								url={attachment.fileId ? attachmentUrl?.(attachment.fileId) : null}
 								onOpen={onOpenImage}
 							/>
 						</li>

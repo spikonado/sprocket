@@ -1,49 +1,11 @@
 use std::path::Path;
 
-use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode, header};
+use axum::body::to_bytes;
+use axum::http::{StatusCode, header};
 use tower::ServiceExt;
 
-use super::super::routes;
+use super::super::test_support::{local_file_app, local_file_request};
 use super::*;
-use crate::AppState;
-
-async fn image_test_app(data_dir: &Path) -> (axum::Router, String) {
-    let auth = crate::auth::AuthState::load(data_dir).unwrap();
-    let (_, token) = auth.bootstrap_browser_session(true).await.unwrap();
-    auth.bind_session_user(&token, "test-user").await.unwrap();
-    let native_auth = sprocket_host::native_auth::NativeAuthManager::configured_for_test(
-        sprocket_host::native_auth::NativeAuthConfig {
-            workos_client_id: "client_test".to_string(),
-        },
-        crate::auth::desktop_login_callback_url(7731),
-    );
-    let state = AppState::for_test(
-        auth,
-        native_auth,
-        data_dir.to_path_buf(),
-        true,
-        sprocket_host::package_update::PackageUpdateManager::disabled(),
-    );
-    (routes().with_state(state), token)
-}
-
-fn image_request(workspace: Option<&Path>, path: &str, token: Option<&str>) -> Request<Body> {
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    if let Some(workspace) = workspace {
-        query.append_pair("workspacePath", &workspace.to_string_lossy());
-    }
-    let query = query.append_pair("path", path).finish();
-    let uri = format!("/workspace/image?{query}");
-    let mut builder = Request::builder().method("GET").uri(uri);
-    if let Some(token) = token {
-        builder = builder.header(
-            "cookie",
-            format!("{}={token}", crate::config::SESSION_COOKIE_NAME),
-        );
-    }
-    builder.body(Body::empty()).unwrap()
-}
 
 #[tokio::test]
 async fn local_image_serves_relative_and_absolute_images_without_an_attachment() {
@@ -57,11 +19,12 @@ async fn local_image_serves_relative_and_absolute_images_without_an_attachment()
         b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
     )
     .unwrap();
-    let (app, token) = image_test_app(data.path()).await;
+    let (app, token) = local_file_app(data.path()).await;
 
     let denied = app
         .clone()
-        .oneshot(image_request(
+        .oneshot(local_file_request(
+            "image",
             Some(workspace.path()),
             "images/photo.bin",
             None,
@@ -90,7 +53,12 @@ async fn local_image_serves_relative_and_absolute_images_without_an_attachment()
     for path in paths {
         let response = app
             .clone()
-            .oneshot(image_request(Some(workspace.path()), &path, Some(&token)))
+            .oneshot(local_file_request(
+                "image",
+                Some(workspace.path()),
+                &path,
+                Some(&token),
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -105,7 +73,8 @@ async fn local_image_serves_relative_and_absolute_images_without_an_attachment()
     }
 
     let svg = app
-        .oneshot(image_request(
+        .oneshot(local_file_request(
+            "image",
             Some(workspace.path()),
             "images/vector.svg",
             Some(&token),
@@ -126,7 +95,7 @@ async fn local_image_serves_images_outside_the_workspace() {
     let workspace = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     std::fs::write(outside.path().join("outside.png"), b"\x89PNG\r\n\x1a\n").unwrap();
-    let (app, token) = image_test_app(data.path()).await;
+    let (app, token) = local_file_app(data.path()).await;
 
     let traversal_path = Path::new("..")
         .join(outside.path().file_name().unwrap())
@@ -137,7 +106,12 @@ async fn local_image_serves_images_outside_the_workspace() {
     ] {
         let response = app
             .clone()
-            .oneshot(image_request(base, &path.to_string_lossy(), Some(&token)))
+            .oneshot(local_file_request(
+                "image",
+                base,
+                &path.to_string_lossy(),
+                Some(&token),
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -154,7 +128,8 @@ async fn local_image_serves_images_outside_the_workspace() {
         )
         .unwrap();
         let linked_image = app
-            .oneshot(image_request(
+            .oneshot(local_file_request(
+                "image",
                 Some(workspace.path()),
                 "linked.png",
                 Some(&token),
@@ -175,12 +150,17 @@ async fn local_image_rejects_unsupported_oversized_or_nonregular_files() {
         .set_len(MAX_LOCAL_IMAGE_BYTES + 1)
         .unwrap();
     std::fs::create_dir(workspace.path().join("directory.png")).unwrap();
-    let (app, token) = image_test_app(data.path()).await;
+    let (app, token) = local_file_app(data.path()).await;
 
     for path in ["fake.png", "oversized.png", "directory.png"] {
         let response = app
             .clone()
-            .oneshot(image_request(Some(workspace.path()), path, Some(&token)))
+            .oneshot(local_file_request(
+                "image",
+                Some(workspace.path()),
+                path,
+                Some(&token),
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");

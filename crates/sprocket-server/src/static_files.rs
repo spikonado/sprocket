@@ -100,7 +100,7 @@ fn resolve_static_file(dir: &Path, path: &str) -> Option<PathBuf> {
     None
 }
 
-async fn serve_file(path: &Path, req: Request<Body>) -> Response {
+pub(crate) async fn serve_file(path: &Path, req: Request<Body>) -> Response {
     match ServeFile::new(path).try_call(req).await {
         Ok(response) => response.into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),

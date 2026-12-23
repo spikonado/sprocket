@@ -1492,15 +1492,14 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		if (currentThreadIdRef.current === threadId) leaveCurrentThread();
 	}
 
-	async function loadTranscriptAttachment(fileId: Id<'files'>) {
-		const api = localApi;
-		const threadId = currentThreadId;
-		const userId = signedInUserIdRef.current;
+	function transcriptAttachmentUrl(fileId: Id<'files'>) {
+		if (!localApi || !currentThreadId || !signedInUserId) return null;
 
-		if (!api || !threadId || !userId) return null;
-		const blob = await api.fetchTranscriptAttachment({ userId, threadId, fileId });
-
-		return blob ? URL.createObjectURL(blob) : null;
+		return localApi.transcriptAttachmentUrl({
+			userId: signedInUserId,
+			threadId: currentThreadId,
+			fileId
+		});
 	}
 
 	async function changeInboxState(thread: Doc<'threadRecords'>, state: Settlement) {
@@ -2855,7 +2854,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 																: 'Add a project to begin.'
 												}
 												onLoadOlder={() => void transcript.loadOlder()}
-												loadAttachment={loadTranscriptAttachment}
+												attachmentUrl={transcriptAttachmentUrl}
 												renderRunFooter={
 													currentLocalCopy
 														? undefined

@@ -89,6 +89,7 @@ The Sprocket UI renders your messages as GitHub-flavored Markdown with these ext
 
 - Images: embed local images with `![alt](path/to/image.png)`.
 - 3D models: embed local 3D models (`.step`, `.stp`, `.stl`, `.obj`, `.3mf`, `.glb`, `.gltf`, `.iges`, `.igs`, `.brep`, `.ply`) with `![alt](path/to/model.step)` in its own paragraph to render an interactive 3D preview.
+- Video and audio: embed local video (`.mp4`, `.webm`, `.mov`) or audio (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.opus`, `.flac`) with `![alt](path/to/demo.mp4)` in its own paragraph to render a player.
 - File links: link files and folders with `[name](path/to/file.rs)`.
 - Paths: use paths relative to your current working directory. Use absolute paths only for files outside it, such as `/tmp/screenshot.png`.
 - Artifacts: an artifact is a file linked to the project you are working in that the user views rendered in the UI. Use one for work the user will revisit or edit. Put `artifact:<artifactId>` in its own paragraph to embed its card.

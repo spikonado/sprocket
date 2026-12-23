@@ -11,7 +11,7 @@ import {
 import { use, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MarkdownFileLinksContext, fileLinkTarget } from '$lib/chat/markdown-file-links';
-import { decodeImagePath, type MarkdownImageScope } from '$lib/chat/markdown-images';
+import { decodeImagePath, localFileUrl, type MarkdownImageScope } from '$lib/chat/markdown-images';
 import { leafName } from '$lib/chat/side-panel';
 import {
 	DEFAULT_QUATERNION,
@@ -25,7 +25,7 @@ import ViewerStatusNotice, { type ViewerStatus } from '$lib/components/home/view
 import { ModelViewerClient } from '$lib/model-viewer/client';
 import type { ModelStats, ShadingMode } from '$lib/model-viewer/protocol';
 import { useEscapeLayer } from '$lib/use-escape-layer';
-import { detectModelFormat, markdownModelUrl, modelFormatLabel } from '$lib/viewer-3d/formats';
+import { detectModelFormat, modelFormatLabel } from '$lib/viewer-3d/formats';
 import OrientationGizmo from '$lib/viewer-3d/orientation-gizmo';
 import { ViewerToolbar, ViewerToolButton } from '$lib/viewer-3d/toolbar';
 import type { CameraQuaternion } from '$lib/viewer-3d/viewport';
@@ -70,7 +70,7 @@ export default function TranscriptModelViewer({
 		fileLinks && decodedPath ? fileLinkTarget(decodedPath, fileLinks.roots, imageScope) : null;
 
 	const format = detectModelFormat(decodedPath);
-	const url = markdownModelUrl(path, imageScope);
+	const url = localFileUrl('model', path, imageScope);
 	const name = leafName(decodedPath);
 	const title = alt.trim() || name;
 
