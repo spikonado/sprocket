@@ -196,7 +196,7 @@ async fn attachment_response(
     if !response.status().is_success() {
         return response;
     }
-    response.headers_mut().extend([
+    for (name, value) in [
         (
             header::CONTENT_TYPE,
             header::HeaderValue::from_str(media_type)
@@ -214,7 +214,9 @@ async fn attachment_response(
             header::X_CONTENT_TYPE_OPTIONS,
             header::HeaderValue::from_static("nosniff"),
         ),
-    ]);
+    ] {
+        response.headers_mut().insert(name, value);
+    }
     response
 }
 

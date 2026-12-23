@@ -246,7 +246,8 @@ function AudioPlayer({
 	const playback = usePlayback(audioRef);
 	const { status, playing, time, duration, mediaProps } = playback;
 	const [bars, setBars] = useState<number[] | null>(null);
-	const hasWaveform = duration > 0 && duration <= MAX_WAVEFORM_SECONDS;
+	// Other sites can ignore the byte range that limits the waveform download.
+	const hasWaveform = isSameOrigin(src) && duration > 0 && duration <= MAX_WAVEFORM_SECONDS;
 
 	useEffect(() => {
 		if (!hasWaveform) return;
@@ -403,15 +404,16 @@ function RateButton({ playback, onVideo }: { playback: Playback; onVideo?: boole
 	);
 }
 
+function isSameOrigin(src: string) {
+	return URL.parse(src, window.location.href)?.origin === window.location.origin;
+}
+
 function FileActions({
 	src,
 	name,
 	onOpenFile,
 	onVideo
 }: Pick<Props, 'src' | 'name' | 'onOpenFile'> & { onVideo?: boolean }) {
-	// Browsers ignore `download` for other sites and would leave the app to show the file.
-	const external = URL.parse(src, window.location.href)?.origin !== window.location.origin;
-
 	return (
 		<>
 			{onOpenFile ? (
@@ -422,7 +424,8 @@ function FileActions({
 			<a
 				href={src}
 				download={name}
-				target={external ? '_blank' : undefined}
+				// Browsers ignore `download` for other sites and would leave the app to show the file.
+				target={isSameOrigin(src) ? undefined : '_blank'}
 				rel="noopener noreferrer"
 				aria-label={`Download ${name}`}
 				title="Download"

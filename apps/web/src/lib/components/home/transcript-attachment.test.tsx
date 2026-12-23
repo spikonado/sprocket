@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { fixtureId } from '$lib/convex-test-client';
 import TranscriptAttachment from './transcript-attachment';
 
@@ -32,4 +32,24 @@ it('offers a TypeScript file reported as a transport stream as a download', () =
 	expect(getByRole('link', { name: 'Download index.ts' }).getAttribute('download')).toBe(
 		'index.ts'
 	);
+});
+
+it('loads a failed image again on retry', () => {
+	const { getByRole } = render(
+		<TranscriptAttachment
+			attachment={{
+				fileId: fixtureId<'files'>('file'),
+				name: 'robot.png',
+				mediaType: 'image/png',
+				size: 1
+			}}
+			url="/robot.png"
+			onOpen={vi.fn()}
+		/>
+	);
+
+	fireEvent.error(getByRole('button', { name: 'View robot.png' }).querySelector('img')!);
+	fireEvent.click(getByRole('button', { name: 'Retry loading robot.png' }));
+
+	expect(getByRole('button', { name: 'View robot.png' })).toBeTruthy();
 });
