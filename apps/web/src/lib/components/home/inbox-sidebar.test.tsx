@@ -7,7 +7,7 @@ import { INBOX_STATES, storedInbox } from '@convex/lib/inboxState';
 import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
 import type { LinkedPullRequest } from '@convex/lib/validators';
 import InboxSidebar, { type SidebarChildrenResolver } from './inbox-sidebar';
-import { CLOSED_INBOX_SECTIONS } from '$lib/project/inbox';
+import { CLOSED_INBOX_SECTIONS, type OpenInboxSections } from '$lib/project/inbox';
 import type {
 	ThreadTreeSummary,
 	ThreadTreeSummaryRead,
@@ -123,8 +123,11 @@ function props(records: Thread[]) {
 	};
 }
 
-function Harness(input: SidebarProps) {
-	const [openSections, setOpenSections] = useState(CLOSED_INBOX_SECTIONS);
+function Harness({
+	initialOpenSections = CLOSED_INBOX_SECTIONS,
+	...input
+}: SidebarProps & { initialOpenSections?: OpenInboxSections }) {
+	const [openSections, setOpenSections] = useState(initialOpenSections);
 
 	const [client] = useState(() => new ConvexTestClient());
 
@@ -147,9 +150,11 @@ function NavigationHarness(input: SidebarProps) {
 	);
 }
 
-async function render(records: Thread[]) {
+const settledOpen = { ...CLOSED_INBOX_SECTIONS, settled: true };
+
+async function render(records: Thread[], initialOpenSections = CLOSED_INBOX_SECTIONS) {
 	const input = props(records);
-	renderView(<Harness {...input} />);
+	renderView(<Harness {...input} initialOpenSections={initialOpenSections} />);
 	await act(async () => {});
 
 	return input;
@@ -194,7 +199,6 @@ it('snoozes an unsettled thread until a preset and wakes a snoozed one', async (
 	expect(heading.getAttribute('aria-expanded')).toBe('false');
 	await user.click(heading);
 	expect(document.querySelector('#inbox-snoozed-threads')!.textContent).toContain('3h');
-	expect(localStorage.getItem('sprocket.inbox.snoozed-open')).toBe('true');
 
 	await user.click(document.querySelector<HTMLButtonElement>('[aria-label="Wake Later now"]')!);
 	expect(input.onWake).toHaveBeenCalledWith(expect.objectContaining({ _id: 'snoozed' }));
@@ -227,17 +231,21 @@ it('renders simple navigation and a collapsible settled section', async () => {
 	await flush();
 	expect(settledHeading.getAttribute('aria-expanded')).toBe('true');
 	expect(document.querySelector('#inbox-settled .inbox-row')).toBeTruthy();
-	expect(localStorage.getItem('sprocket.inbox.settled-open')).toBe('true');
 });
 
-it('restores the settled section preference from local storage', async () => {
-	localStorage.setItem('sprocket.inbox.settled-open', 'true');
-	await render([thread(true)]);
+it('closes an open section once its last thread leaves', async () => {
+	const input = props([thread(true)]);
+	const view = renderView(<Harness {...input} initialOpenSections={settledOpen} />);
+	expect(document.querySelector('#inbox-settled .inbox-row')).toBeTruthy();
+
+	view.rerender(<Harness {...props([thread()])} />);
+	await flush();
+	view.rerender(<Harness {...props([thread(true)])} />);
 
 	expect(
 		document.querySelector('#inbox-settled .inbox-section-heading')?.getAttribute('aria-expanded')
-	).toBe('true');
-	expect(document.querySelector('#inbox-settled .inbox-row')).toBeTruthy();
+	).toBe('false');
+	expect(document.querySelector('#inbox-settled .inbox-row')).toBeNull();
 });
 
 it('loads more threads only after the user clicks Show more', async () => {
@@ -260,7 +268,6 @@ it('loads more threads only after the user clicks Show more', async () => {
 });
 
 it('scrolls only the receiving section to the top on arrival, not pagination or reorder', () => {
-	localStorage.setItem('sprocket.inbox.settled-open', 'true');
 	vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
 	const first = thread();
 
@@ -274,7 +281,7 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 	const newest = { ...thread(), _id: fixtureId<'threadRecords'>('newest') };
 	const initial = props([first, saved]);
 	initial.sections.find((section) => section.state === 'unsettled')!.canLoadMore = true;
-	const view = renderView(<Harness {...initial} />);
+	const view = renderView(<Harness {...initial} initialOpenSections={settledOpen} />);
 	const unsettled = document.querySelector('#inbox-unsettled-threads')!;
 	const settled = document.querySelector('#inbox-settled-threads')!;
 	unsettled.scrollTop = 80;
@@ -311,8 +318,6 @@ it('scrolls only the receiving section to the top on arrival, not pagination or 
 });
 
 it('scrolls Snoozed when a previously unseen thread arrives after the first wake time', () => {
-	localStorage.setItem('sprocket.inbox.snoozed-open', 'true');
-
 	const snoozed = (id: string, wakeAt: number) => ({
 		...thread(),
 		_id: fixtureId<'threadRecords'>(id),
@@ -323,7 +328,8 @@ it('scrolls Snoozed when a previously unseen thread arrives after the first wake
 	const last = snoozed('last', 3000);
 	const preview = props([first, last]);
 	preview.sections.find((section) => section.state === 'snoozed')!.canLoadMore = true;
-	const view = renderView(<Harness {...preview} />);
+	const snoozedOpen = { ...CLOSED_INBOX_SECTIONS, snoozed: true };
+	const view = renderView(<Harness {...preview} initialOpenSections={snoozedOpen} />);
 	const list = document.querySelector('#inbox-snoozed-threads')!;
 	list.scrollTop = 80;
 	view.rerender(<Harness {...props([first, snoozed('middle', 2000)])} />);
@@ -689,8 +695,7 @@ it('renames a thread inline', async () => {
 });
 
 it('unsettles a settled thread', async () => {
-	localStorage.setItem('sprocket.inbox.settled-open', 'true');
-	const input = await render([thread(true)]);
+	const input = await render([thread(true)], settledOpen);
 
 	const unsettleButton = document.querySelector<HTMLButtonElement>(
 		'[aria-label="Unsettle Thread"]'
