@@ -234,6 +234,7 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 	font-size: 1.125rem;
 	font-weight: 550;
 	letter-spacing: -0.02em;
+	color: var(--color-fd-foreground);
 }
 
 /* Previous and next */
@@ -297,6 +298,16 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 
 #content-area .docs-home-actions a:hover {
 	opacity: 0.85;
+}
+
+#content-area .docs-home-start {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+}
+
+#content-area .docs-home-start > * {
+	margin-top: 0;
 }
 
 .parts-map {
@@ -444,8 +455,8 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 	}
 
 	#content-area .docs-home-start {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 4rem;
+		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+		gap: 3rem;
 	}
 
 	#content-area .docs-home-start > :last-child {
@@ -455,17 +466,12 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 }
 
 /* Frame pages drop paragraph margins */
-#content-area :is(.step, .docs-home-start, .docs-home-more) p:not(:first-child) {
+#content-area :is(.step, .docs-home-start) p:not(:first-child) {
 	margin-block: 1rem;
 }
 
 #content-area .step:not(:last-child) {
 	padding-bottom: 1.75rem;
-}
-
-#content-area .docs-home-start {
-	display: grid;
-	align-items: start;
 }
 
 #content-area .docs-home-next ul {
