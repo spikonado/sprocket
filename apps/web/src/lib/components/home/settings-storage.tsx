@@ -45,7 +45,8 @@ function RetentionSetting({
 }) {
 	const id = useId();
 	const [draft, setDraft] = useState<RetentionDraft | null>(null);
-	// Mutations from one client apply in order, so only the outcome of the last save since the last edit matters.
+	const latestDraft = useRef<RetentionDraft | null>(null);
+	// Mutations from one client apply in order, so only the last requested save's outcome matters.
 	const lastSave = useRef(0);
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
@@ -55,10 +56,21 @@ function RetentionSetting({
 	const errorId = error ? `${id}-error` : undefined;
 
 	function change(next: RetentionDraft) {
-		++lastSave.current;
-		setSaving(false);
+		latestDraft.current = next;
 		setDraft(next);
 		setSaveError(null);
+	}
+
+	/** Whether `save` is the last one requested and the draft on screen still asks for its period. */
+	function ownsDraft(save: number, period: RetentionPeriod) {
+		const latest = latestDraft.current && parseRetentionDraft(latestDraft.current, max);
+
+		return (
+			save === lastSave.current &&
+			!!latest &&
+			'period' in latest &&
+			formatRetention(latest.period) === formatRetention(period)
+		);
 	}
 
 	async function commit(next: RetentionDraft | null) {
@@ -73,12 +85,13 @@ function RetentionSetting({
 		try {
 			await save({ retention: result.period });
 
-			if (thisSave === lastSave.current) {
+			if (ownsDraft(thisSave, result.period)) {
+				latestDraft.current = null;
 				setDraft(null);
 				setSaveError(null);
 			}
 		} catch (caught) {
-			if (thisSave === lastSave.current) {
+			if (ownsDraft(thisSave, result.period)) {
 				setSaveError(
 					(caught instanceof Error && convexClientErrorMessage(caught)) ||
 						"Couldn't save this setting. Try again."
