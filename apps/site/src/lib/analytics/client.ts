@@ -1,6 +1,6 @@
 import { dropExceptionsOutsideApp } from '@sprocket/error-tracking';
 import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
-import posthog from 'posthog-js';
+import posthog, { type CaptureResult } from 'posthog-js';
 import type { AnalyticsEvents } from '@/lib/analytics/events';
 import { allowsAcquisition, isInstallAction, setAcquisitionCookie } from './acquisition';
 
@@ -12,6 +12,9 @@ const SITE_PROPERTIES = { site: 'usesprocket' };
  * ancestors to the click event. Sections inside `<main>` also emit `section_viewed`.
  */
 const SECTION_ATTRIBUTE = 'data-ph-capture-attribute-section';
+
+/** Chrome changes `lang` on `<html>`; Edge leaves it and tags translated nodes instead. */
+const TRANSLATED_PAGE_SELECTOR = 'html:not([lang="en"]), [_msttexthash]';
 
 let initialized = false;
 
@@ -40,7 +43,7 @@ function ensurePosthog(): typeof posthog | undefined {
 			disable_capture_url_hashes: false,
 			strict_script_versioning: true,
 			capture_exceptions: true,
-			before_send: dropExceptionsOutsideApp,
+			before_send: [dropExceptionsOutsideApp, dropTranslatedPageHydrationErrors],
 			capture_performance: { web_vitals: true, network_timing: true },
 			// Links API route events and errors to the browser's person and session replay.
 			tracing_headers: [window.location.hostname]
@@ -50,6 +53,15 @@ function ensurePosthog(): typeof posthog | undefined {
 	}
 
 	return POSTHOG_KEY ? posthog : undefined;
+}
+
+/** Browser translators rewrite text before islands hydrate, so React reports a text mismatch. */
+function dropTranslatedPageHydrationErrors(event: CaptureResult): CaptureResult | null {
+	const hydrationMismatch = event.properties.$exception_list?.some(
+		({ value }: { value?: string }) => value?.includes('Minified React error #418')
+	);
+
+	return hydrationMismatch && document.querySelector(TRANSLATED_PAGE_SELECTOR) ? null : event;
 }
 
 export function initAnalytics(): void {
