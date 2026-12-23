@@ -33,10 +33,11 @@ pub enum CompletionProvider {
     Xai,
     Vertex,
     Azure,
+    Neon,
 }
 
 impl CompletionProvider {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Spikonado,
         Self::Openai,
         Self::Chatgpt,
@@ -53,6 +54,7 @@ impl CompletionProvider {
         Self::Xai,
         Self::Vertex,
         Self::Azure,
+        Self::Neon,
     ];
 
     /// The `knownProviders` argument, so Convex leaves out providers this build can't parse.
@@ -91,6 +93,16 @@ impl CompletionProvider {
             // Foundry serves other vendors only through Chat Completions, which Sprocket doesn't call.
             Self::Azure if matches!(route.vendor.as_str(), "openai" | "anthropic") => "azure",
             Self::Azure => return None,
+            // Neon serves other vendors only through Chat Completions, which Sprocket doesn't call.
+            Self::Neon
+                if matches!(
+                    route.vendor.as_str(),
+                    "openai" | "anthropic" | "xai" | "google"
+                ) =>
+            {
+                "neon"
+            }
+            Self::Neon => return None,
         };
         let id = route.provider_model_ids.get(models_dev_provider)?;
         // models.dev names Vertex's Claude models `<id>@default`; Vertex takes the bare ID.
@@ -145,6 +157,7 @@ impl CompletionProvider {
             Self::Xai => "xai",
             Self::Vertex => "vertex",
             Self::Azure => "azure",
+            Self::Neon => "neon",
         }
     }
 
@@ -167,6 +180,7 @@ impl CompletionProvider {
             Self::Xai => "xAI API",
             Self::Vertex => "Google Vertex AI",
             Self::Azure => "Microsoft Azure",
+            Self::Neon => "Neon AI Gateway",
         }
     }
 }
@@ -353,6 +367,14 @@ pub struct AzureDeployment {
     /// Sprocket's model ID.
     pub model: String,
     pub deployment: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeonCredential {
+    pub api_key: String,
+    /// The branch's gateway origin, such as `https://<branch-host>`.
+    pub base_url: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

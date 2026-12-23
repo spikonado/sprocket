@@ -8,7 +8,7 @@ import MobileSelectorSheet from '$lib/components/ui/mobile-selector-sheet';
 const providerGroups: readonly { name: string; providers: readonly ConnectableProvider[] }[] = [
 	{ name: 'Subscriptions · sign in', providers: ['chatgpt', 'claude', 'grok', 'muse'] },
 	{ name: 'Subscriptions · API key', providers: ['opencode-go'] },
-	{ name: 'Gateways', providers: ['openrouter', 'vercel', 'opencode'] },
+	{ name: 'Gateways', providers: ['openrouter', 'vercel', 'opencode', 'neon'] },
 	{ name: 'Lab APIs', providers: ['openai', 'anthropic', 'google', 'xai', 'morph'] },
 	{ name: 'Cloud', providers: ['vertex', 'azure'] }
 ];

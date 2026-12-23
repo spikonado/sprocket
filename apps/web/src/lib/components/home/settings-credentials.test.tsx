@@ -25,7 +25,8 @@ const noApiKeysSaved = {
 	morph: false,
 	google: false,
 	xai: false,
-	vertex: false
+	vertex: false,
+	neon: false
 };
 
 const loginWindow = {

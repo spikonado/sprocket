@@ -57,3 +57,24 @@ fn vertex_requests_go_to_the_project_without_an_api_key() {
         format!("{models_url}/gemini-3.8-flash:streamGenerateContent?alt=sse")
     );
 }
+
+#[test]
+fn neon_requests_go_to_the_branch_with_a_bearer_token() {
+    let wire = neon_content(
+        "https://br-test-api.ai.c-2.us-east-2.aws.neon.tech",
+        "nt_live_test",
+        "gemini-3-8-flash",
+        "",
+    )
+    .unwrap();
+    let encoded = wire
+        .encode(CompletionRequest::new("next"), Mode::Streaming)
+        .unwrap();
+    assert_eq!(
+        encoded.request.uri().to_string(),
+        "https://br-test-api.ai.c-2.us-east-2.aws.neon.tech/gemini/v1beta/models/gemini-3-8-flash:streamGenerateContent?alt=sse"
+    );
+    let headers = encoded.request.headers();
+    assert_eq!(headers["authorization"], "Bearer nt_live_test");
+    assert!(!headers.contains_key("x-goog-api-key"));
+}

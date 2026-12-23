@@ -396,7 +396,8 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 			morph: saved('morph'),
 			google: saved('google'),
 			xai: saved('xai'),
-			vertex: saved('vertex')
+			vertex: saved('vertex'),
+			neon: saved('neon')
 		};
 	}, [savedProviders]);
 

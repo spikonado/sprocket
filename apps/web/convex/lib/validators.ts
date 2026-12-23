@@ -34,7 +34,8 @@ export const completionProviderIds = [
 	'google',
 	'xai',
 	'vertex',
-	'azure'
+	'azure',
+	'neon'
 ] as const;
 
 export type CompletionProvider = (typeof completionProviderIds)[number];
