@@ -45,7 +45,7 @@ function RetentionSetting({
 }) {
 	const id = useId();
 	const [draft, setDraft] = useState<RetentionDraft | null>(null);
-	// Mutations from one client apply in order, so only the last requested save's outcome matters.
+	// Mutations from one client apply in order, so only the outcome of the last save since the last edit matters.
 	const lastSave = useRef(0);
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
@@ -55,6 +55,8 @@ function RetentionSetting({
 	const errorId = error ? `${id}-error` : undefined;
 
 	function change(next: RetentionDraft) {
+		++lastSave.current;
+		setSaving(false);
 		setDraft(next);
 		setSaveError(null);
 	}
@@ -71,8 +73,10 @@ function RetentionSetting({
 		try {
 			await save({ retention: result.period });
 
-			// Edits made while saving stay.
-			if (thisSave === lastSave.current) setDraft((latest) => (latest === next ? null : latest));
+			if (thisSave === lastSave.current) {
+				setDraft(null);
+				setSaveError(null);
+			}
 		} catch (caught) {
 			if (thisSave === lastSave.current) {
 				setSaveError(
