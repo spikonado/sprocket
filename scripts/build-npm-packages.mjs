@@ -74,7 +74,7 @@ async function copyPlatformPackage(output, artifacts, version, target) {
 		name: target.packageName,
 		version,
 		description: `Sprocket native executable for ${target.os}/${target.cpu}`,
-		license: 'FSL-1.1-ALv2',
+		license: 'AGPL-3.0-only',
 		os: [target.os],
 		cpu: [target.cpu],
 		files: ['bin/', 'THIRD_PARTY_NOTICES.md'],

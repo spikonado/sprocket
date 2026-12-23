@@ -71,4 +71,4 @@ For help, email [aarav@usesprocket.dev](mailto:aarav@usesprocket.dev) or [open a
 
 ## License
 
-Sprocket is licensed under the [Functional Source License, Version 1.1, ALv2 Future License](LICENSE.md). Third-party material remains under the licenses listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright 2026 Aarav Gupta. Sprocket is licensed under the [GNU Affero General Public License v3.0 only](LICENSE.md). Third-party material remains under the licenses listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
