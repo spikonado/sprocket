@@ -391,16 +391,6 @@ const vNeonCredential = v.object({ apiKey: v.string(), baseUrl: v.string() });
 
 type NeonCredential = Infer<typeof vNeonCredential>;
 
-function parseNeonCredential(saved: string | null): NeonCredential | null {
-	if (saved === null) return null;
-
-	try {
-		return parse(vNeonCredential, JSON.parse(saved));
-	} catch {
-		return null;
-	}
-}
-
 /** Accepts the branch host with or without a dialect path, such as `https://<branch-host>/v1`. */
 function neonGatewayOrigin(input: string): string | null {
 	const trimmed = input.trim();
@@ -591,16 +581,14 @@ function azureCredential(saved: string | null): AzureCredential {
 }
 
 function neonCredential(saved: string | null): NeonCredential {
-	const credential = parseNeonCredential(saved);
-
-	if (!credential) {
+	try {
+		return parse(vNeonCredential, JSON.parse(saved ?? ''));
+	} catch {
 		throw new ConvexError({
 			code: 'PROVIDER_NOT_CONFIGURED',
 			message: 'Neon AI Gateway is no longer configured. Add it again in Settings.'
 		});
 	}
-
-	return credential;
 }
 
 const vApiKeyCredential = v.object({ apiKey: v.string() });
