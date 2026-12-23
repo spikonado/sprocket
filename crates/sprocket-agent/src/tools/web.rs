@@ -68,7 +68,7 @@ impl rig::tool::Tool for WebSearchTool {
     type Output = serde_json::Value;
 
     fn description(&self) -> String {
-        "Search the web. Returns relevant pages with their URL, title, and a text excerpt."
+        "Search the web for URLs, titles, and relevant excerpts. Use `site:example.com` to limit results to a domain or path, or `-site:example.com` to exclude it."
             .to_string()
     }
 

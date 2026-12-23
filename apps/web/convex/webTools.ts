@@ -1,100 +1,84 @@
 'use node';
 
 import { v, type Infer } from 'convex/values';
-import { ExaClient } from '@exalabs/convex-exa';
-import { internalAction, type ActionCtx } from '@convex/_generated/server';
-import { components, internal } from '@convex/_generated/api';
+import { Exa, ExaError } from 'exa-js';
+import { env, internalAction } from '@convex/_generated/server';
+import { internal } from '@convex/_generated/api';
 import { vWebSearchResult, type ExecutorJobPayload } from '@convex/lib/validators';
 import { FREE_PLAN_SEARCH, RUN_NO_LONGER_ACTIVE } from '@convex/lib/agentErrors';
 import { NonRetryableError } from '@convex-dev/workpool';
 
-const exa = new ExaClient(components.exa);
-
-const SEARCH_RESULT_TEXT_MAX_CHARS = 2_000;
-
 const SEARCH_TIMEOUT_MS = 30_000;
-
-class WebProviderTimeout extends Error {}
+const HIGHLIGHT_MAX_CHARS_PER_RESULT = 1_000;
+const HIGHLIGHT_SEPARATOR = '\n\n…\n\n';
 
 function isRetryableHttpStatus(status: number): boolean {
 	return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
-const EXA_SEARCH_HTTP_ERROR = /Exa \/search failed \((\d{3})\):\s*([^\r\n]*)/;
-
 export function classifyExaSearchFailure(error: Error): Error {
-	if (error instanceof WebProviderTimeout) {
-		return error;
-	}
+	if (!(error instanceof ExaError) || isRetryableHttpStatus(error.statusCode)) return error;
 
-	const statusMatch = EXA_SEARCH_HTTP_ERROR.exec(error.message);
+	const message = `Exa search failed (${error.statusCode})`;
+	const detail = error.message.trim();
 
-	if (statusMatch) {
-		const status = Number(statusMatch[1]);
+	return new NonRetryableError(detail ? `${message}: ${detail}` : `${message}.`, { cause: error });
+}
 
-		if (!isRetryableHttpStatus(status)) {
-			const detail = statusMatch[2]?.trim();
+const SITE_OPERATOR = /^\(?(-?)site:([^\s()]+)\)?$/i;
 
-			const message = detail
-				? `Exa search failed (${status}): ${detail}`
-				: `Exa search failed (${status}).`;
+// Exa ignores site: operators in the query text.
+export function parseSearchQuery(raw: string) {
+	const includeDomains: string[] = [];
+	const excludeDomains: string[] = [];
+	const tokens = raw.trim().split(/\s+/);
+	const sites = tokens.map((token) => SITE_OPERATOR.exec(token));
+	const terms: string[] = [];
 
-			return new NonRetryableError(message, { cause: error });
+	for (const [index, token] of tokens.entries()) {
+		const site = sites[index];
+
+		if (site?.[2]) {
+			const domains = site[1] ? excludeDomains : includeDomains;
+			domains.push(site[2].replace(/^https?:\/\//i, ''));
+			continue;
 		}
+
+		if ((token === 'OR' || token === '|') && (sites[index - 1] || sites[index + 1])) continue;
+		terms.push(token);
 	}
 
-	if (error.message.includes('Missing EXA_API_KEY')) {
-		return new NonRetryableError('EXA_API_KEY is not configured.', { cause: error });
-	}
-
-	return error;
+	return { query: terms.join(' '), includeDomains, excludeDomains };
 }
 
-async function withTimeout<T>(label: string, timeoutMs: number, promise: Promise<T>): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
-	const timeout = new Promise<never>((_, reject) => {
-		timer = setTimeout(
-			() => reject(new WebProviderTimeout(`${label} timed out after ${timeoutMs}ms.`)),
-			timeoutMs
-		);
-	});
-
-	try {
-		return await Promise.race([promise, timeout]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-async function runSearch(
-	ctx: ActionCtx,
-	queryValue: string
-): Promise<Infer<typeof vWebSearchResult>> {
-	const query = queryValue.trim();
+async function runSearch(rawQuery: string): Promise<Infer<typeof vWebSearchResult>> {
+	const { query, includeDomains, excludeDomains } = parseSearchQuery(rawQuery);
 
 	if (!query) {
 		throw new NonRetryableError('Search query cannot be empty.');
 	}
 
-	let response: Awaited<ReturnType<typeof exa.search>>;
+	const apiKey = env.EXA_API_KEY?.trim();
+
+	if (!apiKey) throw new NonRetryableError('EXA_API_KEY is not configured.');
+
+	let response;
 
 	try {
-		response = await withTimeout(
-			'Exa search',
-			SEARCH_TIMEOUT_MS,
-			exa.search(ctx, {
-				query,
-				type: 'auto',
-				contents: { text: { maxCharacters: SEARCH_RESULT_TEXT_MAX_CHARS } }
-			})
+		response = await new Exa(apiKey).search(
+			query,
+			{
+				type: 'lite',
+				contents: { highlights: { maxCharacters: HIGHLIGHT_MAX_CHARS_PER_RESULT } },
+				...(includeDomains.length > 0 && { includeDomains }),
+				...(excludeDomains.length > 0 && { excludeDomains })
+			},
+			{ timeout: SEARCH_TIMEOUT_MS }
 		);
 	} catch (error) {
-		if (!(error instanceof Error)) {
-			throw new Error('Exa search failed with an invalid error.', { cause: error });
-		}
-
-		throw classifyExaSearchFailure(error);
+		throw error instanceof Error
+			? classifyExaSearchFailure(error)
+			: new Error('Exa search failed with an invalid error.', { cause: error });
 	}
 
 	return {
@@ -113,7 +97,9 @@ async function runSearch(
 
 			if (result.author) item.author = result.author;
 
-			if (result.text) item.text = result.text;
+			const text = result.highlights?.join(HIGHLIGHT_SEPARATOR).trim();
+
+			if (text) item.text = text;
 
 			return [item];
 		})
@@ -142,6 +128,6 @@ export const executeWebSearch = internalAction({
 
 		if (!job.paidPlan) throw new NonRetryableError(FREE_PLAN_SEARCH);
 
-		return await runSearch(ctx, webSearchQuery(job.payload));
+		return await runSearch(webSearchQuery(job.payload));
 	}
 });

@@ -83,7 +83,6 @@ export default defineConfig({
 		server: {
 			deps: {
 				inline: [
-					'@exalabs/convex-exa',
 					'@convex-dev/migrations',
 					'@convex-dev/aggregate',
 					'@convex-dev/workpool',

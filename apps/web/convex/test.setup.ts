@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 
 import migrationsTest from '@convex-dev/migrations/test';
-import exaTest from '@exalabs/convex-exa/test';
 import workpoolTest from '@convex-dev/workpool/test';
 import posthogTest from '@posthog/convex/test';
 import { vWorkId, type WorkId } from '@convex-dev/workpool';
@@ -266,7 +265,6 @@ export const knownProviders: CompletionProvider[] = ['spikonado', 'openai', 'cha
 export function initConvexTest(): ConvexTestInstance {
 	const t = convexTest({ schema, modules, transactionLimits: true });
 	migrationsTest.register(t);
-	exaTest.register(t);
 	workpoolTest.register(t, 'webSearchWorkpool');
 	posthogTest.register(t);
 
