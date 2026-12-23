@@ -177,7 +177,7 @@ export default function ApiKeyCard({
 				{provider === 'neon' && (
 					<p className="text-muted-foreground text-[12px] leading-5">
 						Paste NEON_AI_GATEWAY_BASE_URL and NEON_AI_GATEWAY_TOKEN from the AI Gateway tab of your
-						project’s Connect dialog. Sprocket calls OpenAI, Grok, and Claude models through it.
+						project’s Connect dialog. Sprocket calls OpenAI and Claude models through it.
 					</p>
 				)}
 

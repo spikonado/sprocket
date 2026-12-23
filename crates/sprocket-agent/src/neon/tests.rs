@@ -26,7 +26,7 @@ fn sent(encoded: Encoded) -> (String, http::HeaderMap, Value) {
 #[test]
 fn gpt_goes_to_the_branch_responses_endpoint_with_a_bearer_token() {
     let (uri, headers, body) = sent(
-        responses_wire(&credential(), "openai", "gpt-6.1-sol", "gpt-6-1-sol", "")
+        responses_wire(&credential(), "gpt-6.1-sol", "gpt-6-1-sol", "")
             .encode(CompletionRequest::new("next"), Mode::Streaming)
             .unwrap(),
     );

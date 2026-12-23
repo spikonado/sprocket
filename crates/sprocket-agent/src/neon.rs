@@ -21,14 +21,8 @@ pub(crate) fn neon_model(
     cache_write_ttl: Option<&str>,
 ) -> anyhow::Result<DynModel<Completion>> {
     match vendor {
-        "openai" | "xai" => Ok(Model::new(
-            stateless(responses_wire(
-                &credential,
-                vendor,
-                model,
-                neon_model,
-                instructions,
-            )),
+        "openai" => Ok(Model::new(
+            stateless(responses_wire(&credential, model, neon_model, instructions)),
             rig::rig_reqwest::shared(),
         )
         .erase()),
@@ -43,7 +37,6 @@ pub(crate) fn neon_model(
 
 fn responses_wire(
     credential: &NeonCredential,
-    vendor: &str,
     model: &str,
     neon_model: &str,
     instructions: &str,
@@ -52,7 +45,7 @@ fn responses_wire(
         .with_base_url(format!("{}/openai/v1", credential.base_url))
         .with_instructions(instructions);
     let wire = Responses::new(config, neon_model);
-    match facts_under_id(vendor, model, neon_model) {
+    match facts_under_id("openai", model, neon_model) {
         Some(facts) => wire.with_facts(facts),
         None => wire,
     }
