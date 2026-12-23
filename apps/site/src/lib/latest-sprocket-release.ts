@@ -9,32 +9,37 @@ import {
 const gitHubReleaseSchema = z.object({
 	tag_name: z.string(),
 	html_url: z.string(),
+	prerelease: z.boolean(),
 	assets: z.array(z.object({ name: z.string(), browser_download_url: z.string() }))
 });
 
 // Throws so a failed fetch fails the build and keeps the last deployment, whose download links work.
+// The newest release has no installers until Desktop Release uploads them, so it can be skipped.
 export async function fetchLatestSprocketRelease(): Promise<SprocketRelease> {
-	const response = await fetch(`${SPROCKET_GITHUB_API_URL}/releases/latest`, {
+	const response = await fetch(`${SPROCKET_GITHUB_API_URL}/releases?per_page=10`, {
 		headers: GITHUB_API_HEADERS
 	});
 
 	if (!response.ok) {
 		throw new Error(
-			`Fetching the latest Sprocket release failed: ${response.status} ${await response.text()}`
+			`Fetching Sprocket releases failed: ${response.status} ${await response.text()}`
 		);
 	}
 
-	const release = gitHubReleaseSchema.parse(await response.json());
-	const assets = parseSprocketDesktopAssets(release.assets);
+	const releases = z.array(gitHubReleaseSchema).parse(await response.json());
 
-	if (assets.length === 0) {
-		throw new Error(`Sprocket release ${release.tag_name} has no desktop downloads.`);
+	for (const release of releases) {
+		const assets = release.prerelease ? [] : parseSprocketDesktopAssets(release.assets);
+
+		if (assets.length > 0) {
+			return {
+				version: release.tag_name.replace(/^v/, ''),
+				tagName: release.tag_name,
+				htmlUrl: release.html_url,
+				assets
+			};
+		}
 	}
 
-	return {
-		version: release.tag_name.replace(/^v/, ''),
-		tagName: release.tag_name,
-		htmlUrl: release.html_url,
-		assets
-	};
+	throw new Error(`None of the latest ${releases.length} Sprocket releases has desktop downloads.`);
 }
