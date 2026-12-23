@@ -1,0 +1,18 @@
+---
+import { sprocketStarCount } from '@/lib/github-stars';
+
+const stars = await sprocketStarCount;
+---
+
+{
+	stars && (
+		<span class="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
+			<span class="sr-only">, </span>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" class="size-4">
+				<path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.7l6.2-.9Z" />
+			</svg>
+			{stars}
+			<span class="sr-only"> stars</span>
+		</span>
+	)
+}
