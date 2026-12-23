@@ -216,6 +216,12 @@ pub struct ChatGptAccess {
 #[error("{0}")]
 pub struct ChatGptConnectionUnavailable(pub String);
 
+/// A provider CLI Sprocket drives is missing or too old. The user installs or updates it, so
+/// runs report it to the user, never to error tracking.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct CliUnavailable(pub String);
+
 /// The host dropped the ChatGPT session because a token refresh could not finish safely. The
 /// user reconnects like for [`ChatGptConnectionUnavailable`], but this one is reported as a fault.
 #[derive(Debug, thiserror::Error)]

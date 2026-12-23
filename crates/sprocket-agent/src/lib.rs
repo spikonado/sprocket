@@ -48,7 +48,7 @@ pub use types::CompletionProvider;
 pub use types::RunAgentRequest;
 pub use types::{
     ChatGptAccess, ChatGptConnectionUnavailable, ChatGptCredentials, ChatGptSessionDisconnected,
-    CliLocator, GrokAccess, GrokCredentials,
+    CliLocator, CliUnavailable, GrokAccess, GrokCredentials,
 };
 
 pub(crate) fn now_ms() -> u64 {

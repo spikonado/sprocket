@@ -17,7 +17,9 @@ use crate::provider::ProviderFailures;
 use crate::provider_error::{ClassifiedProviderError, classify_error};
 use crate::secret_redaction::redact_secrets;
 use crate::stream_recovery::is_provider_failure;
-use crate::types::{ChatGptConnectionUnavailable, CompletionProvider, ContextBudget};
+use crate::types::{
+    ChatGptConnectionUnavailable, CliUnavailable, CompletionProvider, ContextBudget,
+};
 use crate::usage::{ModelCallUsage, UsageSource};
 
 #[derive(Clone)]
@@ -750,6 +752,7 @@ pub fn is_sprocket_run_fault(error: &anyhow::Error) -> bool {
     }
     if error.chain().any(|cause| {
         cause.is::<ChatGptConnectionUnavailable>()
+            || cause.is::<CliUnavailable>()
             || cause
                 .downcast_ref::<PromptError>()
                 .is_some_and(|error| matches!(error, PromptError::Cancelled { .. }))

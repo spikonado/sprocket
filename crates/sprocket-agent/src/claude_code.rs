@@ -13,6 +13,7 @@ use crate::types::CliLocator;
 
 pub(crate) const USAGE_LIMIT_CODE: &str = "claude_subscription_usage_limit";
 pub(crate) const ERROR_CODE: &str = "claude_code_error";
+pub(crate) const OUTDATED_CODE: &str = "claude_code_outdated";
 
 /// Runs Anthropic models through the local Claude Code CLI on the user's subscription.
 #[derive(Clone)]
@@ -99,7 +100,23 @@ fn result_error(result: &Value, rate_limit: Option<&Value>, now_secs: u64) -> Va
         .as_str()
         .or_else(|| result["errors"][0].as_str())
         .unwrap_or("Claude Code ended the turn with an error.");
+    if let Some(outdated) = outdated_cli(detail) {
+        return error_event(
+            OUTDATED_CODE,
+            &format!(
+                "{outdated} Update it with the update button in the sidebar, or run `claude update` in a terminal."
+            ),
+        );
+    }
     error_event(ERROR_CODE, detail)
+}
+
+/// Claude Code's own rejection of a model its version predates, such as "Claude Code 2.1.274
+/// does not support this model; version 2.1.280 or newer is required."
+fn outdated_cli(detail: &str) -> Option<&str> {
+    let start = detail.find("Claude Code ")?;
+    let end = detail.find(" or newer is required.")? + " or newer is required.".len();
+    detail.get(start..end)
 }
 
 #[cfg(test)]

@@ -69,6 +69,7 @@ impl ClassifiedProviderError {
 const CURATED_PASSTHROUGH_CODES: &[&str] = &[
     crate::claude_code::USAGE_LIMIT_CODE,
     crate::claude_code::ERROR_CODE,
+    crate::claude_code::OUTDATED_CODE,
     crate::muse::USAGE_LIMIT_CODE,
     crate::muse::ERROR_CODE,
     crate::gateway::AT_CAPACITY_CODE,
@@ -157,6 +158,7 @@ const CONTENT_POLICY_CODES: &[&str] = &[
 ];
 
 const MODEL_UNAVAILABLE_CODES: &[&str] = &[
+    crate::claude_code::OUTDATED_CODE,
     "model_not_found",
     "not_found_error",
     "not_found",
