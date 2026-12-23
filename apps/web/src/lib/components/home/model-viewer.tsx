@@ -3,21 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import ViewerStatusNotice, { type ViewerStatus } from '$lib/components/home/viewer-status';
 import { leafName } from '$lib/chat/side-panel';
+import { workspaceFileUrl } from '$lib/chat/markdown-images';
 import { ModelViewerClient } from '$lib/model-viewer/client';
 import type { ModelPart, ModelStats, ShadingMode } from '$lib/model-viewer/protocol';
-import { usePageVisible } from '$lib/page-visibility';
-import type { LocalApi, WorkspaceFileTarget } from '$lib/types/sprocket';
-import {
-	detectModelFormat,
-	modelFormatLabel,
-	workspaceModelUrl,
-	type ModelFormat
-} from '$lib/viewer-3d/formats';
+import { useFileVersion, type FileVersionApi } from '$lib/home/use-file-version';
+import type { WorkspaceFileTarget } from '$lib/types/sprocket';
+import { detectModelFormat, modelFormatLabel, type ModelFormat } from '$lib/viewer-3d/formats';
 import OrientationGizmo from '$lib/viewer-3d/orientation-gizmo';
 import { VIEWER_PANEL, ViewerToolbar, ViewerToolButton } from '$lib/viewer-3d/toolbar';
 import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
-const RECONNECT_MS = 1_000;
 const RELOAD_DELAY_MS = 350;
 
 const modelErrorSchema = z.object({
@@ -36,21 +31,19 @@ export const SHADING_LABELS: Record<ShadingMode, string> = {
 	xray: 'X-Ray'
 };
 
-export type ModelViewerApi = Pick<LocalApi, 'watchWorkspaceFile'>;
-
 /** Full-pane 3D model viewer for Sprocket's file viewer, with live reload on disk changes. */
 export default function ModelViewer({
 	api,
 	file,
 	active
 }: {
-	api: ModelViewerApi | null;
+	api: FileVersionApi | null;
 	file: WorkspaceFileTarget;
 	active: boolean;
 }) {
-	const version = useModelFileVersion(api, file, active);
+	const version = useFileVersion(api, file, active);
 	const format = detectModelFormat(file.path);
-	const url = workspaceModelUrl(file, version ?? undefined);
+	const url = workspaceFileUrl('model', file, version ?? undefined);
 	const name = leafName(file.path);
 
 	if (!format || !url) {
@@ -434,59 +427,4 @@ function formatTriangles(count: number) {
 	if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k tris`;
 
 	return `${count} tris`;
-}
-
-function useModelFileVersion(
-	api: ModelViewerApi | null,
-	file: WorkspaceFileTarget,
-	active: boolean
-) {
-	const visible = usePageVisible();
-	const [version, setVersion] = useState<string | null>(null);
-	const baselineRef = useRef<string | null>(null);
-
-	useEffect(() => {
-		baselineRef.current = null;
-		setVersion(null);
-	}, [file.workspacePath, file.path]);
-
-	useEffect(() => {
-		if (!api || !active || !visible) return;
-
-		const controller = new AbortController();
-		const { signal } = controller;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-
-		const watch = async () => {
-			try {
-				await api.watchWorkspaceFile(
-					{ workspacePath: file.workspacePath, path: file.path },
-					{
-						signal,
-						onEvent: (event) => {
-							if (event.kind !== 'snapshot') return;
-
-							if (baselineRef.current === null) {
-								baselineRef.current = event.version;
-							} else if (baselineRef.current !== event.version) {
-								baselineRef.current = event.version;
-								setVersion(event.version);
-							}
-						}
-					}
-				);
-			} catch {}
-
-			if (!signal.aborted) timer = setTimeout(watch, RECONNECT_MS);
-		};
-
-		void watch();
-
-		return () => {
-			controller.abort();
-			clearTimeout(timer);
-		};
-	}, [api, file.workspacePath, file.path, active, visible]);
-
-	return version;
 }

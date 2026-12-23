@@ -7,6 +7,8 @@ export type MarkdownImageScope = {
 	documentPath?: string;
 };
 
+type LocalFileRoute = 'image' | 'media' | 'model';
+
 export function decodeImagePath(source: string) {
 	const path = source.split(/[?#]/, 1)[0];
 
@@ -17,8 +19,14 @@ export function decodeImagePath(source: string) {
 	}
 }
 
-export function markdownImageUrl(source: string, scope?: MarkdownImageScope, render?: string) {
-	if (/^(?:https?:|data:image\/|blob:|\/\/)/i.test(source)) return source;
+/** Remote sources pass through. Local paths load from the local server, reloading when `version` changes. */
+export function localFileUrl(
+	route: LocalFileRoute,
+	source: string,
+	scope?: MarkdownImageScope,
+	version?: string
+) {
+	if (/^(?:https?:|blob:|\/\/)/i.test(source)) return source;
 
 	if (!source) return null;
 
@@ -39,18 +47,31 @@ export function markdownImageUrl(source: string, scope?: MarkdownImageScope, ren
 
 	query.set('path', resolvedPath);
 
-	if (render) query.set('render', render);
+	if (version) query.set('v', version);
 
 	const baseUrl = resolveLocalApiBaseUrl();
-	const pathUrl = `/api/workspace/image?${query}`;
+	const pathUrl = `/api/workspace/${route}?${query}`;
 
 	return baseUrl && baseUrl !== globalThis.window?.location.origin
 		? `${baseUrl}${pathUrl}`
 		: pathUrl;
 }
 
-export function workspaceImageUrl({ workspacePath, path }: WorkspaceFileTarget) {
-	return markdownImageUrl(path.split('/').map(encodeURIComponent).join('/'), { workspacePath });
+export function workspaceFileUrl(
+	route: LocalFileRoute,
+	{ workspacePath, path }: WorkspaceFileTarget,
+	version?: string
+) {
+	return localFileUrl(
+		route,
+		path.split('/').map(encodeURIComponent).join('/'),
+		{ workspacePath },
+		version
+	);
+}
+
+export function markdownImageUrl(source: string, scope?: MarkdownImageScope, render?: string) {
+	return /^data:image\//i.test(source) ? source : localFileUrl('image', source, scope, render);
 }
 
 let renderCount = 0;

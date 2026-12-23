@@ -1,51 +1,55 @@
 import { expect, it, vi } from 'vitest';
-import { act, fireEvent, render } from '@testing-library/react';
-import { Activity } from 'react';
+import { fireEvent, render } from '@testing-library/react';
 import { fixtureId } from '$lib/convex-test-client';
-import type { MessageAttachment } from '$lib/types/sprocket';
 import TranscriptAttachment from './transcript-attachment';
 
-it('lets a download hidden mid-flight be retried once shown again', async () => {
-	const attachment: MessageAttachment = {
-		fileId: fixtureId<'files'>('file'),
-		name: 'notes.txt',
-		mediaType: 'text/plain',
-		size: 1
-	};
-
-	const loadAttachment = vi.fn(() => new Promise<string | null>(() => {}));
-
-	const view = (mode: 'visible' | 'hidden') => (
-		<Activity mode={mode}>
-			<TranscriptAttachment
-				attachment={attachment}
-				loadAttachment={loadAttachment}
-				onOpen={vi.fn()}
-			/>
-		</Activity>
-	);
-
-	const { getByRole, rerender } = render(view('visible'));
-
-	await act(async () => fireEvent.click(getByRole('button', { name: 'Download notes.txt' })));
-	expect(getByRole('status', { name: 'Downloading notes.txt' })).toBeTruthy();
-	rerender(view('hidden'));
-	rerender(view('visible'));
-	await act(async () => fireEvent.click(getByRole('button', { name: 'Download notes.txt' })));
-	expect(loadAttachment).toHaveBeenCalledTimes(2);
-});
-
-it('shows a deleted file without loading it', () => {
-	const loadAttachment = vi.fn();
-
+it('shows a deleted file as deleted', () => {
 	const { getByText } = render(
 		<TranscriptAttachment
 			attachment={{ name: 'robot.png', mediaType: 'image/png', size: 1 }}
-			loadAttachment={loadAttachment}
+			url={null}
 			onOpen={vi.fn()}
 		/>
 	);
 
 	expect(getByText('robot.png (deleted)')).toBeTruthy();
-	expect(loadAttachment).not.toHaveBeenCalled();
+});
+
+it('offers a TypeScript file reported as a transport stream as a download', () => {
+	const { getByRole } = render(
+		<TranscriptAttachment
+			attachment={{
+				fileId: fixtureId<'files'>('file'),
+				name: 'index.ts',
+				mediaType: 'video/mp2t',
+				size: 1
+			}}
+			url="/index.ts"
+			onOpen={vi.fn()}
+		/>
+	);
+
+	expect(getByRole('link', { name: 'Download index.ts' }).getAttribute('download')).toBe(
+		'index.ts'
+	);
+});
+
+it('loads a failed image again on retry', () => {
+	const { getByRole } = render(
+		<TranscriptAttachment
+			attachment={{
+				fileId: fixtureId<'files'>('file'),
+				name: 'robot.png',
+				mediaType: 'image/png',
+				size: 1
+			}}
+			url="/robot.png"
+			onOpen={vi.fn()}
+		/>
+	);
+
+	fireEvent.error(getByRole('button', { name: 'View robot.png' }).querySelector('img')!);
+	fireEvent.click(getByRole('button', { name: 'Retry loading robot.png' }));
+
+	expect(getByRole('button', { name: 'View robot.png' })).toBeTruthy();
 });

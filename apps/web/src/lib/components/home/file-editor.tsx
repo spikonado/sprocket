@@ -4,16 +4,19 @@ import { Compartment, EditorState, type Extension, type Text } from '@codemirror
 import { keymap } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
 import { basicSetup, EditorView } from 'codemirror';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Activity, useEffect, useId, useRef, useState } from 'react';
 import ChatMarkdown from '$lib/components/chat-markdown';
 import CsvTable from '$lib/components/home/csv-table';
 import KicadViewer from '$lib/components/home/kicad-viewer';
 import ModelViewer from '$lib/components/home/model-viewer';
 import LazyWiringView from '$lib/components/lazy-wiring-view';
-import { workspaceImageUrl } from '$lib/chat/markdown-images';
+import MediaPlayer from '$lib/components/media-player';
+import { workspaceFileUrl } from '$lib/chat/markdown-images';
 import { leafName, type FileDraft, type FileSave } from '$lib/chat/side-panel';
+import { useFileVersion, type FileVersionApi } from '$lib/home/use-file-version';
 import { usePageVisible } from '$lib/page-visibility';
 import { KICAD_FILE } from '$lib/kicad';
+import { detectMediaKind, type MediaKind } from '$lib/media/formats';
 import { MODEL_FILE } from '$lib/viewer-3d/formats';
 import type { LocalApi, WorkspaceFileContent, WorkspaceFileTarget } from '$lib/types/sprocket';
 
@@ -97,6 +100,14 @@ const editorTheme = EditorView.theme({
 export default function FileEditor(props: Props) {
 	if (IMAGE_EXTENSIONS.test(props.file.path)) return <ImagePreview file={props.file} />;
 
+	const mediaKind = detectMediaKind(props.file.path);
+
+	if (mediaKind) {
+		return (
+			<MediaPreview api={props.api} file={props.file} active={props.active} kind={mediaKind} />
+		);
+	}
+
 	if (MODEL_FILE.test(props.file.path)) {
 		return (
 			<ModelViewer
@@ -123,13 +134,34 @@ export default function FileEditor(props: Props) {
 }
 
 function ImagePreview({ file }: { file: WorkspaceFileTarget }) {
-	const src = workspaceImageUrl(file);
+	const src = workspaceFileUrl('image', file);
 
 	return (
 		<div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
 			{src ? <img src={src} alt={leafName(file.path)} className="max-h-full max-w-full" /> : null}
 		</div>
 	);
+}
+
+function MediaPreview({
+	api,
+	file,
+	active,
+	kind
+}: {
+	api: FileVersionApi | null;
+	file: WorkspaceFileTarget;
+	active: boolean;
+	kind: MediaKind;
+}) {
+	const version = useFileVersion(api, file, active);
+	const src = workspaceFileUrl('media', file, version ?? undefined);
+
+	return src ? (
+		<Activity mode={active ? 'visible' : 'hidden'}>
+			<MediaPlayer src={src} kind={kind} name={leafName(file.path)} fill />
+		</Activity>
+	) : null;
 }
 
 function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange, onSaved }: Props) {
@@ -534,15 +566,17 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 					) : previewKind === 'csv' || previewKind === 'tsv' ? (
 						<CsvTable source={previewContent} delimiter={previewKind === 'csv' ? ',' : '\t'} />
 					) : (
-						<ChatMarkdown
-							content={previewContent}
-							className="text-foreground text-sm"
-							openLinksInNewTab
-							imageScope={{
-								workspacePath: file.workspacePath,
-								documentPath: file.path
-							}}
-						/>
+						<Activity mode={active ? 'visible' : 'hidden'}>
+							<ChatMarkdown
+								content={previewContent}
+								className="text-foreground text-sm"
+								openLinksInNewTab
+								imageScope={{
+									workspacePath: file.workspacePath,
+									documentPath: file.path
+								}}
+							/>
+						</Activity>
 					)}
 				</div>
 			) : null}

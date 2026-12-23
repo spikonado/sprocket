@@ -1,22 +1,21 @@
 use anyhow::anyhow;
 use axum::Json;
-use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::response::Response;
+use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use sprocket_host::transcript_client::FileDownload;
 use sprocket_transcript::rows::TranscriptRow;
 use sprocket_transcript::{TranscriptAttachmentMeta, cache_attachment};
-use tokio_util::io::ReaderStream;
 
 use crate::AppState;
 use crate::routes::api_error::ApiError;
-use crate::routes::session::{AuthorizedJson, UserScoped};
+use crate::routes::session::{AuthorizedJson, AuthorizedQuery, UserScoped};
 use crate::routes::transcript_rows::{
     self, TranscriptRowScope, TranscriptRowsEvent, TranscriptRowsScope,
 };
+use crate::static_files::serve_file;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -63,7 +62,7 @@ pub fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/transcript/rows", post(rows_handler))
         .route("/transcript/row", post(row_handler))
-        .route("/transcript/attachment", post(attachment_handler))
+        .route("/transcript/attachment", get(attachment_handler))
         .route(
             "/transcript/upload",
             post(super::attachment_upload::upload_handler),
@@ -102,7 +101,8 @@ async fn row_handler(
 
 async fn attachment_handler(
     State(state): State<AppState>,
-    AuthorizedJson(payload): AuthorizedJson<TranscriptAttachmentRequest>,
+    AuthorizedQuery(payload): AuthorizedQuery<TranscriptAttachmentRequest>,
+    request: Request,
 ) -> Result<Response, ApiError> {
     let TranscriptAttachmentRequest {
         user_id,
@@ -145,7 +145,7 @@ async fn attachment_handler(
         Ok(error) => error,
         Err(error) => ApiError::internal_with("failed to cache attachment", error),
     })?;
-    attachment_response(&path, &attachment.media_type).await
+    Ok(attachment_response(&path, &attachment.media_type, request).await)
 }
 
 /// The cloud no longer has a local-only thread's files, so only cached ones load.
@@ -190,34 +190,34 @@ fn attachment_not_found() -> ApiError {
 async fn attachment_response(
     path: &std::path::Path,
     media_type: &str,
-) -> Result<Response, ApiError> {
-    let file = tokio::fs::File::open(path)
-        .await
-        .map_err(|error| ApiError::internal(error.into()))?;
-    Ok((
-        [
-            (
-                header::CONTENT_TYPE,
-                header::HeaderValue::from_str(media_type).unwrap_or_else(|_| {
-                    header::HeaderValue::from_static("application/octet-stream")
-                }),
-            ),
-            (
-                header::CACHE_CONTROL,
-                header::HeaderValue::from_static("private, max-age=31536000, immutable"),
-            ),
-            (
-                header::CONTENT_DISPOSITION,
-                header::HeaderValue::from_static("attachment"),
-            ),
-            (
-                header::X_CONTENT_TYPE_OPTIONS,
-                header::HeaderValue::from_static("nosniff"),
-            ),
-        ],
-        Body::from_stream(ReaderStream::new(file)),
-    )
-        .into_response())
+    request: Request,
+) -> Response {
+    let mut response = serve_file(path, request).await;
+    if !response.status().is_success() {
+        return response;
+    }
+    for (name, value) in [
+        (
+            header::CONTENT_TYPE,
+            header::HeaderValue::from_str(media_type)
+                .unwrap_or_else(|_| header::HeaderValue::from_static("application/octet-stream")),
+        ),
+        (
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("private, no-cache"),
+        ),
+        (
+            header::CONTENT_DISPOSITION,
+            header::HeaderValue::from_static("attachment"),
+        ),
+        (
+            header::X_CONTENT_TYPE_OPTIONS,
+            header::HeaderValue::from_static("nosniff"),
+        ),
+    ] {
+        response.headers_mut().insert(name, value);
+    }
+    response
 }
 
 #[cfg(test)]

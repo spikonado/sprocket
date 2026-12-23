@@ -132,7 +132,7 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		},
 		watchTranscriptWork: () => new Promise<void>(() => {}),
 		watchTranscriptItem: () => new Promise<void>(() => {}),
-		fetchTranscriptAttachment: unused,
+		transcriptAttachmentUrl: () => '',
 		uploadTranscriptAttachment: unused,
 		discardTranscriptAttachment: unused,
 		openArtifact: unused,

@@ -1,22 +1,21 @@
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use std::task::{Context as TaskContext, Poll};
 
-use anyhow::Context;
 use axum::body::Body;
 use axum::extract::Query;
 use axum::http::header;
 use axum::response::Response;
 use futures::Stream;
-use serde::Deserialize;
 use tokio::io::AsyncReadExt;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::io::ReaderStream;
 
+use super::{LocalFile, LocalFileRequest};
 use crate::routes::api_error::ApiError;
 use crate::routes::session::MachineSession;
 
@@ -24,31 +23,21 @@ const MAX_LOCAL_MODEL_BYTES: u64 = 100 * 1024 * 1024;
 const STREAM_CHUNK_BYTES: usize = 64 * 1024;
 static LOCAL_MODEL_READS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(4)));
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct LocalModelRequest {
-    workspace_path: Option<PathBuf>,
-    path: String,
-}
-
 pub(super) async fn local_model(
     MachineSession: MachineSession,
-    Query(LocalModelRequest {
-        workspace_path,
-        path,
-    }): Query<LocalModelRequest>,
+    Query(file): Query<LocalFileRequest>,
 ) -> Result<Response, ApiError> {
     let permit = LOCAL_MODEL_READS
         .clone()
         .acquire_owned()
         .await
         .map_err(|error| ApiError::internal(error.into()))?;
-    let result = tokio::task::spawn_blocking(move || open_local_model(workspace_path, path))
+    let (local, media_type) = tokio::task::spawn_blocking(move || open_local_model(file))
         .await
         .map_err(|error| ApiError::internal(error.into()))?
         .map_err(ApiError::bad_request)?;
 
-    let limited = tokio::fs::File::from_std(result.file).take(MAX_LOCAL_MODEL_BYTES);
+    let limited = tokio::fs::File::from_std(local.file).take(MAX_LOCAL_MODEL_BYTES);
     let stream = PermitStream {
         inner: ReaderStream::with_capacity(limited, STREAM_CHUNK_BYTES),
         _permit: permit,
@@ -58,12 +47,9 @@ pub(super) async fn local_model(
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
-        header::HeaderValue::from_static(result.media_type),
+        header::HeaderValue::from_static(media_type),
     );
-    headers.insert(
-        header::CONTENT_LENGTH,
-        header::HeaderValue::from(result.len),
-    );
+    headers.insert(header::CONTENT_LENGTH, header::HeaderValue::from(local.len));
     headers.insert(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static("no-store"),
@@ -88,56 +74,14 @@ impl<S: Stream + Unpin> Stream for PermitStream<S> {
     }
 }
 
-struct OpenedLocalModel {
-    file: std::fs::File,
-    len: u64,
-    media_type: &'static str,
-}
-
-fn open_local_model(
-    workspace_path: Option<PathBuf>,
-    model_path: String,
-) -> anyhow::Result<OpenedLocalModel> {
-    let model_path = Path::new(&model_path);
-    let model_path = if model_path.is_absolute() {
-        model_path.to_path_buf()
-    } else {
-        workspace_path
-            .context("relative 3D model paths require a workspace directory")?
-            .join(model_path)
-    };
-    if !model_path.is_absolute() {
-        anyhow::bail!("3D model path must resolve to an absolute path");
-    }
-
-    let media_type = detect_model_media_type(&model_path)
+fn open_local_model(request: LocalFileRequest) -> anyhow::Result<(LocalFile, &'static str)> {
+    let media_type = detect_model_media_type(&request.path)
         .ok_or_else(|| anyhow::anyhow!("local file is not a supported 3D model"))?;
-
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK);
-    }
-    let file = options
-        .open(&model_path)
-        .with_context(|| "failed to open local 3D model")?;
-    let metadata = file
-        .metadata()
-        .with_context(|| "failed to inspect local 3D model")?;
-    if !metadata.is_file() {
-        anyhow::bail!("local 3D model is not a regular file");
-    }
-    if metadata.len() > MAX_LOCAL_MODEL_BYTES {
+    let local = request.open()?;
+    if local.len > MAX_LOCAL_MODEL_BYTES {
         anyhow::bail!("local 3D model exceeds the 100 MiB limit");
     }
-
-    Ok(OpenedLocalModel {
-        file,
-        len: metadata.len(),
-        media_type,
-    })
+    Ok((local, media_type))
 }
 
 fn detect_model_media_type(path: &Path) -> Option<&'static str> {

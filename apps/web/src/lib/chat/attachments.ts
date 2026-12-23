@@ -55,19 +55,3 @@ export function formatAttachmentSize(bytes: number) {
 
 	return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} MiB`;
 }
-
-export function revokeAttachmentPreview(previewUrl: string | undefined) {
-	if (previewUrl?.startsWith('blob:')) {
-		URL.revokeObjectURL(previewUrl);
-	}
-}
-
-export function triggerAttachmentDownload(url: string, name: string) {
-	const link = document.createElement('a');
-	link.href = url;
-	link.download = name;
-	link.rel = 'noopener';
-	document.body.append(link);
-	link.click();
-	link.remove();
-}

@@ -378,18 +378,19 @@ describe('streamed Markdown', () => {
 		]);
 	});
 
-	it('turns standalone 3D model image paragraphs into interactive model blocks', () => {
+	it('turns standalone model, video and audio image paragraphs into viewer blocks', () => {
 		const render = createMarkdownBlockRenderer();
 
 		const blocks = render(
-			'![Enclosure](cad/enclosure.step)\n\n![Photo](images/photo.png)\n\n![Bracket](parts/bracket.STL)',
+			'![Enclosure](cad/enclosure.step)\n\n![Photo](images/photo.png)\n\n![Demo](out/demo%20run.MP4)\n\n![](https://example.com/note.mp3?key=1)',
 			new Set()
 		);
 
 		expect(blocks).toEqual([
 			{ type: 'model', path: 'cad/enclosure.step', alt: 'Enclosure' },
 			{ type: 'html', html: '<p><img src="images/photo.png" alt="Photo"></p>\n' },
-			{ type: 'model', path: 'parts/bracket.STL', alt: 'Bracket' }
+			{ type: 'media', kind: 'video', path: 'out/demo%20run.MP4', alt: 'Demo' },
+			{ type: 'media', kind: 'audio', path: 'https://example.com/note.mp3?key=1', alt: '' }
 		]);
 	});
 });

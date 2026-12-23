@@ -47,6 +47,8 @@ import {
 	type SplitDirection
 } from '$lib/chat/side-panel';
 import { MODEL_FILE } from '$lib/viewer-3d/formats';
+import { detectMediaKind } from '$lib/media/formats';
+import { MEDIA_ICONS } from '$lib/media/icons';
 import { cn } from '$lib/utils';
 
 type Props = {
@@ -254,10 +256,12 @@ function tabHeading(tab: SidePanelTab, artifacts: ArtifactEntry[]) {
 	if (artifact) return { label: artifact.title, icon: ARTIFACT_TYPE_ICONS[artifact.artifactType] };
 
 	if (tab.view === 'file' && tab.file) {
+		const mediaKind = detectMediaKind(tab.file.path);
+
 		return {
 			label: leafName(tab.file.path),
 			title: tab.file.path,
-			icon: MODEL_FILE.test(tab.file.path) ? Box : FileCode
+			icon: mediaKind ? MEDIA_ICONS[mediaKind] : MODEL_FILE.test(tab.file.path) ? Box : FileCode
 		};
 	}
 

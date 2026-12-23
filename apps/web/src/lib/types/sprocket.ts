@@ -491,9 +491,7 @@ export type LocalApi = {
 		request: TranscriptRowRequest,
 		handlers: WatchHandlers<TranscriptEvent>
 	) => Promise<void>;
-	fetchTranscriptAttachment: (
-		request: TranscriptScopeRequest & { fileId: Id<'files'> }
-	) => Promise<Blob | null>;
+	transcriptAttachmentUrl: (request: TranscriptScopeRequest & { fileId: Id<'files'> }) => string;
 	uploadTranscriptAttachment: (request: TranscriptUploadRequest) => Promise<TranscriptUploadResult>;
 	discardTranscriptAttachment: (request: TranscriptDiscardRequest) => Promise<boolean>;
 	openArtifact: (

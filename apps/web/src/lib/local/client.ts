@@ -749,24 +749,8 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				handlers.signal,
 				handlers.onEvent
 			),
-		fetchTranscriptAttachment: async (requestBody) => {
-			const response = await fetch(`${baseUrl}/api/transcript/attachment`, {
-				method: 'POST',
-				credentials: 'include',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(requestBody)
-			});
-
-			if (response.status === 404) {
-				return null;
-			}
-
-			if (!response.ok) {
-				return null;
-			}
-
-			return await response.blob();
-		},
+		transcriptAttachmentUrl: ({ userId, threadId, fileId }) =>
+			`${baseUrl}/api/transcript/attachment?${new URLSearchParams({ userId, threadId, fileId })}`,
 		uploadTranscriptAttachment: async (requestBody) =>
 			await request(
 				transcriptUploadPath({

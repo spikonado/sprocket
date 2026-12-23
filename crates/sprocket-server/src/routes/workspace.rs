@@ -1,11 +1,16 @@
 mod image;
+mod media;
 mod model;
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
@@ -159,7 +164,51 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/workspace/file/kicad-models", post(kicad_models))
         .route("/workspace/file/kicad-scene", post(kicad_scene))
         .route("/workspace/image", get(image::local_image))
+        .route("/workspace/media", get(media::local_media))
         .route("/workspace/model", get(model::local_model))
+}
+
+/// A file a viewer shows. The path may point outside the workspace.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalFileRequest {
+    workspace_path: Option<PathBuf>,
+    path: PathBuf,
+}
+
+struct LocalFile {
+    path: PathBuf,
+    file: std::fs::File,
+    len: u64,
+}
+
+impl LocalFileRequest {
+    fn open(self) -> anyhow::Result<LocalFile> {
+        let path = match self.workspace_path {
+            Some(workspace_path) => workspace_path.join(self.path),
+            None => self.path,
+        };
+        anyhow::ensure!(
+            path.is_absolute(),
+            "local file path must resolve to an absolute path"
+        );
+
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NONBLOCK);
+        }
+        let file = options.open(&path).context("failed to open local file")?;
+        let metadata = file.metadata().context("failed to inspect local file")?;
+        anyhow::ensure!(metadata.is_file(), "local file is not a regular file");
+        Ok(LocalFile {
+            path,
+            file,
+            len: metadata.len(),
+        })
+    }
 }
 
 async fn in_workspace<T: Send + 'static>(

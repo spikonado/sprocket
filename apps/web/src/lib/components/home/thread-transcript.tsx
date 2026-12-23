@@ -39,7 +39,7 @@ type Props = {
 	loadingOlder?: boolean;
 	nextBefore?: number;
 	onLoadOlder?: () => void;
-	loadAttachment?: (fileId: Id<'files'>) => Promise<string | null>;
+	attachmentUrl?: (fileId: Id<'files'>) => string | null;
 	artifacts?: ArtifactEntry[];
 	onOpenArtifact?: (artifactId: string) => void;
 	renderRunFooter?: (runId: string) => ReactNode;
@@ -57,7 +57,7 @@ type ScrollAnchor = {
 	scrollHeight: number;
 };
 
-type RowProps = Pick<Props, 'store' | 'loadAttachment' | 'onOpenArtifact'> & {
+type RowProps = Pick<Props, 'store' | 'attachmentUrl' | 'onOpenArtifact'> & {
 	rowId: string;
 	imageScope: MarkdownImageScope;
 	artifacts: ArtifactEntry[];
@@ -68,7 +68,7 @@ const TranscriptRow = memo(function TranscriptRow({
 	store,
 	rowId,
 	imageScope,
-	loadAttachment,
+	attachmentUrl,
 	artifacts,
 	onOpenArtifact,
 	onOpenImage
@@ -101,7 +101,7 @@ const TranscriptRow = memo(function TranscriptRow({
 				message={row}
 				imageScope={imageScope}
 				copied={copied === rowId}
-				loadAttachment={loadAttachment}
+				attachmentUrl={attachmentUrl}
 				onCopy={() => void copyPrompt(row.text)}
 				onOpenImage={onOpenImage}
 			/>
@@ -155,7 +155,7 @@ export default function ThreadTranscript({
 	loadingOlder = false,
 	nextBefore,
 	onLoadOlder,
-	loadAttachment,
+	attachmentUrl,
 	artifacts = NO_ARTIFACTS,
 	onOpenArtifact,
 	renderRunFooter
@@ -431,7 +431,7 @@ export default function ThreadTranscript({
 												store={store}
 												rowId={rowId}
 												imageScope={imageScope}
-												loadAttachment={loadAttachment}
+												attachmentUrl={attachmentUrl}
 												artifacts={artifacts}
 												onOpenArtifact={onOpenArtifact}
 												onOpenImage={setViewerImage}

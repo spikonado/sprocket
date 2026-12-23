@@ -631,33 +631,6 @@ describe('transcript attachment discard', () => {
 	});
 });
 
-describe('transcript attachment fetch', () => {
-	it('posts fileId with the thread scope', async () => {
-		const fetch = vi.fn(async () => new Response(new Blob(['png']), { status: 200 }));
-		vi.stubGlobal('fetch', fetch);
-
-		const blob = await createLocalClient('http://127.0.0.1:7731').fetchTranscriptAttachment({
-			userId: 'user-1',
-			threadId: threadRecordId('thread-1'),
-			fileId: fileId('file-1')
-		});
-
-		expect(blob).toBeInstanceOf(Blob);
-		expect(fetch).toHaveBeenCalledWith(
-			'http://127.0.0.1:7731/api/transcript/attachment',
-			expect.objectContaining({
-				method: 'POST',
-				credentials: 'include',
-				body: JSON.stringify({
-					userId: 'user-1',
-					threadId: 'thread-1',
-					fileId: 'file-1'
-				})
-			})
-		);
-	});
-});
-
 describe('integration setup status', () => {
 	it('reads a GitHub status before its CLI is installed', async () => {
 		const status = { install: { state: 'installing' }, cliVersion: null, hosts: [] };

@@ -2,34 +2,23 @@
 mod tests;
 
 use std::io::Read;
-use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use axum::body::Body;
 use axum::extract::Query;
 use axum::http::header;
 use axum::response::Response;
-use serde::Deserialize;
 
+use super::LocalFileRequest;
 use crate::routes::api_error::ApiError;
 use crate::routes::session::MachineSession;
 
 const MAX_LOCAL_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 static LOCAL_IMAGE_READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct LocalImageRequest {
-    workspace_path: Option<PathBuf>,
-    path: String,
-}
-
 pub(super) async fn local_image(
     MachineSession: MachineSession,
-    Query(LocalImageRequest {
-        workspace_path,
-        path,
-    }): Query<LocalImageRequest>,
+    Query(file): Query<LocalFileRequest>,
 ) -> Result<Response, ApiError> {
     let permit = LOCAL_IMAGE_READS
         .acquire()
@@ -37,7 +26,7 @@ pub(super) async fn local_image(
         .map_err(|error| ApiError::internal(error.into()))?;
     let result = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        read_local_image(workspace_path, path)
+        read_local_image(file)
     })
     .await
     .map_err(|error| ApiError::internal(error.into()))?
@@ -72,44 +61,16 @@ struct LocalImage {
     media_type: &'static str,
 }
 
-fn read_local_image(
-    workspace_path: Option<PathBuf>,
-    image_path: String,
-) -> anyhow::Result<LocalImage> {
-    let image_path = Path::new(&image_path);
-    let image_path = if image_path.is_absolute() {
-        image_path.to_path_buf()
-    } else {
-        workspace_path
-            .context("relative image paths require a workspace directory")?
-            .join(image_path)
-    };
-    if !image_path.is_absolute() {
-        anyhow::bail!("image path must resolve to an absolute path");
-    }
-
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK);
-    }
-    let file = options
-        .open(image_path)
-        .with_context(|| "failed to open local image")?;
-    let metadata = file
-        .metadata()
-        .with_context(|| "failed to inspect local image")?;
-    if !metadata.is_file() {
-        anyhow::bail!("local image is not a regular file");
-    }
-    if metadata.len() > MAX_LOCAL_IMAGE_BYTES {
+fn read_local_image(request: LocalFileRequest) -> anyhow::Result<LocalImage> {
+    let local = request.open()?;
+    if local.len > MAX_LOCAL_IMAGE_BYTES {
         anyhow::bail!("local image exceeds the 20 MiB limit");
     }
 
-    let mut contents = Vec::with_capacity(metadata.len() as usize);
-    file.take(MAX_LOCAL_IMAGE_BYTES + 1)
+    let mut contents = Vec::with_capacity(local.len as usize);
+    local
+        .file
+        .take(MAX_LOCAL_IMAGE_BYTES + 1)
         .read_to_end(&mut contents)
         .with_context(|| "failed to read local image")?;
     if contents.len() as u64 > MAX_LOCAL_IMAGE_BYTES {

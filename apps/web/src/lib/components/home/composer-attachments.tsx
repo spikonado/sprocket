@@ -1,8 +1,20 @@
-import { FileText, X } from 'lucide-react';
+import { FileText, Play, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatAttachmentSize, type ComposerAttachment } from '$lib/chat/attachments';
+import { mediaKindOfType } from '$lib/media/formats';
+import { MEDIA_ICONS } from '$lib/media/icons';
 
-function AttachmentPreview({ file, alt, dimmed }: { file: File; alt: string; dimmed: boolean }) {
+function AttachmentPreview({
+	file,
+	video,
+	alt,
+	dimmed
+}: {
+	file: File;
+	video: boolean;
+	alt: string;
+	dimmed: boolean;
+}) {
 	const [url, setUrl] = useState<string>();
 
 	useEffect(() => {
@@ -12,9 +24,30 @@ function AttachmentPreview({ file, alt, dimmed }: { file: File; alt: string; dim
 		return () => URL.revokeObjectURL(objectUrl);
 	}, [file]);
 
-	return (
-		<img src={url} alt={alt} className={`size-full object-cover ${dimmed ? 'opacity-50' : ''}`} />
-	);
+	const className = `size-full object-cover ${dimmed ? 'opacity-50' : ''}`;
+
+	if (video) {
+		return (
+			<>
+				<video
+					src={url && `${url}#t=0.001`}
+					aria-label={alt}
+					muted
+					playsInline
+					preload="metadata"
+					className={`bg-black ${className}`}
+				/>
+				{dimmed ? null : (
+					<Play
+						className="pointer-events-none absolute bottom-1.5 left-1.5 size-3.5 fill-white text-white drop-shadow"
+						aria-hidden="true"
+					/>
+				)}
+			</>
+		);
+	}
+
+	return <img src={url} alt={alt} className={className} />;
 }
 
 export default function ComposerAttachments({
@@ -34,6 +67,8 @@ export default function ComposerAttachments({
 			{attachments.map((attachment) => {
 				const { previewFile } = attachment;
 				const previewable = previewFile !== undefined;
+				const mediaKind = mediaKindOfType(attachment.mediaType);
+				const Icon = mediaKind ? MEDIA_ICONS[mediaKind] : FileText;
 
 				return (
 					<li
@@ -54,12 +89,13 @@ export default function ComposerAttachments({
 						{previewFile ? (
 							<AttachmentPreview
 								file={previewFile}
+								video={mediaKind === 'video'}
 								alt={attachment.name}
 								dimmed={attachment.status === 'uploading'}
 							/>
 						) : (
 							<>
-								<FileText className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+								<Icon className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
 								<span className="min-w-0 text-[12px] leading-4">
 									<span className="text-foreground block truncate">{attachment.name}</span>
 									<span className="text-muted-foreground block">

@@ -27,6 +27,22 @@ fn request_thread_ids_reject_unsafe_paths() {
     }
 }
 
+#[tokio::test]
+async fn attachments_report_only_their_stored_type() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("voice.bin");
+    std::fs::write(&path, b"0123456789").unwrap();
+
+    let response = attachment_response(&path, "audio/mp4", Request::default()).await;
+
+    let types: Vec<_> = response
+        .headers()
+        .get_all(header::CONTENT_TYPE)
+        .iter()
+        .collect();
+    assert_eq!(types, ["audio/mp4"]);
+}
+
 #[test]
 fn row_ids_are_opaque_and_page_numbers_use_the_part_number_range() {
     assert!(parse::<TranscriptRowScope>(
