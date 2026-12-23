@@ -5,7 +5,7 @@ import instagramLogo from '@/assets/instagram_logo.svg';
 import SprocketLockup from '@/assets/sprocket-lockup.svg';
 import xLogo from '@/assets/x_logo.svg';
 import youtubeLogo from '@/assets/youtube_logo.svg';
-import { ORGANIZATION_NAME, ORGANIZATION_SOCIALS, ORGANIZATION_URL } from '@/lib/seo';
+import { ORGANIZATION_NAME, ORGANIZATION_SOCIALS, ORGANIZATION_URL, TAGLINE } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 
 const linkColumns = [
@@ -15,7 +15,7 @@ const linkColumns = [
 			{ label: 'Live demo', href: '/#demo' },
 			{ label: 'Features', href: '/#features' },
 			{ label: 'Projects', href: '/#projects' },
-			{ label: 'Source code', href: '/#open-source' },
+			{ label: 'Open source', href: '/#open-source' },
 			{ label: 'Docs', href: '/docs' },
 			{ label: 'Pricing', href: '/pricing' },
 			{ label: 'Download', href: '/#download' }
@@ -61,7 +61,7 @@ const socialIcons = {
 			<a href="/" aria-label="Sprocket">
 				<SprocketLockup class="h-9 w-auto" aria-hidden="true" />
 			</a>
-			<p class="max-w-60 text-muted-foreground">The best AI agent for building real products.</p>
+			<p class="max-w-60 text-muted-foreground">{TAGLINE}.</p>
 		</div>
 
 		{

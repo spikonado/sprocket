@@ -7,7 +7,7 @@
 <h1 align="center">Sprocket</h1>
 
 <p align="center">
-  <strong>The best AI agent for hardware and software.</strong><br />
+  <strong>The open-source AI agent for hardware and software.</strong><br />
   Sprocket designs 3D parts and electronics, writes and tests software, and helps you build and assemble your project.
 </p>
 
