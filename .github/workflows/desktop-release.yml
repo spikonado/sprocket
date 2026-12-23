@@ -277,7 +277,7 @@ jobs:
         package-fallback-darwin-arm64,
         package-fallback-darwin-x64
       ]
-    # package ends cancelled when a macOS job got no runner; the artifact check below catches any gap.
+    # package ends cancelled when a macOS job got no runner. The artifact check below catches any gap.
     if: ${{ !cancelled() && needs.package-fallback-plan.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     permissions:

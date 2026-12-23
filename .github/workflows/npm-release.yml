@@ -280,7 +280,7 @@ jobs:
         native-fallback-darwin-x64,
         native-fallback-darwin-arm64
       ]
-    # native ends cancelled when a macOS job got no runner; build-npm-packages.mjs fails on any missing binary.
+    # native ends cancelled when a macOS job got no runner. build-npm-packages.mjs fails on any missing binary.
     if: >-
       !cancelled() &&
       needs.web.result == 'success' &&
