@@ -4,7 +4,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, bail};
 use futures::future::join_all;
 use serde::Serialize;
 use sprocket_agent::CliUnavailable;
@@ -192,7 +192,7 @@ impl CliInstall {
                 "{name} isn't installed on this computer. Install it in Settings > Providers."
             ),
         };
-        Err(anyhow!(CliUnavailable(message)))
+        Err(CliUnavailable(message).into())
     }
 
     async fn detect(&self) -> Detected {
