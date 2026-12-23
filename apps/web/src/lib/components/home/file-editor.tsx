@@ -4,7 +4,7 @@ import { Compartment, EditorState, type Extension, type Text } from '@codemirror
 import { keymap } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
 import { basicSetup, EditorView } from 'codemirror';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Activity, useEffect, useId, useRef, useState } from 'react';
 import ChatMarkdown from '$lib/components/chat-markdown';
 import CsvTable from '$lib/components/home/csv-table';
 import KicadViewer from '$lib/components/home/kicad-viewer';
@@ -157,7 +157,11 @@ function MediaPreview({
 	const version = useFileVersion(api, file, active);
 	const src = workspaceFileUrl('media', file, version ?? undefined);
 
-	return src ? <MediaPlayer src={src} kind={kind} name={leafName(file.path)} fill /> : null;
+	return src ? (
+		<Activity mode={active ? 'visible' : 'hidden'}>
+			<MediaPlayer src={src} kind={kind} name={leafName(file.path)} fill />
+		</Activity>
+	) : null;
 }
 
 function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange, onSaved }: Props) {
@@ -562,15 +566,17 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 					) : previewKind === 'csv' || previewKind === 'tsv' ? (
 						<CsvTable source={previewContent} delimiter={previewKind === 'csv' ? ',' : '\t'} />
 					) : (
-						<ChatMarkdown
-							content={previewContent}
-							className="text-foreground text-sm"
-							openLinksInNewTab
-							imageScope={{
-								workspacePath: file.workspacePath,
-								documentPath: file.path
-							}}
-						/>
+						<Activity mode={active ? 'visible' : 'hidden'}>
+							<ChatMarkdown
+								content={previewContent}
+								className="text-foreground text-sm"
+								openLinksInNewTab
+								imageScope={{
+									workspacePath: file.workspacePath,
+									documentPath: file.path
+								}}
+							/>
+						</Activity>
 					)}
 				</div>
 			) : null}

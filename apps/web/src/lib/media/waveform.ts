@@ -22,9 +22,12 @@ function loudnessBars(samples: Float32Array, count: number) {
 }
 
 export async function loadWaveform(url: string, count: number, signal: AbortSignal) {
-	const response = await fetch(url, { signal });
+	const response = await fetch(url, {
+		signal,
+		headers: { range: `bytes=0-${MAX_WAVEFORM_BYTES - 1}` }
+	});
 
-	if (!response.ok || Number(response.headers.get('content-length')) > MAX_WAVEFORM_BYTES) {
+	if (!response.ok || Number(response.headers.get('content-length')) >= MAX_WAVEFORM_BYTES) {
 		await response.body?.cancel();
 
 		return null;

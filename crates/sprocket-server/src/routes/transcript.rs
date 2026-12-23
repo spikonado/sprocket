@@ -204,7 +204,7 @@ async fn attachment_response(
         ),
         (
             header::CACHE_CONTROL,
-            header::HeaderValue::from_static("private, max-age=31536000, immutable"),
+            header::HeaderValue::from_static("private, no-cache"),
         ),
         (
             header::CONTENT_DISPOSITION,

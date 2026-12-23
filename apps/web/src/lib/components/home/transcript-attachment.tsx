@@ -1,5 +1,5 @@
 import { FileText } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isPreviewableImageMediaType } from '$lib/chat/attachments';
 import type { ViewerImage } from '$lib/components/image-viewer';
 import MediaPlayer from '$lib/components/media-player';
@@ -18,6 +18,9 @@ export default function TranscriptAttachment({ attachment, url, onOpen }: Props)
 	const [failedUrl, setFailedUrl] = useState<string | null>(null);
 	const { fileId, name, mediaType, size } = attachment;
 	const mediaKind = mediaKindOfType(mediaType);
+
+	// Reopening the tab or thread retries a failed image.
+	useEffect(() => () => setFailedUrl(null), []);
 
 	if (!fileId || !url || failedUrl === url) {
 		return (

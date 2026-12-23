@@ -39,7 +39,7 @@ type Props = {
 	onOpenFile?: () => void;
 };
 
-type PlayerProps = Omit<Props, 'kind' | 'title'> & { title: string };
+type PlayerProps = Omit<Props, 'kind' | 'title'> & { title: string; autoPlay?: boolean };
 
 export default function MediaPlayer(props: Props) {
 	return <Player key={props.src} {...props} />;
@@ -47,12 +47,19 @@ export default function MediaPlayer(props: Props) {
 
 function Player({ kind, title, ...props }: Props) {
 	const [audioOnly, setAudioOnly] = useState(kind === 'audio');
+	const [autoPlay, setAutoPlay] = useState(false);
 	const playerProps = { ...props, title: title?.trim() || props.name };
 
 	return audioOnly ? (
-		<AudioPlayer {...playerProps} />
+		<AudioPlayer {...playerProps} autoPlay={autoPlay} />
 	) : (
-		<VideoPlayer {...playerProps} onAudioOnly={() => setAudioOnly(true)} />
+		<VideoPlayer
+			{...playerProps}
+			onAudioOnly={(playing) => {
+				setAudioOnly(true);
+				setAutoPlay(playing);
+			}}
+		/>
 	);
 }
 
@@ -65,7 +72,7 @@ function VideoPlayer({
 	className,
 	onOpenFile,
 	onAudioOnly
-}: PlayerProps & { onAudioOnly: () => void }) {
+}: PlayerProps & { onAudioOnly: (playing: boolean) => void }) {
 	const frameRef = useRef<HTMLElement>(null);
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -112,7 +119,7 @@ function VideoPlayer({
 
 	const overlayClass = cn(
 		'transition-opacity duration-200 has-[:focus-visible]:opacity-100 motion-reduce:transition-none',
-		playing && !awake && 'pointer-events-none opacity-0'
+		playing && !awake && 'pointer-events-none opacity-0 **:pointer-events-none'
 	);
 
 	return (
@@ -145,10 +152,10 @@ function VideoPlayer({
 				onClick={playback.toggle}
 				{...mediaProps}
 				onLoadedMetadata={(event) => {
-					const { videoWidth, videoHeight } = event.currentTarget;
+					const { videoWidth, videoHeight, paused } = event.currentTarget;
 
 					if (!videoWidth || !videoHeight) {
-						onAudioOnly();
+						onAudioOnly(!paused);
 
 						return;
 					}
@@ -232,7 +239,8 @@ function AudioPlayer({
 	fill,
 	preload = 'metadata',
 	className,
-	onOpenFile
+	onOpenFile,
+	autoPlay
 }: PlayerProps) {
 	const audioRef = useRef<HTMLAudioElement>(null);
 	const playback = usePlayback(audioRef);
@@ -271,7 +279,7 @@ function AudioPlayer({
 				className
 			)}
 		>
-			<audio ref={audioRef} src={src} preload={preload} {...mediaProps} />
+			<audio ref={audioRef} src={src} preload={preload} autoPlay={autoPlay} {...mediaProps} />
 			<button
 				type="button"
 				aria-label={`${playing ? 'Pause' : 'Play'} ${title}`}
@@ -402,7 +410,7 @@ function FileActions({
 	onVideo
 }: Pick<Props, 'src' | 'name' | 'onOpenFile'> & { onVideo?: boolean }) {
 	// Browsers ignore `download` for other sites and would leave the app to show the file.
-	const external = new URL(src, window.location.href).origin !== window.location.origin;
+	const external = URL.parse(src, window.location.href)?.origin !== window.location.origin;
 
 	return (
 		<>

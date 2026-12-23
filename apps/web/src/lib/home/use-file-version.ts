@@ -35,7 +35,12 @@ export function useFileVersion(
 					{
 						signal,
 						onEvent: (event) => {
-							if (event.kind !== 'snapshot') return;
+							if (event.kind !== 'snapshot') {
+								// The viewer failed to load too, so the first snapshot must count as a change.
+								baselineRef.current ??= 'unreadable';
+
+								return;
+							}
 
 							if (baselineRef.current === null) {
 								baselineRef.current = event.version;
