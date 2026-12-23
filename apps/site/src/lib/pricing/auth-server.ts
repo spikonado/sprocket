@@ -1,4 +1,4 @@
-import { WorkOS, type User } from '@workos-inc/node';
+import { OauthException, WorkOS, type User } from '@workos-inc/node';
 import type { AstroCookies, AstroCookieSetOptions } from 'astro';
 import * as z from 'zod/mini';
 import { readPurchase } from './catalog';
@@ -93,11 +93,12 @@ export async function beginPricingSignIn(
 	return login.url;
 }
 
+/** Resolves to `null` when the browser must start sign-in again: cancelled, expired, replayed or forged callbacks. */
 export async function completePricingSignIn(
 	server: PricingAuthServer,
 	cookies: Cookies,
 	url: URL
-): Promise<string> {
+): Promise<string | null> {
 	const { name, options } = cookie(url, 'login');
 	const login = readLoginCookie(cookies.get(name)?.value);
 	cookies.delete(name, options);
@@ -108,15 +109,21 @@ export async function completePricingSignIn(
 		!login ||
 		login.state !== url.searchParams.get('state') ||
 		!login.returnTo.startsWith('/pricing')
-	) {
-		throw new PricingAuthError('Sign-in could not be completed.', 400);
-	}
+	)
+		return null;
 
-	const result = await server.workos.userManagement.authenticateWithCode({
-		code,
-		codeVerifier: login.codeVerifier,
-		session: { sealSession: true, cookiePassword: server.cookiePassword }
-	});
+	const result = await server.workos.userManagement
+		.authenticateWithCode({
+			code,
+			codeVerifier: login.codeVerifier,
+			session: { sealSession: true, cookiePassword: server.cookiePassword }
+		})
+		.catch((cause: unknown) => {
+			if (cause instanceof OauthException && cause.error === 'invalid_grant') return null;
+			throw cause;
+		});
+
+	if (!result) return null;
 
 	if (!result.sealedSession) throw new PricingAuthError('Sign-in did not return a session.');
 	writeSessionCookie(cookies, url, result.sealedSession);

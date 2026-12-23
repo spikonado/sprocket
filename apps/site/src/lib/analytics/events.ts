@@ -24,5 +24,5 @@ export type AnalyticsEvents = {
 	pricing_subscription_activated: { plan: string };
 	pricing_credits_added: { pack: string };
 	pricing_activation_timed_out: Checkout;
-	pricing_sign_in_failed: Record<string, never>;
+	pricing_sign_in_failed: { reason: 'incomplete' | 'error' };
 };

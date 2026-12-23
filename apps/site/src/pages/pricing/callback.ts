@@ -8,6 +8,7 @@ export const prerender = false;
 export const GET: APIRoute = async ({ cookies, request, url }) => {
 	const location = await pricingAuthServer()
 		.then((server) => completePricingSignIn(server, cookies, url))
+		.then((returnTo) => returnTo ?? '/pricing?sign_in=incomplete')
 		.catch((cause: unknown) => {
 			captureServerException(cause, request, 'pricing_sign_in_callback');
 

@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
-import { CookieSession, type AccessTokenClaims, type User } from '@workos-inc/node';
+import { CookieSession, OauthException, type AccessTokenClaims, type User } from '@workos-inc/node';
 import {
 	beginPricingSignIn,
 	completePricingSignIn,
@@ -120,14 +120,30 @@ test('sign-in completion requires the state issued to this browser', async () =>
 	const { cookies } = fakeCookies();
 
 	await beginPricingSignIn(server, cookies, new URL('https://usesprocket.dev/api/pricing/sign-in'));
-	await expect(
-		completePricingSignIn(
+	expect(
+		await completePricingSignIn(
 			server,
 			cookies,
 			new URL('https://usesprocket.dev/pricing/callback?code=code-1&state=other')
 		)
-	).rejects.toThrow('Sign-in could not be completed.');
+	).toBeNull();
 	expect(authenticateWithCode).not.toHaveBeenCalled();
+});
+
+test('a reused or expired code asks the browser to sign in again', async () => {
+	const { server, authenticateWithCode } = fakeServer();
+	const { jar, cookies } = fakeCookies();
+	authenticateWithCode.mockRejectedValue(new OauthException(400, 'req_1', 'invalid_grant', '', {}));
+
+	await beginPricingSignIn(server, cookies, new URL('https://usesprocket.dev/api/pricing/sign-in'));
+	expect(
+		await completePricingSignIn(
+			server,
+			cookies,
+			new URL('https://usesprocket.dev/pricing/callback?code=code-1&state=state-1')
+		)
+	).toBeNull();
+	expect(jar.size).toBe(0);
 });
 
 test('session expiry comes from the verified access token', async () => {

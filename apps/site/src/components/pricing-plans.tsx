@@ -330,8 +330,11 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				return;
 			}
 
-			if (params.get('sign_in') === 'failed') {
-				track('pricing_sign_in_failed', {});
+			if (params.get('sign_in') === 'incomplete') {
+				track('pricing_sign_in_failed', { reason: 'incomplete' });
+				setNotice({ text: 'Sign-in was cancelled or expired. Try again.', error: false });
+			} else if (params.get('sign_in') === 'failed') {
+				track('pricing_sign_in_failed', { reason: 'error' });
 				setNotice({ text: 'Sign-in could not be completed. Try again.', error: true });
 			} else if (params.get('checkout') === 'cancel') {
 				clearCheckoutAttempt();
