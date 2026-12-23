@@ -38,6 +38,7 @@ use crate::gateway::GatewayClient;
 use crate::gemini::generate_content_model;
 use crate::history::without_reasoning_traces;
 use crate::hooks::{AgentPromptHook, ToolCallTracker};
+use crate::image_limit::ImageLimit;
 use crate::muse::Muse;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
@@ -1245,6 +1246,7 @@ async fn run_with_completion_model(
                 .max_turns(AGENT_MAX_TURNS)
                 .add_hook(completion_metadata.clone())
                 .add_hook(context_handoff_hook.clone())
+                .add_hook(ImageLimit::new(source.provider, &route.vendor))
                 .add_hook(prompt_hook.clone())
                 .add_hook(stream_recovery.hook())
                 .add_hook(generation_tracker.clone())
