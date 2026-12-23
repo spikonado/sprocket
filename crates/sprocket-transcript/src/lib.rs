@@ -3,6 +3,7 @@ mod attachments;
 pub mod blobs;
 mod download;
 mod live;
+mod local_copies;
 pub mod monitor;
 mod retention;
 pub mod rows;
@@ -16,6 +17,7 @@ pub use live::{
     LiveAssistantPart, LiveAssistantParts, LiveCompletionHub, LiveCompletionOverlay,
     LiveCompletionSubscription, LiveCompletionWatchEvent, join_assistant_text_parts,
 };
+pub use local_copies::LocalCopyStatus;
 pub use store::{TranscriptLease, TranscriptStore};
 pub use sync::{RemoteTranscriptState, deserialize_remote_prompt, parse_remote_page};
 pub use types::{

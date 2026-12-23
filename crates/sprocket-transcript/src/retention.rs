@@ -1,12 +1,12 @@
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
-use super::attachment_store::PENDING_ATTACHMENTS_DIR;
-use super::store::TranscriptStore;
+use super::store::{TranscriptStore, atomic_write, safe_segment};
 
-const LAST_OPENED_FILE: &str = "last-opened";
+pub(super) const LAST_OPENED_FILE: &str = "last-opened";
+const LOCAL_RETENTION_FILE: &str = "local-retention.json";
 
 /// The marker's modification time is the thread's last open on this machine.
 pub(super) fn mark_opened(dir: &Path) -> io::Result<()> {
@@ -18,11 +18,59 @@ pub(super) fn mark_opened(dir: &Path) -> io::Result<()> {
 }
 
 impl TranscriptStore {
-    /// Open threads stay, which includes runs on this machine because a run watches its transcript.
-    pub async fn remove_threads_opened_before(&self, cutoff: SystemTime) -> anyhow::Result<()> {
+    /// Every account with cached threads on this machine, signed in or not.
+    pub async fn cached_users(&self) -> anyhow::Result<Vec<String>> {
         let root = self.root();
-        let dirs = tokio::task::spawn_blocking(move || thread_dirs(&root)).await??;
-        for dir in dirs {
+        tokio::task::spawn_blocking(move || {
+            let entries = match fs::read_dir(&root) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+                Err(error) => return Err(error.into()),
+            };
+            let mut users = Vec::new();
+            for entry in entries {
+                let entry = entry?;
+                if entry.file_type()?.is_dir()
+                    && let Ok(name) = entry.file_name().into_string()
+                {
+                    users.push(name);
+                }
+            }
+            Ok(users)
+        })
+        .await?
+    }
+
+    /// Keeps the user's last-known local retention, so it applies while Convex is unreachable.
+    pub async fn save_local_retention(&self, user: &str, policy: Vec<u8>) -> anyhow::Result<()> {
+        let dir = self.root.join(safe_segment(user));
+        tokio::task::spawn_blocking(move || {
+            fs::create_dir_all(&dir)?;
+            atomic_write(&dir.join(LOCAL_RETENTION_FILE), &policy)
+        })
+        .await?
+    }
+
+    pub async fn saved_local_retention(&self, user: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        let path = self
+            .root
+            .join(safe_segment(user))
+            .join(LOCAL_RETENTION_FILE);
+        match tokio::fs::read(path).await {
+            Ok(policy) => Ok(Some(policy)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Open threads stay, which includes runs on this machine because a run watches its transcript.
+    pub async fn remove_threads_opened_before(
+        &self,
+        user: &str,
+        cutoff: SystemTime,
+    ) -> anyhow::Result<()> {
+        for thread in self.cached_thread_ids(user).await? {
+            let dir = self.thread_dir(user, &thread);
             let Some(idle) = self.lock_idle_thread(&dir).await else {
                 continue;
             };
@@ -36,28 +84,6 @@ impl TranscriptStore {
         }
         Ok(())
     }
-}
-
-fn thread_dirs(root: &Path) -> io::Result<Vec<PathBuf>> {
-    let users = match fs::read_dir(root) {
-        Ok(users) => users,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    let mut dirs = Vec::new();
-    for user in users {
-        let user = user?;
-        if !user.file_type()?.is_dir() {
-            continue;
-        }
-        for thread in fs::read_dir(user.path())? {
-            let thread = thread?;
-            if thread.file_type()?.is_dir() && thread.file_name() != PENDING_ATTACHMENTS_DIR {
-                dirs.push(thread.path());
-            }
-        }
-    }
-    Ok(dirs)
 }
 
 fn remove_if_opened_before(dir: &Path, cutoff: SystemTime) -> io::Result<()> {

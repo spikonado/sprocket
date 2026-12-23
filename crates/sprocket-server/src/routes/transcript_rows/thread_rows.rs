@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
@@ -48,6 +49,11 @@ impl ThreadRowsRegistry {
         let rows = Arc::new(ThreadRows::new(state.clone(), user, thread, fetch));
         threads.insert(key, Arc::downgrade(&rows));
         ThreadRowsLease::new(rows)
+    }
+
+    /// Makes the next open rebuild the thread's rows, so a removed copy isn't served from memory.
+    pub(crate) fn forget(&self, user: &str, thread: &str) {
+        lock(&self.threads).remove(&(user.to_owned(), thread.to_owned()));
     }
 }
 
@@ -106,6 +112,8 @@ pub(super) struct ThreadRows {
     user: String,
     thread: String,
     fetch: Fetch,
+    /// Set once the cloud dropped the thread, so its rows come only from disk.
+    local_only: AtomicBool,
     /// Held while folding parts, so saved rows change in one place at a time.
     folder: tokio::sync::Mutex<Folder>,
     shared: Mutex<Shared>,
@@ -121,12 +129,15 @@ struct Folder {
 
 struct Watching {
     _lease: TranscriptLease,
-    task: JoinHandle<()>,
+    /// `None` for a local-only thread, which never changes.
+    task: Option<JoinHandle<()>>,
 }
 
 impl Drop for Watching {
     fn drop(&mut self) {
-        self.task.abort();
+        if let Some(task) = &self.task {
+            task.abort();
+        }
     }
 }
 
@@ -201,6 +212,7 @@ impl ThreadRows {
             user: user.to_owned(),
             thread: thread.to_owned(),
             fetch,
+            local_only: AtomicBool::new(false),
             folder: tokio::sync::Mutex::new(Folder {
                 tally: RowTally::default(),
                 commands,
@@ -233,8 +245,15 @@ impl ThreadRows {
         on_download: &(dyn Fn() + Sync),
     ) -> anyhow::Result<Vec<TranscriptPart>> {
         let store = &self.state.host.transcript;
+        let local_only = self.local_only.load(Ordering::Relaxed);
         store
             .ensure_parts(&self.user, &self.thread, start, end, |from, to| {
+                if local_only {
+                    return futures::future::ready(Err(anyhow::anyhow!(
+                        "transcript parts {from}..{to} are missing from this local-only thread"
+                    )))
+                    .boxed();
+                }
                 on_download();
                 (self.fetch)(from, to)
             })
@@ -249,20 +268,28 @@ impl ThreadRows {
         Ok(parts)
     }
 
-    /// Folds the newest page, from the start of its first run.
+    /// Folds the newest readable page, from the start of its first run.
     async fn build(
         &self,
         folder: &mut Folder,
         on_download: &(dyn Fn() + Sync),
     ) -> anyhow::Result<()> {
-        let end = self
+        let numbers = self
             .state
             .host
             .transcript
             .part_numbers(&self.user, &self.thread)
-            .await?
-            .last()
-            .map_or(0, |number| number + 1);
+            .await?;
+        let end = if self.local_only.load(Ordering::Relaxed) {
+            // A failed download can leave newer parts past a gap, which can't be fetched anymore.
+            numbers
+                .iter()
+                .zip(0..)
+                .take_while(|(number, expected)| **number == *expected)
+                .count() as u32
+        } else {
+            numbers.last().map_or(0, |number| number + 1)
+        };
         let page_from = end.saturating_sub(PAGE_PARTS);
         let page = self.ensure(page_from, end, on_download).await?;
         let newest = page_start(&page, page_from);
@@ -450,6 +477,23 @@ impl ThreadRows {
             .transcript
             .open_thread(&self.user, &self.thread)
             .await?;
+        if self
+            .state
+            .host
+            .transcript
+            .is_local_only(&self.user, &self.thread)
+            .await?
+        {
+            self.local_only.store(true, Ordering::Relaxed);
+            self.build(&mut folder, on_download).await?;
+            self.refresh(&mut folder, &mut LiveWindow::default(), false, false)
+                .await?;
+            folder.watching = Some(Watching {
+                _lease: lease,
+                task: None,
+            });
+            return Ok(());
+        }
         let mut session = self
             .state
             .host
@@ -475,7 +519,7 @@ impl ThreadRows {
         ));
         folder.watching = Some(Watching {
             _lease: lease,
-            task,
+            task: Some(task),
         });
         Ok(())
     }

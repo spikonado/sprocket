@@ -29,7 +29,7 @@ import type {
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import type { CatalogModel } from '@convex/lib/uiModelCatalog';
 import { storedInbox, type InboxState, type Settlement } from '@convex/lib/inboxState';
-import type { Project } from '$lib/types/sprocket';
+import type { LocalThreadCopy, Project } from '$lib/types/sprocket';
 import type { SprocketTheme } from '$lib/theme';
 import {
 	inboxSectionOpen,
@@ -313,6 +313,11 @@ type ThreadTreeRowProps = {
 
 type InboxSidebarProps = {
 	sections: InboxSectionData[];
+	localCopies?: {
+		threads: LocalThreadCopy[];
+		currentThreadId: Id<'threadRecords'> | null;
+		onSelect: (thread: LocalThreadCopy) => void;
+	};
 	resultScope?: string | null;
 	readPausedRows?: () => readonly Thread[];
 	signedInUserId: string | null;
@@ -349,6 +354,7 @@ type InboxSidebarProps = {
 
 export default function InboxSidebar({
 	sections,
+	localCopies,
 	readPausedRows,
 	signedInUserId,
 	localApi,
@@ -456,10 +462,10 @@ export default function InboxSidebar({
 			?.focus();
 	}, [menu]);
 
-	function projectName(thread: Thread) {
+	function projectName(repositoryKey: string) {
 		return (
-			projects.find((project) => project.repositoryKey === thread.repositoryKey)?.displayName ??
-			thread.repositoryKey
+			projects.find((project) => project.repositoryKey === repositoryKey)?.displayName ??
+			repositoryKey
 		);
 	}
 
@@ -617,7 +623,7 @@ export default function InboxSidebar({
 			expansion={expansion}
 			resolveChildren={resolveChildren}
 			readTreeSummary={readTreeSummary}
-			projectName={projectName(thread)}
+			projectName={projectName(thread.repositoryKey)}
 			model={threadModel(thread)}
 			renderChildren={(children) => (
 				<>{children.map((child) => renderThreadRow(child, sectionState, depth + 1))}</>
@@ -849,10 +855,16 @@ export default function InboxSidebar({
 						</section>
 					</Fragment>
 				))}
-				{search.trim() && !visibleSections.length && (
+				{search.trim() && !visibleSections.length && !localCopies?.threads.length && (
 					<p className="inbox-search-empty" role="status">
 						No threads match your search.
 					</p>
+				)}
+				{localCopies && localCopies.threads.length > 0 && (
+					<>
+						{!visibleSections.length && <div className="inbox-sections-spacer" />}
+						<LocalCopiesSection {...localCopies} projectName={projectName} />
+					</>
 				)}
 			</div>
 
@@ -1264,6 +1276,75 @@ function ThreadTreeRow({
 				</div>
 			)}
 		</div>
+	);
+}
+
+const localCopiesOpenKey = 'sprocket.inbox.localCopies-open';
+
+function LocalCopiesSection({
+	threads,
+	currentThreadId,
+	onSelect,
+	projectName
+}: NonNullable<InboxSidebarProps['localCopies']> & {
+	projectName: (repositoryKey: string) => string;
+}) {
+	const [open, setOpen] = useState(() => readStorage(localCopiesOpenKey) === 'true');
+
+	return (
+		<section id="inbox-localCopies" className="inbox-section" aria-label="Only on this machine">
+			<button
+				className="inbox-section-heading inbox-primary-navigation"
+				type="button"
+				aria-expanded={open}
+				aria-controls="inbox-localCopies-threads"
+				onClick={() => {
+					setOpen(!open);
+					writeStorage(localCopiesOpenKey, String(!open));
+				}}
+			>
+				<ChevronDown size={14} />
+				Only on this machine
+				<span className="text-muted-foreground text-xs font-normal">{threads.length}</span>
+			</button>
+			<div id="inbox-localCopies-threads" className="inbox-section-threads" hidden={!open}>
+				{open &&
+					threads.map((thread) => {
+						const title = thread.title ?? 'New thread';
+						const selected = thread.threadId === currentThreadId;
+						const lastMessage = new Date(thread.lastMessageAt);
+
+						return (
+							<div key={thread.threadId} className="inbox-tree-node">
+								<div
+									className={cn('inbox-row', { 'inbox-row-selected': selected })}
+									role="group"
+									aria-label={title}
+								>
+									<div className="inbox-row-main">
+										<span className="inbox-row-meta">
+											<span className="truncate">{projectName(thread.repositoryKey)}</span>
+											<time className="shrink-0" dateTime={lastMessage.toISOString()}>
+												{lastMessage.toLocaleDateString(undefined, { dateStyle: 'medium' })}
+											</time>
+										</span>
+										<button
+											className="inbox-row-open inbox-row-title truncate"
+											type="button"
+											title={title}
+											data-ph-capture-attribute-action="open_local_thread_copy"
+											aria-current={selected ? 'page' : undefined}
+											onClick={() => onSelect(thread)}
+										>
+											{title}
+										</button>
+									</div>
+								</div>
+							</div>
+						);
+					})}
+			</div>
+		</section>
 	);
 }
 

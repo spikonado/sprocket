@@ -398,6 +398,14 @@ export type BrowserSessionStatus = {
 	active: boolean;
 };
 
+/** A root thread that retention deleted from the cloud while its copy stayed on this machine. */
+export type LocalThreadCopy = {
+	threadId: Id<'threadRecords'>;
+	title: string | null;
+	repositoryKey: string;
+	lastMessageAt: number;
+};
+
 export type LocalApi = {
 	ensureBrowser: (signal?: AbortSignal) => Promise<BrowserStatus>;
 	browserDashboardUrl: string;
@@ -499,6 +507,10 @@ export type LocalApi = {
 	) => Promise<void>;
 	requestRunCancellation: (request: LocalUserRequest & { runId: Id<'runs'> }) => Promise<void>;
 	regenerateThreadTitle: (
+		request: LocalUserRequest & { threadId: Id<'threadRecords'> }
+	) => Promise<void>;
+	listLocalThreadCopies: (request: LocalUserRequest) => Promise<LocalThreadCopy[]>;
+	deleteLocalThreadCopy: (
 		request: LocalUserRequest & { threadId: Id<'threadRecords'> }
 	) => Promise<void>;
 	fetchPullRequestStates: (

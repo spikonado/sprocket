@@ -1,7 +1,7 @@
 ---
 layout: ../layouts/policy.astro
 title: Privacy policy
-updated: December 20, 2026
+updated: December 21, 2026
 description: How Sprocket handles your project data, account information, cookies and analytics, and what you can control.
 ---
 
@@ -91,9 +91,11 @@ Use the credential settings rather than pasting keys into a conversation. If a k
 
 ## Retention and deletion
 
-> We check daily for inactive cloud threads to delete after 180 days, skipping active runs. Save your work separately. Deleting an artifact also deletes its linked local files.
+> We delete inactive cloud threads after your retention period: at most 3 months on Free, and never on paid plans unless you choose a period. Copies on your computer follow their own setting. Deleting an artifact also deletes its linked local files.
 
-Each day we check for cloud threads that have been inactive for 180 days. We delete those threads and their subagent threads unless a run is still active anywhere in that group. This rule doesn't set a deletion deadline for account, billing, analytics or local data. We may retain records after account closure to meet tax and legal obligations, resolve disputes or investigate fraud.
+Each day we check for cloud threads that have been inactive for longer than your cloud retention period. You set it in Settings > Storage. On Free it is at most 3 months. On paid plans threads are kept until you delete them, unless you choose a shorter period. If you move from a paid plan to Free, threads inactive for more than 3 months are deleted at the next daily check. We delete those threads and their subagent threads unless a run is still active anywhere in that group.
+
+Sprocket also keeps copies of threads you open on your computer. They are deleted after the local retention period you choose in Settings > Storage, counted from when you last opened them there. Copies of threads deleted from the cloud by retention stay readable on your computer until then. Threads you delete yourself are also removed from your computers. These rules don't set a deletion deadline for account, billing or analytics data. We may retain records after account closure to meet tax and legal obligations, resolve disputes or investigate fraud.
 
 You can delete threads, artifacts and saved provider credentials yourself. Deleting an artifact also deletes its **linked local files**. Save a separate copy first if you want to keep one. Removing a saved credential from Sprocket doesn't revoke the key at its issuer.
 

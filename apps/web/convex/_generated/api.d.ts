@@ -83,6 +83,7 @@ import type * as lib_serviceTier from "../lib/serviceTier.js";
 import type * as lib_threadDeletion from "../lib/threadDeletion.js";
 import type * as lib_threadHierarchy from "../lib/threadHierarchy.js";
 import type * as lib_threadListing from "../lib/threadListing.js";
+import type * as lib_threadRetention from "../lib/threadRetention.js";
 import type * as lib_threadRunStatus from "../lib/threadRunStatus.js";
 import type * as lib_threadUsage from "../lib/threadUsage.js";
 import type * as lib_tiers from "../lib/tiers.js";
@@ -207,6 +208,7 @@ declare const fullApi: ApiFromModules<{
   "lib/threadDeletion": typeof lib_threadDeletion;
   "lib/threadHierarchy": typeof lib_threadHierarchy;
   "lib/threadListing": typeof lib_threadListing;
+  "lib/threadRetention": typeof lib_threadRetention;
   "lib/threadRunStatus": typeof lib_threadRunStatus;
   "lib/threadUsage": typeof lib_threadUsage;
   "lib/tiers": typeof lib_tiers;

@@ -33,6 +33,7 @@ mod kicad_cache;
 pub mod kicad_integration;
 pub mod kicad_scenes;
 pub mod lifetime;
+mod local_copies;
 pub mod machine_identity;
 pub mod machines;
 mod mcp_client;
@@ -102,7 +103,9 @@ use crate::transcript_watch::TranscriptWatchers;
 use crate::workspace_search::WorkspaceSearchIndex;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-const THREAD_CACHE_RETENTION: Duration = Duration::from_secs(30 * DAY.as_secs());
+const TRANSCRIPT_CLEANUP_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// Leaves startup work, such as run recovery, the first turn at Convex.
+const TRANSCRIPT_CLEANUP_DELAY: Duration = Duration::from_secs(60);
 
 pub fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -461,21 +464,21 @@ impl Host {
     pub fn start(&self) -> HostTasks {
         self.prepare_tools();
         self.recover_integration_setups();
-        let transcript = Arc::clone(&self.transcript);
+        let host = self.clone();
         let transcript_cleanup = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+            let mut interval = tokio::time::interval_at(
+                tokio::time::Instant::now() + TRANSCRIPT_CLEANUP_DELAY,
+                TRANSCRIPT_CLEANUP_INTERVAL,
+            );
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 interval.tick().await;
                 let now = std::time::SystemTime::now();
-                if let Err(error) = transcript.prune_pending_attachments(now - DAY).await {
+                if let Err(error) = host.transcript.prune_pending_attachments(now - DAY).await {
                     tracing::error!("failed to expire pending attachments: {error}");
                 }
-                if let Err(error) = transcript
-                    .remove_threads_opened_before(now - THREAD_CACHE_RETENTION)
-                    .await
-                {
-                    tracing::error!("failed to remove old cached threads: {error:#}");
+                if let Err(error) = local_copies::reconcile(&host).await {
+                    tracing::warn!("couldn't sync local thread copies: {error:#}");
                 }
             }
         });

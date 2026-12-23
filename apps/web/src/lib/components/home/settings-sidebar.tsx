@@ -3,6 +3,7 @@ import {
 	ChartColumn,
 	CreditCard,
 	GitBranch,
+	HardDrive,
 	ListOrdered,
 	Plug,
 	Settings,
@@ -12,7 +13,14 @@ import SidebarTopActions from '$lib/components/home/sidebar-top-actions';
 import type { SprocketTheme } from '$lib/theme';
 
 export type SettingsPage =
-	'general' | 'account' | 'aiUsage' | 'providers' | 'versionControl' | 'connectors' | 'payments';
+	| 'general'
+	| 'account'
+	| 'aiUsage'
+	| 'providers'
+	| 'versionControl'
+	| 'connectors'
+	| 'payments'
+	| 'storage';
 
 const navItems: ReadonlyArray<{ id: SettingsPage; label: string; icon: typeof UserRound }> = [
 	{ id: 'general', label: 'General', icon: Settings },
@@ -21,6 +29,7 @@ const navItems: ReadonlyArray<{ id: SettingsPage; label: string; icon: typeof Us
 	{ id: 'providers', label: 'Providers', icon: ListOrdered },
 	{ id: 'connectors', label: 'Integrations', icon: Plug },
 	{ id: 'payments', label: 'Payments', icon: CreditCard },
+	{ id: 'storage', label: 'Storage', icon: HardDrive },
 	{ id: 'versionControl', label: 'Version Control', icon: GitBranch }
 ];
 

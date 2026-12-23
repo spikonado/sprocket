@@ -131,6 +131,9 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 			isFree
 				? 'Web search where your provider supports it'
 				: 'Built-in web search and page scraping',
+			isFree
+				? 'Threads are backed up in the cloud for up to 3 months'
+				: 'Threads are backed up for as long as you want',
 			...(plan?.features.map((feature) => feature.trim()).filter(Boolean) ?? [])
 		];
 

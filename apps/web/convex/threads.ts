@@ -39,6 +39,7 @@ import { withLegacyServiceTier } from '@convex/lib/serviceTier';
 
 const MAX_ATOMIC_MOVE_DESCENDANTS = 1000;
 const AGENT_LIST_PAGE_SIZE = 32;
+const MAX_LOCAL_COPY_STATUS_THREADS = 64;
 
 type RootListCursor = { state: Settlement; cursor: string | null };
 
@@ -239,9 +240,74 @@ export const remove = mutation({
 			throw new ConvexError('Stop the thread before deleting it.');
 		}
 
+		await ctx.db.insert('deletedThreads', { userId: record.userId, threadId: record._id });
 		await deleteThread(ctx, record);
 
 		return null;
+	}
+});
+
+const vLocalCopyStatus = v.union(
+	v.object({
+		threadId: v.string(),
+		status: v.literal('present'),
+		title: v.union(v.string(), v.null()),
+		repositoryKey: v.string(),
+		parentThreadId: v.union(v.id('threadRecords'), v.null()),
+		lastMessageAt: v.number(),
+		totalParts: v.number()
+	}),
+	v.object({ threadId: v.string(), status: v.union(v.literal('deleted'), v.literal('expired')) })
+);
+
+/** Tells a machine which of its cached threads still exist, so it keeps copies of expired threads and drops deleted ones. */
+export const localCopyStatus = query({
+	args: { threadIds: v.array(v.string()) },
+	returns: v.array(vLocalCopyStatus),
+	handler: async (ctx, args) => {
+		if (args.threadIds.length > MAX_LOCAL_COPY_STATUS_THREADS) {
+			throw new Error(`Ask for at most ${MAX_LOCAL_COPY_STATUS_THREADS} threads at once.`);
+		}
+
+		const userId = await getUserId(ctx);
+
+		return await Promise.all(
+			args.threadIds.map(async (threadId) => {
+				const id = ctx.db.normalizeId('threadRecords', threadId);
+
+				if (!id) return { threadId, status: 'deleted' as const };
+
+				const record = await ctx.db.get('threadRecords', id);
+
+				if (record?.userId === userId) {
+					const transcript = await ctx.db
+						.query('threadTranscriptStates')
+						.withIndex('by_threadId', (query) => query.eq('threadId', id))
+						.unique();
+
+					return {
+						threadId,
+						status: 'present' as const,
+						title: record.title ?? null,
+						repositoryKey: record.repositoryKey,
+						parentThreadId: record.parentThreadId ?? null,
+						lastMessageAt: record.lastMessageAt,
+						totalParts: transcript?.totalParts ?? 0
+					};
+				}
+
+				if (record) return { threadId, status: 'deleted' as const };
+
+				const tombstone = await ctx.db
+					.query('deletedThreads')
+					.withIndex('by_userId_and_threadId', (query) =>
+						query.eq('userId', userId).eq('threadId', id)
+					)
+					.unique();
+
+				return { threadId, status: tombstone ? ('deleted' as const) : ('expired' as const) };
+			})
+		);
 	}
 });
 

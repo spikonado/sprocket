@@ -6,6 +6,7 @@ import { workMembership } from '@convex/lib/workSections';
 import { vProviderOrderEntry } from '@convex/lib/providerOrder';
 import { vInbox } from '@convex/lib/inboxState';
 import { vThreadTitleModel } from '@convex/lib/uiPreferences';
+import { vRetentionPeriod } from '@convex/lib/threadRetention';
 import {
 	vAgentQuestionDetail,
 	vAgentQuestionStatus,
@@ -214,7 +215,9 @@ export default defineSchema({
 		restrictSubagentsToParentModel: v.optional(v.boolean()),
 		shareConversationContent: v.optional(v.boolean()),
 		coAuthorCommits: v.optional(v.boolean()),
-		autoPullCheckouts: v.optional(v.boolean())
+		autoPullCheckouts: v.optional(v.boolean()),
+		cloudThreadRetention: v.optional(vRetentionPeriod),
+		localThreadRetention: v.optional(vRetentionPeriod)
 	}).index('by_userId', ['userId']),
 	migrationSchedules: defineTable({
 		name: v.string(),
@@ -248,7 +251,6 @@ export default defineSchema({
 			'parentThreadId',
 			'lastMessageAt'
 		])
-		.index('by_parentThreadId_and_lastMessageAt', ['parentThreadId', 'lastMessageAt'])
 		// Only snoozed roots set `inbox.wakeAt` and only settled roots set `inbox.settledAt`,
 		// so each state sorts by its own field, then `lastMessageAt`.
 		.index('by_userId_parentThreadId_inbox', [
@@ -272,6 +274,11 @@ export default defineSchema({
 			searchField: 'title',
 			filterFields: ['userId', 'repositoryKey', 'parentThreadId']
 		}),
+	// Root threads the user deleted, so machines drop their copies instead of keeping them like threads that expired.
+	deletedThreads: defineTable({
+		userId: v.string(),
+		threadId: v.id('threadRecords')
+	}).index('by_userId_and_threadId', ['userId', 'threadId']),
 	threadTitleRequests: defineTable({
 		userId: v.string(),
 		threadId: v.id('threadRecords'),
