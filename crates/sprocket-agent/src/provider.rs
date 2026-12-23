@@ -907,7 +907,7 @@ pub(crate) fn native_web_search_params(
     let tool = match (provider, vendor) {
         (Spikonado, "openai" | "google" | "xai")
         | (Openai | Chatgpt | Xai | Grok, _)
-        | (Azure, "openai") => serde_json::json!({ "type": "web_search" }),
+        | (Azure | Neon, "openai") => serde_json::json!({ "type": "web_search" }),
         // Vertex AI and Azure serve only this version.
         (Anthropic, _) | (Vertex | Azure, "anthropic") => {
             serde_json::json!({ "type": "web_search_20250305", "name": "web_search" })

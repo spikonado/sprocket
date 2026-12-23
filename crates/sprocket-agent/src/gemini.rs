@@ -30,6 +30,31 @@ pub(crate) fn vertex_generate_content_model(
     Model::new(wire, http).erase()
 }
 
+/// Neon's branch gateway takes the Gemini API under `/gemini` with a Bearer token.
+pub(crate) fn neon_generate_content_model(
+    base_url: &str,
+    token: &str,
+    model: &str,
+    instructions: &str,
+) -> anyhow::Result<DynModel<Completion>> {
+    let wire = neon_content(base_url, token, model, instructions)?;
+    Ok(Model::new(wire, rig::rig_reqwest::shared()).erase())
+}
+
+fn neon_content(
+    base_url: &str,
+    token: &str,
+    model: &str,
+    instructions: &str,
+) -> anyhow::Result<GeminiContent> {
+    let mut authorization = http::HeaderValue::from_str(&format!("Bearer {token}"))?;
+    authorization.set_sensitive(true);
+    let config = GeminiConfig::new("").with_base_url(format!("{base_url}/gemini"));
+    let mut wire = gemini_content(config, model, instructions, None);
+    wire.authorization = Some(authorization);
+    Ok(wire)
+}
+
 fn gemini_content(
     config: GeminiConfig,
     model: &str,
@@ -40,6 +65,7 @@ fn gemini_content(
         wire: GenerateContent::new(config, model),
         instructions: instructions.to_string(),
         vertex_models_url,
+        authorization: None,
     }
 }
 
@@ -48,6 +74,7 @@ struct GeminiContent {
     wire: GenerateContent,
     instructions: String,
     vertex_models_url: Option<String>,
+    authorization: Option<http::HeaderValue>,
 }
 
 impl Wire for GeminiContent {
@@ -83,6 +110,11 @@ impl Wire for GeminiContent {
             *encoded.request.uri_mut() = format!("{models_url}/{model}:{verb}")
                 .parse()
                 .map_err(|_| EncodeError::request("Vertex AI model URL is invalid."))?;
+        }
+        if let Some(authorization) = &self.authorization {
+            let headers = encoded.request.headers_mut();
+            headers.remove("x-goog-api-key");
+            headers.insert(http::header::AUTHORIZATION, authorization.clone());
         }
         Ok(encoded)
     }

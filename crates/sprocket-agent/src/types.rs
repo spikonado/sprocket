@@ -93,9 +93,15 @@ impl CompletionProvider {
             // Foundry serves other vendors only through Chat Completions, which Sprocket doesn't call.
             Self::Azure if matches!(route.vendor.as_str(), "openai" | "anthropic") => "azure",
             Self::Azure => return None,
-            // Sprocket calls only Neon's Responses endpoint, which takes only OpenAI models, and
-            // its Anthropic Messages endpoint.
-            Self::Neon if matches!(route.vendor.as_str(), "openai" | "anthropic") => "neon",
+            // Neon serves other vendors only through Chat Completions, which Sprocket doesn't call.
+            Self::Neon
+                if matches!(
+                    route.vendor.as_str(),
+                    "openai" | "anthropic" | "xai" | "google"
+                ) =>
+            {
+                "neon"
+            }
             Self::Neon => return None,
         };
         let id = route.provider_model_ids.get(models_dev_provider)?;

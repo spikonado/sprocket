@@ -6,10 +6,10 @@ use rig::providers::openai::OpenAIConfig;
 use rig::providers::openai::responses_api::wire::Responses;
 use rig::{DynModel, Model};
 
-use crate::anthropic;
 use crate::catalog::facts_under_id;
 use crate::openai::stateless;
 use crate::types::NeonCredential;
+use crate::{anthropic, gemini};
 
 /// `model` is Sprocket's model ID and `neon_model` Neon's, such as `gpt-6-1-sol`.
 pub(crate) fn neon_model(
@@ -21,8 +21,14 @@ pub(crate) fn neon_model(
     cache_write_ttl: Option<&str>,
 ) -> anyhow::Result<DynModel<Completion>> {
     match vendor {
-        "openai" => Ok(Model::new(
-            stateless(responses_wire(&credential, model, neon_model, instructions)),
+        "openai" | "xai" => Ok(Model::new(
+            stateless(responses_wire(
+                &credential,
+                vendor,
+                model,
+                neon_model,
+                instructions,
+            )),
             rig::rig_reqwest::shared(),
         )
         .erase()),
@@ -31,12 +37,19 @@ pub(crate) fn neon_model(
             instructions,
             cache_write_ttl,
         )),
+        "google" => gemini::neon_generate_content_model(
+            &credential.base_url,
+            &credential.api_key,
+            neon_model,
+            instructions,
+        ),
         _ => Err(anyhow!("Neon AI Gateway does not serve {vendor} models")),
     }
 }
 
 fn responses_wire(
     credential: &NeonCredential,
+    vendor: &str,
     model: &str,
     neon_model: &str,
     instructions: &str,
@@ -45,7 +58,7 @@ fn responses_wire(
         .with_base_url(format!("{}/openai/v1", credential.base_url))
         .with_instructions(instructions);
     let wire = Responses::new(config, neon_model);
-    match facts_under_id("openai", model, neon_model) {
+    match facts_under_id(vendor, model, neon_model) {
         Some(facts) => wire.with_facts(facts),
         None => wire,
     }
