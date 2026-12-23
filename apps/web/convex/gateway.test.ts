@@ -52,9 +52,20 @@ describe('gateway quota', () => {
 
 		const quota = await t.mutation(api.gateway.checkQuota, { token: credential.token });
 		expect(quota).toMatchObject({ userId: subject, tier: 'free', exhausted: false });
-		await expect(
-			t.mutation(api.gateway.consumeQuota, { token: credential.token, units: 12 })
-		).resolves.toBeNull();
+
+		for (let attempt = 0; attempt < 2; attempt++) {
+			await expect(
+				t.mutation(api.gateway.consumeQuota, {
+					token: credential.token,
+					units: 12,
+					requestId: 'request-1'
+				})
+			).resolves.toBeNull();
+		}
+
+		await t.mutation(api.gateway.consumeQuota, { token: credential.token, units: 5 });
+		const usage = await asUser.query(api.usage.getMyUsage, { now: Date.now() });
+		expect(usage.meters[0]?.used).toBe(17);
 		await expect(t.mutation(api.gateway.checkQuota, { token: 'sgt1.not.a.token' })).rejects.toThrow(
 			'Invalid gateway token.'
 		);

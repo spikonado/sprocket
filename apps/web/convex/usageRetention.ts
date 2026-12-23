@@ -22,7 +22,14 @@ export const sweep = internalMutation({
 
 		for (const row of expired) await ctx.db.delete('userTokenUsage', row._id);
 
-		if (expired.length === BATCH_SIZE) {
+		const debits = await ctx.db
+			.query('gatewayDebits')
+			.withIndex('by_creation_time', (q) => q.lt('_creationTime', now - DAY_MS))
+			.take(BATCH_SIZE);
+
+		for (const row of debits) await ctx.db.delete('gatewayDebits', row._id);
+
+		if (expired.length === BATCH_SIZE || debits.length === BATCH_SIZE) {
 			await ctx.scheduler.runAfter(0, internal.usageRetention.sweep, {});
 		}
 

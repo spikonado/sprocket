@@ -119,7 +119,7 @@ describe('subscription and usage backend', () => {
 		});
 	});
 
-	it('rolls the monthly usage window when the client supplies a later now', async () => {
+	it('rolls the monthly usage window and pays carried debt from the new allowance', async () => {
 		const t = initConvexTest();
 		await seedTiers(t);
 		const userId = 'user_usage_rollover';
@@ -130,10 +130,20 @@ describe('subscription and usage backend', () => {
 		const duringWindow = await asUser.query(api.usage.getMyUsage, { now: chargedAt });
 		expect(duringWindow.exhausted).toBe(true);
 
-		const nextMonth = await asUser.query(api.usage.getMyUsage, { now: chargedAt + 32 * DAY });
+		const nextMonth = chargedAt + 32 * DAY;
+		expect(await asUser.query(api.usage.getMyUsage, { now: nextMonth })).toMatchObject({
+			exhausted: false,
+			meters: [{ used: MODEL_USAGE_UNITS_PER_DOLLAR }]
+		});
 
-		expect(nextMonth.meters[0]?.used).toBe(0);
-		expect(nextMonth.exhausted).toBe(false);
+		vi.setSystemTime(nextMonth);
+		await t.run((ctx) => chargeUsage(ctx, userId, 2 * MODEL_USAGE_UNITS_PER_DOLLAR));
+		expect(await asUser.query(api.usage.getMyUsage, { now: nextMonth })).toMatchObject({
+			meters: [{ used: 3 * MODEL_USAGE_UNITS_PER_DOLLAR }]
+		});
+		expect(await asUser.query(api.usage.getMyUsage, { now: nextMonth + 32 * DAY })).toMatchObject({
+			meters: [{ used: 0 }]
+		});
 	});
 
 	it('opens a new usage window when Dodo renews the billing period', async () => {

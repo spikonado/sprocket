@@ -158,6 +158,14 @@ export default defineSchema({
 		windowStart: v.number(),
 		used: v.number()
 	}).index('by_userId_and_windowStart', ['userId', 'windowStart']),
+	usageDebts: defineTable({
+		userId: v.string(),
+		units: v.number()
+	}).index('by_userId', ['userId']),
+	gatewayDebits: defineTable({
+		userId: v.string(),
+		requestId: v.string()
+	}).index('by_userId_and_requestId', ['userId', 'requestId']),
 	creditPacks: defineTable({
 		productId: v.string(),
 		units: v.number(),
