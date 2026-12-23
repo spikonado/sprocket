@@ -11,6 +11,7 @@ mod gateway;
 mod gemini;
 mod history;
 mod hooks;
+mod image_limit;
 mod models_dev;
 pub mod muse;
 mod openai;
