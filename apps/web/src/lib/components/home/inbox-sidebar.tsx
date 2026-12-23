@@ -418,24 +418,20 @@ export default function InboxSidebar({
 	// Free space goes below the unsettled threads so collapsed sections sit at the bottom.
 	const spacerIndex = visibleSections[0]?.state === 'unsettled' ? 1 : 0;
 
-	const emptiedKey =
-		resultScope !== null && !search.trim()
-			? sections
-					.filter(
-						(section) =>
-							section.state !== 'unsettled' &&
-							openSections[section.state] &&
-							!visibleSections.includes(section)
-					)
-					.map((section) => section.state)
-					.join()
-			: '';
-
 	useEffect(() => {
-		if (!emptiedKey) return;
-		const closed = Object.fromEntries(emptiedKey.split(',').map((state) => [state, false]));
+		if (resultScope === null || search.trim()) return;
+
+		const emptied = sections.filter(
+			(section) =>
+				section.state !== 'unsettled' &&
+				openSections[section.state] &&
+				!visibleSections.includes(section)
+		);
+
+		if (!emptied.length) return;
+		const closed = Object.fromEntries(emptied.map((section) => [section.state, false]));
 		onOpenSectionsChangeRef.current({ ...openSections, ...closed });
-	}, [emptiedKey, openSections, onOpenSectionsChangeRef]);
+	});
 
 	const projectFilterLabel =
 		selectedProjects.length === 0
