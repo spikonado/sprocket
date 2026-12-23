@@ -93,7 +93,7 @@ export async function beginPricingSignIn(
 	return login.url;
 }
 
-/** Resolves to `null` when the browser must start sign-in again: cancelled, expired, replayed or forged callbacks. */
+/** `null` means the callback was cancelled, expired, replayed or forged, so the browser should sign in again. */
 export async function completePricingSignIn(
 	server: PricingAuthServer,
 	cookies: Cookies,
