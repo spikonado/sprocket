@@ -303,6 +303,7 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 #content-area .docs-home-start {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
+	gap: 2rem;
 	align-items: start;
 }
 
@@ -322,7 +323,14 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 	aspect-ratio: 800 / 580;
 }
 
+/* Margin wraps every image in a zoom button and has no opt-out */
+.parts-map-drawing :has(> img) {
+	visibility: hidden;
+}
+
 #content-area .parts-map img {
+	visibility: visible;
+	pointer-events: none;
 	position: absolute;
 	top: -0.2%;
 	left: 0;
