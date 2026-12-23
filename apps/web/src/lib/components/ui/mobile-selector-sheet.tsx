@@ -14,7 +14,7 @@ export default function MobileSelectorSheet({
 	onDismiss: () => void;
 	children: ReactNode;
 	footer?: ReactNode;
-	returnFocusRef: RefObject<HTMLButtonElement | null>;
+	returnFocusRef: RefObject<HTMLElement | null>;
 	className?: string;
 }) {
 	const dialogRef = useRef<HTMLDialogElement>(null);
@@ -72,7 +72,7 @@ export default function MobileSelectorSheet({
 						<X className="size-5" />
 					</button>
 				</header>
-				<div className="min-h-0 overflow-y-auto overscroll-contain px-4">{children}</div>
+				<div className="min-h-0 grow overflow-y-auto overscroll-contain px-4">{children}</div>
 				{footer ? (
 					<footer className="shrink-0 border-t border-[var(--hairline)] px-5 pt-4">{footer}</footer>
 				) : null}

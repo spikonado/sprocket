@@ -34,10 +34,19 @@ const pullRequestStatesSchema = z.array(
 	})
 );
 
+const filesystemEntriesSchema = z.array(z.object({ name: z.string(), fullPath: z.string() }));
+
 const filesystemBrowseResultSchema = z.object({
 	parentPath: z.string(),
-	entries: z.array(z.object({ name: z.string(), fullPath: z.string() })),
-	volumeList: z.boolean().optional()
+	missing: z.string(),
+	entries: filesystemEntriesSchema,
+	volumeList: z.boolean()
+});
+
+const localFoldersSchema = z.object({
+	homePath: z.string(),
+	repositories: filesystemEntriesSchema,
+	folders: filesystemEntriesSchema
 });
 
 const workspaceSkillsResultSchema = z.object({
@@ -547,16 +556,12 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				browserSessionStatusSchema,
 				handlers
 			),
-		browseFilesystem: (input) => {
-			const body = input.cwd
-				? { partialPath: input.partialPath, cwd: input.cwd }
-				: { partialPath: input.partialPath };
-
-			return request('/api/workspace/browse', filesystemBrowseResultSchema, {
+		browseFilesystem: (input) =>
+			request('/api/workspace/browse', filesystemBrowseResultSchema, {
 				method: 'POST',
-				body: JSON.stringify(body)
-			});
-		},
+				body: JSON.stringify(input)
+			}),
+		listLocalFolders: () => request('/api/workspace/folders', localFoldersSchema),
 		listWorkspaceSkills: (input) =>
 			request('/api/workspace/skills', workspaceSkillsResultSchema, {
 				method: 'POST',

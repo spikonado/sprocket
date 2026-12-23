@@ -12,26 +12,26 @@ fn lists_child_directories() {
     let child = root.join("child-a");
     fs::create_dir_all(&child).expect("child dir");
 
-    let result = browse_filesystem(&root.to_string_lossy(), None).expect("browse");
+    let result = browse_filesystem(&root.to_string_lossy()).expect("browse");
     let names: Vec<String> = result
         .entries
         .iter()
         .map(|entry| entry.name.clone())
         .collect();
 
-    assert!(names.contains(&"..".to_string()));
     assert!(names.contains(&"child-a".to_string()));
 
     fs::remove_dir_all(root).expect("cleanup");
 }
 
 #[test]
-fn resolves_nonexistent_leaf_against_existing_parent() {
+fn reports_the_missing_end_of_a_path() {
     let root = temp_dir("sprocket-browse-parent");
-    let partial = root.join("new-project").to_string_lossy().to_string();
+    let missing = Path::new("robots").join("new-project");
 
-    let result = browse_filesystem(&partial, None).expect("browse");
+    let result = browse_filesystem(&root.join(&missing).to_string_lossy()).expect("browse");
     assert_eq!(result.parent_path, display_path(&root));
+    assert_eq!(Path::new(&result.missing), missing);
 
     fs::remove_dir_all(root).expect("cleanup");
 }
@@ -45,7 +45,7 @@ fn listing_succeeds_when_a_child_cannot_be_resolved() {
     #[cfg(unix)]
     std::os::unix::fs::symlink("missing", root.join("broken")).expect("dangling symlink");
 
-    let result = browse_filesystem(&root.to_string_lossy(), None).expect("browse");
+    let result = browse_filesystem(&root.to_string_lossy()).expect("browse");
     let names: Vec<&str> = result
         .entries
         .iter()
@@ -62,9 +62,8 @@ fn listing_succeeds_when_a_child_cannot_be_resolved() {
 
 #[test]
 fn filesystem_root_can_be_browsed() {
-    let result = browse_filesystem("/", None).expect("browse root");
+    let result = browse_filesystem("/").expect("browse root");
     assert!(!result.entries.is_empty());
-    assert!(!result.entries.iter().any(|entry| entry.name == ".."));
 }
 
 #[test]
@@ -82,7 +81,7 @@ fn detects_windows_volume_list_query() {
 
 #[cfg(windows)]
 #[test]
-fn windows_drive_roots_resolve_without_a_current_directory() {
+fn windows_drive_roots_resolve() {
     let workspace = temp_dir("sprocket-browse-drive-root");
     let root = workspace.ancestors().last().expect("drive root");
     let displayed_root = display_path(root);
@@ -93,14 +92,8 @@ fn windows_drive_roots_resolve_without_a_current_directory() {
         displayed_root.clone(),
         displayed_root.replace('\\', "/"),
     ] {
-        let directory = resolve_browse_directory(&query, None).expect("browse drive root");
+        let (directory, _) = resolve_browse_directory(&query).expect("browse drive root");
         assert_eq!(display_path(&directory), displayed_root);
-        assert_eq!(
-            parent_browse_entry(&directory)
-                .expect("drive-list parent")
-                .full_path,
-            "\\"
-        );
     }
 
     fs::remove_dir_all(workspace).expect("cleanup");

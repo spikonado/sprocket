@@ -1,52 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, FolderOpen, Globe, Lock, Plus, type LucideIcon } from 'lucide-react';
-import githubMarkSvg from 'devicon/icons/github/github-original.svg?raw';
+import { useEffect, useRef } from 'react';
+import { ArrowLeft, Globe, Lock, type LucideIcon } from 'lucide-react';
 import type { RepositoryVisibility } from '$lib/types/sprocket';
 
-export type ProjectSource = 'folder' | 'clone' | 'create';
-
-const githubMark = githubMarkSvg.replace('fill="#181616"', 'fill="currentColor"');
-
-function GitHubMark({ Badge }: { Badge: LucideIcon }) {
-	return (
-		<span className="relative block size-7">
-			<span
-				className="block size-full [&_svg]:size-full"
-				aria-hidden
-				dangerouslySetInnerHTML={{ __html: githubMark }}
-			/>
-			<span className="bg-popover absolute -right-1.5 -bottom-1.5 flex size-4 items-center justify-center rounded-full">
-				<Badge className="size-3.5" strokeWidth={2.5} />
-			</span>
-		</span>
-	);
-}
-
-const sources: {
-	id: ProjectSource;
-	title: string;
-	description: string;
-	icon: ReactNode;
-}[] = [
-	{
-		id: 'folder',
-		title: 'Local folder',
-		description: 'Open a folder that is already on this computer.',
-		icon: <FolderOpen className="size-7" strokeWidth={1.6} />
-	},
-	{
-		id: 'clone',
-		title: 'Clone a repo',
-		description: 'Copy a GitHub repo, or any git URL, into a new folder.',
-		icon: <GitHubMark Badge={ArrowDown} />
-	},
-	{
-		id: 'create',
-		title: 'New GitHub repo',
-		description: 'Create a repo on your GitHub account and a folder for it.',
-		icon: <GitHubMark Badge={Plus} />
-	}
-];
+export type RepositorySource = 'clone' | 'create';
 
 const visibilities: {
 	id: RepositoryVisibility;
@@ -58,45 +14,11 @@ const visibilities: {
 	{ id: 'public', title: 'Public', description: 'Anyone on the internet can see it.', Icon: Globe }
 ];
 
-const tileClass =
-	'border-border hover:bg-hover-fill focus-visible:ring-ring flex min-w-0 flex-1 flex-col items-start gap-3 rounded-2xl border p-4 text-left transition outline-none focus-visible:ring-2';
-
-export function SourceChooser({ onChoose }: { onChoose: (source: ProjectSource) => void }) {
-	const firstRef = useRef<HTMLButtonElement | null>(null);
-
-	useEffect(() => {
-		firstRef.current?.focus();
-	}, []);
-
-	return (
-		<div className="flex flex-col gap-4 p-5">
-			<h2 className="text-lg font-medium">Add project</h2>
-			<div className="flex flex-col gap-3 sm:flex-row" role="group" aria-label="Project source">
-				{sources.map(({ id, title, description, icon }, index) => (
-					<button
-						key={id}
-						ref={index === 0 ? firstRef : undefined}
-						type="button"
-						className={tileClass}
-						onClick={() => onChoose(id)}
-					>
-						<span className="text-foreground">{icon}</span>
-						<span className="flex flex-col gap-1">
-							<span className="text-foreground text-base font-medium">{title}</span>
-							<span className="text-muted-foreground text-sm">{description}</span>
-						</span>
-					</button>
-				))}
-			</div>
-		</div>
-	);
-}
-
 export function BackButton({ onClick }: { onClick: () => void }) {
 	return (
 		<button
 			type="button"
-			className="text-muted-foreground hover:text-foreground hover:bg-hover-fill flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm transition"
+			className="text-muted-foreground hover:text-foreground hover:bg-hover-fill flex items-center gap-1.5 self-start rounded-lg px-2 py-1 text-sm transition"
 			onClick={onClick}
 		>
 			<ArrowLeft className="size-4" strokeWidth={2} />
@@ -115,7 +37,7 @@ export function RepositoryForm({
 	onBack,
 	onNext
 }: {
-	source: 'clone' | 'create';
+	source: RepositorySource;
 	repository: string;
 	visibility: RepositoryVisibility;
 	signedIn: boolean;
@@ -133,7 +55,7 @@ export function RepositoryForm({
 
 	return (
 		<form
-			className="flex flex-col gap-4 p-5"
+			className="flex flex-col gap-4 pb-2"
 			onSubmit={(event) => {
 				event.preventDefault();
 
@@ -142,12 +64,7 @@ export function RepositoryForm({
 				}
 			}}
 		>
-			<div className="flex items-center gap-2">
-				<BackButton onClick={onBack} />
-				<h2 className="text-lg font-medium">
-					{source === 'clone' ? 'Clone a repo' : 'New GitHub repo'}
-				</h2>
-			</div>
+			<BackButton onClick={onBack} />
 			<label className="flex flex-col gap-1.5">
 				<span className="text-muted-foreground text-sm">
 					{source === 'clone' ? 'Repository' : 'Name'}
@@ -173,7 +90,9 @@ export function RepositoryForm({
 							type="button"
 							role="radio"
 							aria-checked={visibility === id}
-							className={`${tileClass} ${visibility === id ? 'border-foreground/50 bg-hover-fill' : ''}`}
+							className={`border-border hover:bg-hover-fill focus-visible:ring-ring flex min-w-0 flex-1 flex-col items-start gap-3 rounded-2xl border p-4 text-left transition outline-none focus-visible:ring-2 ${
+								visibility === id ? 'border-foreground/50 bg-hover-fill' : ''
+							}`}
 							onClick={() => onVisibilityChange(id)}
 						>
 							<span className="flex items-center gap-2">

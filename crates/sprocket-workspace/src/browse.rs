@@ -14,28 +14,24 @@ pub struct FilesystemBrowseEntry {
 #[serde(rename_all = "camelCase")]
 pub struct FilesystemBrowseResult {
     pub parent_path: String,
+    /// The end of the requested path that doesn't exist yet, relative to `parent_path`.
+    pub missing: String,
     pub entries: Vec<FilesystemBrowseEntry>,
-    #[serde(default)]
     pub volume_list: bool,
 }
 
-pub fn browse_filesystem(partial_path: &str, cwd: Option<&str>) -> Result<FilesystemBrowseResult> {
+pub fn browse_filesystem(path: &str) -> Result<FilesystemBrowseResult> {
     #[cfg(windows)]
-    if is_windows_volume_list_query(partial_path.trim()) {
+    if is_windows_volume_list_query(path.trim()) {
         return list_windows_volumes();
     }
 
-    let directory = resolve_browse_directory(partial_path, cwd)?;
-    let parent_path = display_path(&directory);
-    let mut entries = list_directory_entries(&directory)?;
-
-    if let Some(parent_entry) = parent_browse_entry(&directory) {
-        entries.insert(0, parent_entry);
-    }
+    let (directory, missing) = resolve_browse_directory(path)?;
 
     Ok(FilesystemBrowseResult {
-        parent_path,
-        entries,
+        parent_path: display_path(&directory),
+        missing: missing.to_string_lossy().into_owned(),
+        entries: list_directory_entries(&directory)?,
         volume_list: false,
     })
 }
@@ -54,61 +50,30 @@ pub fn resolve_or_create_workspace_root(path: &str) -> Result<PathBuf> {
     super::resolve_workspace_root(path)
 }
 
-fn resolve_browse_directory(partial_path: &str, cwd: Option<&str>) -> Result<PathBuf> {
-    let trimmed = crate::paths::normalize_windows_drive_root(partial_path.trim());
-    if trimmed.is_empty() {
-        return default_browse_directory();
+/// Returns the deepest existing directory in `path` and the part below it that doesn't exist.
+fn resolve_browse_directory(path: &str) -> Result<(PathBuf, PathBuf)> {
+    let path = crate::paths::normalize_windows_drive_root(path.trim());
+    let expanded = PathBuf::from(crate::paths::expand_home(&path));
+    if !expanded.is_absolute() {
+        bail!("{path} isn't a full path");
     }
-
-    let expanded = crate::paths::expand_home(&trimmed);
-    let mut candidate = PathBuf::from(expanded);
-
-    if is_relative_path(&trimmed) {
-        let Some(cwd_path) = cwd.map(PathBuf::from) else {
-            bail!("relative paths require a current directory");
-        };
-        candidate = cwd_path.join(candidate);
-    }
-
-    candidate = normalize_path(&candidate)?;
-
-    if candidate.exists() {
-        let canonical = candidate
-            .canonicalize()
-            .with_context(|| format!("failed to resolve {}", candidate.display()))?;
-        if canonical.is_dir() {
-            return Ok(canonical);
-        }
-
-        return canonical
-            .parent()
-            .map(|parent| parent.to_path_buf())
-            .ok_or_else(|| anyhow::anyhow!("invalid browse path {}", candidate.display()));
-    }
+    let candidate = normalize_path(&expanded)?;
 
     let mut existing = candidate.as_path();
-
     while !existing.exists() {
-        if existing.file_name().is_none() {
-            return default_browse_directory();
-        }
         existing = existing
             .parent()
-            .ok_or_else(|| anyhow::anyhow!("invalid browse path {}", candidate.display()))?;
+            .with_context(|| format!("{} doesn't exist", candidate.display()))?;
     }
 
-    let mut resolved = existing
+    let directory = existing
         .canonicalize()
         .with_context(|| format!("failed to resolve {}", existing.display()))?;
-
-    if !resolved.is_dir() {
-        resolved = resolved
-            .parent()
-            .map(|parent| parent.to_path_buf())
-            .ok_or_else(|| anyhow::anyhow!("invalid browse path {}", candidate.display()))?;
+    if !directory.is_dir() {
+        bail!("{} is a file, not a folder", existing.display());
     }
-
-    Ok(resolved)
+    let missing = candidate.strip_prefix(existing)?.to_path_buf();
+    Ok((directory, missing))
 }
 
 fn list_directory_entries(directory: &Path) -> Result<Vec<FilesystemBrowseEntry>> {
@@ -135,22 +100,7 @@ fn list_directory_entries(directory: &Path) -> Result<Vec<FilesystemBrowseEntry>
     Ok(entries)
 }
 
-fn parent_browse_entry(directory: &Path) -> Option<FilesystemBrowseEntry> {
-    let full_path = match directory.parent() {
-        Some(parent) if parent != directory => display_path(parent),
-        #[cfg(windows)]
-        _ => "\\".to_string(),
-        #[cfg(not(windows))]
-        _ => return None,
-    };
-
-    Some(FilesystemBrowseEntry {
-        name: "..".to_string(),
-        full_path,
-    })
-}
-
-fn display_path(path: &Path) -> String {
+pub(crate) fn display_path(path: &Path) -> String {
     crate::paths::simplified_path(path)
         .to_string_lossy()
         .into_owned()
@@ -184,46 +134,10 @@ fn list_windows_volumes() -> Result<FilesystemBrowseResult> {
 
     Ok(FilesystemBrowseResult {
         parent_path: "\\".to_string(),
+        missing: String::new(),
         entries,
         volume_list: true,
     })
-}
-
-fn default_browse_directory() -> Result<PathBuf> {
-    if let Some(home) = crate::paths::home_dir()
-        && home.exists()
-    {
-        return home
-            .canonicalize()
-            .with_context(|| format!("failed to resolve home directory {}", home.display()));
-    }
-
-    PathBuf::from("/")
-        .canonicalize()
-        .context("failed to resolve /")
-}
-
-fn is_relative_path(path: &str) -> bool {
-    path.starts_with("./")
-        || path.starts_with("../")
-        || path.starts_with(".\\")
-        || path.starts_with("..\\")
-        || (!path.starts_with('/')
-            && !path.starts_with('\\')
-            && !path.starts_with('~')
-            && !is_windows_absolute(path))
-}
-
-fn is_windows_absolute(path: &str) -> bool {
-    let mut chars = path.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    let Some(second) = chars.next() else {
-        return false;
-    };
-
-    first.is_ascii_alphabetic() && second == ':'
 }
 
 fn normalize_path(path: &Path) -> Result<PathBuf> {

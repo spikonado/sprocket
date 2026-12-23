@@ -105,6 +105,7 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
 		terminateCommand: vi.fn(async () => ({ terminated: true })),
 		browseFilesystem: unused,
+		listLocalFolders: unused,
 		listWorkspaceSkills: async () => ({ skills: [], warnings: [] }),
 		searchWorkspace: unused,
 		watchWorkspaceFiles: unused,
@@ -436,7 +437,11 @@ it('removes a project without waiting for uploads and restores the draft text wh
 
 			return alpha;
 		},
-		browseFilesystem: async () => ({ parentPath: '/home/me', entries: [] }),
+		listLocalFolders: async () => ({
+			homePath: '/work',
+			repositories: [{ name: 'alpha', fullPath: alpha.workspacePath }],
+			folders: []
+		}),
 		resolveWorkspacePath: async () => alpha
 	});
 
@@ -467,13 +472,7 @@ it('removes a project without waiting for uploads and restores the draft text wh
 
 	fireEvent.click(screen.getByRole('button', { name: 'Create or add project' }));
 	const picker = screen.getByRole('dialog', { name: 'Add project' });
-	fireEvent.click(within(picker).getByRole('button', { name: /^Local folder/ }));
-	fireEvent.change(within(picker).getByRole('combobox'), {
-		target: { value: alpha.workspacePath }
-	});
-	const add = within(picker).getByRole('button', { name: /^(Add|Create & add)/ });
-	await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false));
-	fireEvent.click(add);
+	fireEvent.click(await within(picker).findByRole('option', { name: /alpha/ }));
 	await projectTrigger('Alpha');
 	await waitFor(() =>
 		expect(screen.getByRole('combobox')).toHaveProperty('value', 'Inspect these notes')
@@ -676,7 +675,7 @@ it('restores each thread workspace when switching between threads in one project
 	expect(screen.getByRole('tab', { name: 'Artifacts' }).getAttribute('aria-selected')).toBe('true');
 });
 
-it('shares local message recency across the project menus and recent directories', async () => {
+it('shares local message recency across the project menus', async () => {
 	const alpha = { ...projectAttachment('/work/alpha', 'repo-alpha', 'Alpha'), lastUsedAt: 500 };
 
 	const beta = {
@@ -693,8 +692,7 @@ it('shares local message recency across the project menus and recent directories
 		createConvexFixtures(),
 		createRuntime(
 			createLocalApi({
-				listProjectAttachments: async () => [alpha, gamma, beta],
-				browseFilesystem: async () => ({ parentPath: '/home', entries: [] })
+				listProjectAttachments: async () => [alpha, gamma, beta]
 			})
 		)
 	);
@@ -708,15 +706,6 @@ it('shares local message recency across the project menus and recent directories
 	expect(
 		Array.from(document.querySelectorAll('.inbox-project-option')).map((item) => item.textContent)
 	).toEqual(['All projects', 'Beta', 'Gamma', 'Alpha', 'Add project']);
-	fireEvent.click(screen.getByRole('button', { name: 'Create or add project' }));
-	const dialog = await screen.findByRole('dialog');
-	fireEvent.click(within(dialog).getByRole('button', { name: /^Local folder/ }));
-
-	const recents = within(dialog)
-		.getAllByRole('button')
-		.filter((button) => ['alpha', 'beta', 'gamma'].includes(button.textContent ?? ''));
-
-	expect(recents.map((button) => button.textContent)).toEqual(['beta', 'gamma', 'alpha']);
 });
 
 it('selects the sidebar project in the new thread heading and when starting a new thread', async () => {

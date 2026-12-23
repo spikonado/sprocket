@@ -71,6 +71,7 @@ import ArtifactScreenFullscreen, {
 } from '$lib/components/home/artifact-screen-fullscreen';
 import { useArtifactPanel } from '$lib/home/artifact-panel';
 import { useArtifactContents, useArtifactList } from '$lib/home/artifact-queries';
+import { folderName } from '$lib/workspace/folders';
 import ProjectPicker, { type ProjectSelection } from '$lib/components/home/project-picker';
 import {
 	attachLocalProject as attachLocalProjectForPath,
@@ -490,15 +491,9 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		useState(false);
 
 	const [selectionUserId, setSelectionUserId] = useState<string | null>(null);
-	const [projectPickerOpen, setProjectPickerOpen] = useState(false);
-	const [projectPickerMode, setProjectPickerMode] = useState<'add' | 'reconnect'>('add');
 
-	const [projectPickerExpectedDisplayName, setProjectPickerExpectedDisplayName] = useState<
-		string | undefined
-	>(undefined);
-
-	const [projectPickerReconnectWorkspacePath, setProjectPickerReconnectWorkspacePath] = useState<
-		string | null
+	const [projectPicker, setProjectPicker] = useState<
+		{ mode: 'add' } | { mode: 'reconnect'; workspacePath: string; displayName: string } | null
 	>(null);
 
 	const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1016,26 +1011,6 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		}
 	}
 
-	const recentProjectDirectories = useMemo(() => {
-		const seen = new Set<string>();
-		const recents: Array<{ workspacePath: string; displayName: string }> = [];
-
-		for (const attachment of orderedProjectAttachments) {
-			if (attachment.availability !== 'available' || seen.has(attachment.workspacePath)) {
-				continue;
-			}
-
-			seen.add(attachment.workspacePath);
-
-			const displayName =
-				attachment.workspacePath.split(/[/\\]/).filter(Boolean).at(-1) ?? attachment.workspacePath;
-
-			recents.push({ workspacePath: attachment.workspacePath, displayName });
-		}
-
-		return recents;
-	}, [orderedProjectAttachments]);
-
 	function publishDesktopProjectAttachments(attachments: Record<string, ProjectAttachment>) {
 		desktopProjectAttachmentsRef.current = attachments;
 		setDesktopProjectAttachmentsByPath(attachments);
@@ -1274,60 +1249,26 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		});
 	}
 
-	function openProjectPicker(
-		mode: 'add' | 'reconnect' = 'add',
-		workspacePath: string | null = null
-	) {
+	function openProjectPicker(picker: NonNullable<typeof projectPicker>) {
 		if (!localApi) {
 			setCurrentError(localServerRequiredMessage);
 
 			return;
 		}
 
-		setProjectPickerMode(mode);
-		setProjectPickerReconnectWorkspacePath(workspacePath);
-
-		const reconnectProject =
-			mode === 'reconnect' && workspacePath
-				? findProjectByWorkspacePath(projects, workspacePath)
-				: undefined;
-
-		setProjectPickerExpectedDisplayName(reconnectProject?.displayName);
-		setProjectPickerOpen(true);
+		setProjectPicker(picker);
 		setCurrentError(null);
 	}
 
 	async function handleProjectSelected(selection: ProjectSelection) {
-		if (!localApi) {
-			setCurrentError(localServerRequiredMessage);
-
-			return;
-		}
-
 		const pickerUserId = signedInUserIdRef.current;
 
-		if (!pickerUserId) {
-			setCurrentError('User session is not ready.');
+		if (!pickerUserId) throw new Error('User session is not ready.');
 
-			return;
-		}
-
-		try {
-			if (projectPickerMode === 'reconnect' && projectPickerReconnectWorkspacePath) {
-				await reconnectProjectSelection(
-					selection,
-					projectPickerReconnectWorkspacePath,
-					pickerUserId
-				);
-
-				return;
-			}
-
+		if (projectPicker?.mode === 'reconnect') {
+			await reconnectProjectSelection(selection, projectPicker.workspacePath, pickerUserId);
+		} else {
 			await addProjectSelection(selection, pickerUserId);
-		} catch (error) {
-			if (signedInUserIdRef.current !== pickerUserId) return;
-			setCurrentError(error instanceof Error ? error.message : 'Failed to attach project.');
-			throw error;
 		}
 	}
 
@@ -1412,7 +1353,13 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 	}
 
 	function reconnectProject(workspacePath: string) {
-		openProjectPicker('reconnect', workspacePath);
+		const project = findProjectByWorkspacePath(projects, workspacePath);
+
+		openProjectPicker({
+			mode: 'reconnect',
+			workspacePath,
+			displayName: project?.displayName ?? folderName(workspacePath)
+		});
 	}
 
 	function handleProviderConfigurationChange(change: {
@@ -1468,7 +1415,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		const project = resolveFilteredProject(projectFilter) ?? pickPreferredProject(projects);
 
 		if (!project) {
-			openProjectPicker('add');
+			openProjectPicker({ mode: 'add' });
 
 			return;
 		}
@@ -2187,9 +2134,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 		setSelectedModel(modelCatalog?.defaultModelId);
 		setSelectedReasoningEffort(undefined);
 		setServiceTier('standard');
-		setProjectPickerOpen(false);
-		setProjectPickerReconnectWorkspacePath(null);
-		setProjectPickerExpectedDisplayName(undefined);
+		setProjectPicker(null);
 		artifactPanel.reset();
 	});
 
@@ -2216,7 +2161,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 			setPendingProjectLaunches((launches) => launches.slice(1));
 			setProjectLaunchInFlight(true);
 			setHasResolvedInitialSelection(true);
-			setProjectPickerOpen(false);
+			setProjectPicker(null);
 			setSettingsOpen(false);
 			setCurrentError(null);
 			void openLaunchedProject(workspacePath, client, userId)
@@ -2657,7 +2602,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 							onFilter={handleProjectFilter}
 							onSelect={selectInboxThread}
 							onNew={startThreadDraft}
-							onAddProject={() => openProjectPicker('add')}
+							onAddProject={() => openProjectPicker({ mode: 'add' })}
 							onRemoveProject={localApi ? removeProject : undefined}
 							onSettings={() => openSettings()}
 							onChange={changeInboxState}
@@ -2858,7 +2803,7 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 														projects={projects}
 														workspacePath={currentWorkspacePath}
 														onProject={startThreadDraftForProject}
-														onAddProject={() => openProjectPicker('add')}
+														onAddProject={() => openProjectPicker({ mode: 'add' })}
 														onRemoveProject={localApi ? removeProject : undefined}
 													/>
 													{currentProject?.localAttachmentAvailability === 'unavailable' && (
@@ -3025,27 +2970,14 @@ export default function App({ runtime = productionAppRuntime }: { runtime?: AppR
 				)}
 			</MarkdownFileLinksContext>
 
-			{localApi && projectPickerOpen && (
+			{localApi && projectPicker && (
 				<ProjectPicker
-					open={projectPickerOpen}
 					localApi={localApi}
 					userId={signedInUserId ?? null}
-					mode={projectPickerMode}
-					expectedDisplayName={projectPickerExpectedDisplayName}
-					recentProjectPaths={recentProjectDirectories}
-					onRemoveProject={removeProject}
-					onClose={() => {
-						setProjectPickerOpen(false);
-						setProjectPickerReconnectWorkspacePath(null);
-						setProjectPickerExpectedDisplayName(undefined);
-					}}
-					onSelect={async (selection) => {
-						try {
-							await handleProjectSelected(selection);
-						} catch {
-							await refreshDesktopProjectAttachments();
-						}
-					}}
+					reconnecting={projectPicker.mode === 'reconnect' ? projectPicker.displayName : undefined}
+					projects={projects}
+					onClose={() => setProjectPicker(null)}
+					onSelect={handleProjectSelected}
 				/>
 			)}
 		</div>

@@ -102,6 +102,7 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
 		terminateCommand: vi.fn(async () => ({ terminated: true })),
 		browseFilesystem: unused,
+		listLocalFolders: unused,
 		listWorkspaceSkills: unused,
 		searchWorkspace: unused,
 		watchWorkspaceFiles: unused,
