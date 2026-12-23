@@ -29,7 +29,11 @@ export async function fetchLatestSprocketRelease(): Promise<SprocketRelease> {
 	const releases = z.array(gitHubReleaseSchema).parse(await response.json());
 
 	for (const release of releases) {
-		const assets = release.prerelease ? [] : parseSprocketDesktopAssets(release.assets);
+		if (release.prerelease) {
+			continue;
+		}
+
+		const assets = parseSprocketDesktopAssets(release.assets);
 
 		if (assets.length > 0) {
 			return {
