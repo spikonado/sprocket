@@ -13,9 +13,8 @@ const SITE_PROPERTIES = { site: 'usesprocket' };
  */
 const SECTION_ATTRIBUTE = 'data-ph-capture-attribute-section';
 
-/** Chrome sets `lang` and a `translated-*` class on `<html>`; Edge tags translated nodes instead. */
-const TRANSLATED_PAGE_SELECTOR =
-	'html.translated-ltr, html.translated-rtl, html:not([lang="en"]), [_msttexthash]';
+/** Chrome changes `lang` on `<html>`; Edge leaves it and tags translated nodes instead. */
+const TRANSLATED_PAGE_SELECTOR = 'html:not([lang="en"]), [_msttexthash]';
 
 let initialized = false;
 
