@@ -39,6 +39,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
 		terminateCommand: vi.fn(async () => ({ terminated: true })),
 		browseFilesystem: unusedDesktopCall,
+		listLocalFolders: unusedDesktopCall,
 		listWorkspaceSkills: unusedDesktopCall,
 		searchWorkspace: unusedDesktopCall,
 		watchWorkspaceFiles: unusedDesktopCall,

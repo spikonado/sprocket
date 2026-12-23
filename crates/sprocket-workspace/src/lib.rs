@@ -14,6 +14,7 @@ mod commands;
 mod git_pull;
 mod git_repository;
 pub mod github;
+mod local_folders;
 mod patch;
 mod paths;
 mod project_root;
@@ -48,6 +49,7 @@ pub use git_pull::pull_fast_forward;
 pub use git_repository::{
     GitRepositoryIdentity, REMOTE_ATTACHMENT_KEY_PREFIX, resolve_git_repository_identity,
 };
+pub use local_folders::{LocalFolders, find_local_folders};
 pub use patch::{ApplyPatchOutput, PatchChangeOutput, PatchOperation, apply_workspace_patch};
 pub use paths::{home_dir, resolve_directory, simplified_path};
 pub use skills::{

@@ -148,8 +148,15 @@ export type FilesystemBrowseEntry = {
 
 export type FilesystemBrowseResult = {
 	parentPath: string;
+	missing: string;
 	entries: FilesystemBrowseEntry[];
-	volumeList?: boolean;
+	volumeList: boolean;
+};
+
+export type LocalFolders = {
+	homePath: string;
+	repositories: FilesystemBrowseEntry[];
+	folders: FilesystemBrowseEntry[];
 };
 
 export type SkillSummary = {
@@ -406,10 +413,8 @@ export type LocalApi = {
 	terminateCommand: (
 		request: TranscriptScopeRequest & { sessionId: string }
 	) => Promise<{ terminated: boolean }>;
-	browseFilesystem: (input: {
-		partialPath: string;
-		cwd?: string;
-	}) => Promise<FilesystemBrowseResult>;
+	browseFilesystem: (input: { path: string }) => Promise<FilesystemBrowseResult>;
+	listLocalFolders: () => Promise<LocalFolders>;
 	listWorkspaceSkills: (input: { workspacePath: string }) => Promise<WorkspaceSkillsResult>;
 	searchWorkspace: (
 		input: { workspacePath: string; query: string },

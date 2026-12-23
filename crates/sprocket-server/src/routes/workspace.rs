@@ -24,11 +24,11 @@ use sprocket_host::project_attachments::{
 };
 use sprocket_host::workspace_search::{PathListing, SearchOutcome};
 use sprocket_workspace::{
-    BUILTIN_SKILLS, FilesystemBrowseResult, MAX_EDITABLE_FILE_BYTES, WorkspaceEntryKind,
-    WorkspaceFileContent, WorkspaceFileWrite, browse_filesystem, create_workspace_entry,
-    default_user_skills_dirs, delete_workspace_entry, load_workspace_skills, read_workspace_bytes,
-    read_workspace_file, read_workspace_text, rename_workspace_entry, workspace_entry_kind,
-    write_workspace_file,
+    BUILTIN_SKILLS, FilesystemBrowseResult, LocalFolders, MAX_EDITABLE_FILE_BYTES,
+    WorkspaceEntryKind, WorkspaceFileContent, WorkspaceFileWrite, browse_filesystem,
+    create_workspace_entry, default_user_skills_dirs, delete_workspace_entry, find_local_folders,
+    load_workspace_skills, read_workspace_bytes, read_workspace_file, read_workspace_text,
+    rename_workspace_entry, workspace_entry_kind, write_workspace_file,
 };
 
 /// JSON escaping can grow content up to 6x (`\u0000`), plus room for the other fields.
@@ -47,8 +47,7 @@ struct WorkspacePathResolutionRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FilesystemBrowseRequest {
-    partial_path: String,
-    cwd: Option<String>,
+    path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -145,6 +144,7 @@ pub fn routes() -> axum::Router<AppState> {
         )
         .route("/workspace/resolve", post(resolve_path))
         .route("/workspace/browse", post(browse_path))
+        .route("/workspace/folders", get(list_local_folders))
         .route("/workspace/skills", post(list_skills))
         .route("/workspace/search", post(search_workspace))
         .route("/workspace/entry", post(entry_kind))
@@ -455,9 +455,32 @@ async fn browse_path(
     MachineSession: MachineSession,
     Json(payload): Json<FilesystemBrowseRequest>,
 ) -> Result<Json<FilesystemBrowseResult>, ApiError> {
-    let result = browse_filesystem(&payload.partial_path, payload.cwd.as_deref())
-        .map_err(ApiError::bad_request)?;
-    Ok(Json(result))
+    tokio::task::spawn_blocking(move || browse_filesystem(&payload.path))
+        .await
+        .map_err(|error| ApiError::internal(error.into()))?
+        .map(Json)
+        .map_err(ApiError::bad_request)
+}
+
+async fn list_local_folders(
+    State(state): State<AppState>,
+    MachineSession: MachineSession,
+) -> Result<Json<LocalFolders>, ApiError> {
+    let projects = state
+        .host
+        .project_attachments
+        .list()
+        .await
+        .map_err(ApiError::internal)?;
+    let known_projects: Vec<_> = projects
+        .into_iter()
+        .map(|project| project.workspace_path.into())
+        .collect();
+    tokio::task::spawn_blocking(move || find_local_folders(&known_projects))
+        .await
+        .map_err(|error| ApiError::internal(error.into()))?
+        .map(Json)
+        .map_err(ApiError::internal)
 }
 
 async fn list_skills(
