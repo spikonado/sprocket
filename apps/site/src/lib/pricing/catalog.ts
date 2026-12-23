@@ -139,7 +139,7 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 
 		return {
 			id,
-			name: isFree ? 'Free' : 'Go',
+			name: isFree ? 'Free and open source' : 'Go',
 			description: isFree
 				? 'Use your own AI subscription or API key.'
 				: 'Start building without a separate AI subscription.',
