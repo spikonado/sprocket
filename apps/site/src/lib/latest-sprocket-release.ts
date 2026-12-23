@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import {
+	GITHUB_API_HEADERS,
 	parseSprocketDesktopAssets,
 	SPROCKET_GITHUB_API_URL,
 	type SprocketRelease
@@ -14,7 +15,7 @@ const gitHubReleaseSchema = z.object({
 // Throws so a failed fetch fails the build and keeps the last deployment, whose download links work.
 export async function fetchLatestSprocketRelease(): Promise<SprocketRelease> {
 	const response = await fetch(`${SPROCKET_GITHUB_API_URL}/releases/latest`, {
-		headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'usesprocket.dev' }
+		headers: GITHUB_API_HEADERS
 	});
 
 	if (!response.ok) {

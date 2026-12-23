@@ -6,6 +6,11 @@ export const SPROCKET_GITHUB_URL = 'https://github.com/spikonado/sprocket';
 export const SPROCKET_GITHUB_API_URL = 'https://api.github.com/repos/spikonado/sprocket';
 export const SPROCKET_RELEASES_LATEST_URL = `${SPROCKET_GITHUB_URL}/releases/latest`;
 
+export const GITHUB_API_HEADERS = {
+	Accept: 'application/vnd.github+json',
+	'User-Agent': 'usesprocket.dev'
+};
+
 export type SprocketDesktopPlatform =
 	'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x86_64' | 'linux-arm64';
 
