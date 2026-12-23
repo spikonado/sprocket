@@ -60,7 +60,7 @@ body {
 	background-color: var(--color-fd-card);
 }
 
-/* Sidebar: rows hang on a line, and a node marks the current page */
+/* Sidebar */
 #sidebar #sidebar-content p {
 	margin-bottom: 0.5rem;
 	font-weight: 550;
@@ -203,7 +203,7 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 	border-color: var(--color-fd-border);
 }
 
-/* Screenshots sit on drafting paper */
+/* Screenshots */
 #content-area .frame > div:first-child {
 	border-radius: 1rem;
 	padding: clamp(0.75rem, 3vw, 1.75rem);
@@ -359,35 +359,41 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 	transition: r 150ms ease-out;
 }
 
-#content-area .parts-map ul {
+#content-area :is(.parts-map, .docs-home-next) ul {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-#content-area .parts-map li {
+#content-area :is(.parts-map, .docs-home-next) li {
 	margin: 0;
 	padding: 0;
 }
 
-#content-area .parts-map a {
+#content-area :is(.parts-map, .docs-home-next) a {
 	display: block;
-	font-size: 0.875rem;
 	font-weight: 400;
-	line-height: 1.35;
 	text-decoration: none;
 	color: var(--color-fd-muted-foreground);
 }
 
-#content-area .parts-map a strong {
+#content-area :is(.parts-map, .docs-home-next) strong {
 	display: block;
-	font-size: 0.9375rem;
 	font-weight: 550;
 	color: var(--color-fd-foreground);
 }
 
-#content-area .parts-map a:hover strong {
+#content-area :is(.parts-map, .docs-home-next) a:hover strong {
 	color: var(--color-fd-primary);
+}
+
+#content-area .parts-map a {
+	font-size: 0.875rem;
+	line-height: 1.35;
+}
+
+#content-area .parts-map strong {
+	font-size: 0.9375rem;
 }
 
 @media (width < 48rem) {
@@ -478,36 +484,20 @@ html.dark[data-theme-name] #content-area .prose figure.shiki {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
 	column-gap: 4rem;
-	margin: 0;
-	padding: 0;
-	list-style: none;
 }
 
 #content-area .docs-home-next li {
-	margin: 0;
 	border-top: 1px solid var(--color-fd-border);
-	padding: 0;
 }
 
 #content-area .docs-home-next a {
-	display: block;
 	padding-block: 1.125rem;
-	font-weight: 400;
 	line-height: 1.5;
-	text-decoration: none;
-	color: var(--color-fd-muted-foreground);
 }
 
 #content-area .docs-home-next strong {
-	display: block;
 	font-size: 1.125rem;
-	font-weight: 550;
 	letter-spacing: -0.02em;
-	color: var(--color-fd-foreground);
-}
-
-#content-area .docs-home-next a:hover strong {
-	color: var(--color-fd-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
