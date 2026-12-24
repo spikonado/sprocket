@@ -85,7 +85,6 @@ export default defineConfig({
 				inline: [
 					'@exalabs/convex-exa',
 					'@convex-dev/migrations',
-					'@convex-dev/aggregate',
 					'@convex-dev/workpool',
 					'@posthog/convex'
 				]
