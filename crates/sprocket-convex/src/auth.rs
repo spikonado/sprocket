@@ -133,7 +133,8 @@ impl AuthState {
                     Err(error) if error.is::<AuthSignedOut>() => return Err(error),
                     Err(error) => last_error = Some(format!("{error:#}")),
                 }
-                // Convex 0.10.4 sends queued requests anonymously if its fetcher returns an error.
+                // If the SDK's first token fetch fails, it signs out and sends queued requests
+                // anonymously.
                 tokio::time::sleep(delay).await;
                 delay = (delay * 2).min(MAX_RETRY_DELAY);
             }

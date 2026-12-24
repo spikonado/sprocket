@@ -24,7 +24,9 @@ anyhow = "1.0.102"
 axum = "0.8.8"
 base64 = "0.23.0"
 clap = { version = "4.5.60", features = ["derive"] }
-convex = { version = "0.10.4", default-features = false, features = ["rustls-tls-native-roots"] }
+# Unreleased a57b7c2 stops failing requests with "channel closed" while the WebSocket reconnects (#1495).
+# Return to a crates.io version once one includes it.
+convex = { git = "https://github.com/convex/convex-rs", rev = "a57b7c27bd39e8bc29df59bc56ffaeeb20653f9c", default-features = false, features = ["rustls-tls-native-roots"] }
 earcut = "0.4.12"
 fs4 = { version = "1.1.0", default-features = false }
 futures = "0.3.32"
