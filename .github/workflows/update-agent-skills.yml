@@ -17,6 +17,9 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     env:
       BRANCH_NAME: bot/update-agent-skills
       GH_TOKEN: ${{ github.token }}
@@ -24,11 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-nix-shell
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

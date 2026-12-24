@@ -2,6 +2,7 @@
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": [
 		"config:recommended",
+		"helpers:pinGitHubActionDigests",
 		"schedule:earlyMondays",
 		":dependencyDashboard",
 		":semanticCommitTypeAll(build)"
@@ -21,6 +22,12 @@
 		{
 			"description": "integrations/kicad/update-release.mjs compiles these pins from kicad-python's constraints",
 			"matchFileNames": ["integrations/kicad/requirements.txt", "tools/kicad/requirements.txt"],
+			"enabled": false
+		},
+		{
+			"description": "tools/bun/update-release.mjs pins Bun for the host, Nix, and CI in one step",
+			"matchDepNames": ["bun"],
+			"matchDepTypes": ["packageManager"],
 			"enabled": false
 		},
 		{

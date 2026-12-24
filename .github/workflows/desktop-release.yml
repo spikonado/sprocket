@@ -39,9 +39,12 @@ jobs:
   web:
     needs: prepare
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: ./.github/actions/setup-nix-shell
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/web build
         env:
@@ -64,7 +67,7 @@ jobs:
             runner: ubuntu-latest
             electron_args: --linux AppImage --x64
           - id: linux-arm64
-            runner: blacksmith-4vcpu-ubuntu-2604-arm
+            runner: ubuntu-26.04-arm
             electron_args: --linux AppImage --arm64
           - &darwin-arm64
             id: darwin-arm64
@@ -227,6 +230,8 @@ jobs:
 
   package-fallback-plan:
     needs: package
+    # GitHub cancels a macOS job it can't find a runner for, which continue-on-error doesn't cover.
+    if: ${{ !cancelled() && (needs.package.result == 'success' || needs.package.result == 'cancelled') }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -272,21 +277,31 @@ jobs:
         package-fallback-darwin-arm64,
         package-fallback-darwin-x64
       ]
-    # The fallback jobs are skipped when GitHub's runners built every target.
-    if: ${{ !cancelled() && needs.package.result == 'success' && !contains(needs.*.result, 'failure') }}
+    # package ends cancelled when a macOS job got no runner. The artifact check below catches any gap.
+    if: ${{ !cancelled() && needs.package-fallback-plan.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: devshell {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: ./.github/actions/setup-nix-shell
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: desktop-*
           path: release-assets
+      - name: Require every platform
+        run: |
+          for id in linux-x64 linux-arm64 darwin-arm64 darwin-x64 win32-x64; do
+            if [[ ! -d "release-assets/desktop-$id" ]]; then
+              echo "::error::No desktop-$id artifact was built."
+              exit 1
+            fi
+          done
       - name: Merge updater metadata
-        shell: bash
         run: bun apps/desktop/scripts/merge-update-metadata.mjs --input release-assets --output release-publish
       - name: Generate checksums
         working-directory: release-publish

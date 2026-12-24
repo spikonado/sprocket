@@ -16,12 +16,15 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-nix-shell
 
       - name: Pin the latest releases
         id: pin
@@ -57,6 +60,10 @@ jobs:
               fi
             fi
           done
+          # The Bun updater also pins packageManager, which can change when releases.json doesn't.
+          if [[ -n "$(git status --porcelain -- package.json)" ]]; then
+            paths+=(package.json)
+          fi
           while read -r _ path; do paths+=("$path"); done < <(
             git status --porcelain -- 'crates/sprocket-workspace/skills/*/SKILL.md'
           )

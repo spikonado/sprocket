@@ -114,11 +114,14 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.release == 'true'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.source-sha }}
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup-nix-shell
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/web build
         env:
@@ -179,14 +182,12 @@ jobs:
       - run: rustup toolchain install
       - if: matrix.rust-target
         run: rustup target add ${{ matrix.rust-target }}
-      # Matrix jobs on the same runner would otherwise share a key, so one target always built cold.
-      # Only main's dev builds save: tag caches serve no later ref and evict main's.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.id }}
-          save-if: ${{ github.event_name == 'workflow_run' }}
+      # No build caches: these 5 targets saved about 4.5 GB on every main push, which pushed the
+      # PR caches out of the repository's 10 GB limit. Dev releases build cold instead.
       - uses: mlugg/setup-zig@v2
         if: matrix.glibc-version
+        with:
+          use-cache: false
       - uses: taiki-e/install-action@cargo-zigbuild
         if: matrix.glibc-version
       - name: Build native CLI for Linux
@@ -227,7 +228,10 @@ jobs:
 
   native-fallback-plan:
     needs: [prepare, native]
-    if: needs.prepare.outputs.npm-tag != 'dev'
+    # GitHub cancels a macOS job it can't find a runner for, which continue-on-error doesn't cover.
+    if: >-
+      !cancelled() && needs.prepare.outputs.npm-tag != 'dev' &&
+      (needs.native.result == 'success' || needs.native.result == 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -274,22 +278,21 @@ jobs:
         native-fallback-darwin-x64,
         native-fallback-darwin-arm64
       ]
-    # The fallback jobs are skipped when GitHub's runners built every target.
+    # native ends cancelled when a macOS job got no runner. build-npm-packages.mjs fails on any missing binary.
     if: >-
       !cancelled() &&
       needs.web.result == 'success' &&
-      needs.native.result == 'success' &&
+      (needs.native.result == 'success' || needs.native.result == 'cancelled') &&
       !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: devshell {0}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.source-sha }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
+      - uses: ./.github/actions/setup-nix-shell
       - uses: actions/download-artifact@v8
         with:
           pattern: '*'
