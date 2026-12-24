@@ -50,8 +50,8 @@ impl std::fmt::Display for AuthSignedOut {
 
 impl std::error::Error for AuthSignedOut {}
 
-/// Yields each new result of a query. A query only loses its result through optimistic
-/// updates, which Sprocket doesn't use, so loading states are skipped.
+/// Skips loading states: after the first result, only optimistic updates produce them, and
+/// Sprocket doesn't use those.
 #[derive(Debug)]
 pub struct Subscription(QueryStateStream);
 
