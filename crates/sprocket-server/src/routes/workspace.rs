@@ -32,8 +32,8 @@ use sprocket_workspace::{
     BUILTIN_SKILLS, FilesystemBrowseResult, LocalFolders, MAX_EDITABLE_FILE_BYTES,
     WorkspaceEntryKind, WorkspaceFileContent, WorkspaceFileWrite, browse_filesystem,
     create_workspace_entry, default_user_skills_dirs, delete_workspace_entry, find_local_folders,
-    load_workspace_skills, read_workspace_bytes, read_workspace_file, read_workspace_text,
-    rename_workspace_entry, workspace_entry_kind, write_workspace_file,
+    load_workspace_skills, read_workspace_bytes, read_workspace_file, rename_workspace_entry,
+    workspace_entry_kind, write_workspace_file,
 };
 
 /// JSON escaping can grow content up to 6x (`\u0000`), plus room for the other fields.
@@ -153,7 +153,6 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/workspace/skills", post(list_skills))
         .route("/workspace/search", post(search_workspace))
         .route("/workspace/entry", post(entry_kind))
-        .route("/workspace/file/text", post(read_text))
         .route(
             "/workspace/file/write",
             post(write_file).layer(DefaultBodyLimit::max(WRITE_BODY_LIMIT)),
@@ -323,17 +322,6 @@ where
         },
     )
     .boxed()
-}
-
-async fn read_text(
-    MachineSession: MachineSession,
-    Json(payload): Json<WorkspaceEntryRequest>,
-) -> Result<([(&'static str, String); 1], String), ApiError> {
-    let text = in_workspace(payload.workspace_path, move |root| {
-        read_workspace_text(root, &payload.path)
-    })
-    .await?;
-    Ok(([("x-file-version", text.version)], text.content))
 }
 
 async fn kicad_models(

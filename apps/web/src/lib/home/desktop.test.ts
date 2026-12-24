@@ -45,7 +45,6 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		watchWorkspaceFiles: unusedDesktopCall,
 		workspaceEntryKind: unusedDesktopCall,
 		watchWorkspaceFile: unusedDesktopCall,
-		readWorkspaceText: unusedDesktopCall,
 		kicadModels: unusedDesktopCall,
 		kicadScene: unusedDesktopCall,
 		kicadSchematic: unusedDesktopCall,
