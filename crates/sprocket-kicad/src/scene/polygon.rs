@@ -5,11 +5,11 @@ use i_overlay::float::simplify::SimplifyShape;
 use i_overlay::mesh::float::outline::offset::OutlineOffset;
 use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
 
-use super::{CIRCLE_BYTES, SEGMENT_BYTES, Scene, VERTEX_BYTES, record_float, record_point};
+use super::{CIRCLE_BYTES, Kind, SEGMENT_BYTES, Scene, VERTEX_BYTES, record_float, record_point};
 use crate::geometry::polygon::{Polygon, capsule, from_overlay};
 use crate::geometry::{Arc, MAX_CHORD_ERROR, Point, point};
 
-impl Scene {
+impl<K: Kind> Scene<K> {
     /// Offsets the union, so erosion keeps joins between overlapping primitives intact.
     pub fn offset_polygons(&self, margin: f64) -> Vec<Polygon> {
         let xy = |points: Vec<Point>| points.into_iter().map(|p| [p.x, p.y]).collect::<Vec<_>>();

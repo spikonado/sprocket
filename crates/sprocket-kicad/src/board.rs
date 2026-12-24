@@ -7,14 +7,14 @@ use anyhow::Result;
 use crate::geometry::{Arc, Point, Transform, point};
 use crate::models::ModelsWriter;
 use crate::outline::EdgeCuts;
-use crate::scene::{HOLES_LAYER, ItemInfo, ItemKind, Part, Pen, Scene, inner_copper_number};
+use crate::read::{child_point, points, unescape as unescape_net, xy};
+use crate::scene::{HOLES_LAYER, ItemInfo, ItemKind, Part, Pcb, Pen, Scene, inner_copper_number};
 use crate::sexpr::{Expr, for_each_item};
 
 mod flash;
 mod graphics;
 mod pad;
 mod stackup;
-mod stroke;
 mod textbox;
 
 use flash::{Capsule, FlashRule, Flashing};
@@ -107,7 +107,7 @@ impl Default for Setup {
 }
 
 struct Board {
-    scene: Scene,
+    scene: Scene<Pcb>,
     version: i64,
     net_names: HashMap<i64, String>,
     vars: HashMap<String, String>,
@@ -601,81 +601,6 @@ fn front_back(sides: Expr) -> (Option<bool>, Option<bool>) {
             _ => {}
         }
     }
-    out
-}
-
-/// The first two numbers of a list, as in `(start 1 2)`.
-fn xy(list: Expr) -> Option<Point> {
-    Some(point(list.number_arg(0)?, list.number_arg(1)?))
-}
-
-fn child_point(item: Expr, name: &str) -> Option<Point> {
-    xy(item.child(name)?)
-}
-
-/// The points of a `(pts …)` list, with `(arc …)` entries tessellated.
-fn points(pts: Expr) -> Vec<Point> {
-    let mut out = Vec::new();
-    for entry in pts.args() {
-        match entry.head() {
-            Some("xy") => out.extend(xy(entry)),
-            Some("arc") => {
-                let (Some(start), Some(mid), Some(end)) = (
-                    child_point(entry, "start"),
-                    child_point(entry, "mid"),
-                    child_point(entry, "end"),
-                ) else {
-                    continue;
-                };
-                match Arc::through(start, mid, end) {
-                    Some(arc) => out.extend(arc.points()),
-                    None => out.extend([start, end]),
-                }
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
-/// Reverses KiCad's net name escapes such as `{slash}`.
-fn unescape_net(name: &str) -> String {
-    if !name.contains('{') {
-        return name.to_owned();
-    }
-    const ESCAPES: [(&str, &str); 14] = [
-        ("{slash}", "/"),
-        ("{backslash}", "\\"),
-        ("{lt}", "<"),
-        ("{gt}", ">"),
-        ("{colon}", ":"),
-        ("{dblquote}", "\""),
-        ("{quote}", "'"),
-        ("{bar}", "|"),
-        ("{comma}", ","),
-        ("{space}", " "),
-        ("{dollar}", "$"),
-        ("{tab}", "\t"),
-        ("{return}", "\n"),
-        ("{brace}", "{"),
-    ];
-    let mut out = String::with_capacity(name.len());
-    let mut rest = name;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        rest = &rest[open..];
-        match ESCAPES.iter().find(|(escape, _)| rest.starts_with(escape)) {
-            Some((escape, plain)) => {
-                out.push_str(plain);
-                rest = &rest[escape.len()..];
-            }
-            None => {
-                out.push('{');
-                rest = &rest[1..];
-            }
-        }
-    }
-    out.push_str(rest);
     out
 }
 
