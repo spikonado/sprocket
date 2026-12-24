@@ -127,7 +127,7 @@
         "@types/react-dom": "catalog:",
         "@types/three": "^0.187.0",
         "@vitejs/plugin-react": "^6.1.1",
-        "convex-test": "^0.0.73",
+        "convex-test": "^0.0.76",
         "jsdom": "~31.2.0",
         "tailwindcss": "catalog:",
         "tslib": "^2.8.1",
@@ -1681,7 +1681,7 @@
 
     "convex-helpers": ["convex-helpers@0.1.140", "", { "peerDependencies": { "@standard-schema/spec": "^1.0.0", "convex": "^1.49.0", "hono": "^4.0.5", "prettier": "^3.0.0", "react": "^17.0.2 || ^18.0.0 || ^19.0.0", "typescript": "^5.5 || ^6.0.0 || ^7.0.0", "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["@standard-schema/spec", "hono", "prettier", "react", "typescript", "zod"], "bin": { "convex-helpers": "dist/bin.cjs" } }, "sha512-EUFf8lQGig2OrmA+wSmJpSSj97Z4lyA1EdsqAWpotZMUSSPmeqORaf/rrRkDnajGAVH7rZGxP7eQqU7e3WO2RA=="],
 
-    "convex-test": ["convex-test@0.0.73", "", { "peerDependencies": { "convex": "^1.46.0" } }, "sha512-4VAuW26Iy/6mMKsmWfS3e97golfO0mPGd/qDcN5IT4uCeXHP1a3tYIaOPgXhOKaEuBIw93qLa2URB9uH3Mqo0Q=="],
+    "convex-test": ["convex-test@0.0.76", "", { "peerDependencies": { "convex": "^1.46.0" } }, "sha512-I0btEK1YAdqUMm056EEJOQk5IMmQvWlOg5jvPH7Q/yuw0M0RNQSmS+14s8VpAy5Lt3Ww9xUwt9JZtS7b6oAvPQ=="],
 
     "cookie": ["cookie@2.0.2", "", {}, "sha512-SL0cVuEdETEp7pN0FuZb01toc3vnODEfVUCooxG1SJN0yIirh7JMb9X9bvfCFf0vzzbT68RdbKDHYTiWy7a7iw=="],
 
