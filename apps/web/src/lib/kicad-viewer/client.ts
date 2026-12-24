@@ -121,8 +121,9 @@ export class SceneViewerClient {
 		this.post({ type: 'clearSelection' });
 	}
 
-	showPage(page: number) {
-		this.post({ type: 'page', page });
+	/** Pages go by instance path, which still means the same sheet if a reload renumbers them. */
+	showPage(path: string) {
+		this.post({ type: 'page', path });
 	}
 
 	dispose() {

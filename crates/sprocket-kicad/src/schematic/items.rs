@@ -353,6 +353,12 @@ impl Painter<'_, '_, '_> {
                 )
             });
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        // `row_heights` stays right when merged cells span the header row.
+        let header_bottom = min.y
+            + item
+                .child("row_heights")
+                .and_then(|heights| heights.number_arg(0))
+                .unwrap_or(first_max.y - first_min.y);
         // Each inner edge is drawn once, as the right or bottom edge of the cell before it.
         for (a, b) in rects {
             let in_header = near(a.y, min.y);
@@ -361,7 +367,7 @@ impl Painter<'_, '_, '_> {
                 (
                     !near(b.y, max.y),
                     rows,
-                    near(b.y, first_max.y),
+                    near(b.y, header_bottom),
                     point(a.x, b.y),
                 ),
             ];

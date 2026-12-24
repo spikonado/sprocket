@@ -44,7 +44,7 @@ export type ToWorker =
 	| { type: 'setProjection'; projection: Projection }
 	| { type: 'setView'; preset: ViewPreset }
 	| { type: 'clearSelection' }
-	| { type: 'page'; page: number }
+	| { type: 'page'; path: string }
 	| { type: 'open'; x: number; y: number };
 
 export type ViewerLayer = {

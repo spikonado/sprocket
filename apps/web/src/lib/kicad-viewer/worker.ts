@@ -164,10 +164,7 @@ function handle(message: ToWorker) {
 		case 'clearSelection':
 			return select(null);
 		case 'page':
-			if (scene?.kind !== 'schematic' || message.page === page) return;
-			showPage(scene, message.page);
-
-			return select(null);
+			return goToPage(message.path);
 		case 'open':
 			return open(message.x, message.y);
 	}
@@ -268,10 +265,12 @@ function concat(chunks: Uint8Array[]) {
  */
 function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 	const next = decodeScene(buffer);
+	// Built before anything is torn down, so a failure keeps the previous drawing.
+	const nextRenderer = new SceneRenderer(context, next);
 	const shownPath = scene?.kind === 'schematic' ? scene.meta.pages[page]?.path : undefined;
 
 	renderer?.dispose();
-	renderer = null;
+	renderer = nextRenderer;
 	indexes.clear();
 
 	for (const bitmap of bitmaps.values()) bitmap?.close();
@@ -296,8 +295,6 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 		showPage(next, pageByPath(next.meta.pages, shownPath));
 		post({ type: 'loaded', scene: { kind: 'schematic', pages: next.meta.pages, page } });
 	}
-
-	renderer = new SceneRenderer(context, next);
 
 	// Item indexes don't survive a reload, so the selection can't either.
 	select(null, selected !== null);
@@ -326,6 +323,20 @@ function showPage(schematic: SchematicScene, next: number) {
 	page = Math.min(Math.max(next, 0), schematic.meta.pages.length - 1);
 	pageLayers = pageDraw(schematic, page);
 	requestFrame();
+}
+
+/** Reports the page it shows, so the UI follows even when the path is gone after a reload. */
+function goToPage(path: string) {
+	if (scene?.kind !== 'schematic') return;
+
+	const next = scene.meta.pages.findIndex((candidate) => candidate.path === path);
+
+	if (next !== -1 && next !== page) {
+		showPage(scene, next);
+		select(null);
+	}
+
+	post({ type: 'enter', page });
 }
 
 function cameraKey() {

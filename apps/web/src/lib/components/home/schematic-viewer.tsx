@@ -84,8 +84,9 @@ export default function SchematicViewer({
 	useEscapeLayer(() => viewer.current?.clearSelection(), shown && pick !== null);
 
 	function open(next: number) {
+		if (!pages?.[next]) return;
 		setPage(next);
-		viewer.current?.showPage(next);
+		viewer.current?.showPage(pages[next].path);
 	}
 
 	const current = pages?.[page];
