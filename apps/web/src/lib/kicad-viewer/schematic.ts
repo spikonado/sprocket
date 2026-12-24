@@ -58,13 +58,13 @@ export type PageDraw = {
 
 export function pageDraw(scene: SchematicScene, page: number): PageDraw {
 	const rank = (layer: number) => SCHEMATIC_LAYER_KINDS.indexOf(scene.layers[layer].kind);
-	const imageRank = SCHEMATIC_LAYER_KINDS.indexOf('image');
+	const noteFillRank = SCHEMATIC_LAYER_KINDS.indexOf('noteFill');
 
 	const layers = scene.layers
 		.flatMap((layer, index) => (layer.page === page ? [index] : []))
 		.sort((a, b) => rank(a) - rank(b));
 
-	const imagesBefore = layers.findIndex((layer) => rank(layer) > imageRank);
+	const imagesBefore = layers.findIndex((layer) => rank(layer) > noteFillRank);
 
 	return {
 		layers,

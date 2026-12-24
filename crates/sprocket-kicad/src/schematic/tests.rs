@@ -107,14 +107,14 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
             "R?",
             r#"(instances (project "p" (path "/root" (reference "R1"))))"#,
         ),
-        sheet("a", "First", "child.kicad_sch", "2"),
-        sheet("b", "Second", "child.kicad_sch", "3"),
+        sheet("a", "First", "sub/child.kicad_sch", "2"),
+        sheet("b", "Second", "sub\\\\child.kicad_sch", "3"),
         sheet("c", "Gone", "missing.kicad_sch", "4"),
     );
     let meta = draw(&[
         ("root.kicad_sch", root),
-        ("child.kicad_sch", child),
-        ("leaf.kicad_sch", leaf),
+        ("sub/child.kicad_sch", child),
+        ("sub/leaf.kicad_sch", leaf),
     ]);
 
     let pages = meta["pages"].as_array().unwrap();
@@ -141,6 +141,8 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         ]
     );
     assert_eq!(pages[1]["paper"], serde_json::json!([420.0, 297.0]));
+    assert_eq!(pages[2]["file"], "dir/sub/leaf.kicad_sch");
+    assert_eq!(pages[2]["error"], Value::Null);
     assert!(
         pages[5]["error"]
             .as_str()
@@ -161,6 +163,27 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         targets,
         [1, 3, 5, 2, 4].map(Value::from).iter().collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn refuses_hierarchies_that_reuse_sheets_into_too_many_pages() {
+    let level = |n: usize| {
+        let next = format!("l{}.kicad_sch", n + 1);
+        format!(
+            r#"(kicad_sch (version 20231120) (uuid "u{n}") {} {})"#,
+            sheet("a", "A", &next, ""),
+            sheet("b", "B", &next, "")
+        )
+    };
+    let error = super::scene("l0.kicad_sch", &mut |path| {
+        let n: usize = path
+            .trim_start_matches('l')
+            .trim_end_matches(".kicad_sch")
+            .parse()?;
+        Ok(level(n).into_bytes())
+    })
+    .unwrap_err();
+    assert!(error.to_string().contains("pages"), "{error}");
 }
 
 #[test]

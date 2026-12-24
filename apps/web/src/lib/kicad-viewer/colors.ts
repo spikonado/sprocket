@@ -141,7 +141,6 @@ const SCHEMATIC_THEME: Record<SchematicLayerKind, Rgba> = {
 	sheetFill: TRANSPARENT,
 	bodyFill: [255, 255, 194, 1],
 	noteFill: TRANSPARENT,
-	image: TRANSPARENT,
 	note: [0, 0, 194, 1],
 	sheet: DEVICE,
 	body: DEVICE,

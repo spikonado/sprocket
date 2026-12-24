@@ -21,14 +21,14 @@ mod worksheet;
 
 /// Schematic files store lengths in mm; KiCad's schematic defaults are in mils.
 const MIL: f64 = 0.0254;
-/// Sheets nest deeper than this only through a cycle KiCad itself refuses to load.
-const MAX_DEPTH: usize = 32;
+/// Reused sheets multiply pages, so a few small files could otherwise expand without bound.
+const MAX_PAGES: usize = 1000;
 
 /// Reads files by project-relative path.
 pub type Read<'r> = dyn FnMut(&str) -> Result<Vec<u8>> + 'r;
 
 /// Draws the hierarchy under `root`, a `.kicad_sch` path that `read` accepts. Sheet files
-/// resolve against the root's directory, as KiCad resolves them against the project's.
+/// resolve against their containing sheet's directory, as KiCad's loader does.
 pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
     let project = root
         .strip_suffix(".kicad_sch")
@@ -41,8 +41,7 @@ pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
     if let Err(error) = &hierarchy.files[root_file].text {
         bail!("{error}");
     }
-    let directory = root.rsplit_once('/').map_or("", |(directory, _)| directory);
-    hierarchy.discover(root_file, directory, read);
+    hierarchy.discover(root_file, read)?;
 
     let mut scene = Scene::<Schematic>::default();
     for page in &hierarchy.pages {
@@ -237,7 +236,7 @@ impl Hierarchy {
         }
     }
 
-    fn discover(&mut self, root: usize, directory: &str, read: &mut Read) {
+    fn discover(&mut self, root: usize, read: &mut Read) -> Result<()> {
         let number = self
             .root_info()
             .and_then(|info| info.legacy_pages.get("/").cloned())
@@ -251,7 +250,7 @@ impl Hierarchy {
             children: HashMap::new(),
             cycle: None,
         });
-        self.discover_sheets(0, &mut vec![root], directory, read);
+        self.discover_sheets(0, &mut vec![root], read)
     }
 
     /// Adds a page for each sheet on `page`, each followed by its own sheets' pages.
@@ -260,14 +259,19 @@ impl Hierarchy {
         &mut self,
         page: u32,
         ancestors: &mut Vec<usize>,
-        directory: &str,
         read: &mut Read,
-    ) {
+    ) -> Result<()> {
         let page_info = &self.pages[page as usize];
         let instance = self.instance_path(page_info);
         let parent_path = page_info.path.clone();
-        let Some(info) = self.files[page_info.file].info.as_ref() else {
-            return;
+        let file = &self.files[page_info.file];
+        let directory = file
+            .path
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory)
+            .to_owned();
+        let Some(info) = file.info.as_ref() else {
+            return Ok(());
         };
         let sheets: Vec<(String, String, String, Option<String>)> = info
             .sheets
@@ -283,6 +287,9 @@ impl Hierarchy {
             })
             .collect();
         for (uuid, name, file, number) in sheets {
+            if self.pages.len() >= MAX_PAGES {
+                bail!("the schematic has more than {MAX_PAGES} pages");
+            }
             let path = match parent_path.as_str() {
                 "/" => format!("/{uuid}"),
                 parent => format!("{parent}/{uuid}"),
@@ -295,10 +302,11 @@ impl Hierarchy {
                         .cloned()
                 })
                 .unwrap_or_default();
-            let file_path = join(directory, &file);
+            let file_path = join(&directory, &file);
             let id = self.file(&file_path, read);
             let child = self.pages.len() as u32;
-            let cycle = (ancestors.contains(&id) || ancestors.len() >= MAX_DEPTH)
+            let cycle = ancestors
+                .contains(&id)
                 .then(|| format!("{file_path} includes itself"));
             let recurse = cycle.is_none();
             self.pages.push(PageInfo {
@@ -313,14 +321,15 @@ impl Hierarchy {
             self.pages[page as usize].children.insert(uuid, child);
             if recurse {
                 ancestors.push(id);
-                self.discover_sheets(child, ancestors, directory, read);
+                self.discover_sheets(child, ancestors, read)?;
                 ancestors.pop();
             }
         }
+        Ok(())
     }
 }
 
-/// Joins a sheet file name to the root's directory, accepting Windows separators.
+/// Joins a sheet file name to its containing sheet's directory, accepting Windows separators.
 fn join(directory: &str, file: &str) -> String {
     let mut parts: Vec<&str> = directory
         .split('/')

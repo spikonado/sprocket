@@ -102,7 +102,6 @@ export const SCHEMATIC_LAYER_KINDS = [
 	'sheetFill',
 	'bodyFill',
 	'noteFill',
-	'image',
 	'note',
 	'sheet',
 	'body',

@@ -14,7 +14,6 @@ pub enum SchematicLayer {
     SheetFill,
     BodyFill,
     NoteFill,
-    Image,
     Note,
     Sheet,
     Body,

@@ -73,7 +73,8 @@ export default function KicadViewer({
 					workspacePath={file.workspacePath}
 					path={file.path}
 					snapshot={schematic.kind === 'found' ? schematic : null}
-					shown={view === 'Schematic'}
+					missing={schematic.kind === 'missing' ? schematic.message : null}
+					shown={active && view === 'Schematic'}
 					belowToggle={views.length > 1}
 				/>
 			)}

@@ -19,6 +19,7 @@ export default function SchematicViewer({
 	workspacePath,
 	path,
 	snapshot,
+	missing,
 	shown,
 	belowToggle
 }: {
@@ -26,6 +27,8 @@ export default function SchematicViewer({
 	workspacePath: string;
 	path: string;
 	snapshot: { version: string } | null;
+	/** Why the watch can't see the schematic, shown over the last drawing. */
+	missing: string | null;
 	shown: boolean;
 	/** Leaves room for the view toggle in the top left corner. */
 	belowToggle: boolean;
@@ -133,9 +136,11 @@ export default function SchematicViewer({
 			)}
 			<ViewerStatusNotice
 				status={
-					status.kind === 'ready' && current?.error
-						? { kind: 'error', message: `Couldn’t read ${current.file}: ${current.error}` }
-						: status
+					missing
+						? { kind: 'error', message: missing }
+						: status.kind === 'ready' && current?.error
+							? { kind: 'error', message: `Couldn’t read ${current.file}: ${current.error}` }
+							: status
 				}
 				drawn={pages !== null}
 				opening="Opening the schematic…"

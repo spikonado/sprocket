@@ -17,6 +17,7 @@ pub struct KiCadScenes {
 }
 
 pub struct SchematicScene {
+    workspace: PathBuf,
     /// Every path the scene read or tried to read, sorted, with its version or `None` when it
     /// couldn't be read. A missing sheet that appears later changes the version too.
     sources: Vec<(String, Option<String>)>,
@@ -42,10 +43,12 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     let mut sources = Vec::new();
     let bytes = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
         let file = read_workspace_bytes(workspace, path);
-        sources.push((
-            path.to_owned(),
-            file.as_ref().ok().map(|file| file.version.clone()),
-        ));
+        // A file too large to read still has the version `is_current` checks.
+        let version = match &file {
+            Ok(file) => Some(file.version.clone()),
+            Err(_) => source_version(workspace, path),
+        };
+        sources.push((path.to_owned(), version));
         Ok(file?.bytes)
     })?;
     sources.sort();
@@ -55,6 +58,7 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
         hasher.update(format!("{path}:{}\n", version.as_deref().unwrap_or("")));
     }
     Ok(SchematicScene {
+        workspace: workspace.to_owned(),
         sources,
         version: hex::encode(hasher.finalize()),
         bytes: bytes.into(),
@@ -127,7 +131,12 @@ impl KiCadScenes {
         workspace: &Path,
         key: &Path,
     ) -> anyhow::Result<Option<Arc<SchematicScene>>> {
-        let Some(scene) = self.schematics.latest(key) else {
+        // A parent and a nested workspace can reach the same file through different paths.
+        let Some(scene) = self
+            .schematics
+            .latest(key)
+            .filter(|scene| scene.workspace == workspace)
+        else {
             return Ok(None);
         };
         let workspace = workspace.to_owned();

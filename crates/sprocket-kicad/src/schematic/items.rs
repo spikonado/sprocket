@@ -326,7 +326,7 @@ impl Painter<'_, '_, '_> {
             if let (Some(position), Some(size)) =
                 (cell.child("at").and_then(xy), child_point(cell, "size"))
             {
-                let pen = self.pen(id, SchematicLayer::Image, None);
+                let pen = self.pen(id, SchematicLayer::Note, None);
                 self.scene
                     .polyline(pen, &rectangle(position, position + size), line, true);
             }

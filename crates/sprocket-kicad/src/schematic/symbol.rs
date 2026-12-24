@@ -95,6 +95,10 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     continue;
                 }
                 for child in sub.args() {
+                    // KiCad shows private items only in the symbol editor.
+                    if child.has_flag("private") {
+                        continue;
+                    }
                     match child.head() {
                         Some("pin") => pins.push(child),
                         Some("text") => self.library_text(child, id, &frame, &lookup),

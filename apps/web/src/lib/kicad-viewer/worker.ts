@@ -484,7 +484,9 @@ function itemAt(x: number, y: number) {
 	const order = pageLayers?.layers ?? [];
 	const best = bestHit(hits, scene, (layer) => order.indexOf(layer));
 
-	return best?.item ?? imageAt(scene, sx, sy);
+	if (best && order.indexOf(best.layer) >= (pageLayers?.imagesBefore ?? 0)) return best.item;
+
+	return imageAt(scene, sx, sy) ?? best?.item ?? null;
 }
 
 /** The topmost image of the page under a point, since images have no geometry to pick. */
