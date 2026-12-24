@@ -347,40 +347,37 @@ impl Painter<'_, '_, '_> {
                 )
             });
         let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
-        // Mirrors the board's table edges: the outline follows `external`, the header row's
-        // edges follow `header`, and the other inner edges follow `rows` and `cols`.
+        // Each inner edge is drawn once, as the right or bottom edge of the cell before it.
         for (a, b) in rects {
-            for (start, end) in [
-                (a, point(b.x, a.y)),
-                (point(a.x, b.y), b),
-                (a, point(a.x, b.y)),
-                (point(b.x, a.y), b),
-            ] {
-                let horizontal = near(start.y, end.y);
-                let outer = if horizontal {
-                    near(start.y, min.y) || near(start.y, max.y)
-                } else {
-                    near(start.x, min.x) || near(start.x, max.x)
-                };
-                let in_header = if horizontal {
-                    near(start.y, first_max.y)
-                } else {
-                    near(start.y, min.y)
-                };
-                let width = if outer {
-                    external.then_some(border_width)
-                } else if header && in_header {
-                    Some(border_width)
-                } else if (horizontal && rows) || (!horizontal && cols) {
-                    Some(separator_width)
-                } else {
-                    None
-                };
-                if let Some(width) = width.filter(|width| *width > 0.0) {
-                    let pen = self.pen(id, SchematicLayer::Note, None);
-                    self.scene.segment(pen, start, end, width);
+            let in_header = near(a.y, min.y);
+            let edges = [
+                (!near(b.x, max.x), cols, in_header, point(b.x, a.y)),
+                (
+                    !near(b.y, max.y),
+                    rows,
+                    near(b.y, first_max.y),
+                    point(a.x, b.y),
+                ),
+            ];
+            for (inner, separated, header_edge, start) in edges {
+                if !inner {
+                    continue;
                 }
+                let width = if header && header_edge {
+                    border_width
+                } else if separated {
+                    separator_width
+                } else {
+                    continue;
+                };
+                let pen = self.pen(id, SchematicLayer::Note, None);
+                self.scene.segment(pen, start, b, width);
             }
+        }
+        if external {
+            let pen = self.pen(id, SchematicLayer::Note, None);
+            self.scene
+                .polyline(pen, &rectangle(min, max), border_width, true);
         }
     }
 
