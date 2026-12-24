@@ -42,14 +42,22 @@ jobs:
     defaults:
       run:
         shell: devshell {0}
+    # The posthog environment's OIDC trust in PostHog lets jobs upload symbols without a stored key.
+    environment: &posthog-environment
+      name: posthog
+      deployment: false
+    permissions: &posthog-permissions
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-nix-shell
       - run: bun install --frozen-lockfile
+      # Without a login the rollup plugin skips the upload and the build still passes.
+      - name: Check PostHog login
+        run: bunx hog auth status -o json | grep -q '"authenticated":true'
       - run: bun run --cwd apps/web build
         env:
-          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
-          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
           SPROCKET_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -85,6 +93,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # macOS builds retry on Blacksmith in package-fallback-* instead of failing the run.
     continue-on-error: ${{ startsWith(matrix.id, 'darwin-') }}
+    environment: *posthog-environment
+    permissions: *posthog-permissions
     env: &package-env
       CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
       CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.runner, 'windows-') && 'none' || 'symbols' }}
@@ -92,10 +102,7 @@ jobs:
     steps: &package-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-      # @posthog/cli's postinstall unzips with Windows PowerShell 5.1, which fails
-      # when it inherits PowerShell 7's module path.
-      - shell: bash
-        run: env -u PSModulePath bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       # No rust-cache: caches saved under a tag serve no later tag and evict main's.
       - run: rustup toolchain install
       - if: matrix.rust-target
@@ -135,8 +142,6 @@ jobs:
         uses: ./.github/actions/upload-native-symbols
         with:
           binary: target/${{ matrix.rust-target && format('{0}/', matrix.rust-target) || '' }}release/sprocket
-          api-key: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
-          project-id: ${{ vars.POSTHOG_PROJECT_ID }}
       # electron-builder packages the CLI from target/release.
       - name: Stage cross-compiled CLI
         if: matrix.rust-target
@@ -254,6 +259,8 @@ jobs:
       matrix:
         include: [*darwin-arm64]
     runs-on: blacksmith-6vcpu-macos-latest
+    environment: *posthog-environment
+    permissions: *posthog-permissions
     env: *package-env
     steps: *package-steps
 
@@ -265,6 +272,8 @@ jobs:
       matrix:
         include: [*darwin-x64]
     runs-on: blacksmith-6vcpu-macos-latest
+    environment: *posthog-environment
+    permissions: *posthog-permissions
     env: *package-env
     steps: *package-steps
 
