@@ -140,6 +140,7 @@ pub struct Host {
     pub google_cloud: Arc<google_cloud_integration::GoogleCloudIntegration>,
     pub convex_integration: Arc<NpmIntegration>,
     pub cloudflare: Arc<NpmIntegration>,
+    pub posthog: Arc<NpmIntegration>,
     pub integration_setups: Arc<IntegrationSetups>,
     pub(crate) local_mcp_processes: Arc<mcp_client::LocalMcpProcesses>,
     pub project_attachments: Arc<ProjectAttachmentStore>,
@@ -233,6 +234,11 @@ impl Host {
                 Arc::clone(&node),
                 &npm_integration::CLOUDFLARE,
             )?),
+            posthog: Arc::new(NpmIntegration::new(
+                data_dir,
+                Arc::clone(&node),
+                &npm_integration::POSTHOG,
+            )?),
             integration_setups: Arc::new(IntegrationSetups::new(data_dir)),
             local_mcp_processes: Arc::default(),
             project_attachments: ProjectAttachmentStore::new(data_dir.to_path_buf()),
@@ -311,6 +317,7 @@ impl Host {
                     self.google_cloud.bin_dir(),
                     self.convex_integration.bin_dir(),
                     self.cloudflare.bin_dir(),
+                    self.posthog.bin_dir(),
                 ]
                 .into_iter()
                 .chain(self.cli_integrations.values().map(|cli| cli.bin_dir())),
@@ -323,8 +330,9 @@ impl Host {
         environment.extend(python_install::certificate_environment());
         environment.extend(self.blender.environment());
         environment.extend(self.google_cloud.environment());
-        // Sprocket pins and updates the Slack CLI.
+        // Sprocket pins and updates the Slack CLI and hog.
         environment.push(("SLACK_SKIP_UPDATE".into(), "1".into()));
+        environment.push(("HOG_NO_UPDATE_CHECK".into(), "1".into()));
         environment
     }
 

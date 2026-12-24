@@ -1,0 +1,7 @@
+{
+	"name": "sprocket-posthog-integration",
+	"private": true,
+	"dependencies": {
+		"hog": "1.3.3"
+	}
+}

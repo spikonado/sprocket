@@ -1,7 +1,28 @@
 {
 	"id": "posthog",
 	"name": "PostHog",
-	"description": "Analyze usage, run experiments, and debug errors.",
-	"keywords": ["posthog", "analytics", "feature flags", "experiments", "errors", "debugging"],
-	"components": [{ "type": "mcp", "url": "https://mcp.posthog.com/mcp" }]
+	"description": "Analyze usage, run experiments, debug errors, run HogQL queries, and upload source maps.",
+	"keywords": [
+		"posthog",
+		"hog",
+		"analytics",
+		"feature flags",
+		"experiments",
+		"errors",
+		"debugging",
+		"hogql",
+		"source maps",
+		"debug symbols",
+		"error tracking",
+		"endpoints as code",
+		"typed sdk",
+		"sdk generation",
+		"ci",
+		"oidc"
+	],
+	"components": [
+		{ "type": "mcp", "url": "https://mcp.posthog.com/mcp" },
+		{ "type": "cli", "command": "hog" }
+	],
+	"installer": "posthog"
 }

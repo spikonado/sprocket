@@ -49,6 +49,14 @@ pub const CLOUDFLARE: NpmPackage = NpmPackage {
     package_lock: include_str!("../../../integrations/cloudflare/package-lock.json"),
 };
 
+pub const POSTHOG: NpmPackage = NpmPackage {
+    command: "hog",
+    package: "hog",
+    cli: "node_modules/hog/bin/hog.cjs",
+    package_json: include_str!("../../../integrations/posthog/package.json"),
+    package_lock: include_str!("../../../integrations/posthog/package-lock.json"),
+};
+
 #[derive(Deserialize)]
 struct PackageJson {
     dependencies: BTreeMap<String, String>,
