@@ -55,14 +55,15 @@ jobs:
             if [[ -n "$(git status --porcelain -- "tools/$tool/releases.json")" ]]; then
               changes+=("${labels[$tool]} to $(jq -r .version "tools/$tool/releases.json")")
               paths+=("tools/$tool/releases.json")
-              if [[ "$tool" == bun ]]; then
-                paths+=(package.json)
-              fi
               if [[ "$tool" == agent-browser ]]; then
                 note=$'\n\nCheck the dashboard adapters in `crates/sprocket-server/src/routes/browser.rs` against the new agent-browser release before merging: dashboard loading, dynamic chunks, session creation, and live input.'
               fi
             fi
           done
+          # The Bun updater also pins packageManager, which can drift on its own.
+          if [[ -n "$(git status --porcelain -- package.json)" ]]; then
+            paths+=(package.json)
+          fi
           while read -r _ path; do paths+=("$path"); done < <(
             git status --porcelain -- 'crates/sprocket-workspace/skills/*/SKILL.md'
           )

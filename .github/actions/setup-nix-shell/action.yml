@@ -19,7 +19,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: nixbuild/nix-quick-install-action@v36
+    - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
 
     - name: Build shell environment
       id: build

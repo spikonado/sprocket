@@ -57,8 +57,6 @@ for (const [platform, name] of Object.entries(PACKAGES)) {
 	};
 }
 
-await writeFile(releasesPath, `${JSON.stringify({ version, platforms }, null, '\t')}\n`);
-
 const packageManager = `"packageManager": "bun@${version}"`;
 
 const packageJson = (await readFile(packageJsonPath, 'utf8')).replace(
@@ -69,6 +67,8 @@ const packageJson = (await readFile(packageJsonPath, 'utf8')).replace(
 if (!packageJson.includes(packageManager)) {
 	throw new Error(`${packageJsonPath} has no "packageManager": "bun@..." field to pin`);
 }
+
+await writeFile(releasesPath, `${JSON.stringify({ version, platforms }, null, '\t')}\n`);
 
 await writeFile(packageJsonPath, packageJson);
 
