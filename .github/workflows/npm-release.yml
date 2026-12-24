@@ -130,6 +130,9 @@ jobs:
           ref: ${{ needs.prepare.outputs.source-sha }}
       - uses: ./.github/actions/setup-nix-shell
       - run: bun install --frozen-lockfile
+      # Without a login the rollup plugin skips the upload and the build still passes.
+      - name: Check PostHog login
+        run: bunx hog auth status -o json | grep -q '"authenticated":true'
       - run: bun run --cwd apps/web build
         env:
           SPROCKET_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
