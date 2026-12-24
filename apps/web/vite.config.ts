@@ -7,21 +7,20 @@ import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { DEV_API_URL, WEB_DEV_PORT } from '../desktop/local-config.mjs';
 
-const { POSTHOG_PERSONAL_API_KEY, POSTHOG_PROJECT_ID, SPROCKET_RELEASE_VERSION } = process.env;
+const { POSTHOG_PROJECT_ID, SPROCKET_RELEASE_VERSION } = process.env;
 
 const IMMUTABLE_ASSETS_DIR = '_app/immutable';
 
-const posthogSourceMaps =
-	POSTHOG_PERSONAL_API_KEY && POSTHOG_PROJECT_ID
-		? [
-				posthog({
-					personalApiKey: POSTHOG_PERSONAL_API_KEY,
-					projectId: POSTHOG_PROJECT_ID,
-					host: 'https://eu.i.posthog.com',
-					sourcemaps: { releaseName: 'sprocket-app', releaseVersion: SPROCKET_RELEASE_VERSION }
-				})
-			]
-		: [];
+const posthogSourceMaps = POSTHOG_PROJECT_ID
+	? [
+			posthog({
+				// hog logs in with the release job's GitHub OIDC token.
+				projectId: POSTHOG_PROJECT_ID,
+				host: 'https://eu.posthog.com',
+				sourcemaps: { releaseName: 'sprocket-app', releaseVersion: SPROCKET_RELEASE_VERSION }
+			})
+		]
+	: [];
 
 // Worker builds inherit the main build's source maps. PostHog only uploads the main bundle's, and workers report no exceptions.
 const dropWorkerSourceMaps: Plugin = {

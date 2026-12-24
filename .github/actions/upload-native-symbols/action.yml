@@ -1,15 +1,9 @@
 name: Upload native debug symbols
-description: Strip the Rust CLI's binary and upload its debug symbols to PostHog.
+description: Strip the Rust CLI's binary and upload its debug symbols to PostHog. The job needs the posthog environment and id-token write permission.
 
 inputs:
   binary:
     description: Path to the unstripped sprocket executable.
-    required: true
-  api-key:
-    description: PostHog personal API key.
-    required: true
-  project-id:
-    description: PostHog project ID.
     required: true
 
 runs:
@@ -39,10 +33,6 @@ runs:
         fi
     - name: Upload debug symbols
       shell: bash
-      env:
-        HOG_HOST: https://eu.posthog.com
-        HOG_PERSONAL_API_KEY: ${{ inputs.api-key }}
-        HOG_PROJECT_ID: ${{ inputs.project-id }}
       run: |
         bunx hog error-tracking upload .native-symbols -o text 2>&1 | tee "$RUNNER_TEMP/symbol-upload.log"
         # hog skips oversized symbol sets but still exits 0.
