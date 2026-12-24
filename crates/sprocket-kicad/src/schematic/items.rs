@@ -326,6 +326,12 @@ impl Painter<'_, '_, '_> {
         let cols = enabled(separators, "cols");
         let mut rects = Vec::new();
         for (&cell, text) in cells.iter().zip(&texts) {
+            let covered = cell.child("span").is_some_and(|span| {
+                span.number_arg(0) == Some(0.0) || span.number_arg(1) == Some(0.0)
+            });
+            if covered {
+                continue;
+            }
             self.text_box(cell, id, text, false);
             if let (Some(position), Some(size)) =
                 (cell.child("at").and_then(xy), child_point(cell, "size"))
