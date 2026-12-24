@@ -132,7 +132,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run --cwd apps/web build
         env:
-          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
           SPROCKET_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       - uses: actions/upload-artifact@v7
         with:

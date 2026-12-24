@@ -6,17 +6,18 @@ import tailwindcss from '@tailwindcss/vite';
 import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { DEV_API_URL, WEB_DEV_PORT } from '../desktop/local-config.mjs';
+import posthogProject from '../../posthog.json' with { type: 'json' };
 
-const { POSTHOG_PROJECT_ID, SPROCKET_RELEASE_VERSION } = process.env;
+const { SPROCKET_RELEASE_VERSION } = process.env;
 
 const IMMUTABLE_ASSETS_DIR = '_app/immutable';
 
-const posthogSourceMaps = POSTHOG_PROJECT_ID
+const posthogSourceMaps = SPROCKET_RELEASE_VERSION
 	? [
 			posthog({
 				// hog logs in with the release job's GitHub OIDC token.
-				projectId: POSTHOG_PROJECT_ID,
-				host: 'https://eu.posthog.com',
+				projectId: String(posthogProject.projectId),
+				host: posthogProject.host,
 				sourcemaps: { releaseName: 'sprocket-app', releaseVersion: SPROCKET_RELEASE_VERSION }
 			})
 		]
