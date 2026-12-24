@@ -1,0 +1,45 @@
+---
+import app from '@/assets/storm/app.webp';
+import devBoard from '@/assets/storm/dev-board.webp';
+import robotController from '@/assets/storm/robot-controller.webp';
+import uecg from '@/assets/storm/uecg.webp';
+import variobot from '@/assets/storm/variobot.webp';
+import watchMainboard from '@/assets/storm/watch-mainboard.webp';
+import watch from '@/assets/storm/watch.webp';
+
+const sources = [watchMainboard, devBoard, app, uecg, watch, robotController, variobot].map(({ src }) => src);
+---
+
+<div class="relative h-[clamp(20rem,38vw,33rem)]">
+	<canvas data-storm={JSON.stringify(sources)} aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(100%+1rem)] w-full"></canvas>
+	<button type="button" data-storm-toggle hidden class="absolute right-[5%] bottom-6 grid size-11 place-items-center rounded-full bg-surface">
+		<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path /></svg>
+	</button>
+</div>
+
+<script>
+	import { startProjectStorm } from './project-storm';
+
+	const canvas = document.querySelector<HTMLCanvasElement>('[data-storm]');
+	const toggle = document.querySelector<HTMLButtonElement>('[data-storm-toggle]');
+
+	if (canvas && toggle) {
+		const setPlaying = await startProjectStorm(canvas, JSON.parse(canvas.dataset.storm ?? '[]'));
+		let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		const sync = () => {
+			setPlaying?.(playing);
+			toggle.ariaLabel = playing ? 'Pause animation' : 'Play animation';
+			toggle
+				.querySelector('path')
+				?.setAttribute('d', playing ? 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z' : 'M4 2v12l10-6z');
+		};
+
+		toggle.addEventListener('click', () => {
+			playing = !playing;
+			sync();
+		});
+		toggle.hidden = !setPlaying;
+		sync();
+	}
+</script>
