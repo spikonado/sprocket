@@ -69,7 +69,10 @@ pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
             if page.file != file_index {
                 continue;
             }
-            let root = tree.as_ref().filter(|_| page.cycle.is_none()).map(Tree::root);
+            let root = tree
+                .as_ref()
+                .filter(|_| page.cycle.is_none())
+                .map(Tree::root);
             let mut painter = Painter::new(
                 &mut scene,
                 &settings,
@@ -261,7 +264,12 @@ impl Hierarchy {
                 .iter()
                 .map(|sheet| {
                     let number = sheet.pages.get(&instance).cloned();
-                    (sheet.uuid.clone(), sheet.name.clone(), sheet.file.clone(), number)
+                    (
+                        sheet.uuid.clone(),
+                        sheet.name.clone(),
+                        sheet.file.clone(),
+                        number,
+                    )
                 })
                 .collect();
             let mut children = Vec::new();
@@ -271,7 +279,12 @@ impl Hierarchy {
                     parent => format!("{parent}/{uuid}"),
                 };
                 let number = number
-                    .or_else(|| self.root_info()?.legacy_pages.get(&format!("{path}/")).cloned())
+                    .or_else(|| {
+                        self.root_info()?
+                            .legacy_pages
+                            .get(&format!("{path}/"))
+                            .cloned()
+                    })
                     .unwrap_or_default();
                 let file_path = join(directory, &file);
                 let id = self.file(&file_path, read);
@@ -333,7 +346,10 @@ impl Hierarchy {
 
 /// Joins a sheet file name to the root's directory, accepting Windows separators.
 fn join(directory: &str, file: &str) -> String {
-    let mut parts: Vec<&str> = directory.split('/').filter(|part| !part.is_empty()).collect();
+    let mut parts: Vec<&str> = directory
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
     for part in file.split(['/', '\\']) {
         match part {
             "" | "." => {}
@@ -363,7 +379,8 @@ impl FileInfo {
                 Some("sheet_instances") => {
                     for path in item.children_named("path") {
                         if let (Some(key), Some(page)) = (path.text_arg(0), path.value("page")) {
-                            info.legacy_pages.insert(key.into_owned(), page.into_owned());
+                            info.legacy_pages
+                                .insert(key.into_owned(), page.into_owned());
                         }
                     }
                 }
@@ -550,7 +567,6 @@ fn color(item: Expr) -> Option<Rgba> {
     (rgba != [0, 0, 0, 0]).then_some(rgba)
 }
 
-/// How a closed shape is filled.
 #[derive(Clone, Copy, PartialEq)]
 enum Fill {
     None,
@@ -670,7 +686,6 @@ impl Frame {
     }
 }
 
-/// Draws one page from its sheet file.
 struct Painter<'p, 't, 'a> {
     scene: &'p mut Scene<Schematic>,
     settings: &'p Settings,
@@ -696,10 +711,16 @@ impl<'p, 't, 'a> Painter<'p, 't, 'a> {
         let file = &hierarchy.files[info.file];
         let mut vars = settings.variables.clone();
         // Title block fields read as empty when the file leaves them out.
-        for name in ["TITLE", "ISSUE_DATE", "REVISION", "COMPANY", "KICAD_VERSION"]
-            .into_iter()
-            .map(str::to_owned)
-            .chain((1..=9).map(|number| format!("COMMENT{number}")))
+        for name in [
+            "TITLE",
+            "ISSUE_DATE",
+            "REVISION",
+            "COMPANY",
+            "KICAD_VERSION",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .chain((1..=9).map(|number| format!("COMMENT{number}")))
         {
             vars.entry(name).or_default();
         }

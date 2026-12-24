@@ -127,12 +127,7 @@ impl Painter<'_, '_, '_> {
         }
     }
 
-    pub(super) fn wire(
-        &mut self,
-        item: Expr,
-        kind: SchematicLayer,
-        info: SchematicItem,
-    ) {
+    pub(super) fn wire(&mut self, item: Expr, kind: SchematicLayer, info: SchematicItem) {
         let Some(pts) = item.child("pts").map(points) else {
             return;
         };
@@ -152,7 +147,11 @@ impl Painter<'_, '_, '_> {
         let size = child_point(item, "size").unwrap_or(point(100.0 * MIL, 100.0 * MIL));
         let id = self.add(None, SchematicItem::BusEntry);
         let stroke = self.stroke(item, self.settings.wire_width);
-        let pen = self.pen(id, SchematicLayer::Wire, item.child("stroke").and_then(color));
+        let pen = self.pen(
+            id,
+            SchematicLayer::Wire,
+            item.child("stroke").and_then(color),
+        );
         stroke.line(self.scene, pen, start, start + size);
     }
 
@@ -175,7 +174,8 @@ impl Painter<'_, '_, '_> {
         let width = self.settings.line_width;
         for (dx, dy) in [(1.0, 1.0), (1.0, -1.0)] {
             let corner = point(HALF * dx, HALF * dy);
-            self.scene.segment(pen, center - corner, center + corner, width);
+            self.scene
+                .segment(pen, center - corner, center + corner, width);
         }
     }
 
@@ -227,7 +227,11 @@ impl Painter<'_, '_, '_> {
             .unwrap_or(0.0);
         if border && stroke_width >= 0.0 {
             let stroke = self.stroke(item, self.settings.line_width);
-            let pen = self.pen(id, SchematicLayer::Note, item.child("stroke").and_then(color));
+            let pen = self.pen(
+                id,
+                SchematicLayer::Note,
+                item.child("stroke").and_then(color),
+            );
             stroke.closed(self.scene, pen, &corners);
         }
         let effects = Effects::read(item);
@@ -240,7 +244,11 @@ impl Painter<'_, '_, '_> {
         let legacy = (stroke_width.max(0.0) / 2.0) + effects.size.y * 0.75;
         let margins: Vec<f64> = item
             .child("margins")
-            .map(|margins| (0..4).filter_map(|index| margins.number_arg(index)).collect())
+            .map(|margins| {
+                (0..4)
+                    .filter_map(|index| margins.number_arg(index))
+                    .collect()
+            })
             .filter(|margins: &Vec<f64>| margins.len() == 4)
             .unwrap_or_else(|| vec![legacy; 4]);
         let [left, top, right, bottom] = [margins[0], margins[1], margins[2], margins[3]];
@@ -320,7 +328,12 @@ impl Painter<'_, '_, '_> {
                 (cell.child("at").and_then(xy), child_point(cell, "size"))
             {
                 let end = position + size;
-                let corners = [position, point(end.x, position.y), end, point(position.x, end.y)];
+                let corners = [
+                    position,
+                    point(end.x, position.y),
+                    end,
+                    point(position.x, end.y),
+                ];
                 let pen = self.pen(id, SchematicLayer::Image, None);
                 self.scene.polyline(pen, &corners, line, true);
             }
@@ -340,7 +353,10 @@ impl Painter<'_, '_, '_> {
         let Some((pixels, ppi)) = png_size(&png) else {
             return;
         };
-        let scale = item.number_value("scale").filter(|s| *s > 0.0).unwrap_or(1.0);
+        let scale = item
+            .number_value("scale")
+            .filter(|s| *s > 0.0)
+            .unwrap_or(1.0);
         let size = pixels * (25.4 / ppi * scale);
         let (center, _) = at(item);
         let id = self.add(None, SchematicItem::Image);
@@ -377,7 +393,11 @@ impl Painter<'_, '_, '_> {
         let pen = self.pen(id, SchematicLayer::SheetFill, fill);
         self.scene.polygon(pen, &corners, &[]);
         let stroke = self.stroke(item, self.settings.line_width);
-        let pen = self.pen(id, SchematicLayer::Sheet, item.child("stroke").and_then(color));
+        let pen = self.pen(
+            id,
+            SchematicLayer::Sheet,
+            item.child("stroke").and_then(color),
+        );
         stroke.closed(self.scene, pen, &corners);
         for property in item.children_named("property") {
             let kind = match property.text_arg(0).as_deref() {

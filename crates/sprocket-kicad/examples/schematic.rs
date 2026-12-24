@@ -17,7 +17,8 @@ fn main() -> Result<()> {
     let mut bytes_in = 0;
     let started = Instant::now();
     let scene = sprocket_kicad::schematic_scene(name, &mut |path: &str| {
-        let bytes = std::fs::read(directory.join(path)).with_context(|| format!("reading {path}"))?;
+        let bytes =
+            std::fs::read(directory.join(path)).with_context(|| format!("reading {path}"))?;
         bytes_in += bytes.len();
         Ok(bytes)
     })?;

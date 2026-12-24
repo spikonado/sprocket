@@ -295,7 +295,10 @@ impl<K: Kind> Scene<K> {
     /// Writes the header, `meta`, the drawn layers' records and then each blob, every part
     /// starting 4-byte aligned.
     fn write(&self, meta: &[u8], blobs: &[&[u8]]) -> Vec<u8> {
-        let blob_len: usize = blobs.iter().map(|blob| blob.len().next_multiple_of(4)).sum();
+        let blob_len: usize = blobs
+            .iter()
+            .map(|blob| blob.len().next_multiple_of(4))
+            .sum();
         let mut out = Vec::with_capacity(
             12 + meta.len().next_multiple_of(4) + self.geometry_len() + blob_len,
         );

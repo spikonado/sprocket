@@ -76,7 +76,11 @@ pub struct Symbol {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum SchematicItem {
     Symbol(Symbol),
     Pin {
@@ -239,7 +243,12 @@ impl Scene<Schematic> {
             }
             meta_len = meta.len();
         };
-        let blobs: Vec<&[u8]> = self.kind.images.iter().map(|image| &image.png[..]).collect();
+        let blobs: Vec<&[u8]> = self
+            .kind
+            .images
+            .iter()
+            .map(|image| &image.png[..])
+            .collect();
         self.write(&meta, &blobs)
     }
 }

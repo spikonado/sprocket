@@ -133,7 +133,12 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         ]
     );
     assert_eq!(pages[1]["paper"], serde_json::json!([420.0, 297.0]));
-    assert!(pages[3]["error"].as_str().unwrap().contains("missing.kicad_sch"));
+    assert!(
+        pages[3]["error"]
+            .as_str()
+            .unwrap()
+            .contains("missing.kicad_sch")
+    );
     assert_eq!(symbols(&meta, 0)[0]["reference"], "R1");
     assert_eq!(symbols(&meta, 1)[0]["reference"], "R10");
     assert_eq!(symbols(&meta, 2)[0]["reference"], "R20");
@@ -184,7 +189,13 @@ fn turns_and_mirrors_symbols_with_library_y_up() {
     assert_near(turned[1], 50.0 - 3.81 - HALF_LINE);
     assert_near(turned[0], 100.0 - HALF_LINE);
 
-    let mirrored = pin_tip_box(&single(placed("Device:P", "100 50 0", "(mirror y)", "P1", "")));
+    let mirrored = pin_tip_box(&single(placed(
+        "Device:P",
+        "100 50 0",
+        "(mirror y)",
+        "P1",
+        "",
+    )));
     assert_near(mirrored[0], 100.0 - 3.81 - HALF_LINE);
     assert_near(mirrored[2], 100.0 - 1.0 + HALF_LINE);
 }
@@ -193,11 +204,17 @@ fn turns_and_mirrors_symbols_with_library_y_up() {
 fn draws_only_the_placed_body_style_and_unit() {
     let meta = single(placed("Device:G", "100 50 0", "(body_style 2)", "G1", ""));
     let bbox = &symbols(&meta, 0)[0]["bbox"];
-    assert_near(bbox[2].as_f64().unwrap() - bbox[0].as_f64().unwrap(), 10.0 + 6.0 * 0.0254);
+    assert_near(
+        bbox[2].as_f64().unwrap() - bbox[0].as_f64().unwrap(),
+        10.0 + 6.0 * 0.0254,
+    );
 
     let meta = single(placed("Device:U", "100 50 0", "(unit 2)", "U1", ""));
     let symbol = symbols(&meta, 0)[0];
-    assert_eq!((&symbol["reference"], &symbol["unit"]), (&Value::from("U1"), &Value::from("B")));
+    assert_eq!(
+        (&symbol["reference"], &symbol["unit"]),
+        (&Value::from("U1"), &Value::from("B"))
+    );
     let layers = meta["layers"].as_array().unwrap();
     let body = layers.iter().find(|layer| layer["kind"] == "body").unwrap();
     assert_eq!(body["segments"], 4);

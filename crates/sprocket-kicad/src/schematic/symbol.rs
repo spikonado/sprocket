@@ -89,7 +89,8 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let mut pins = Vec::new();
         if let Some(lib) = lib {
             for (sub, sub_unit, sub_style) in sub_symbols(lib) {
-                if (sub_unit != 0 && sub_unit != unit) || (sub_style != 0 && sub_style != body_style)
+                if (sub_unit != 0 && sub_unit != unit)
+                    || (sub_style != 0 && sub_style != body_style)
                 {
                     continue;
                 }
@@ -115,7 +116,9 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     .and_then(|names| names.number_value("offset"))
                     .unwrap_or(PIN_NAME_OFFSET),
                 show_names: !names.is_some_and(|names| names.flag("hide")),
-                show_numbers: !lib.child("pin_numbers").is_some_and(|numbers| numbers.flag("hide")),
+                show_numbers: !lib
+                    .child("pin_numbers")
+                    .is_some_and(|numbers| numbers.flag("hide")),
             };
             for pin in pins {
                 if let Some((pin_id, tip)) = self.pin(pin, id, &frame, text) {
@@ -134,7 +137,10 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                 "Value" => (SchematicLayer::Value, value.clone()),
                 _ => {
                     let raw = property.text_arg(1).unwrap_or_default();
-                    (SchematicLayer::Field, self.expand(&raw, Some(&lookup)).into_owned())
+                    (
+                        SchematicLayer::Field,
+                        self.expand(&raw, Some(&lookup)).into_owned(),
+                    )
                 }
             };
             self.field(property, id, kind, Some(&frame), Some(text));
@@ -152,7 +158,8 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
             .find(|path| path.text_arg(0).as_deref() == Some(self.instance.as_str()));
         if let Some(path) = current {
             return (
-                path.value("reference").map(|reference| reference.into_owned()),
+                path.value("reference")
+                    .map(|reference| reference.into_owned()),
                 path.number_value("unit").map(|unit| unit as i64),
             );
         }
@@ -186,7 +193,8 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let pen = self.pen(id, SchematicLayer::Dnp, None);
         let width = 3.0 * self.settings.line_width;
         self.scene.segment(pen, min, max, width);
-        self.scene.segment(pen, point(max.x, min.y), point(min.x, max.y), width);
+        self.scene
+            .segment(pen, point(max.x, min.y), point(min.x, max.y), width);
     }
 
     fn library_text(
@@ -204,7 +212,14 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let shown = self.expand(&raw, Some(lookup)).into_owned();
         let (position, decidegrees) = at(text);
         let pen = self.pen(id, SchematicLayer::Body, effects.color);
-        self.placed_text(pen, &shown, &effects, frame.place(position), decidegrees / 10.0, Some(frame));
+        self.placed_text(
+            pen,
+            &shown,
+            &effects,
+            frame.place(position),
+            decidegrees / 10.0,
+            Some(frame),
+        );
     }
 
     /// Draws a symbol or sheet field. `text` replaces the field's own, already expanded.

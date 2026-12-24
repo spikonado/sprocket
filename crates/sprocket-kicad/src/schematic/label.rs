@@ -107,7 +107,6 @@ fn template_row(shape: &str) -> usize {
     }
 }
 
-/// What every label shares: its text, anchor, spin and look.
 struct Label {
     text: String,
     anchor: Point,
@@ -143,14 +142,22 @@ impl Painter<'_, '_, '_> {
     }
 
     /// Draws a label's text at `offset` from its anchor, with `v_align` across it.
-    fn label_text(&mut self, id: u32, layer: SchematicLayer, label: &Label, offset: Point, v_align: VAlign) {
+    fn label_text(
+        &mut self,
+        id: u32,
+        layer: SchematicLayer,
+        label: &Label,
+        offset: Point,
+        v_align: VAlign,
+    ) {
         if label.effects.hidden || label.text.is_empty() {
             return;
         }
         let pen = self.pen(id, layer, label.effects.color);
-        let mut style = label
-            .effects
-            .style(self.settings.line_width, if label.spin.is_vertical() { 90.0 } else { 0.0 });
+        let mut style = label.effects.style(
+            self.settings.line_width,
+            if label.spin.is_vertical() { 90.0 } else { 0.0 },
+        );
         style.h_align = label.spin.h_align();
         style.v_align = v_align;
         self.draw_text(pen, &label.text, label.anchor + offset, &style);
@@ -222,7 +229,10 @@ impl Painter<'_, '_, '_> {
         self.scene.polyline(pen, &points, width, false);
 
         let mut horizontal = margin;
-        if matches!(label.shape.as_str(), "input" | "bidirectional" | "tri_state") {
+        if matches!(
+            label.shape.as_str(),
+            "input" | "bidirectional" | "tri_state"
+        ) {
             horizontal += size * 3.0 / 4.0;
         }
         let vertical = size * 0.0715;
@@ -232,7 +242,13 @@ impl Painter<'_, '_, '_> {
             Spin::Right => point(horizontal, vertical),
             Spin::Bottom => point(vertical, horizontal),
         };
-        self.label_text(id, SchematicLayer::GlobalLabel, &label, offset, VAlign::Center);
+        self.label_text(
+            id,
+            SchematicLayer::GlobalLabel,
+            &label,
+            offset,
+            VAlign::Center,
+        );
         self.label_fields(item, id);
     }
 
@@ -286,8 +302,16 @@ impl Painter<'_, '_, '_> {
         let symbol = 20.0 * MIL;
         let raw: Vec<Point> = match label.shape.as_str() {
             "dot" | "round" => {
-                let size = if label.shape == "dot" { symbol * 0.7 } else { symbol };
-                vec![point(0.0, 0.0), point(0.0, length - size), point(0.0, length)]
+                let size = if label.shape == "dot" {
+                    symbol * 0.7
+                } else {
+                    symbol
+                };
+                vec![
+                    point(0.0, 0.0),
+                    point(0.0, length - size),
+                    point(0.0, length),
+                ]
             }
             "diamond" => vec![
                 point(0.0, 0.0),
@@ -334,7 +358,13 @@ impl Painter<'_, '_, '_> {
         } else {
             point(0.0, -distance)
         };
-        self.label_text(id, SchematicLayer::Directive, &label, offset, VAlign::Bottom);
+        self.label_text(
+            id,
+            SchematicLayer::Directive,
+            &label,
+            offset,
+            VAlign::Bottom,
+        );
         self.label_fields(item, id);
     }
 }

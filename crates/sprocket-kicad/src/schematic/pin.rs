@@ -11,7 +11,6 @@ const NC_RADIUS: f64 = 15.0 * MIL;
 /// `PIN_TEXT_MARGIN`.
 const TEXT_MARGIN: f64 = 4.0 * MIL;
 
-/// How a symbol shows its pins' names and numbers.
 #[derive(Clone, Copy)]
 pub(super) struct PinText {
     /// Names sit this far inside the body, or above the pin when 0.
@@ -73,7 +72,11 @@ impl Painter<'_, '_, '_> {
         } else {
             number_size / 2.0
         };
-        let external = if symbol_size > 0.0 { symbol_size } else { number_size / 2.0 };
+        let external = if symbol_size > 0.0 {
+            symbol_size
+        } else {
+            number_size / 2.0
+        };
         // `MapX1`/`MapY1` point from the body end back toward the connection point.
         let map = -direction;
         let at_end = |dx: f64, dy: f64| end + point(dx, dy);
@@ -87,9 +90,17 @@ impl Painter<'_, '_, '_> {
             "edge_clock_high" => {
                 let d = internal;
                 lines.push(if horizontal {
-                    vec![at_end(0.0, d), at_end(map.x * d * 2.0, 0.0), at_end(0.0, -d)]
+                    vec![
+                        at_end(0.0, d),
+                        at_end(map.x * d * 2.0, 0.0),
+                        at_end(0.0, -d),
+                    ]
                 } else {
-                    vec![at_end(d, 0.0), at_end(0.0, map.y * d * 2.0), at_end(-d, 0.0)]
+                    vec![
+                        at_end(d, 0.0),
+                        at_end(0.0, map.y * d * 2.0),
+                        at_end(-d, 0.0),
+                    ]
                 });
                 lines.push(vec![end + map * (d * 2.0), start]);
             }
@@ -98,9 +109,17 @@ impl Painter<'_, '_, '_> {
         if matches!(shape.as_ref(), "clock" | "inverted_clock" | "clock_low") {
             let d = internal;
             lines.push(if horizontal {
-                vec![at_end(0.0, d), at_end(-map.x * d * 2.0, 0.0), at_end(0.0, -d)]
+                vec![
+                    at_end(0.0, d),
+                    at_end(-map.x * d * 2.0, 0.0),
+                    at_end(0.0, -d),
+                ]
             } else {
-                vec![at_end(d, 0.0), at_end(0.0, -map.y * d * 2.0), at_end(-d, 0.0)]
+                vec![
+                    at_end(d, 0.0),
+                    at_end(0.0, -map.y * d * 2.0),
+                    at_end(-d, 0.0),
+                ]
             });
         }
         if matches!(shape.as_ref(), "input_low" | "clock_low") {

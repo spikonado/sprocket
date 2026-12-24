@@ -91,7 +91,8 @@ impl Painter<'_, '_, '_> {
                 item.number_value("incrx").unwrap_or(0.0),
                 item.number_value("incry").unwrap_or(0.0),
             );
-            let (start, start_corner) = corner_point(item, if kind == "tbtext" { "pos" } else { "start" });
+            let (start, start_corner) =
+                corner_point(item, if kind == "tbtext" { "pos" } else { "start" });
             let (end, end_corner) = corner_point(item, "end");
             // `IsInsidePage`: repeats stop where they walk off the margin box, which grows to
             // hold the first copy.
