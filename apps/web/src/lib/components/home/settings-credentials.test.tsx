@@ -112,6 +112,8 @@ function createChatGptApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		readWorkspaceText: unused,
 		kicadModels: unused,
 		kicadScene: unused,
+		kicadSchematic: unused,
+		watchKicadSchematic: unused,
 		writeWorkspaceFile: unused,
 		createWorkspaceFile: unused,
 		renameWorkspaceFile: unused,

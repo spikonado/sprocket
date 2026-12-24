@@ -1,17 +1,25 @@
 import { useEffect, useState } from 'react';
-import KicanvasViewer, { type KicanvasViewerApi } from '$lib/components/home/kicanvas-viewer';
 import PcbViewer from '$lib/components/home/pcb-viewer';
+import SchematicViewer from '$lib/components/home/schematic-viewer';
 import ViewerStatusNotice from '$lib/components/home/viewer-status';
 import { kicadBoardPath } from '$lib/kicad';
 import { usePageVisible } from '$lib/page-visibility';
-import type { LocalApi, WorkspaceFileTarget } from '$lib/types/sprocket';
+import type { DiskEvent, LocalApi, WatchHandlers, WorkspaceFileTarget } from '$lib/types/sprocket';
 
-type KicadViewerApi = KicanvasViewerApi & Pick<LocalApi, 'kicadModels' | 'kicadScene'>;
+export type KicadViewerApi = Pick<
+	LocalApi,
+	'kicadModels' | 'kicadScene' | 'kicadSchematic' | 'watchKicadSchematic' | 'watchWorkspaceFile'
+>;
 
 type View = 'Schematic' | 'PCB' | '2D' | '3D';
 
-type BoardFile =
+type Source =
 	{ kind: 'unknown' } | { kind: 'found'; version: string } | { kind: 'missing'; message: string };
+
+type Watch = (
+	target: WorkspaceFileTarget,
+	handlers: WatchHandlers<DiskEvent<{ version: string }>>
+) => Promise<void>;
 
 const RECONNECT_MS = 1_000;
 
@@ -27,7 +35,16 @@ export default function KicadViewer({
 }) {
 	const boardPath = kicadBoardPath(file.path);
 	const isBoard = boardPath === file.path;
-	const board = useBoardFile(api, file.workspacePath, boardPath, active);
+
+	const board = useSource(api?.watchWorkspaceFile, file.workspacePath, boardPath, active);
+
+	const schematic = useSource(
+		api?.watchKicadSchematic,
+		file.workspacePath,
+		isBoard ? null : file.path,
+		active
+	);
+
 	const boardVersion = board.kind === 'found' ? board.version : null;
 	const first: View = isBoard ? '2D' : 'Schematic';
 	const pcbView: View = isBoard ? '2D' : 'PCB';
@@ -50,7 +67,23 @@ export default function KicadViewer({
 
 	return (
 		<div className="relative min-h-0 flex-1">
-			{!isBoard && <KicanvasViewer api={api} file={file} active={active} />}
+			{api && !isBoard && (
+				<SchematicViewer
+					api={api}
+					workspacePath={file.workspacePath}
+					path={file.path}
+					snapshot={schematic.kind === 'found' ? schematic : null}
+					shown={view === 'Schematic'}
+					belowToggle={views.length > 1}
+				/>
+			)}
+			{!isBoard && view === 'Schematic' && schematic.kind === 'missing' && (
+				<ViewerStatusNotice
+					status={{ kind: 'error', message: schematic.message }}
+					drawn={false}
+					opening=""
+				/>
+			)}
 			{api && boardPath && boardOpened && board.kind !== 'missing' && (
 				<PcbViewer
 					api={api}
@@ -94,18 +127,18 @@ export default function KicadViewer({
 	);
 }
 
-/** The board's state from the workspace watch. */
-function useBoardFile(
-	api: Pick<LocalApi, 'watchWorkspaceFile'> | null,
+/** A source's version from its watch, which carries only versions here. */
+function useSource(
+	watchSource: Watch | undefined,
 	workspacePath: string,
 	path: string | null,
 	active: boolean
 ) {
 	const visible = usePageVisible();
-	const [board, setBoard] = useState<BoardFile>({ kind: 'unknown' });
+	const [source, setSource] = useState<Source>({ kind: 'unknown' });
 
 	useEffect(() => {
-		if (!api || !path || !active || !visible) return;
+		if (!watchSource || !path || !active || !visible) return;
 
 		const controller = new AbortController();
 		const { signal } = controller;
@@ -113,12 +146,12 @@ function useBoardFile(
 
 		const watch = async () => {
 			try {
-				await api.watchWorkspaceFile(
+				await watchSource(
 					{ workspacePath, path },
 					{
 						signal,
 						onEvent: (event) => {
-							setBoard(
+							setSource(
 								event.kind === 'snapshot'
 									? { kind: 'found', version: event.version }
 									: { kind: 'missing', message: event.message }
@@ -137,7 +170,7 @@ function useBoardFile(
 			controller.abort();
 			clearTimeout(timer);
 		};
-	}, [api, workspacePath, path, active, visible]);
+	}, [watchSource, workspacePath, path, active, visible]);
 
-	return board;
+	return source;
 }

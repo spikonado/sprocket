@@ -1,4 +1,10 @@
-import type { LayerKind, LayerPart, SceneLayerMeta } from '$lib/kicad-viewer/scene';
+import type {
+	BoardLayerMeta,
+	LayerKind,
+	LayerPart,
+	SchematicLayerKind,
+	SchematicLayerMeta
+} from '$lib/kicad-viewer/scene';
 
 export type Rgba = [r: number, g: number, b: number, a: number];
 
@@ -83,7 +89,7 @@ const SIDED: Partial<Record<LayerKind, { front: Rgba; back: Rgba }>> = {
 	fab: { front: [175, 175, 175, 1], back: [88, 93, 132, 1] }
 };
 
-function themeColor(layer: Pick<SceneLayerMeta, 'name' | 'kind' | 'side'>): Rgba {
+function themeColor(layer: Pick<BoardLayerMeta, 'name' | 'kind' | 'side'>): Rgba {
 	const named = NAMED.get(layer.name);
 
 	if (named) return named;
@@ -101,7 +107,7 @@ function themeColor(layer: Pick<SceneLayerMeta, 'name' | 'kind' | 'side'>): Rgba
 	return [...USER_COLORS[user ? (Number(user[1]) - 1) % USER_COLORS.length : 0], 1];
 }
 
-export function layerColor(layer: Pick<SceneLayerMeta, 'name' | 'kind' | 'side' | 'part'>): Rgba {
+export function layerColor(layer: Pick<BoardLayerMeta, 'name' | 'kind' | 'side' | 'part'>): Rgba {
 	const hole = HOLE_COLORS[layer.part];
 
 	if (hole) return hole;
@@ -115,4 +121,50 @@ export function layerColor(layer: Pick<SceneLayerMeta, 'name' | 'kind' | 'side' 
 
 export function cssColor([r, g, b]: Rgba) {
 	return `rgb(${r} ${g} ${b})`;
+}
+
+/** KiCad's built-in default schematic theme, `s_defaultTheme` in `builtin_color_themes.h`. */
+export const SCHEMATIC_BACKGROUND: Rgba = [245, 244, 239, 1];
+
+/** KiCad's `LAYER_SELECTION_SHADOWS`. */
+export const SCHEMATIC_SELECTION: Rgba = [77, 179, 255, 0.6];
+
+const DEVICE: Rgba = [132, 0, 0, 1];
+const TEAL: Rgba = [0, 100, 100, 1];
+const BROWN: Rgba = [114, 86, 0, 1];
+const NAVY: Rgba = [0, 0, 132, 1];
+const GREEN: Rgba = [0, 150, 0, 1];
+const TRANSPARENT: Rgba = [0, 0, 0, 0];
+
+const SCHEMATIC_THEME: Record<SchematicLayerKind, Rgba> = {
+	worksheet: DEVICE,
+	sheetFill: TRANSPARENT,
+	bodyFill: [255, 255, 194, 1],
+	noteFill: TRANSPARENT,
+	image: TRANSPARENT,
+	note: [0, 0, 194, 1],
+	sheet: DEVICE,
+	body: DEVICE,
+	pin: DEVICE,
+	pinName: TEAL,
+	pinNumber: [169, 0, 0, 1],
+	wire: GREEN,
+	bus: NAVY,
+	junction: GREEN,
+	noConnect: NAVY,
+	label: [15, 15, 15, 1],
+	globalLabel: DEVICE,
+	hierLabel: BROWN,
+	directive: [72, 72, 72, 1],
+	sheetPin: TEAL,
+	sheetName: TEAL,
+	sheetFile: BROWN,
+	reference: TEAL,
+	value: TEAL,
+	field: [132, 0, 132, 1],
+	dnp: [220, 9, 13, 0.85]
+};
+
+export function schematicLayerColor({ kind, color }: Pick<SchematicLayerMeta, 'kind' | 'color'>) {
+	return color ?? SCHEMATIC_THEME[kind];
 }

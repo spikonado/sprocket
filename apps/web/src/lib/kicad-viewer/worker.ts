@@ -7,17 +7,25 @@ import {
 	zoomCamera,
 	type Camera
 } from '$lib/kicad-viewer/camera';
-import { cssColor, layerColor } from '$lib/kicad-viewer/colors';
+import {
+	BACKGROUND,
+	cssColor,
+	layerColor,
+	SCHEMATIC_BACKGROUND,
+	SCHEMATIC_SELECTION,
+	schematicLayerColor,
+	SELECTION
+} from '$lib/kicad-viewer/colors';
 import {
 	compareRanks,
 	drawRank,
 	drawsOverSelection,
 	visibleByDefault
 } from '$lib/kicad-viewer/layers';
-import { bestHit, PickIndex } from '$lib/kicad-viewer/pick-index';
+import { bestHit, boardPickBounds, PickIndex } from '$lib/kicad-viewer/pick-index';
 import type {
+	BoardPickedItem,
 	FromWorker,
-	PickedItem,
 	PointerPhase,
 	Stream,
 	ToWorker,
@@ -25,9 +33,21 @@ import type {
 	ViewportSize,
 	ViewerLayer
 } from '$lib/kicad-viewer/protocol';
-import { BoardRenderer, type DrawLayer } from '$lib/kicad-viewer/renderer';
+import {
+	SceneRenderer,
+	type DrawImage,
+	type DrawLayer,
+	type Frame
+} from '$lib/kicad-viewer/renderer';
 import type { Board3d } from '$lib/kicad-viewer/board-3d';
-import { decodeScene, type Scene } from '$lib/kicad-viewer/scene';
+import {
+	decodeScene,
+	type BoardScene,
+	type Bounds,
+	type Scene,
+	type SchematicScene
+} from '$lib/kicad-viewer/scene';
+import { pageByPath, pageDraw, sheetTarget, type PageDraw } from '$lib/kicad-viewer/schematic';
 
 const CLICK_SLOP_PX = 4;
 const PICK_TOLERANCE_PX = 3;
@@ -37,10 +57,21 @@ let canvas: OffscreenCanvas | null = null;
 let gl: WebGL2RenderingContext | null = null;
 let size: ViewportSize = { width: 0, height: 0, dpr: 1 };
 let scene: Scene | null = null;
-let renderer: BoardRenderer | null = null;
-let index: PickIndex | null = null;
-let camera: Camera | null = null;
+let renderer: SceneRenderer | null = null;
+
+/** By page, and page 0 for a board. */
+const indexes = new Map<number, PickIndex>();
+
+/** By page instance path, and `''` for a board, so a reload keeps every page's view. */
+const cameras = new Map<string, Camera>();
+
 let flipped = false;
+let page = 0;
+let pageLayers: PageDraw | null = null;
+
+/** Decoded images by scene image index, `null` while decoding or after it failed. */
+let bitmaps = new Map<number, ImageBitmap | null>();
+
 let visible: boolean[] = [];
 let selected: number | null = null;
 let flags = new Uint8Array(0);
@@ -105,7 +136,9 @@ function handle(message: ToWorker) {
 
 			return requestFrame();
 		case 'layerVisible': {
-			scene?.layers.forEach(({ name }, layer) => {
+			if (scene?.kind !== 'pcb') return;
+
+			scene.layers.forEach(({ name }, layer) => {
 				if (name === message.name) visible[layer] = message.visible;
 			});
 
@@ -116,7 +149,7 @@ function handle(message: ToWorker) {
 			return with3d((board) => board.setComponentsVisible(message.visible));
 		case 'fit':
 			if (message.view === '3d') return with3d((board) => board.fit());
-			camera = null;
+			cameras.delete(cameraKey());
 
 			return requestFrame();
 		case 'flip':
@@ -130,6 +163,13 @@ function handle(message: ToWorker) {
 			return with3d((board) => board.setView(message.preset));
 		case 'clearSelection':
 			return select(null);
+		case 'page':
+			if (scene?.kind !== 'schematic' || message.page === page) return;
+			showPage(scene, message.page);
+
+			return select(null);
+		case 'open':
+			return open(message.x, message.y);
 	}
 }
 
@@ -144,7 +184,7 @@ function init3d(offscreen: OffscreenCanvas, viewport: ViewportSize) {
 		});
 
 	with3d((board) => {
-		if (scene) board.setScene(scene);
+		if (scene?.kind === 'pcb') board.setScene(scene);
 		board.setShown(shown === '3d');
 	});
 }
@@ -177,7 +217,7 @@ function init(offscreen: OffscreenCanvas, viewport: ViewportSize) {
 		stencil: true
 	});
 
-	if (!context) throw new Error('This browser can’t draw boards: WebGL2 isn’t available.');
+	if (!context) throw new Error('This browser can’t draw KiCad files: WebGL2 isn’t available.');
 
 	gl = context;
 
@@ -188,7 +228,7 @@ function init(offscreen: OffscreenCanvas, viewport: ViewportSize) {
 
 	offscreen.addEventListener('webglcontextrestored', () => {
 		if (scene) {
-			renderer = new BoardRenderer(context, scene);
+			renderer = new SceneRenderer(context, scene);
 			renderer.setFlags(flags);
 		}
 
@@ -223,24 +263,52 @@ function concat(chunks: Uint8Array[]) {
 }
 
 /**
- * Keeps each layer's visibility by name, so a reload keeps the user's layer choices. The layer
- * list has one entry per board layer, which toggles all of that layer's parts.
+ * Keeps each board layer's visibility by name and each schematic page's camera by instance path,
+ * so a reload keeps the user's view.
  */
 function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 	const next = decodeScene(buffer);
-	const previous = new Map(scene?.layers.map(({ name }, layer) => [name, visible[layer]]));
+	const shownPath = scene?.kind === 'schematic' ? scene.meta.pages[page]?.path : undefined;
 
 	renderer?.dispose();
 	renderer = null;
-	scene = next;
-	index = null;
-	visible = next.layers.map((layer) => previous.get(layer.name) ?? visibleByDefault(layer));
-	renderer = new BoardRenderer(context, next);
+	indexes.clear();
 
+	for (const bitmap of bitmaps.values()) bitmap?.close();
+	bitmaps = new Map();
+
+	if (next.kind === 'pcb') {
+		const previous =
+			scene?.kind === 'pcb'
+				? new Map(scene.layers.map(({ name }, layer) => [name, visible[layer]]))
+				: null;
+
+		scene = next;
+		visible = next.layers.map((layer) => previous?.get(layer.name) ?? visibleByDefault(layer));
+		post({
+			type: 'loaded',
+			scene: { kind: 'pcb', layers: boardLayers(next), models: next.meta.models }
+		});
+		with3d((board) => board.setScene(next));
+	} else {
+		scene = next;
+		visible = next.layers.map(() => true);
+		showPage(next, pageByPath(next.meta.pages, shownPath));
+		post({ type: 'loaded', scene: { kind: 'schematic', pages: next.meta.pages, page } });
+	}
+
+	renderer = new SceneRenderer(context, next);
+
+	// Item indexes don't survive a reload, so the selection can't either.
+	select(null, selected !== null);
+}
+
+/** One entry per board layer, top first, which toggles all of that layer's parts. */
+function boardLayers(board: BoardScene) {
 	const listed = new Map<string, ViewerLayer>();
 
-	for (const part of drawOrder(next, false)) {
-		const layer = next.layers[part];
+	for (const part of drawOrder(board, false)) {
+		const layer = board.layers[part];
 
 		if (listed.has(layer.name)) continue;
 		listed.set(layer.name, {
@@ -251,11 +319,17 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 		});
 	}
 
-	post({ type: 'loaded', layers: [...listed.values()].reverse(), models: next.meta.models });
-	with3d((board) => board.setScene(next));
+	return [...listed.values()].reverse();
+}
 
-	// Item indexes don't survive a reload, so the selection can't either.
-	select(null, selected !== null);
+function showPage(schematic: SchematicScene, next: number) {
+	page = Math.min(Math.max(next, 0), schematic.meta.pages.length - 1);
+	pageLayers = pageDraw(schematic, page);
+	requestFrame();
+}
+
+function cameraKey() {
+	return scene?.kind === 'schematic' ? (scene.meta.pages[page]?.path ?? '') : '';
 }
 
 function resize(viewport: ViewportSize) {
@@ -338,38 +412,110 @@ function moveCamera(change: (current: Camera) => Camera) {
 	const current = currentCamera();
 
 	if (!current) return;
-	camera = change(current);
+	cameras.set(cameraKey(), change(current));
 	requestFrame();
 }
 
 /** Fits once the viewport has a size, since a hidden panel reports zero. */
 function currentCamera() {
+	const key = cameraKey();
+	let camera = cameras.get(key);
+
 	if (!camera && scene && hasSize()) {
-		camera = fitCamera(scene.meta.bounds, size, flipped);
+		camera =
+			scene.kind === 'pcb'
+				? fitCamera(scene.meta.bounds, size, flipped)
+				: fitCamera(paperBounds(scene), size, false);
+		cameras.set(key, camera);
 	}
 
-	return camera;
+	return camera ?? null;
+}
+
+function paperBounds(schematic: SchematicScene): Bounds {
+	const [width, height] = schematic.meta.pages[page].paper;
+
+	return [0, 0, width, height];
 }
 
 /** Layer part indexes from bottom to top for one side of the board. */
-function drawOrder(current: Scene, fromBack: boolean) {
+function drawOrder(current: BoardScene, fromBack: boolean) {
 	const ranks = current.layers.map((layer) => drawRank(layer, fromBack));
 
 	return current.layers.map((_, layer) => layer).sort((a, b) => compareRanks(ranks[a], ranks[b]));
 }
 
 function pick(x: number, y: number) {
+	select(itemAt(x, y));
+}
+
+/** Opens the sheet under the pointer. */
+function open(x: number, y: number) {
+	if (scene?.kind !== 'schematic') return;
+
+	const item = itemAt(x, y);
+	const target = item === null ? null : sheetTarget(scene.meta.items, item);
+
+	if (target !== null) post({ type: 'enter', page: target });
+}
+
+function itemAt(x: number, y: number) {
 	const current = currentCamera();
 
-	if (!scene || !current) return;
-	index ??= new PickIndex(scene);
+	if (!scene || !current) return null;
 
-	const order = drawOrder(scene, flipped);
-	const [bx, by] = toBoard(current, size, x, y);
-	const hits = index.hits(bx, by, PICK_TOLERANCE_PX / current.zoom, (layer) => visible[layer]);
+	const [sx, sy] = toBoard(current, size, x, y);
+
+	const hits = pickIndex().hits(
+		sx,
+		sy,
+		PICK_TOLERANCE_PX / current.zoom,
+		(layer) => visible[layer]
+	);
+
+	if (scene.kind === 'pcb') {
+		const order = drawOrder(scene, flipped);
+
+		return bestHit(hits, scene, (layer) => order.indexOf(layer))?.item ?? null;
+	}
+
+	const order = pageLayers?.layers ?? [];
 	const best = bestHit(hits, scene, (layer) => order.indexOf(layer));
 
-	select(best?.item ?? null);
+	return best?.item ?? imageAt(scene, sx, sy);
+}
+
+/** The topmost image of the page under a point, since images have no geometry to pick. */
+function imageAt(schematic: SchematicScene, x: number, y: number) {
+	const images = pageLayers?.images ?? [];
+
+	for (let index = images.length - 1; index >= 0; index--) {
+		const { bbox, item } = schematic.meta.images[images[index]];
+
+		if (x >= bbox[0] && x <= bbox[2] && y >= bbox[1] && y <= bbox[3]) return item;
+	}
+
+	return null;
+}
+
+function pickIndex() {
+	const current = scene!;
+	const key = current.kind === 'pcb' ? 0 : page;
+	let index = indexes.get(key);
+
+	if (!index) {
+		index =
+			current.kind === 'pcb'
+				? new PickIndex(
+						current,
+						current.layers.map((_, layer) => layer),
+						boardPickBounds(current)
+					)
+				: new PickIndex(current, pageLayers?.layers ?? [], paperBounds(current));
+		indexes.set(key, index);
+	}
+
+	return index;
 }
 
 function select(item: number | null, announce = true) {
@@ -382,11 +528,9 @@ function select(item: number | null, announce = true) {
 	if (item !== null) {
 		flags[item] = 1;
 
-		if (items[item].kind === 'footprint') {
-			items.forEach(({ parent }, child) => {
-				if (parent === item) flags[child] = 1;
-			});
-		}
+		items.forEach(({ parent }, child) => {
+			if (parent === item) flags[child] = 1;
+		});
 	}
 
 	renderer?.setFlags(flags);
@@ -394,25 +538,35 @@ function select(item: number | null, announce = true) {
 
 	if (!announce) return;
 
-	const parent = item === null ? null : items[item].parent;
+	if (item === null) return post({ type: 'pick', pick: null });
+
+	const { parent } = items[item];
 
 	post({
 		type: 'pick',
 		pick:
-			item === null
-				? null
-				: { item: describe(item), parent: parent === null ? null : describe(parent) }
+			scene.kind === 'pcb'
+				? {
+						kind: 'pcb',
+						item: describeBoardItem(scene, item),
+						parent: parent === null ? null : describeBoardItem(scene, parent)
+					}
+				: {
+						kind: 'schematic',
+						item: scene.meta.items[item],
+						parent: parent === null ? null : scene.meta.items[parent]
+					}
 	});
 }
 
-function describe(item: number): PickedItem {
+function describeBoardItem(board: BoardScene, item: number): BoardPickedItem {
 	const { kind, layer, net, reference, value, footprint, number, text, position } =
-		scene!.meta.items[item];
+		board.meta.items[item];
 
 	return {
 		kind,
 		layer,
-		net: net ? scene!.meta.nets[net] || null : null,
+		net: net ? board.meta.nets[net] || null : null,
 		reference,
 		value,
 		footprint,
@@ -439,13 +593,31 @@ function drawFrame() {
 		return;
 	}
 
+	const { scale, offset } = clipTransform(current, size);
+	const view = { scale, offset, pxPerMm: current.zoom * size.dpr, selection: selected !== null };
+
+	renderer.draw(
+		scene.kind === 'pcb' ? { ...view, ...boardFrame(scene) } : { ...view, ...schematicFrame(scene) }
+	);
+
+	// Build the pick index after the first frame is on screen, so opening shows the drawing first.
+	const drawn = scene;
+
+	if (!indexes.has(scene.kind === 'pcb' ? 0 : page)) {
+		setTimeout(() => scene === drawn && pickIndex(), 0);
+	}
+}
+
+type LayerFrame = Omit<Frame, 'scale' | 'offset' | 'pxPerMm' | 'selection'>;
+
+function boardFrame(board: BoardScene): LayerFrame {
 	const layers: DrawLayer[] = [];
 	const overlays: DrawLayer[] = [];
 
-	for (const part of drawOrder(scene, flipped)) {
+	for (const part of drawOrder(board, flipped)) {
 		if (!visible[part]) continue;
 
-		const layer = scene.layers[part];
+		const layer = board.layers[part];
 
 		(drawsOverSelection(drawRank(layer, flipped)) ? overlays : layers).push({
 			index: part,
@@ -454,19 +626,62 @@ function drawFrame() {
 		});
 	}
 
-	const { scale, offset } = clipTransform(current, size);
+	return { background: BACKGROUND, selectionColor: SELECTION, layers, overlays, images: null };
+}
 
-	renderer.draw({
-		scale,
-		offset,
-		pxPerMm: current.zoom * size.dpr,
-		layers,
-		overlays,
-		selection: selected !== null
+function schematicFrame(schematic: SchematicScene): LayerFrame {
+	const draw = pageLayers ?? pageDraw(schematic, page);
+	const layers: DrawLayer[] = [];
+	let imagesBefore = 0;
+
+	// Transparent layers stay pickable, as KiCad selects a sheet by clicking inside it.
+	draw.layers.forEach((index, position) => {
+		const color = schematicLayerColor(schematic.layers[index]);
+
+		if (position === draw.imagesBefore) imagesBefore = layers.length;
+
+		if (color[3] > 0) layers.push({ index, color, minWidthPx: 0 });
 	});
 
-	// Build the pick index after the first frame is on screen, so opening shows the board first.
-	if (!index) setTimeout(() => (index ??= scene && new PickIndex(scene)), 0);
+	if (draw.imagesBefore >= draw.layers.length) imagesBefore = layers.length;
+
+	return {
+		background: SCHEMATIC_BACKGROUND,
+		selectionColor: SCHEMATIC_SELECTION,
+		layers,
+		overlays: [],
+		images: { before: imagesBefore, images: pageImages(schematic, draw.images) }
+	};
+}
+
+/** The page's decoded images. Starts decoding the rest, which draw once they're ready. */
+function pageImages(schematic: SchematicScene, indexes: number[]) {
+	const ready: DrawImage[] = [];
+
+	for (const index of indexes) {
+		const bitmap = bitmaps.get(index);
+
+		if (bitmap) ready.push({ key: index, bitmap, bbox: schematic.meta.images[index].bbox });
+		else if (bitmap === undefined) decodeImage(schematic, index);
+	}
+
+	return ready;
+}
+
+function decodeImage(schematic: SchematicScene, index: number) {
+	const { offset, length } = schematic.meta.images[index];
+	const owner = bitmaps;
+	const bytes = new Uint8Array(schematic.buffer, offset, length);
+
+	owner.set(index, null);
+	createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none' }).then(
+		(bitmap) => {
+			if (owner !== bitmaps) return bitmap.close();
+			owner.set(index, bitmap);
+			requestFrame();
+		},
+		() => {}
+	);
 }
 
 function post(message: FromWorker) {

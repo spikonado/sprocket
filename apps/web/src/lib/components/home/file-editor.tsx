@@ -7,7 +7,7 @@ import { basicSetup, EditorView } from 'codemirror';
 import { Activity, useEffect, useId, useRef, useState } from 'react';
 import ChatMarkdown from '$lib/components/chat-markdown';
 import CsvTable from '$lib/components/home/csv-table';
-import KicadViewer from '$lib/components/home/kicad-viewer';
+import KicadViewer, { type KicadViewerApi } from '$lib/components/home/kicad-viewer';
 import ModelViewer from '$lib/components/home/model-viewer';
 import LazyWiringView from '$lib/components/lazy-wiring-view';
 import MediaPlayer from '$lib/components/media-player';
@@ -20,10 +20,7 @@ import { detectMediaKind, type MediaKind } from '$lib/media/formats';
 import { MODEL_FILE } from '$lib/viewer-3d/formats';
 import type { LocalApi, WorkspaceFileContent, WorkspaceFileTarget } from '$lib/types/sprocket';
 
-export type FileEditorApi = Pick<
-	LocalApi,
-	'watchWorkspaceFile' | 'writeWorkspaceFile' | 'readWorkspaceText' | 'kicadModels' | 'kicadScene'
->;
+export type FileEditorApi = Pick<LocalApi, 'writeWorkspaceFile'> & KicadViewerApi;
 
 type Props = {
 	api: FileEditorApi | null;

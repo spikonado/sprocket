@@ -35,9 +35,10 @@ function editorApi(onDisk: WorkspaceFileContent | null) {
 			await new Promise((resolve) => signal.addEventListener('abort', resolve));
 		}),
 		writeWorkspaceFile: vi.fn(),
-		readWorkspaceText: vi.fn(),
 		kicadModels: vi.fn(),
-		kicadScene: vi.fn()
+		kicadScene: vi.fn(),
+		kicadSchematic: vi.fn(),
+		watchKicadSchematic: vi.fn()
 	};
 
 	return {

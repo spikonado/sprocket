@@ -7,6 +7,13 @@ export function kicadBoardPath(path: string) {
 	return path.endsWith('.kicad_pro') ? path.replace(/\.kicad_pro$/, '.kicad_pcb') : null;
 }
 
+/** The root schematic a `.kicad_sch` or `.kicad_pro` path opens, or null for a board. */
+export function kicadSchematicPath(path: string) {
+	if (path.endsWith('.kicad_sch')) return path;
+
+	return path.endsWith('.kicad_pro') ? path.replace(/\.kicad_pro$/, '.kicad_sch') : null;
+}
+
 const SHEET_FILE = /\(property\s+"Sheet ?file"\s+"([^"]+)"/g;
 
 function directoryOf(path: string) {

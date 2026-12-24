@@ -8,5 +8,5 @@ it('decodes the demo board scene with the current viewer', () => {
 	const bytes = gunzipSync(readFileSync(new URL('rp2350-devboard.spks.gzip', import.meta.url)));
 	const scene = decodeScene(new Uint8Array(bytes).buffer);
 
-	expect(scene.meta.models).not.toBeNull();
+	expect(scene.kind === 'pcb' ? scene.meta.models : null).not.toBeNull();
 });

@@ -20,7 +20,8 @@ export type LocalTopic =
 	| { kind: 'browserSession'; params: TranscriptScopeRequest }
 	| { kind: 'packageUpdate' }
 	| { kind: 'workspaceFiles'; params: { workspacePath: string } }
-	| { kind: 'workspaceFile'; params: WorkspaceFileTarget };
+	| { kind: 'workspaceFile'; params: WorkspaceFileTarget }
+	| { kind: 'kicadSchematic'; params: WorkspaceFileTarget };
 
 const subscriptionMessageSchema = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('event'), id: z.number(), data: z.json() }),
