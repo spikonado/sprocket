@@ -81,7 +81,11 @@ describe('numbered transcript parts', () => {
 
 		expect(await asUser.mutation(api.agentRuntime.beginToolJob, jobArgs)).toEqual(job);
 
-		const output = { output: 'x'.repeat(64 * 1024) };
+		const output = {
+			output: 'x'.repeat(64 * 1024),
+			running: false,
+			completeLogPath: '/transcripts/command/output.log'
+		};
 
 		const result = await asUser.mutation(api.executor.complete, {
 			...base,
@@ -222,7 +226,11 @@ describe('numbered transcript parts', () => {
 		await asUser.mutation(api.executor.complete, {
 			...base,
 			jobId: job.jobId,
-			result: { output: 'large' },
+			result: {
+				output: 'large',
+				running: false,
+				completeLogPath: '/transcripts/command/output.log'
+			},
 			resultBlob
 		});
 

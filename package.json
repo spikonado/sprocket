@@ -44,7 +44,7 @@
 		"@types/react": "^19.3.0",
 		"@types/react-dom": "^19.3.0",
 		"clsx": "^2.1.1",
-		"convex": "^1.45.0",
+		"convex": "^1.52.0",
 		"posthog-js": "^1.438.15",
 		"react": "^19.3.0",
 		"react-dom": "^19.3.0",

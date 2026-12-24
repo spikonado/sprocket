@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import migrations from '@convex-dev/migrations/convex.config';
 import exa from '@exalabs/convex-exa/convex.config';
 import workpool from '@convex-dev/workpool/convex.config';
-import posthog from '@posthog/convex/convex.config';
+import posthog from '@posthog/convex/events-only/convex.config';
 
 const app = defineApp({
 	env: {
