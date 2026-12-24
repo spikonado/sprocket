@@ -29,8 +29,8 @@ jobs:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     env:
-      # Overlay analysis saved a ~100 MB database per main push, crowding PR caches out of the
-      # repository's 10 GB limit, to save PRs about a minute in a job no merge waits on.
+      # Overlay analysis saves a ~100 MB database on every main push, which crowds PR caches out
+      # of the repository's 10 GB limit. It only saves PRs about a minute in a job no merge waits on.
       CODEQL_OVERLAY_DATABASE_MODE: none
     strategy:
       fail-fast: false

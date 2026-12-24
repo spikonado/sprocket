@@ -60,7 +60,7 @@ jobs:
               fi
             fi
           done
-          # The Bun updater also pins packageManager, which can drift on its own.
+          # The Bun updater also pins packageManager, which can change when releases.json doesn't.
           if [[ -n "$(git status --porcelain -- package.json)" ]]; then
             paths+=(package.json)
           fi

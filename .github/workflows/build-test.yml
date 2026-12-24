@@ -193,9 +193,9 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         # A native job cancelled because no runner was assigned shouldn't block merging.
         run: |
-          blocking="$(jq -r 'to_entries[] | select(.value.result == "failure" or (.value.result == "cancelled" and .key != "non_linux_tests")) | .key' <<<"$NEEDS")"
+          blocking="$(jq -r '[to_entries[] | select(.value.result == "failure" or (.value.result == "cancelled" and .key != "non_linux_tests")) | .key] | join(" ")' <<<"$NEEDS")"
           if [[ -n "$blocking" ]]; then
-            echo "::error::Failed or cancelled: $(echo $blocking)"
+            echo "::error::Failed or cancelled: $blocking"
             exit 1
           fi
           echo "::warning::A native platform job was cancelled, likely because GitHub had no runner for it."
