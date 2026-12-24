@@ -16,7 +16,9 @@ export function pageTrail(pages: readonly SchematicPage[], page: number) {
 	return trail;
 }
 
-/** The sheets of each page, in scene order. */
+const pageNumberOrder = new Intl.Collator(undefined, { numeric: true }).compare;
+
+/** The sheets of each page, by page number. */
 export function childPages(pages: readonly SchematicPage[]) {
 	const children: number[][] = pages.map(() => []);
 
@@ -24,7 +26,9 @@ export function childPages(pages: readonly SchematicPage[]) {
 		if (parent !== null) children[parent].push(page);
 	});
 
-	return children;
+	return children.map((sheets) =>
+		sheets.sort((a, b) => pageNumberOrder(pages[a].number, pages[b].number))
+	);
 }
 
 /** Keeps the shown sheet across reloads that add, remove or reorder sheets. */

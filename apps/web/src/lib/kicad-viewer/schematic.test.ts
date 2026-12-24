@@ -8,7 +8,7 @@ import {
 	type SchematicMeta,
 	type SchematicPage
 } from './scene';
-import { pageByPath, pageDraw, pageTrail, sheetTarget } from './schematic';
+import { childPages, pageByPath, pageDraw, pageTrail, sheetTarget } from './schematic';
 
 const page = (name: string, path: string, parent: number | null): SchematicPage => ({
 	name,
@@ -108,6 +108,17 @@ describe('schematic navigation', () => {
 	it('walks from the root to a nested sheet', () => {
 		expect(pageTrail(pages, 2)).toEqual([0, 1, 2]);
 		expect(pageTrail(pages, 0)).toEqual([0]);
+	});
+
+	it('lists sheets by page number', () => {
+		const numbered = [
+			pages[0],
+			{ ...pages[1], number: '10' },
+			pages[2],
+			{ ...pages[3], number: '9' }
+		];
+
+		expect(childPages(numbered)).toEqual([[3, 1], [2], [], []]);
 	});
 
 	it('keeps the shown sheet by instance path across reloads, else shows the root', () => {
