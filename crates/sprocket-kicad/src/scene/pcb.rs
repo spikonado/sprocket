@@ -42,6 +42,9 @@ pub struct ItemInfo {
     pub value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub footprint: Option<String>,
+    /// A footprint's symbol: sheet UUIDs from the root schematic, then the symbol's UUID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

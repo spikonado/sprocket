@@ -23,11 +23,21 @@ pub struct SchematicScene {
     /// Every path the scene read or tried to read, sorted, with its version or `None` when it
     /// couldn't be read. A missing sheet that appears later changes the version too.
     sources: Vec<(String, Option<String>)>,
+    pub root: String,
     pub version: String,
     pub bytes: Arc<[u8]>,
+    pub connectivity: sprocket_kicad::Connectivity,
 }
 
 impl SchematicScene {
+    /// The workspace-relative sheets the scene was drawn from.
+    pub fn sheets(&self) -> impl Iterator<Item = &str> {
+        self.sources
+            .iter()
+            .filter(|(_, version)| version.is_some())
+            .map(|(path, _)| path.as_str())
+    }
+
     fn is_current(&self, workspace: &Path) -> bool {
         self.sources
             .iter()
@@ -43,7 +53,7 @@ fn source_version(workspace: &Path, path: &str) -> Option<String> {
 
 fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicScene> {
     let mut sources = Vec::new();
-    let bytes = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
+    let (bytes, connectivity) = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
         let file = read_workspace_bytes(workspace, path);
         // A file too large to read still has the version `is_current` checks. Any other failure
         // records `None`, so a sheet that appears right after the failed read invalidates the scene.
@@ -66,8 +76,10 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     Ok(SchematicScene {
         workspace: workspace.to_owned(),
         sources,
+        root: root.to_owned(),
         version: hex::encode(hasher.finalize()),
         bytes: bytes.into(),
+        connectivity,
     })
 }
 

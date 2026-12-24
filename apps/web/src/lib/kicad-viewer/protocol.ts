@@ -1,5 +1,10 @@
 import type { Size } from '$lib/kicad-viewer/camera';
-import type { BoardItem, SchematicItem, SchematicPage } from '$lib/kicad-viewer/scene';
+import type {
+	BoardItem,
+	SchematicItem,
+	SchematicNets,
+	SchematicPage
+} from '$lib/kicad-viewer/scene';
 import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 export type ViewportSize = Size & { dpr: number };
@@ -29,6 +34,21 @@ export type WheelInput = {
 	pinch: boolean;
 };
 
+/**
+ * Selects what the other view of a project selected: the symbol or footprint with `path`, else
+ * the one named `reference`, else highlights `net`. All `null` clears the selection.
+ */
+export type Probe = {
+	path: string | null;
+	reference: string | null;
+	net: string | null;
+	frame: boolean;
+};
+
+export type SearchTarget = { item: number } | { net: string };
+
+export type SearchResult = { label: string; detail: string; target: SearchTarget };
+
 export type ToWorker =
 	| ({ type: 'init'; view: View; canvas: OffscreenCanvas } & ViewportSize)
 	| { type: 'chunk'; stream: Stream; load: number; bytes: Uint8Array<ArrayBuffer> }
@@ -44,6 +64,11 @@ export type ToWorker =
 	| { type: 'setProjection'; projection: Projection }
 	| { type: 'setView'; preset: ViewPreset }
 	| { type: 'clearSelection' }
+	| { type: 'find'; target: SearchTarget }
+	| { type: 'probe'; probe: Probe }
+	| { type: 'nets'; nets: SchematicNets }
+	| { type: 'search'; id: number; query: string }
+	| { type: 'measure'; active: boolean }
 	| { type: 'page'; path: string }
 	| { type: 'open'; x: number; y: number };
 
@@ -60,6 +85,18 @@ export type PickResult =
 	| { kind: 'pcb'; item: BoardPickedItem; parent: BoardPickedItem | null }
 	| { kind: 'schematic'; item: SchematicItem; parent: SchematicItem | null };
 
+/** `probe` marks a selection another view asked for, which shouldn't probe back. */
+export type Selection = { pick: PickResult | null; net: string | null; probe: boolean };
+
+/** Ends in canvas pixels and lengths in mm. */
+export type Measurement = {
+	a: [number, number];
+	b: [number, number];
+	dx: number;
+	dy: number;
+	distance: number;
+};
+
 /** `page` is the page the worker shows, which a reload keeps by instance path. */
 export type LoadedScene =
 	| { kind: 'pcb'; layers: ViewerLayer[]; models: string | null }
@@ -67,8 +104,11 @@ export type LoadedScene =
 
 export type FromWorker =
 	| { type: 'loaded'; scene: LoadedScene }
-	| { type: 'pick'; pick: PickResult | null }
-	| { type: 'enter'; page: number }
+	| { type: 'selection'; selection: Selection }
+	| { type: 'searchResults'; id: number; results: SearchResult[] }
+	| { type: 'measurement'; measurement: Measurement | null }
+	/** The page the worker shows, after it opened one itself or answered a page request. */
+	| { type: 'page'; page: number }
 	| { type: 'camera'; quaternion: CameraQuaternion }
 	| { type: 'error'; view: View; message: string }
 	| { type: 'models'; error: string | null };

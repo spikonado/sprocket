@@ -1,9 +1,16 @@
-import { ChevronRight, ListTree, Maximize, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, ListTree, Maximize, Ruler, TriangleAlert } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { PropertiesPanel, PropertyRow } from '$lib/components/home/viewer-properties';
 import ViewerStatusNotice, { type ViewerStatus } from '$lib/components/home/viewer-status';
+import {
+	MeasureOverlay,
+	NetPanel,
+	PanelAction,
+	ViewerSearch
+} from '$lib/components/home/viewer-tools';
 import { SceneViewerClient } from '$lib/kicad-viewer/client';
-import type { PickResult } from '$lib/kicad-viewer/protocol';
+import { probeFor } from '$lib/kicad-viewer/find';
+import type { Measurement, PickResult, Probe, Selection } from '$lib/kicad-viewer/protocol';
 import type { SchematicItem, SchematicPage } from '$lib/kicad-viewer/scene';
 import { SceneLoader } from '$lib/kicad-viewer/scene-loader';
 import { childPages, pageTrail } from '$lib/kicad-viewer/schematic';
@@ -13,7 +20,10 @@ import { VIEWER_PANEL, ViewerToolbar, ViewerToolButton } from '$lib/viewer-3d/to
 
 type SchematicPick = Extract<PickResult, { kind: 'schematic' }>;
 
-/** One page at a time. The worker keeps each page's camera and the shown page across reloads. */
+/**
+ * One page at a time. The worker keeps each page's camera and the shown page across reloads. Nets
+ * load after the drawing, since KiCad's netlist takes seconds on large schematics.
+ */
 export default function SchematicViewer({
 	api,
 	workspacePath,
@@ -21,9 +31,12 @@ export default function SchematicViewer({
 	snapshot,
 	missing,
 	shown,
-	belowToggle
+	belowToggle,
+	probe,
+	onProbe,
+	onShowInPcb
 }: {
-	api: Pick<LocalApi, 'kicadSchematic'>;
+	api: Pick<LocalApi, 'kicadSchematic' | 'kicadSchematicNets'>;
 	workspacePath: string;
 	path: string;
 	snapshot: { version: string } | null;
@@ -32,6 +45,10 @@ export default function SchematicViewer({
 	shown: boolean;
 	/** Leaves room for the view toggle in the top left corner. */
 	belowToggle: boolean;
+	/** What the project's board selected. */
+	probe: Probe | null;
+	onProbe?: (probe: Probe) => void;
+	onShowInPcb?: (probe: Probe) => void;
 }) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const viewer = useRef<SceneViewerClient | null>(null);
@@ -39,13 +56,24 @@ export default function SchematicViewer({
 	const [status, setStatus] = useState<ViewerStatus>({ kind: 'loading' });
 	const [pages, setPages] = useState<SchematicPage[] | null>(null);
 	const [page, setPage] = useState(0);
-	const [pick, setPick] = useState<SchematicPick | null>(null);
+	const [selection, setSelection] = useState<Selection | null>(null);
 	const [sheetsOpen, setSheetsOpen] = useState(false);
+	const [netsError, setNetsError] = useState<string | null>(null);
+	const [measuring, setMeasuring] = useState(false);
+	const [measurement, setMeasurement] = useState<Measurement | null>(null);
+
+	const selected = useEffectEvent((next: Selection) => {
+		setSelection(next);
+
+		if (!next.probe) onProbe?.(probeFor(next, false));
+	});
 
 	useEffect(() => {
 		const container = containerRef.current;
 
 		if (!container) return;
+
+		let nets: AbortController | null = null;
 
 		const client = new SceneViewerClient(container, {
 			onLoaded: (scene) => {
@@ -54,20 +82,40 @@ export default function SchematicViewer({
 				setPage(scene.page);
 				setStatus({ kind: 'ready' });
 			},
-			onPick: (next) => setPick(next?.kind === 'schematic' ? next : null),
-			onEnter: setPage,
+			onSelection: selected,
+			onPage: setPage,
+			onMeasurement: setMeasurement,
 			onError: (_, message) => setStatus({ kind: 'error', message })
 		});
+
+		const loadNets = async (version: string) => {
+			nets?.abort();
+			nets = new AbortController();
+			const { signal } = nets;
+
+			try {
+				const loaded = await api.kicadSchematicNets({ workspacePath, path }, signal);
+
+				if (signal.aborted || loaded.version !== version) return;
+				client.setNets(loaded.nets);
+				setNetsError(null);
+			} catch (error) {
+				if (signal.aborted) return;
+				setNetsError(error instanceof Error ? error.message : 'Could not load the nets.');
+			}
+		};
 
 		viewer.current = client;
 		loader.current = new SceneLoader(
 			client,
 			(signal) => api.kicadSchematic({ workspacePath, path }, signal),
 			setStatus,
-			'Could not open the schematic.'
+			'Could not open the schematic.',
+			(version) => void loadNets(version)
 		);
 
 		return () => {
+			nets?.abort();
 			loader.current?.dispose();
 			loader.current = null;
 			client.dispose();
@@ -81,7 +129,16 @@ export default function SchematicViewer({
 		viewer.current?.show(shown ? '2d' : null);
 	}, [api, workspacePath, path, shown]);
 
-	useEscapeLayer(() => viewer.current?.clearSelection(), shown && pick !== null);
+	useEffect(() => {
+		if (probe) viewer.current?.probe(probe);
+	}, [api, workspacePath, path, probe]);
+
+	const hasSelection = selection !== null && (selection.pick !== null || selection.net !== null);
+
+	useEscapeLayer(
+		() => (measuring ? toggleMeasuring() : viewer.current?.clearSelection()),
+		shown && (measuring || hasSelection)
+	);
 
 	function open(next: number) {
 		if (!pages?.[next]) return;
@@ -89,12 +146,20 @@ export default function SchematicViewer({
 		viewer.current?.showPage(pages[next].path);
 	}
 
+	function toggleMeasuring() {
+		viewer.current?.setMeasuring(!measuring);
+		setMeasuring(!measuring);
+	}
+
 	const current = pages?.[page];
+	const pick = selection?.pick?.kind === 'schematic' ? selection.pick : null;
+	const net = selection?.net ?? null;
+	const showInPcb = onShowInPcb && selection && (() => onShowInPcb(probeFor(selection, true)));
 
 	return (
 		<div
 			ref={containerRef}
-			className="bg-background absolute inset-0 z-10 overflow-hidden"
+			className={`bg-background absolute inset-0 z-10 overflow-hidden ${measuring ? 'cursor-crosshair' : ''}`}
 			hidden={!shown}
 			role="region"
 			aria-label={`Schematic viewer for ${path}`}
@@ -115,7 +180,11 @@ export default function SchematicViewer({
 							<ViewerToolButton label="Fit page" onClick={() => viewer.current?.fit('2d')}>
 								<Maximize className="size-3.5" aria-hidden="true" />
 							</ViewerToolButton>
+							<ViewerToolButton label="Measure" pressed={measuring} onClick={toggleMeasuring}>
+								<Ruler className="size-3.5" aria-hidden="true" />
+							</ViewerToolButton>
 						</ViewerToolbar>
+						<ViewerSearch viewer={viewer} placeholder="Find symbols and nets" />
 						{sheetsOpen && pages.length > 1 && (
 							<SheetTree pages={pages} page={page} onOpen={open} />
 						)}
@@ -127,12 +196,34 @@ export default function SchematicViewer({
 						{pick && (
 							<Properties
 								pick={pick}
+								net={net}
 								pages={pages}
 								onOpen={open}
+								onShowInPcb={showInPcb}
+								onClose={() => viewer.current?.clearSelection()}
+							/>
+						)}
+						{!pick && net && (
+							<NetPanel
+								net={net}
+								className="relative"
+								crossProbe={showInPcb && { label: 'Show in PCB', onClick: showInPcb }}
 								onClose={() => viewer.current?.clearSelection()}
 							/>
 						)}
 					</div>
+					<MeasureOverlay measurement={measurement} />
+					{netsError && (
+						<p
+							role="status"
+							className={`${VIEWER_PANEL} text-muted-foreground absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 px-2 py-1`}
+						>
+							<TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+							<span className="truncate" title={netsError}>
+								Nets unavailable: {netsError}
+							</span>
+						</p>
+					)}
 				</>
 			)}
 			<ViewerStatusNotice
@@ -235,13 +326,17 @@ const SHOWN_FIELDS = new Set(['Reference', 'Value', 'Footprint']);
 
 function Properties({
 	pick,
+	net,
 	pages,
 	onOpen,
+	onShowInPcb,
 	onClose
 }: {
 	pick: SchematicPick;
+	net: string | null;
 	pages: SchematicPage[];
 	onOpen: (page: number) => void;
+	onShowInPcb: (() => void) | null | undefined;
 	onClose: () => void;
 }) {
 	const { item, parent } = pick;
@@ -277,14 +372,10 @@ function Properties({
 				</>
 			)}
 			{title === null && 'text' in item && <PropertyRow label="Text" value={item.text} />}
-			{target !== null && (
-				<button
-					type="button"
-					onClick={() => onOpen(target)}
-					className="hover:bg-hover-fill focus-visible:ring-ring col-span-2 mt-1 rounded border border-current/15 px-2 py-0.5 focus-visible:ring-2 focus-visible:outline-none"
-				>
-					Open sheet
-				</button>
+			<PropertyRow label="Net" value={net} />
+			{target !== null && <PanelAction label="Open sheet" onClick={() => onOpen(target)} />}
+			{onShowInPcb && (item.kind === 'symbol' || net) && (
+				<PanelAction label="Show in PCB" onClick={onShowInPcb} />
 			)}
 		</PropertiesPanel>
 	);

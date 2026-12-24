@@ -1,9 +1,23 @@
-import { Box, FlipHorizontal2, Layers, Maximize, Scan } from 'lucide-react';
+import { Box, FlipHorizontal2, Layers, Maximize, Ruler, Scan } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { PropertiesPanel, PropertyRow } from '$lib/components/home/viewer-properties';
 import ViewerStatusNotice, { type ViewerStatus } from '$lib/components/home/viewer-status';
+import {
+	MeasureOverlay,
+	NetPanel,
+	PanelAction,
+	ViewerSearch
+} from '$lib/components/home/viewer-tools';
 import { SceneViewerClient } from '$lib/kicad-viewer/client';
-import type { PickResult, View, ViewerLayer } from '$lib/kicad-viewer/protocol';
+import { probeFor } from '$lib/kicad-viewer/find';
+import type {
+	Measurement,
+	PickResult,
+	Probe,
+	Selection,
+	View,
+	ViewerLayer
+} from '$lib/kicad-viewer/protocol';
 import { SceneLoader } from '$lib/kicad-viewer/scene-loader';
 import type { ItemKind } from '$lib/kicad-viewer/scene';
 import type { LocalApi } from '$lib/types/sprocket';
@@ -22,13 +36,20 @@ export default function PcbViewer({
 	workspacePath,
 	path,
 	snapshot,
-	view
+	view,
+	probe,
+	onProbe,
+	onShowInSchematic
 }: {
 	api: Pick<LocalApi, 'kicadScene' | 'kicadModels'>;
 	workspacePath: string;
 	path: string;
 	snapshot: { version: string } | null;
 	view: View | null;
+	/** What the project's schematic selected. */
+	probe: Probe | null;
+	onProbe?: (probe: Probe) => void;
+	onShowInSchematic?: (probe: Probe) => void;
 }) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const viewer = useRef<SceneViewerClient | null>(null);
@@ -38,7 +59,7 @@ export default function PcbViewer({
 	const [error3d, setError3d] = useState<string | null>(null);
 	const [layers, setLayers] = useState<ViewerLayer[] | null>(null);
 	const [modelsKey, setModelsKey] = useState<string | null | undefined>(undefined);
-	const [pick, setPick] = useState<BoardPick | null>(null);
+	const [selection, setSelection] = useState<Selection | null>(null);
 	const [flipped, setFlipped] = useState<Record<View, boolean>>({ '2d': false, '3d': false });
 	const [layersOpen, setLayersOpen] = useState(false);
 	const [componentsVisible, setComponentsVisible] = useState(true);
@@ -46,9 +67,17 @@ export default function PcbViewer({
 	const [quaternion, setQuaternion] = useState<CameraQuaternion>(DEFAULT_QUATERNION);
 	const [opened3d, setOpened3d] = useState(false);
 	const [modelsAttempt, setModelsAttempt] = useState(0);
+	const [measuring, setMeasuring] = useState(false);
+	const [measurement, setMeasurement] = useState<Measurement | null>(null);
 
 	const retryModels = useEffectEvent(() => {
 		if (view === '3d' && status3d.kind === 'error') setModelsAttempt((attempt) => attempt + 1);
+	});
+
+	const selected = useEffectEvent((next: Selection) => {
+		setSelection(next);
+
+		if (!next.probe) onProbe?.(probeFor(next, false));
 	});
 
 	useEffect(() => {
@@ -63,7 +92,8 @@ export default function PcbViewer({
 				setModelsKey(scene.models);
 				setStatus({ kind: 'ready' });
 			},
-			onPick: (next) => setPick(next?.kind === 'pcb' ? next : null),
+			onSelection: selected,
+			onMeasurement: setMeasurement,
 			onCamera: setQuaternion,
 			onError: (failed, message) =>
 				failed === '3d' ? setError3d(message) : setStatus({ kind: 'error', message }),
@@ -130,7 +160,25 @@ export default function PcbViewer({
 		return () => controller.abort();
 	}, [api, workspacePath, path, opened3d, modelsKey, modelsAttempt]);
 
-	useEscapeLayer(() => viewer.current?.clearSelection(), view === '2d' && pick !== null);
+	useEffect(() => {
+		if (probe) viewer.current?.probe(probe);
+	}, [api, workspacePath, path, probe]);
+
+	const pick = selection?.pick?.kind === 'pcb' ? selection.pick : null;
+	const net = selection?.net ?? null;
+
+	const showInSchematic =
+		onShowInSchematic && selection && (() => onShowInSchematic(probeFor(selection, true)));
+
+	useEscapeLayer(
+		() => (measuring ? toggleMeasuring() : viewer.current?.clearSelection()),
+		view === '2d' && (measuring || pick !== null || net !== null)
+	);
+
+	function toggleMeasuring() {
+		viewer.current?.setMeasuring(!measuring);
+		setMeasuring(!measuring);
+	}
 
 	function toggleLayer(name: string, visible: boolean) {
 		viewer.current?.setLayerVisible(name, visible);
@@ -166,14 +214,14 @@ export default function PcbViewer({
 	return (
 		<div
 			ref={containerRef}
-			className="bg-background absolute inset-0 z-10 overflow-hidden"
+			className={`bg-background absolute inset-0 z-10 overflow-hidden ${measuring && view === '2d' ? 'cursor-crosshair' : ''}`}
 			hidden={!view}
 			role="region"
 			aria-label={`Board viewer for ${path}`}
 		>
 			{layers && view && (
 				<>
-					<div className="absolute top-3 right-3 z-10 flex max-h-[calc(100%-1.5rem)] w-44 flex-col items-end gap-2">
+					<div className="absolute top-3 right-3 z-10 flex max-h-[calc(100%-1.5rem)] w-56 flex-col items-end gap-2">
 						<ViewerToolbar label="Board tools">
 							{view === '2d' ? (
 								<ViewerToolButton
@@ -221,7 +269,15 @@ export default function PcbViewer({
 							>
 								<FlipHorizontal2 className="size-3.5" aria-hidden="true" />
 							</ViewerToolButton>
+							{view === '2d' && (
+								<ViewerToolButton label="Measure" pressed={measuring} onClick={toggleMeasuring}>
+									<Ruler className="size-3.5" aria-hidden="true" />
+								</ViewerToolButton>
+							)}
 						</ViewerToolbar>
+						{view === '2d' && (
+							<ViewerSearch viewer={viewer} placeholder="Find footprints and nets" />
+						)}
 						{view === '2d' && layersOpen && (
 							<ul
 								aria-label="Layers"
@@ -253,8 +309,23 @@ export default function PcbViewer({
 						)}
 					</div>
 					{view === '2d' && pick && (
-						<Properties pick={pick} onClose={() => viewer.current?.clearSelection()} />
+						<Properties
+							pick={pick}
+							onShowInSchematic={showInSchematic}
+							onClose={() => viewer.current?.clearSelection()}
+						/>
 					)}
+					{view === '2d' && !pick && net && (
+						<NetPanel
+							net={net}
+							className="absolute top-12 left-3"
+							crossProbe={
+								showInSchematic && { label: 'Show in schematic', onClick: showInSchematic }
+							}
+							onClose={() => viewer.current?.clearSelection()}
+						/>
+					)}
+					{view === '2d' && <MeasureOverlay measurement={measurement} />}
 					{view === '3d' && (
 						<div className="absolute right-3 bottom-3 z-10">
 							<OrientationGizmo
@@ -274,7 +345,15 @@ export default function PcbViewer({
 	);
 }
 
-function Properties({ pick, onClose }: { pick: BoardPick; onClose: () => void }) {
+function Properties({
+	pick,
+	onShowInSchematic,
+	onClose
+}: {
+	pick: BoardPick;
+	onShowInSchematic: (() => void) | null | undefined;
+	onClose: () => void;
+}) {
 	const { item, parent } = pick;
 	const title = item.reference ?? (item.number ? `${kindLabel(item.kind)} ${item.number}` : null);
 
@@ -302,6 +381,9 @@ function Properties({ pick, onClose }: { pick: BoardPick; onClose: () => void })
 			<PropertyRow label="Net" value={item.net} />
 			<PropertyRow label="Layer" value={item.layer} />
 			<PropertyRow label="Position" value={position} />
+			{onShowInSchematic && (item.kind === 'footprint' || item.net) && (
+				<PanelAction label="Show in schematic" onClick={onShowInSchematic} />
+			)}
 		</PropertiesPanel>
 	);
 }

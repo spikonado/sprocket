@@ -139,6 +139,9 @@ impl Painter<'_, '_, '_> {
         let stroke = self.stroke(item, default);
         let pen = self.pen(id, kind, item.child("stroke").and_then(color));
         stroke.chain(self.scene, pen, &pts);
+        if kind == SchematicLayer::Wire {
+            self.connectivity.wire(self.page, id, &pts);
+        }
     }
 
     pub(super) fn bus_entry(&mut self, item: Expr) {
@@ -152,6 +155,8 @@ impl Painter<'_, '_, '_> {
             item.child("stroke").and_then(color),
         );
         stroke.line(self.scene, pen, start, start + size);
+        self.connect(id, start, None, None);
+        self.connect(id, start + size, None, None);
     }
 
     pub(super) fn junction(&mut self, item: Expr) {
@@ -163,12 +168,14 @@ impl Painter<'_, '_, '_> {
         let id = self.add(None, SchematicItem::Junction);
         let pen = self.pen(id, SchematicLayer::Junction, color(item));
         self.scene.circle(pen, center, diameter / 2.0, 0.0);
+        self.connect(id, center, None, None);
     }
 
     pub(super) fn no_connect(&mut self, item: Expr) {
         const HALF: f64 = 24.0 * MIL;
         let (center, _) = at(item);
         let id = self.add(None, SchematicItem::NoConnect);
+        self.connect(id, center, None, None);
         let pen = self.pen(id, SchematicLayer::NoConnect, None);
         let width = self.settings.line_width;
         for (dx, dy) in [(1.0, 1.0), (1.0, -1.0)] {
@@ -460,7 +467,7 @@ impl Painter<'_, '_, '_> {
             self.field(property, id, kind, None, None);
         }
         for pin in item.children_named("pin") {
-            self.sheet_pin(pin, id);
+            self.sheet_pin(pin, id, target);
         }
     }
 }

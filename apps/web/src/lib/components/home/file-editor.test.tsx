@@ -38,6 +38,7 @@ function editorApi(onDisk: WorkspaceFileContent | null) {
 		kicadModels: vi.fn(),
 		kicadScene: vi.fn(),
 		kicadSchematic: vi.fn(),
+		kicadSchematicNets: vi.fn(),
 		watchKicadSchematic: vi.fn()
 	};
 

@@ -310,6 +310,7 @@ impl Board {
                 reference: fields.get("REFERENCE").cloned(),
                 value: fields.get("VALUE").cloned(),
                 footprint: Some(link.to_string()),
+                path: footprint.value("path").map(Into::into),
                 position: Some([origin.x, origin.y, frame.degrees()]),
                 ..ItemInfo::default()
             },

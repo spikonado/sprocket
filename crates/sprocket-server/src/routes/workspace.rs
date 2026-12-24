@@ -163,6 +163,10 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/workspace/file/kicad-models", post(kicad_models))
         .route("/workspace/file/kicad-scene", post(kicad_scene))
         .route("/workspace/file/kicad-schematic", post(kicad_schematic))
+        .route(
+            "/workspace/file/kicad-schematic-nets",
+            post(kicad_schematic_nets),
+        )
         .route("/workspace/image", get(image::local_image))
         .route("/workspace/media", get(media::local_media))
         .route("/workspace/model", get(model::local_model))
@@ -389,6 +393,25 @@ async fn kicad_schematic(
             ),
         ],
         Bytes::from_owner(Arc::clone(&scene.bytes)),
+    ))
+}
+
+async fn kicad_schematic_nets(
+    MachineSession: MachineSession,
+    State(state): State<AppState>,
+    Json(payload): Json<WorkspaceEntryRequest>,
+) -> Result<([(header::HeaderName, &'static str); 1], Bytes), ApiError> {
+    let workspace = workspace_root(payload.workspace_path.clone()).await?;
+    let scene = schematic_scene(&state, payload).await?;
+    let nets = state
+        .host
+        .kicad
+        .schematic_nets(&workspace, scene)
+        .await
+        .map_err(ApiError::bad_request)?;
+    Ok((
+        [(header::CONTENT_TYPE, "application/json")],
+        Bytes::from_owner(nets),
     ))
 }
 

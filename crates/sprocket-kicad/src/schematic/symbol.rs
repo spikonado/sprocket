@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::items::ShapeLayers;
 use super::pin::PinText;
 use super::worksheet::increment;
-use super::{Effects, Frame, MIL, Orientation, Painter, at};
+use super::{Effects, Frame, MIL, Orientation, Painter, Scope, at};
 use crate::geometry::{Bounds, Point, point};
 use crate::scene::{Pen, SchematicItem, SchematicLayer, Symbol};
 use crate::sexpr::Expr;
@@ -67,6 +67,8 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let value = self.expand(&property("Value"), Some(&lookup)).into_owned();
         lookup.insert("VALUE".to_owned(), value.clone());
         let dnp = item.flag("dnp");
+        let page_path = &self.hierarchy.pages[self.page as usize].path;
+        let path = format!("{}/{uuid}", page_path.trim_end_matches('/'));
         let id = self.add(
             None,
             SchematicItem::Symbol(Symbol {
@@ -75,7 +77,7 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                 footprint: property("Footprint"),
                 lib_id,
                 unit: suffix,
-                uuid,
+                path,
                 dnp,
                 fields: properties.clone(),
             }),
@@ -114,6 +116,13 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let body = self.scene.bounds(id);
         let mut with_pins = body;
         if let Some(lib) = lib {
+            // A power symbol's pin, usually hidden, joins the global net named by its value.
+            let power =
+                lib.child("power")
+                    .map(|power| match power.arg(0).and_then(|scope| scope.atom()) {
+                        Some("local") => Scope::Page(self.page),
+                        _ => Scope::Global,
+                    });
             let names = lib.child("pin_names");
             let text = PinText {
                 names_inside: names
@@ -125,9 +134,21 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     .is_some_and(|numbers| numbers.flag("hide")),
             };
             for pin in pins {
-                if let Some((pin_id, tip)) = self.pin(pin, id, &frame, text) {
-                    self.scene.merge_bounds(id, pin_id);
-                    with_pins.include(tip, 0.0);
+                let number = pin
+                    .child("number")
+                    .and_then(|number| number.text_arg(0))
+                    .unwrap_or_default();
+                let name = power.clone().map(|scope| (scope, value.as_str()));
+                match self.pin(pin, id, &frame, text) {
+                    Some((pin_id, tip)) => {
+                        self.scene.merge_bounds(id, pin_id);
+                        with_pins.include(tip, 0.0);
+                        self.connect(pin_id, tip, Some((&reference, &number)), name);
+                    }
+                    None if name.is_some() => {
+                        self.connect(id, frame.place(at(pin).0), None, name);
+                    }
+                    None => {}
                 }
             }
         }

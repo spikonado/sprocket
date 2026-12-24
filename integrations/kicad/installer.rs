@@ -21,6 +21,7 @@ use tokio::process::Command;
 
 use crate::integration::Software;
 use crate::kicad_cache::KiCadCache;
+use crate::kicad_scenes::SchematicScene;
 use crate::python_install::PythonTools;
 use crate::tool_install::{
     Activity, Asset, INSTALL_LOCK, Lifecycle, SoftwareState, acquire_lock, download_atomic,
@@ -82,6 +83,9 @@ pub struct KiCadIntegration {
     /// hundreds of MB, so boards export one at a time.
     board_exports: tokio::sync::Semaphore,
     models: KiCadCache,
+    netlists: tokio::sync::Semaphore,
+    /// Each schematic's `SchematicNets` JSON, keyed by the scene version it names.
+    nets: KiCadCache,
 }
 
 impl KiCadIntegration {
@@ -94,6 +98,8 @@ impl KiCadIntegration {
             lifecycle: Lifecycle::default(),
             board_exports: tokio::sync::Semaphore::new(1),
             models: KiCadCache::default(),
+            netlists: tokio::sync::Semaphore::new(1),
+            nets: KiCadCache::default(),
         })
     }
 
@@ -183,6 +189,83 @@ impl KiCadIntegration {
         self.root.join(LAUNCHER_DIR)
     }
 
+    fn cli(&self, purpose: &str) -> anyhow::Result<PathBuf> {
+        let cli = self.bin_dir().join(format!(
+            "kicad-cli{}",
+            if cfg!(windows) { ".cmd" } else { "" }
+        ));
+        ensure!(
+            cli.is_file(),
+            "Install the KiCad integration in Settings to {purpose}."
+        );
+        Ok(cli)
+    }
+
+    /// Names the scene's nets from KiCad's netlist, which takes seconds on large schematics, as
+    /// JSON with the scene version they name.
+    pub async fn schematic_nets(
+        &self,
+        workspace: &Path,
+        scene: Arc<SchematicScene>,
+    ) -> anyhow::Result<Arc<[u8]>> {
+        let key = workspace.join(&scene.root);
+        if let Some(nets) = self.nets.get(&key, &scene.version) {
+            return Ok(nets);
+        }
+        let _permit = self.netlists.acquire().await?;
+        if let Some(nets) = self.nets.get(&key, &scene.version) {
+            return Ok(nets);
+        }
+        let cli = self.cli("highlight nets")?;
+        // kicad-cli saves the project's local settings next to the schematic it loads, so it
+        // loads a copy and leaves the workspace untouched.
+        let temporary = tempfile::tempdir()?;
+        let project = Path::new(&scene.root).with_extension("kicad_pro");
+        for path in scene.sheets().map(Path::new).chain([project.as_path()]) {
+            let copy = temporary.path().join("project").join(path);
+            if let Some(parent) = copy.parent() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+            match tokio::fs::copy(workspace.join(path), &copy).await {
+                Ok(_) => {}
+                Err(error) if path == project && error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error).with_context(|| format!("copying {}", path.display()));
+                }
+            }
+        }
+        let output = temporary.path().join("netlist.net");
+        run_checked(
+            "KiCad's netlist export",
+            Command::new(cli)
+                .args([
+                    "sch",
+                    "export",
+                    "netlist",
+                    "--format",
+                    "kicadsexpr",
+                    "--output",
+                ])
+                .arg(&output)
+                .arg(temporary.path().join("project").join(&scene.root)),
+        )
+        .await?;
+        let netlist = tokio::fs::read_to_string(output).await?;
+        let version = scene.version.clone();
+        let nets: Arc<[u8]> = tokio::task::spawn_blocking(move || {
+            let nets = scene.connectivity.nets(&netlist)?;
+            anyhow::Ok(serde_json::to_vec(&serde_json::json!({
+                "version": scene.version,
+                "nets": nets.nets,
+                "items": nets.items,
+            }))?)
+        })
+        .await??
+        .into();
+        self.nets.insert(key, version, Arc::clone(&nets));
+        Ok(nets)
+    }
+
     pub async fn export_models(
         &self,
         board: sprocket_workspace::WorkspaceBytes,
@@ -209,14 +292,7 @@ impl KiCadIntegration {
         if let Some(bytes) = self.models.get(&path, &reduced.key) {
             return Ok(bytes);
         }
-        let cli = self.bin_dir().join(format!(
-            "kicad-cli{}",
-            if cfg!(windows) { ".cmd" } else { "" }
-        ));
-        ensure!(
-            cli.is_file(),
-            "Install the KiCad integration in Settings to show component models."
-        );
+        let cli = self.cli("show component models")?;
         let temporary = tempfile::tempdir()?;
         let filename = path.file_name().context("the board has no file name")?;
         let input = temporary.path().join(filename);

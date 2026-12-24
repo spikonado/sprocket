@@ -82,6 +82,8 @@ const boardItem = z.object({
 	text: z.string().optional(),
 	/** `[x, y, angle]` in mm and degrees. */
 	position: z.tuple([z.number(), z.number(), z.number()]).optional(),
+	/** A footprint's symbol as sheet UUIDs from the root and then the symbol's UUID. */
+	path: z.string().optional(),
 	bbox: bounds
 });
 
@@ -161,7 +163,8 @@ const schematicItem = z.discriminatedUnion('kind', [
 		footprint: z.string(),
 		libId: z.string(),
 		unit: z.string().nullable(),
-		uuid: z.string(),
+		/** Sheet UUIDs from the root and then the symbol's, as its footprint's `path` holds them. */
+		path: z.string(),
 		dnp: z.boolean(),
 		fields: z.array(z.tuple([z.string(), z.string()]))
 	}),
@@ -246,6 +249,14 @@ export type SchematicItem = z.infer<typeof schematicItem>;
 export type SchematicImage = z.infer<typeof schematicImage>;
 
 export type SchematicMeta = z.infer<typeof schematicMeta>;
+
+/** From the host's netlist: each item's index into `nets`, where 0 is no net. */
+export const schematicNets = z.object({
+	nets: z.array(z.string()).min(1),
+	items: z.array(index)
+});
+
+export type SchematicNets = z.infer<typeof schematicNets>;
 
 export const SEGMENT_BYTES = 24;
 export const CIRCLE_BYTES = 20;

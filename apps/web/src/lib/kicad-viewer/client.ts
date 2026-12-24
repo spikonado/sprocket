@@ -1,22 +1,28 @@
 import type {
 	FromWorker,
 	LoadedScene,
-	PickResult,
+	Measurement,
 	PointerPhase,
+	Probe,
+	SearchResult,
+	SearchTarget,
+	Selection,
 	Stream,
 	ToWorker,
 	View
 } from '$lib/kicad-viewer/protocol';
+import type { SchematicNets } from '$lib/kicad-viewer/scene';
 import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 type ViewerEvents = {
 	onLoaded: (scene: LoadedScene) => void;
-	onPick: (pick: PickResult | null) => void;
+	onSelection: (selection: Selection) => void;
 	onError: (view: View, message: string) => void;
 	onCamera?: (quaternion: CameraQuaternion) => void;
 	onModels?: (error: string | null) => void;
-	/** A double-click on a schematic sheet opened its page. */
-	onEnter?: (page: number) => void;
+	/** The worker opened a schematic page, for a sheet or a found item. */
+	onPage?: (page: number) => void;
+	onMeasurement?: (measurement: Measurement | null) => void;
 };
 
 /**
@@ -30,6 +36,10 @@ export class SceneViewerClient {
 	private readonly resizeObserver: ResizeObserver;
 	private readonly listeners = new AbortController();
 	private readonly loads: Record<Stream, number> = { scene: 0, models: 0 };
+	private readonly searches = new Map<number, (results: SearchResult[]) => void>();
+	private searchId = 0;
+	/** Measuring follows the pointer without a pressed button. */
+	private measuring = false;
 
 	constructor(
 		private readonly container: HTMLElement,
@@ -37,8 +47,10 @@ export class SceneViewerClient {
 	) {
 		this.worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
 			if (data.type === 'loaded') events.onLoaded(data.scene);
-			else if (data.type === 'pick') events.onPick(data.pick);
-			else if (data.type === 'enter') events.onEnter?.(data.page);
+			else if (data.type === 'selection') events.onSelection(data.selection);
+			else if (data.type === 'searchResults') this.resolveSearch(data.id, data.results);
+			else if (data.type === 'measurement') events.onMeasurement?.(data.measurement);
+			else if (data.type === 'page') events.onPage?.(data.page);
 			else if (data.type === 'camera') events.onCamera?.(data.quaternion);
 			else if (data.type === 'models') events.onModels?.(data.error);
 			else events.onError(data.view, data.message);
@@ -126,6 +138,35 @@ export class SceneViewerClient {
 		this.post({ type: 'page', path });
 	}
 
+	/** Selects a found item or highlights a found net, and frames it. */
+	find(target: SearchTarget) {
+		this.post({ type: 'find', target });
+	}
+
+	probe(probe: Probe) {
+		this.post({ type: 'probe', probe });
+	}
+
+	setNets(nets: SchematicNets) {
+		this.post({ type: 'nets', nets });
+	}
+
+	/** Only the latest search resolves. Older ones resolve empty. */
+	search(query: string) {
+		const id = ++this.searchId;
+
+		for (const resolve of this.searches.values()) resolve([]);
+		this.searches.clear();
+		this.post({ type: 'search', id, query });
+
+		return new Promise<SearchResult[]>((resolve) => this.searches.set(id, resolve));
+	}
+
+	setMeasuring(active: boolean) {
+		this.measuring = active;
+		this.post({ type: 'measure', active });
+	}
+
 	dispose() {
 		this.worker.terminate();
 		this.resizeObserver.disconnect();
@@ -154,7 +195,13 @@ export class SceneViewerClient {
 			if (phase === 'down') {
 				if (event.button > maxButton) return;
 				canvas.setPointerCapture(event.pointerId);
-			} else if (!canvas.hasPointerCapture(event.pointerId) && phase === 'move') return;
+			} else if (
+				phase === 'move' &&
+				!canvas.hasPointerCapture(event.pointerId) &&
+				!(this.measuring && view === '2d')
+			) {
+				return;
+			}
 
 			this.post({
 				type: 'pointer',
@@ -201,6 +248,11 @@ export class SceneViewerClient {
 
 	private viewport(view: View) {
 		return { ...this.sizes.get(view)!, dpr: devicePixelRatio };
+	}
+
+	private resolveSearch(id: number, results: SearchResult[]) {
+		this.searches.get(id)?.(results);
+		this.searches.delete(id);
 	}
 
 	/** A resolution query matches only the current ratio, so re-arm it after each change. */

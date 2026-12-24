@@ -3,6 +3,7 @@ import {
 	fitCamera,
 	panCamera,
 	toBoard,
+	toScreen,
 	wheelZoomFactor,
 	zoomCamera,
 	type Camera
@@ -14,7 +15,8 @@ import {
 	SCHEMATIC_BACKGROUND,
 	SCHEMATIC_SELECTION,
 	schematicLayerColor,
-	SELECTION
+	SELECTION,
+	type Rgba
 } from '$lib/kicad-viewer/colors';
 import {
 	compareRanks,
@@ -22,11 +24,14 @@ import {
 	drawsOverSelection,
 	visibleByDefault
 } from '$lib/kicad-viewer/layers';
+import { boardNets, findPart, NetIndex, search } from '$lib/kicad-viewer/find';
 import { bestHit, boardPickBounds, PickIndex } from '$lib/kicad-viewer/pick-index';
 import type {
 	BoardPickedItem,
 	FromWorker,
 	PointerPhase,
+	Probe,
+	SearchTarget,
 	Stream,
 	ToWorker,
 	View,
@@ -34,7 +39,9 @@ import type {
 	ViewerLayer
 } from '$lib/kicad-viewer/protocol';
 import {
+	ON_NET,
 	SceneRenderer,
+	SELECTED,
 	type DrawImage,
 	type DrawLayer,
 	type Frame
@@ -45,6 +52,8 @@ import {
 	type BoardScene,
 	type Bounds,
 	type Scene,
+	type SchematicLayerKind,
+	type SchematicNets,
 	type SchematicScene
 } from '$lib/kicad-viewer/scene';
 import { pageByPath, pageDraw, sheetTarget, type PageDraw } from '$lib/kicad-viewer/schematic';
@@ -52,6 +61,24 @@ import { pageByPath, pageDraw, sheetTarget, type PageDraw } from '$lib/kicad-vie
 const CLICK_SLOP_PX = 4;
 const PICK_TOLERANCE_PX = 3;
 const LABEL_MIN_STROKE_PX = 0.5;
+const SNAP_PX = 10;
+const DIM_ALPHA = 0.65;
+
+/** A found item fills at most this much of the view, so its surroundings stay readable. */
+const MIN_FRAME_MM = { pcb: 20, schematic: 120 };
+
+/** Measuring snaps to these schematic layers, whose ends are pins, wires and corners. */
+const SCHEMATIC_ANCHORS = new Set<SchematicLayerKind>([
+	'pin',
+	'wire',
+	'bus',
+	'junction',
+	'noConnect',
+	'body',
+	'sheet'
+]);
+
+type Point = [number, number];
 
 let canvas: OffscreenCanvas | null = null;
 let gl: WebGL2RenderingContext | null = null;
@@ -74,7 +101,23 @@ let bitmaps = new Map<number, ImageBitmap | null>();
 
 let visible: boolean[] = [];
 let selected: number | null = null;
+
+/** The highlighted net's name, which a project's other view shares. */
+let highlighted: string | null = null;
+
+/** A board's nets come with its scene and a schematic's from the netlist later. */
+let nets: NetIndex | null = null;
+
+/** A probe that arrived before what it names: the scene, or a schematic's nets. */
+let pendingProbe: Probe | null = null;
+
+/** Applied once the viewport has a size, since a hidden view reports zero. */
+let pendingFrame: { key: string; bounds: Bounds } | null = null;
 let flags = new Uint8Array(0);
+let measuring = false;
+
+/** The ruler, whose end follows the pointer until the second click fixes it. */
+let measure: { a: Point; b: Point; fixed: boolean } | null = null;
 let frameRequested = false;
 let shown: View | null = '2d';
 let board3d: Promise<Board3d | null> | null = null;
@@ -163,6 +206,24 @@ function handle(message: ToWorker) {
 			return with3d((board) => board.setView(message.preset));
 		case 'clearSelection':
 			return select(null);
+		case 'find':
+			return find(message.target);
+		case 'probe':
+			return probe(message.probe);
+		case 'nets':
+			return setNets(message.nets);
+		case 'search':
+			return post({
+				type: 'searchResults',
+				id: message.id,
+				results: scene ? search(scene, nets, message.query) : []
+			});
+		case 'measure':
+			measuring = message.active;
+			measure = null;
+			post({ type: 'measurement', measurement: null });
+
+			return requestFrame();
 		case 'page':
 			return goToPage(message.path);
 		case 'open':
@@ -284,6 +345,7 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 
 		scene = next;
 		visible = next.layers.map((layer) => previous?.get(layer.name) ?? visibleByDefault(layer));
+		nets = boardNets(next);
 		post({
 			type: 'loaded',
 			scene: { kind: 'pcb', layers: boardLayers(next), models: next.meta.models }
@@ -292,12 +354,33 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 	} else {
 		scene = next;
 		visible = next.layers.map(() => true);
+		nets = null;
 		showPage(next, pageByPath(next.meta.pages, shownPath));
 		post({ type: 'loaded', scene: { kind: 'schematic', pages: next.meta.pages, page } });
 	}
 
+	measure = null;
+
 	// Item indexes don't survive a reload, so the selection can't either.
-	select(null, selected !== null);
+	if (!applyPendingProbe()) select(null, { announce: selected !== null || highlighted !== null });
+}
+
+/** Only nets for the loaded scene's items apply. A newer scene fetches its own. */
+function setNets(next: SchematicNets) {
+	if (scene?.kind !== 'schematic' || next.items.length !== scene.meta.items.length) return;
+
+	nets = new NetIndex(next.nets, next.items);
+
+	if (!applyPendingProbe() && selected !== null) select(selected);
+}
+
+function applyPendingProbe() {
+	const waiting = pendingProbe;
+	pendingProbe = null;
+
+	if (waiting) probe(waiting);
+
+	return waiting !== null;
 }
 
 /** One entry per board layer, top first, which toggles all of that layer's parts. */
@@ -325,22 +408,25 @@ function showPage(schematic: SchematicScene, next: number) {
 	requestFrame();
 }
 
-/** Reports the page it shows, so the UI follows even when the path is gone after a reload. */
+/** Answers with the page it shows, so the UI follows even when the path is gone after a reload. */
 function goToPage(path: string) {
 	if (scene?.kind !== 'schematic') return;
 
 	const next = scene.meta.pages.findIndex((candidate) => candidate.path === path);
 
-	enterPage(scene, next === -1 ? page : next);
-}
-
-function enterPage(schematic: SchematicScene, next: number) {
-	if (next !== page) {
-		showPage(schematic, next);
-		select(null);
+	if (next !== -1 && next !== page) {
+		showPage(scene, next);
+		select(null, { net: highlighted });
 	}
 
-	post({ type: 'enter', page });
+	post({ type: 'page', page });
+}
+
+/** Opens a page for a reason of the worker's own, which the page has to follow. */
+function openPage(schematic: SchematicScene, next: number) {
+	if (next === page) return;
+	showPage(schematic, next);
+	post({ type: 'page', page });
 }
 
 function cameraKey() {
@@ -374,7 +460,11 @@ function pointer(phase: PointerPhase, id: number, x: number, y: number) {
 		return;
 	}
 
-	if (!previous) return;
+	if (!previous) {
+		if (phase === 'move' && measuring) followMeasure(x, y);
+
+		return;
+	}
 
 	if (phase === 'move') {
 		const before = pinchCenter();
@@ -405,7 +495,10 @@ function pointer(phase: PointerPhase, id: number, x: number, y: number) {
 
 	if (pointers.size > 1) gesture.distance = pinchDistance();
 
-	if (phase === 'up' && pointers.size === 0 && !gesture.moved) pick(x, y);
+	if (phase !== 'up' || pointers.size > 0 || gesture.moved) return;
+
+	if (measuring) placeMeasure(x, y);
+	else select(itemAt(x, y));
 }
 
 function pinchCenter() {
@@ -434,6 +527,15 @@ function moveCamera(change: (current: Camera) => Camera) {
 /** Fits once the viewport has a size, since a hidden panel reports zero. */
 function currentCamera() {
 	const key = cameraKey();
+
+	if (pendingFrame && scene && hasSize()) {
+		if (pendingFrame.key === key) {
+			cameras.set(key, fitCamera(pendingFrame.bounds, size, scene.kind === 'pcb' && flipped));
+		}
+
+		pendingFrame = null;
+	}
+
 	let camera = cameras.get(key);
 
 	if (!camera && scene && hasSize()) {
@@ -460,10 +562,6 @@ function drawOrder(current: BoardScene, fromBack: boolean) {
 	return current.layers.map((_, layer) => layer).sort((a, b) => compareRanks(ranks[a], ranks[b]));
 }
 
-function pick(x: number, y: number) {
-	select(itemAt(x, y));
-}
-
 function open(x: number, y: number) {
 	if (scene?.kind !== 'schematic') return;
 
@@ -471,7 +569,8 @@ function open(x: number, y: number) {
 	const target = item === null ? null : sheetTarget(scene.meta.items, item);
 
 	if (target === null) return;
-	enterPage(scene, target);
+	openPage(scene, target);
+	select(null, { net: highlighted });
 }
 
 function itemAt(x: number, y: number) {
@@ -537,49 +636,205 @@ function pickIndex() {
 	return index;
 }
 
-function select(item: number | null, announce = true) {
+type SelectOptions = {
+	/** The net to highlight. By default, the item's own net. */
+	net?: string | null;
+	frame?: boolean;
+	announce?: boolean;
+	probe?: boolean;
+};
+
+/** Selects an item with its children and highlights a net, both optional. */
+function select(item: number | null, options: SelectOptions = {}) {
 	if (!scene) return;
 
 	const { items } = scene.meta;
+	const net = options.net !== undefined ? options.net : item === null ? null : nets?.netOf(item);
+
 	selected = item;
+	highlighted = net && nets?.byName.has(net) ? net : null;
 	flags = new Uint8Array(items.length);
 
+	if (highlighted) for (const member of nets!.itemsOf(highlighted)) flags[member] = ON_NET;
+
 	if (item !== null) {
-		flags[item] = 1;
+		flags[item] = SELECTED;
 
 		items.forEach(({ parent }, child) => {
-			if (parent === item) flags[child] = 1;
+			if (parent === item) flags[child] = SELECTED;
 		});
 	}
 
 	renderer?.setFlags(flags);
 	requestFrame();
 
-	if (!announce) return;
+	if (options.frame) frameSelection(scene);
 
-	if (item === null) return post({ type: 'pick', pick: null });
-
-	const { parent } = items[item];
+	if (options.announce === false) return;
 
 	post({
-		type: 'pick',
-		pick:
-			scene.kind === 'pcb'
-				? {
-						kind: 'pcb',
-						item: describeBoardItem(scene, item),
-						parent: parent === null ? null : describeBoardItem(scene, parent)
-					}
-				: {
-						kind: 'schematic',
-						item: scene.meta.items[item],
-						parent: parent === null ? null : scene.meta.items[parent]
-					}
+		type: 'selection',
+		selection: { pick: describe(scene, item), net: highlighted, probe: options.probe ?? false }
+	});
+}
+
+function describe(current: Scene, item: number | null) {
+	if (item === null) return null;
+
+	const { parent } = current.meta.items[item];
+
+	return current.kind === 'pcb'
+		? {
+				kind: 'pcb' as const,
+				item: describeBoardItem(current, item),
+				parent: parent === null ? null : describeBoardItem(current, parent)
+			}
+		: {
+				kind: 'schematic' as const,
+				item: current.meta.items[item],
+				parent: parent === null ? null : current.meta.items[parent]
+			};
+}
+
+function find(target: SearchTarget) {
+	if ('item' in target) select(target.item, { frame: true });
+	else select(null, { net: target.net, frame: true });
+}
+
+/** Waits for the scene, or a schematic's nets when the probe names only a net. */
+function probe(request: Probe) {
+	const { path, reference, net, frame } = request;
+
+	if (!scene) {
+		pendingProbe = request;
+
+		return;
+	}
+
+	const part =
+		path === null && reference === null ? null : findPart(scene.meta.items, path, reference);
+
+	if (part !== null) return select(part, { frame, probe: true });
+
+	if (net !== null && !nets) {
+		pendingProbe = request;
+
+		return;
+	}
+
+	select(null, { net, frame, probe: true });
+}
+
+/** Frames the selected item, else the highlighted net on this page or the first page it's on. */
+function frameSelection(current: Scene) {
+	const { items } = current.meta;
+	let members = selected !== null ? [selected] : highlighted ? nets!.itemsOf(highlighted) : [];
+
+	if (current.kind === 'schematic' && members.length > 0) {
+		const onPage = members.filter((member) => current.meta.items[member].page === page);
+
+		if (onPage.length === 0) {
+			openPage(current, current.meta.items[members[0]].page);
+			members = members.filter((member) => current.meta.items[member].page === page);
+		} else {
+			members = onPage;
+		}
+	}
+
+	if (members.length === 0) return;
+
+	let [minX, minY, maxX, maxY] = items[members[0]].bbox;
+
+	for (const member of members) {
+		const bbox = items[member].bbox;
+		minX = Math.min(minX, bbox[0]);
+		minY = Math.min(minY, bbox[1]);
+		maxX = Math.max(maxX, bbox[2]);
+		maxY = Math.max(maxY, bbox[3]);
+	}
+
+	const grow = (low: number, high: number) =>
+		Math.max(MIN_FRAME_MM[current.kind] - (high - low), 0) / 2;
+
+	const growX = grow(minX, maxX);
+	const growY = grow(minY, maxY);
+
+	pendingFrame = {
+		key: cameraKey(),
+		bounds: [minX - growX, minY - growY, maxX + growX, maxY + growY]
+	};
+	requestFrame();
+}
+
+function placeMeasure(x: number, y: number) {
+	const point = snap(x, y);
+
+	if (!point) return;
+
+	measure =
+		measure && !measure.fixed
+			? { ...measure, b: point, fixed: true }
+			: { a: point, b: point, fixed: false };
+	requestFrame();
+}
+
+function followMeasure(x: number, y: number) {
+	if (!measure || measure.fixed) return;
+	measure.b = snap(x, y) ?? measure.b;
+	requestFrame();
+}
+
+/** The pad under the pointer's center, else the nearest segment end or circle center. */
+function snap(x: number, y: number): Point | null {
+	const current = currentCamera();
+
+	if (!scene || !current) return null;
+
+	const [bx, by] = toBoard(current, size, x, y);
+	const index = pickIndex();
+
+	if (scene.kind === 'pcb') {
+		const { items } = scene.meta;
+
+		const pad = index
+			.hits(bx, by, 0, (layer) => visible[layer])
+			.find(({ item }) => items[item].kind === 'pad' && items[item].position);
+
+		if (pad) return [items[pad.item].position![0], items[pad.item].position![1]];
+	}
+
+	const accept = (layer: number, item: number) => {
+		if (!visible[layer]) return false;
+
+		if (scene!.kind === 'schematic') return SCHEMATIC_ANCHORS.has(scene!.layers[layer].kind);
+
+		const kind = scene!.meta.items[item].kind;
+
+		return scene!.layers[layer].part !== 'labels' && kind !== 'text' && kind !== 'dimension';
+	};
+
+	return index.nearestAnchor(bx, by, SNAP_PX / current.zoom, accept) ?? [bx, by];
+}
+
+function postMeasurement(current: Camera) {
+	if (!measure) return post({ type: 'measurement', measurement: null });
+
+	const { a, b } = measure;
+
+	post({
+		type: 'measurement',
+		measurement: {
+			a: toScreen(current, size, a[0], a[1]),
+			b: toScreen(current, size, b[0], b[1]),
+			dx: b[0] - a[0],
+			dy: b[1] - a[1],
+			distance: Math.hypot(b[0] - a[0], b[1] - a[1])
+		}
 	});
 }
 
 function describeBoardItem(board: BoardScene, item: number): BoardPickedItem {
-	const { kind, layer, net, reference, value, footprint, number, text, position } =
+	const { kind, layer, net, reference, value, footprint, number, text, position, path } =
 		board.meta.items[item];
 
 	return {
@@ -591,7 +846,8 @@ function describeBoardItem(board: BoardScene, item: number): BoardPickedItem {
 		footprint,
 		number,
 		text,
-		position
+		position,
+		path
 	};
 }
 
@@ -613,11 +869,21 @@ function drawFrame() {
 	}
 
 	const { scale, offset } = clipTransform(current, size);
-	const view = { scale, offset, pxPerMm: current.zoom * size.dpr, selection: selected !== null };
+	const background = scene.kind === 'pcb' ? BACKGROUND : SCHEMATIC_BACKGROUND;
+
+	const view = {
+		scale,
+		offset,
+		pxPerMm: current.zoom * size.dpr,
+		selection: selected !== null,
+		dim: highlighted ? dimmed(background) : null
+	};
 
 	renderer.draw(
 		scene.kind === 'pcb' ? { ...view, ...boardFrame(scene) } : { ...view, ...schematicFrame(scene) }
 	);
+
+	if (measuring) postMeasurement(current);
 
 	// Build the pick index after the first frame is on screen, so opening shows the drawing first.
 	const drawn = scene;
@@ -627,7 +893,11 @@ function drawFrame() {
 	}
 }
 
-type LayerFrame = Omit<Frame, 'scale' | 'offset' | 'pxPerMm' | 'selection'>;
+type LayerFrame = Omit<Frame, 'scale' | 'offset' | 'pxPerMm' | 'selection' | 'dim'>;
+
+function dimmed([r, g, b]: Rgba): Rgba {
+	return [r, g, b, DIM_ALPHA];
+}
 
 function boardFrame(board: BoardScene): LayerFrame {
 	const layers: DrawLayer[] = [];
