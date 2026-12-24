@@ -6,7 +6,9 @@ use std::task::{Context as TaskContext, Poll, ready};
 use std::time::Duration;
 
 use anyhow::Context;
-use convex::{AuthenticationToken, ConvexClient, FunctionResult, QuerySubscription, Value};
+use convex::{
+    AuthenticationToken, ConvexClient, FunctionResult, QueryState, QueryStateStream, Value,
+};
 use futures::{Stream, StreamExt};
 use rustls::crypto::aws_lc_rs::default_provider;
 use tokio::sync::Mutex;
@@ -26,6 +28,12 @@ pub use decode::{
 pub use run_status::RunStatus;
 
 const CONVEX_RPC_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+/// Results the SDK fails a request with on a reconnect instead of resending it. The request may
+/// or may not have run, so they are transport errors, not function errors.
+const SDK_RECONNECT_FAILURES: [&str; 2] = [
+    "Connection lost while action was in flight",
+    "Authentication changed before the request completed",
+];
 
 /// The boolean requests a fresh JWT. Return `AuthSignedOut` only for a terminal session failure.
 pub type AuthTokenFetcher =
@@ -42,26 +50,12 @@ impl std::fmt::Display for AuthSignedOut {
 
 impl std::error::Error for AuthSignedOut {}
 
-/// The SDK wakes every subscription on a client whenever any of its queries changes, so
-/// this skips repeats of the subscription's own last result.
+/// Yields each new result of a query. A query only loses its result through optimistic
+/// updates, which Sprocket doesn't use, so loading states are skipped.
 #[derive(Debug)]
-pub struct Distinct<S> {
-    results: S,
-    last: Option<FunctionResult>,
-}
+pub struct Subscription(QueryStateStream);
 
-pub type Subscription = Distinct<QuerySubscription>;
-
-impl<S> Distinct<S> {
-    pub fn new(results: S) -> Self {
-        Self {
-            results,
-            last: None,
-        }
-    }
-}
-
-impl<S: Stream<Item = FunctionResult> + Unpin> Stream for Distinct<S> {
+impl Stream for Subscription {
     type Item = FunctionResult;
 
     fn poll_next(
@@ -69,12 +63,10 @@ impl<S: Stream<Item = FunctionResult> + Unpin> Stream for Distinct<S> {
         cx: &mut TaskContext<'_>,
     ) -> Poll<Option<FunctionResult>> {
         loop {
-            let Some(result) = ready!(self.results.poll_next_unpin(cx)) else {
-                return Poll::Ready(None);
-            };
-            if self.last.as_ref() != Some(&result) {
-                self.last = Some(result.clone());
-                return Poll::Ready(Some(result));
+            match ready!(self.0.poll_next_unpin(cx)) {
+                Some(QueryState::Result(result)) => return Poll::Ready(Some(result)),
+                Some(QueryState::Loading) => {}
+                None => return Poll::Ready(None),
             }
         }
     }
@@ -170,7 +162,7 @@ impl Client {
             timeout(CONVEX_RPC_TIMEOUT, convex.subscribe(function, args))
                 .await
                 .with_context(|| format!("subscription timed out for {function}"))?
-                .map(Distinct::new)
+                .map(|subscription| Subscription(subscription.states()))
         })
         .await
     }
@@ -190,6 +182,7 @@ impl Client {
             timeout(CONVEX_RPC_TIMEOUT, convex.mutation(function, args))
                 .await
                 .with_context(|| format!("mutation timed out for {function}"))?
+                .and_then(|result| reconnect_failure_as_error(function, result))
         })
         .await
     }
@@ -204,6 +197,7 @@ impl Client {
             timeout(CONVEX_RPC_TIMEOUT, convex.action(function, args))
                 .await
                 .with_context(|| format!("action timed out for {function}"))?
+                .and_then(|result| reconnect_failure_as_error(function, result))
         })
         .await
     }
@@ -226,6 +220,20 @@ impl Client {
             error = self.inner.auth.wait_for_failure() => Err(anyhow::anyhow!(error)),
             result = operation => result,
         }
+    }
+}
+
+fn reconnect_failure_as_error(
+    function: &str,
+    result: FunctionResult,
+) -> anyhow::Result<FunctionResult> {
+    match result {
+        FunctionResult::ErrorMessage(message)
+            if SDK_RECONNECT_FAILURES.contains(&message.as_str()) =>
+        {
+            Err(anyhow::anyhow!("{function}: {message}"))
+        }
+        result => Ok(result),
     }
 }
 

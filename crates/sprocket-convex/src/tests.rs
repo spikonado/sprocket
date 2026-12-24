@@ -2,14 +2,15 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use convex::FunctionResult;
 use convex::base_client::BaseConvexClient;
-use futures::StreamExt;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tokio::time;
 
-use crate::{AuthSignedOut, AuthTokenFetcher, Client, Distinct, auth::AuthState, sdk_fetcher};
+use crate::{
+    AuthSignedOut, AuthTokenFetcher, Client, auth::AuthState, reconnect_failure_as_error,
+    sdk_fetcher,
+};
 
 fn scripted_fetcher(
     outcomes: Vec<anyhow::Result<String>>,
@@ -97,7 +98,7 @@ async fn reconnect_token_failures_do_not_replay_requests_without_authentication(
     );
     while client.pop_next_message().is_some() {}
 
-    client.resend_ongoing_queries_mutations().await;
+    let _ = client.resend_ongoing_queries_mutations().await;
 
     assert_authenticate(&mut client, "refreshed-token");
     assert_eq!(next_message(&mut client)["type"], "ModifyQuerySet");
@@ -119,6 +120,33 @@ async fn terminal_sign_out_does_not_retry() {
     );
     assert_eq!(*calls.lock().await, vec![false]);
     auth.shutdown();
+}
+
+#[tokio::test]
+async fn requests_the_sdk_fails_on_reconnect_are_transport_errors() {
+    let mut client = BaseConvexClient::new();
+    let action = client.action(
+        "example:action".parse().expect("function path"),
+        BTreeMap::new(),
+    );
+    let request_id = next_message(&mut client)["requestId"]
+        .as_u64()
+        .expect("request id");
+    client.mark_request_sent(request_id.try_into().expect("u32 request id"));
+    let _ = client.resend_ongoing_queries_mutations().await;
+    let action = action.await.expect("action result");
+
+    let mutation = client.mutation(
+        "threads:settle".parse().expect("function path"),
+        BTreeMap::new(),
+    );
+    client.set_auth_fetcher(None).await;
+    let _ = client.resend_ongoing_queries_mutations().await;
+    let mutation = mutation.await.expect("mutation result");
+
+    reconnect_failure_as_error("example:action", action).expect_err("lost action");
+    reconnect_failure_as_error("threads:settle", mutation)
+        .expect_err("mutation before auth change");
 }
 
 #[tokio::test(start_paused = true)]
@@ -330,14 +358,4 @@ async fn stale_auth_failure_cannot_close_a_replacement_session() {
         .with_auth_failure(async { Ok(()) })
         .await
         .expect("current session is healthy");
-}
-
-#[tokio::test]
-async fn subscriptions_skip_repeats_of_their_own_result() {
-    let result = |n| FunctionResult::Value(convex::Value::Float64(n));
-    let results: Vec<_> =
-        Distinct::new(futures::stream::iter([1.0, 1.0, 2.0, 2.0, 1.0].map(result)))
-            .collect()
-            .await;
-    assert_eq!(results, [1.0, 2.0, 1.0].map(result));
 }
