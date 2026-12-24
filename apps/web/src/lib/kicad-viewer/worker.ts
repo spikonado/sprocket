@@ -489,11 +489,13 @@ function itemAt(x: number, y: number) {
 	return imageAt(scene, sx, sy) ?? best?.item ?? null;
 }
 
-/** The topmost image of the page under a point, since images have no geometry to pick. */
+/** The topmost drawn image of the page under a point, since images have no geometry to pick. */
 function imageAt(schematic: SchematicScene, x: number, y: number) {
 	const images = pageLayers?.images ?? [];
 
 	for (let index = images.length - 1; index >= 0; index--) {
+		if (!bitmaps.get(images[index])) continue;
+
 		const { bbox, item } = schematic.meta.images[images[index]];
 
 		if (x >= bbox[0] && x <= bbox[2] && y >= bbox[1] && y <= bbox[3]) return item;

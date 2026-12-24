@@ -1,5 +1,6 @@
 use super::{Board, Fields, child_point, points};
 use crate::geometry::{Bounds, Point, Transform, point, rectangle};
+use crate::read::enabled;
 use crate::scene::{ItemInfo, ItemKind, Part, Pen};
 use crate::sexpr::Expr;
 use crate::stroke::Stroke;
@@ -189,10 +190,6 @@ fn raw_text<'a>(text: Expr<'_, 'a>) -> std::borrow::Cow<'a, str> {
         text.arg(0).and_then(Expr::atom) == Some("locked"),
     ))
     .unwrap_or_default()
-}
-
-fn enabled(item: Option<Expr>, name: &str) -> bool {
-    item.is_none_or(|item| item.child(name).is_none() || item.flag(name))
 }
 
 fn span(cell: Expr, axis: usize) -> usize {

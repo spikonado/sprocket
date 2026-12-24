@@ -4,7 +4,7 @@ use base64::Engine;
 
 use super::{Effects, Fill, Frame, MIL, Painter, at, color, start_end};
 use crate::geometry::{Arc, Bounds, Point, cubic_bezier, point, rectangle};
-use crate::read::{child_point, points, xy};
+use crate::read::{child_point, enabled, points, xy};
 use crate::scene::{Image, Rgba, SchematicItem, SchematicLayer};
 use crate::sexpr::Expr;
 use crate::text::{HAlign, VAlign, wrap_text};
@@ -315,20 +315,71 @@ impl Painter<'_, '_, '_> {
             .collect::<Vec<_>>()
             .join("\n");
         let id = self.add(None, SchematicItem::Table { text });
-        let line = item
-            .child("border")
-            .or_else(|| item.child("separators"))
-            .map_or(self.settings.line_width, |border| {
-                self.stroke(border, self.settings.line_width).width
-            });
-        for (cell, text) in cells.into_iter().zip(&texts) {
+        let border = item.child("border");
+        let separators = item.child("separators");
+        let default = self.settings.line_width;
+        let border_width = border.map_or(default, |border| self.stroke(border, default).width);
+        let separator_width = separators.map_or(default, |sep| self.stroke(sep, default).width);
+        let header = enabled(border, "header");
+        let external = enabled(border, "external");
+        let rows = enabled(separators, "rows");
+        let cols = enabled(separators, "cols");
+        let mut rects = Vec::new();
+        for (&cell, text) in cells.iter().zip(&texts) {
             self.text_box(cell, id, text, false);
             if let (Some(position), Some(size)) =
                 (cell.child("at").and_then(xy), child_point(cell, "size"))
+                && size.x > 0.0
+                && size.y > 0.0
             {
-                let pen = self.pen(id, SchematicLayer::Note, None);
-                self.scene
-                    .polyline(pen, &rectangle(position, position + size), line, true);
+                rects.push((position, position + size));
+            }
+        }
+        let Some(&(first_min, first_max)) = rects.first() else {
+            return;
+        };
+        let (min, max) = rects
+            .iter()
+            .fold((first_min, first_max), |(min, max), &(a, b)| {
+                (
+                    point(min.x.min(a.x), min.y.min(a.y)),
+                    point(max.x.max(b.x), max.y.max(b.y)),
+                )
+            });
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        // Mirrors the board's table edges: the outline follows `external`, the header row's
+        // edges follow `header`, and the other inner edges follow `rows` and `cols`.
+        for (a, b) in rects {
+            for (start, end) in [
+                (a, point(b.x, a.y)),
+                (point(a.x, b.y), b),
+                (a, point(a.x, b.y)),
+                (point(b.x, a.y), b),
+            ] {
+                let horizontal = near(start.y, end.y);
+                let outer = if horizontal {
+                    near(start.y, min.y) || near(start.y, max.y)
+                } else {
+                    near(start.x, min.x) || near(start.x, max.x)
+                };
+                let in_header = if horizontal {
+                    near(start.y, first_max.y)
+                } else {
+                    near(start.y, min.y)
+                };
+                let width = if outer {
+                    external.then_some(border_width)
+                } else if header && in_header {
+                    Some(border_width)
+                } else if (horizontal && rows) || (!horizontal && cols) {
+                    Some(separator_width)
+                } else {
+                    None
+                };
+                if let Some(width) = width.filter(|width| *width > 0.0) {
+                    let pen = self.pen(id, SchematicLayer::Note, None);
+                    self.scene.segment(pen, start, end, width);
+                }
             }
         }
     }

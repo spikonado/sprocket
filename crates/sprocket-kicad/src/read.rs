@@ -14,6 +14,11 @@ pub fn child_point(item: Expr, name: &str) -> Option<Point> {
     xy(item.child(name)?)
 }
 
+/// Whether a `(name yes|no)` flag of an optional list is on. A missing list or flag means on.
+pub fn enabled(item: Option<Expr>, name: &str) -> bool {
+    item.is_none_or(|item| item.child(name).is_none() || item.flag(name))
+}
+
 /// The points of a `(pts …)` list, with `(arc …)` entries tessellated.
 pub fn points(pts: Expr) -> Vec<Point> {
     let mut out = Vec::new();

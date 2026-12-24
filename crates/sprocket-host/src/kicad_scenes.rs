@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use sha2::{Digest, Sha256};
-use sprocket_workspace::{WorkspaceBytes, read_workspace_bytes, read_workspace_file};
+use sprocket_workspace::{
+    UnsupportedFile, WorkspaceBytes, read_workspace_bytes, read_workspace_file,
+};
 use tokio::sync::Semaphore;
 
 use crate::kicad_cache::KiCadCache;
@@ -43,10 +45,14 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     let mut sources = Vec::new();
     let bytes = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
         let file = read_workspace_bytes(workspace, path);
-        // A file too large to read still has the version `is_current` checks.
+        // A file too large to read still has the version `is_current` checks. Any other failure
+        // records `None`, so a sheet that appears right after the failed read invalidates the scene.
         let version = match &file {
             Ok(file) => Some(file.version.clone()),
-            Err(_) => source_version(workspace, path),
+            Err(_) => read_workspace_file(workspace, path)
+                .ok()
+                .filter(|file| file.unsupported == Some(UnsupportedFile::TooLarge))
+                .map(|file| file.version),
         };
         sources.push((path.to_owned(), version));
         Ok(file?.bytes)
