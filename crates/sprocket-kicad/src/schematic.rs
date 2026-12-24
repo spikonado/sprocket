@@ -330,6 +330,7 @@ impl Hierarchy {
 }
 
 /// Joins a sheet file name to its containing sheet's directory, accepting Windows separators.
+/// A `..` past the start stays, so the workspace reader rejects the escape.
 fn join(directory: &str, file: &str) -> String {
     let mut parts: Vec<&str> = directory
         .split('/')
@@ -339,7 +340,11 @@ fn join(directory: &str, file: &str) -> String {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop();
+                if parts.last().is_some_and(|last| *last != "..") {
+                    parts.pop();
+                } else {
+                    parts.push("..");
+                }
             }
             part => parts.push(part),
         }

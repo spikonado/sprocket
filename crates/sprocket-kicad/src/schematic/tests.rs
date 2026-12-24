@@ -109,7 +109,7 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         ),
         sheet("a", "First", "sub/child.kicad_sch", "2"),
         sheet("b", "Second", "sub\\\\child.kicad_sch", "3"),
-        sheet("c", "Gone", "missing.kicad_sch", "4"),
+        sheet("c", "Gone", "../../sub/leaf.kicad_sch", "4"),
     );
     let meta = draw(&[
         ("root.kicad_sch", root),
@@ -147,7 +147,7 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         pages[5]["error"]
             .as_str()
             .unwrap()
-            .contains("missing.kicad_sch")
+            .contains("../sub/leaf.kicad_sch")
     );
     assert_eq!(symbols(&meta, 0)[0]["reference"], "R1");
     assert_eq!(symbols(&meta, 1)[0]["reference"], "R10");
