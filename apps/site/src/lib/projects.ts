@@ -2,8 +2,6 @@ import sides from '@/assets/board-both-sides.webp';
 import board from '@/assets/board-hero.webp';
 import layers from '@/assets/board-layers.webp';
 import driver from '@/assets/dynamixel.webp';
-import course from '@/assets/rcj.webp';
-import simulation from '@/assets/rcj.mp4';
 import robot from '@/assets/robot-assembled.webp';
 import controller from '@/assets/robot-controller.webp';
 import lidar from '@/assets/robot-lidar.webp';
@@ -72,14 +70,6 @@ export const projects: Project[] = [
 			{ image: mainboard, label: 'ESP32-S3 mainboard' },
 			{ image: routing, label: 'Board routing' }
 		]
-	},
-	{
-		name: 'RCJ Line Studio',
-		description:
-			'A desktop simulator for testing Python robot controllers on RoboCupJunior Rescue Line courses.',
-		creator: daksh,
-		href: `${daksh.href}/rcj-line-sim`,
-		views: [{ image: course, video: simulation, label: 'Simulated course' }]
 	},
 	{
 		name: 'RP2350 dev board',
