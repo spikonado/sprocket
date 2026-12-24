@@ -67,7 +67,7 @@ jobs:
             runner: ubuntu-latest
             electron_args: --linux AppImage --x64
           - id: linux-arm64
-            runner: blacksmith-4vcpu-ubuntu-2604-arm
+            runner: ubuntu-26.04-arm
             electron_args: --linux AppImage --arm64
           - &darwin-arm64
             id: darwin-arm64
