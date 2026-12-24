@@ -210,7 +210,13 @@ impl NpmIntegration {
         let mut command = Command::new(node_install::executable(&self.node));
         command
             .arg(npm)
-            .args(["ci", "--ignore-scripts", "--no-audit", "--no-fund"])
+            .args([
+                "ci",
+                "--ignore-scripts",
+                "--include=optional",
+                "--no-audit",
+                "--no-fund",
+            ])
             .current_dir(staging.path())
             .env("PATH", path)
             .stdin(Stdio::null())
