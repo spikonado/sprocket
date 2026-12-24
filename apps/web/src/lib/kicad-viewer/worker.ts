@@ -331,8 +331,12 @@ function goToPage(path: string) {
 
 	const next = scene.meta.pages.findIndex((candidate) => candidate.path === path);
 
-	if (next !== -1 && next !== page) {
-		showPage(scene, next);
+	enterPage(scene, next === -1 ? page : next);
+}
+
+function enterPage(schematic: SchematicScene, next: number) {
+	if (next !== page) {
+		showPage(schematic, next);
 		select(null);
 	}
 
@@ -467,9 +471,7 @@ function open(x: number, y: number) {
 	const target = item === null ? null : sheetTarget(scene.meta.items, item);
 
 	if (target === null) return;
-	showPage(scene, target);
-	select(null);
-	post({ type: 'enter', page });
+	enterPage(scene, target);
 }
 
 function itemAt(x: number, y: number) {
