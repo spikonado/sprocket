@@ -86,9 +86,9 @@ describe('decodeScene for schematics', () => {
 				new Uint8Array(4)
 			);
 
-		expect(decodeScene(withImage(imageOffset(1), 4)).kind).toBe('schematic');
-		expect(() => decodeScene(withImage(0, 4))).toThrow('cut off');
-		expect(() => decodeScene(withImage(imageOffset(1), 8))).toThrow('cut off');
+		expect(decodeScene(withImage(0, 4)).kind).toBe('schematic');
+		expect(() => decodeScene(withImage(4, 4))).toThrow('cut off');
+		expect(() => decodeScene(withImage(0, 8))).toThrow('cut off');
 	});
 
 	it('rejects indexes the viewer would follow out of the scene', () => {

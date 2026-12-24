@@ -168,6 +168,7 @@ struct ImageMeta {
     item: u32,
     #[serde(rename = "bbox", serialize_with = "serialize_bounds")]
     bounds: Bounds,
+    /// From the end of the geometry.
     offset: usize,
     length: usize,
 }
@@ -207,42 +208,31 @@ impl Scene<Schematic> {
                 counts,
             })
             .collect();
-        let geometry = self.geometry_len();
-        // Image offsets count from the start of the buffer, past the meta that lists them, so
-        // the meta is rewritten until its length settles and then padded to it.
-        let mut meta_len: usize = 0;
-        let meta = loop {
-            let mut offset = 12 + meta_len.next_multiple_of(4) + geometry;
-            let images = self
-                .kind
-                .images
-                .iter()
-                .map(|image| {
-                    let meta = ImageMeta {
-                        page: image.page,
-                        item: image.item,
-                        bounds: image.bounds,
-                        offset,
-                        length: image.png.len(),
-                    };
-                    offset += image.png.len().next_multiple_of(4);
-                    meta
-                })
-                .collect();
-            let mut meta = serde_json::to_vec(&Meta {
-                kind: "schematic",
-                pages: &self.kind.pages,
-                layers: &layers,
-                items: &self.items,
-                images,
+        let mut offset = 0;
+        let images = self
+            .kind
+            .images
+            .iter()
+            .map(|image| {
+                let meta = ImageMeta {
+                    page: image.page,
+                    item: image.item,
+                    bounds: image.bounds,
+                    offset,
+                    length: image.png.len(),
+                };
+                offset += image.png.len().next_multiple_of(4);
+                meta
             })
-            .expect("scene meta serializes");
-            if meta.len() <= meta_len {
-                meta.resize(meta_len, b' ');
-                break meta;
-            }
-            meta_len = meta.len();
-        };
+            .collect();
+        let meta = serde_json::to_vec(&Meta {
+            kind: "schematic",
+            pages: &self.kind.pages,
+            layers: &layers,
+            items: &self.items,
+            images,
+        })
+        .expect("scene meta serializes");
         let blobs: Vec<&[u8]> = self
             .kind
             .images

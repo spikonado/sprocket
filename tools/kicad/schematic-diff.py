@@ -56,7 +56,7 @@ def read_scene(path: Path):
         triangles = np.frombuffer(data, "<f4", layer["triangleVertices"] * 3, offset).reshape(-1, 3)
         offset += layer["triangleVertices"] * 12
         layers.append((layer, segments, circles, triangles))
-    images = [(image, data[image["offset"] : image["offset"] + image["length"]]) for image in meta["images"]]
+    images = [(image, data[offset + image["offset"] : offset + image["offset"] + image["length"]]) for image in meta["images"]]
     return meta, layers, images
 
 

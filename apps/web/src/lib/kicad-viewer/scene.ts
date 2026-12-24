@@ -204,6 +204,7 @@ const schematicImage = z.object({
 	page: index,
 	item: index,
 	bbox: bounds,
+	/** From the end of the geometry. */
 	offset: index,
 	length: index
 });
@@ -358,7 +359,7 @@ function checkSchematic(meta: SchematicMeta, geometryEnd: number, byteLength: nu
 	if (!valid) throw new Error(MALFORMED);
 
 	for (const { offset, length } of meta.images) {
-		if (offset < geometryEnd || offset + length > byteLength) throw new Error(CUT_OFF);
+		if (geometryEnd + offset + length > byteLength) throw new Error(CUT_OFF);
 	}
 }
 

@@ -670,7 +670,8 @@ function pageImages(schematic: SchematicScene, indexes: number[]) {
 function decodeImage(schematic: SchematicScene, index: number) {
 	const { offset, length } = schematic.meta.images[index];
 	const owner = bitmaps;
-	const bytes = new Uint8Array(schematic.buffer, offset, length);
+	const imagesStart = schematic.geometryOffset + schematic.geometryBytes;
+	const bytes = new Uint8Array(schematic.buffer, imagesStart + offset, length);
 
 	owner.set(index, null);
 	createImageBitmap(new Blob([bytes], { type: 'image/png' }), { premultiplyAlpha: 'none' }).then(
