@@ -62,7 +62,9 @@ const CLICK_SLOP_PX = 4;
 const PICK_TOLERANCE_PX = 3;
 const LABEL_MIN_STROKE_PX = 0.5;
 const SNAP_PX = 10;
-const DIM_ALPHA = 0.65;
+
+/** The light schematic background needs a stronger cover than the dark board to make a net stand out. */
+const DIM_ALPHA = { pcb: 0.65, schematic: 0.85 };
 
 /** A found item fills at most this much of the view, so its surroundings stay readable. */
 const MIN_FRAME_MM = { pcb: 20, schematic: 120 };
@@ -869,14 +871,14 @@ function drawFrame() {
 	}
 
 	const { scale, offset } = clipTransform(current, size);
-	const background = scene.kind === 'pcb' ? BACKGROUND : SCHEMATIC_BACKGROUND;
+	const [r, g, b] = scene.kind === 'pcb' ? BACKGROUND : SCHEMATIC_BACKGROUND;
 
 	const view = {
 		scale,
 		offset,
 		pxPerMm: current.zoom * size.dpr,
 		selection: selected !== null,
-		dim: highlighted ? dimmed(background) : null
+		dim: highlighted ? ([r, g, b, DIM_ALPHA[scene.kind]] satisfies Rgba) : null
 	};
 
 	renderer.draw(
@@ -894,10 +896,6 @@ function drawFrame() {
 }
 
 type LayerFrame = Omit<Frame, 'scale' | 'offset' | 'pxPerMm' | 'selection' | 'dim'>;
-
-function dimmed([r, g, b]: Rgba): Rgba {
-	return [r, g, b, DIM_ALPHA];
-}
 
 function boardFrame(board: BoardScene): LayerFrame {
 	const layers: DrawLayer[] = [];
