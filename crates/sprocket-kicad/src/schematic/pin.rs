@@ -21,8 +21,15 @@ pub(super) struct PinText {
 }
 
 impl Painter<'_, '_, '_> {
-    /// Draws a pin as its own item under `parent`, unless it's hidden.
-    pub(super) fn pin(&mut self, pin: Expr, parent: u32, frame: &Frame, text: PinText) -> Option<u32> {
+    /// Draws a pin as its own item under `parent`, unless it's hidden, and returns it with
+    /// its connection point.
+    pub(super) fn pin(
+        &mut self,
+        pin: Expr,
+        parent: u32,
+        frame: &Frame,
+        text: PinText,
+    ) -> Option<(u32, Point)> {
         if pin.flag("hide") {
             return None;
         }
@@ -198,7 +205,7 @@ impl Painter<'_, '_, '_> {
                 number_text(self, above, VAlign::Bottom);
             }
         }
-        Some(id)
+        Some((id, start))
     }
 }
 

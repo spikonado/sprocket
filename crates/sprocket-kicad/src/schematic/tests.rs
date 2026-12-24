@@ -1,0 +1,204 @@
+use std::collections::HashMap;
+
+use anyhow::anyhow;
+use serde_json::Value;
+
+const FONT: &str = "(effects (font (size 1.27 1.27)))";
+
+/// A library symbol with a 2×2 mm body and one pin whose tip sits 3.81 mm right of the origin.
+fn lib_symbols() -> String {
+    format!(
+        r#"(lib_symbols
+            (symbol "Device:P" (pin_numbers (hide yes)) (pin_names (offset 0) (hide yes))
+              (symbol "P_0_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
+              (symbol "P_1_1" (pin passive line (at 3.81 0 180) (length 2.81) (name "~" {FONT}) (number "1" {FONT}))))
+            (symbol "Device:G"
+              (symbol "G_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
+              (symbol "G_1_2" (rectangle (start -5 -1) (end 5 1) (stroke (width 0) (type default)) (fill (type none)))))
+            (symbol "Device:U"
+              (symbol "U_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
+              (symbol "U_2_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))))"#
+    )
+}
+
+fn placed(lib_id: &str, at: &str, extra: &str, reference: &str, instances: &str) -> String {
+    format!(
+        r#"(symbol (lib_id "{lib_id}") (at {at}) {extra} (uuid "sym-{reference}")
+            (property "Reference" "{reference}" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+            (property "Value" "V" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+            {instances})"#
+    )
+}
+
+fn sheet(uuid: &str, name: &str, file: &str, page: &str) -> String {
+    format!(
+        r#"(sheet (at 20 20) (size 30 20) (uuid "{uuid}")
+            (property "Sheetname" "{name}" (at 20 19 0) {FONT})
+            (property "Sheetfile" "{file}" (at 20 41 0) {FONT})
+            (instances (project "p" (path "/root" (page "{page}")))))"#
+    )
+}
+
+fn draw(files: &[(&str, String)]) -> Value {
+    let files: HashMap<&str, &String> = files.iter().map(|(path, text)| (*path, text)).collect();
+    let bytes = super::scene("dir/root.kicad_sch", &mut |path| {
+        let name = path.strip_prefix("dir/").unwrap_or(path);
+        files
+            .get(name)
+            .map(|text| text.as_bytes().to_vec())
+            .ok_or_else(|| anyhow!("{path} not found"))
+    })
+    .unwrap();
+    let len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+    serde_json::from_slice(&bytes[12..12 + len]).unwrap()
+}
+
+fn symbols(meta: &Value, page: u64) -> Vec<&Value> {
+    meta["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "symbol" && item["page"] == page)
+        .collect()
+}
+
+fn pin_tip_box(meta: &Value) -> Vec<f64> {
+    let pin = meta["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "pin")
+        .unwrap();
+    pin["bbox"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_f64().unwrap())
+        .collect()
+}
+
+fn assert_near(actual: f64, expected: f64) {
+    assert!((actual - expected).abs() < 1e-3, "{actual} != {expected}");
+}
+
+#[test]
+fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
+    let child = format!(
+        r#"(kicad_sch (version 20231120) (uuid "child") (paper "A3") {}
+            {})"#,
+        lib_symbols(),
+        placed(
+            "Device:P",
+            "50 50 0",
+            "",
+            "R?",
+            r#"(instances (project "p" (path "/root/a" (reference "R10")) (path "/root/b" (reference "R20"))))"#,
+        ),
+    );
+    let root = format!(
+        r#"(kicad_sch (version 20231120) (uuid "root") (paper "A4") {} {} {} {} {})"#,
+        lib_symbols(),
+        placed(
+            "Device:P",
+            "100 50 0",
+            "",
+            "R?",
+            r#"(instances (project "p" (path "/root" (reference "R1"))))"#,
+        ),
+        sheet("a", "First", "child.kicad_sch", "2"),
+        sheet("b", "Second", "child.kicad_sch", "3"),
+        sheet("c", "Gone", "missing.kicad_sch", "4"),
+    );
+    let meta = draw(&[("root.kicad_sch", root), ("child.kicad_sch", child)]);
+
+    let pages = meta["pages"].as_array().unwrap();
+    let summary: Vec<(&str, &str, &str, &Value)> = pages
+        .iter()
+        .map(|page| {
+            (
+                page["name"].as_str().unwrap(),
+                page["path"].as_str().unwrap(),
+                page["number"].as_str().unwrap(),
+                &page["parent"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("Root", "/", "1", &Value::Null),
+            ("First", "/a", "2", &Value::from(0)),
+            ("Second", "/b", "3", &Value::from(0)),
+            ("Gone", "/c", "4", &Value::from(0)),
+        ]
+    );
+    assert_eq!(pages[1]["paper"], serde_json::json!([420.0, 297.0]));
+    assert!(pages[3]["error"].as_str().unwrap().contains("missing.kicad_sch"));
+    assert_eq!(symbols(&meta, 0)[0]["reference"], "R1");
+    assert_eq!(symbols(&meta, 1)[0]["reference"], "R10");
+    assert_eq!(symbols(&meta, 2)[0]["reference"], "R20");
+    let targets: Vec<&Value> = meta["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "sheet")
+        .map(|item| &item["target"])
+        .collect();
+    assert_eq!(targets, [&Value::from(1), &Value::from(2), &Value::from(3)]);
+}
+
+#[test]
+fn reads_kicad_6_page_numbers_and_references_from_the_root() {
+    let child = format!(
+        r#"(kicad_sch (version 20211123) (uuid "child") {} {})"#,
+        lib_symbols(),
+        placed("Device:P", "50 50 0", "", "R?", ""),
+    );
+    let root = format!(
+        r#"(kicad_sch (version 20211123) (uuid "root") {}
+            (sheet (at 20 20) (size 30 20) (uuid "a")
+              (property "Sheet name" "Child" (id 0) (at 20 19 0) {FONT})
+              (property "Sheet file" "child.kicad_sch" (id 1) (at 20 41 0) {FONT}))
+            (sheet_instances (path "/" (page "1")) (path "/a/" (page "5")))
+            (symbol_instances (path "/a/sym-R?" (reference "R7") (unit 1))))"#,
+        lib_symbols(),
+    );
+    let meta = draw(&[("root.kicad_sch", root), ("child.kicad_sch", child)]);
+    assert_eq!(meta["pages"][1]["number"], "5");
+    assert_eq!(meta["pages"][1]["file"], "dir/child.kicad_sch");
+    assert_eq!(symbols(&meta, 1)[0]["reference"], "R7");
+}
+
+fn single(symbol: String) -> Value {
+    let root = format!(
+        r#"(kicad_sch (version 20231120) (uuid "root") {} {symbol})"#,
+        lib_symbols()
+    );
+    draw(&[("root.kicad_sch", root)])
+}
+
+#[test]
+fn turns_and_mirrors_symbols_with_library_y_up() {
+    const HALF_LINE: f64 = 6.0 * 0.0254 / 2.0;
+    let turned = pin_tip_box(&single(placed("Device:P", "100 50 90", "", "P1", "")));
+    assert_near(turned[1], 50.0 - 3.81 - HALF_LINE);
+    assert_near(turned[0], 100.0 - HALF_LINE);
+
+    let mirrored = pin_tip_box(&single(placed("Device:P", "100 50 0", "(mirror y)", "P1", "")));
+    assert_near(mirrored[0], 100.0 - 3.81 - HALF_LINE);
+    assert_near(mirrored[2], 100.0 - 1.0 + HALF_LINE);
+}
+
+#[test]
+fn draws_only_the_placed_body_style_and_unit() {
+    let meta = single(placed("Device:G", "100 50 0", "(body_style 2)", "G1", ""));
+    let bbox = &symbols(&meta, 0)[0]["bbox"];
+    assert_near(bbox[2].as_f64().unwrap() - bbox[0].as_f64().unwrap(), 10.0 + 6.0 * 0.0254);
+
+    let meta = single(placed("Device:U", "100 50 0", "(unit 2)", "U1", ""));
+    let symbol = symbols(&meta, 0)[0];
+    assert_eq!((&symbol["reference"], &symbol["unit"]), (&Value::from("U1"), &Value::from("B")));
+    let layers = meta["layers"].as_array().unwrap();
+    let body = layers.iter().find(|layer| layer["kind"] == "body").unwrap();
+    assert_eq!(body["segments"], 4);
+}

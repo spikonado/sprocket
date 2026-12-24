@@ -6,7 +6,7 @@ use super::items::ShapeLayers;
 use super::pin::PinText;
 use super::worksheet::increment;
 use super::{Effects, Frame, MIL, Orientation, Painter, at};
-use crate::geometry::{Point, point};
+use crate::geometry::{Bounds, Point, point};
 use crate::scene::{Pen, SchematicItem, SchematicLayer, Symbol};
 use crate::sexpr::Expr;
 use crate::text::{HAlign, VAlign, text_width};
@@ -106,9 +106,8 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                 }
             }
         }
-        if dnp {
-            self.dnp_cross(id);
-        }
+        let body = self.scene.bounds(id);
+        let mut with_pins = body;
         if let Some(lib) = lib {
             let names = lib.child("pin_names");
             let text = PinText {
@@ -119,10 +118,14 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                 show_numbers: !lib.child("pin_numbers").is_some_and(|numbers| numbers.flag("hide")),
             };
             for pin in pins {
-                if let Some(pin_id) = self.pin(pin, id, &frame, text) {
+                if let Some((pin_id, tip)) = self.pin(pin, id, &frame, text) {
                     self.scene.merge_bounds(id, pin_id);
+                    with_pins.include(tip, 0.0);
                 }
             }
+        }
+        if dnp {
+            self.dnp_cross(id, body, with_pins);
         }
         for property in item.children_named("property") {
             let name = property.text_arg(0).unwrap_or_default();
@@ -168,20 +171,22 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         }
     }
 
-    fn dnp_cross(&mut self, id: u32) {
-        let bounds = self.scene.bounds(id);
-        if bounds.is_empty() {
+    /// `SCH_SYMBOL::PlotDNP`: a cross over the body, grown toward the pin tips.
+    fn dnp_cross(&mut self, id: u32, body: Bounds, with_pins: Bounds) {
+        if body.is_empty() {
             return;
         }
+        let reach = point(
+            (body.min.x - with_pins.min.x).max(with_pins.max.x - body.max.x),
+            (body.min.y - with_pins.min.y).max(with_pins.max.y - body.max.y),
+        );
+        let margin_x = (reach.x * 0.6).max(reach.y * 0.3);
+        let margin = point(margin_x, (reach.y * 0.6).max(margin_x * 0.3));
+        let (min, max) = (body.min - margin, body.max + margin);
         let pen = self.pen(id, SchematicLayer::Dnp, None);
         let width = 3.0 * self.settings.line_width;
-        self.scene.segment(pen, bounds.min, bounds.max, width);
-        self.scene.segment(
-            pen,
-            point(bounds.min.x, bounds.max.y),
-            point(bounds.max.x, bounds.min.y),
-            width,
-        );
+        self.scene.segment(pen, min, max, width);
+        self.scene.segment(pen, point(max.x, min.y), point(min.x, max.y), width);
     }
 
     fn library_text(
