@@ -449,14 +449,16 @@ function pick(x: number, y: number) {
 	select(itemAt(x, y));
 }
 
-/** Opens the sheet under the pointer. */
 function open(x: number, y: number) {
 	if (scene?.kind !== 'schematic') return;
 
 	const item = itemAt(x, y);
 	const target = item === null ? null : sheetTarget(scene.meta.items, item);
 
-	if (target !== null) post({ type: 'enter', page: target });
+	if (target === null) return;
+	showPage(scene, target);
+	select(null);
+	post({ type: 'enter', page });
 }
 
 function itemAt(x: number, y: number) {
@@ -631,26 +633,23 @@ function boardFrame(board: BoardScene): LayerFrame {
 
 function schematicFrame(schematic: SchematicScene): LayerFrame {
 	const draw = pageLayers ?? pageDraw(schematic, page);
-	const layers: DrawLayer[] = [];
-	let imagesBefore = 0;
 
 	// Transparent layers stay pickable, as KiCad selects a sheet by clicking inside it.
-	draw.layers.forEach((index, position) => {
-		const color = schematicLayerColor(schematic.layers[index]);
+	const drawn = (indexes: number[]): DrawLayer[] =>
+		indexes.flatMap((index) => {
+			const color = schematicLayerColor(schematic.layers[index]);
 
-		if (position === draw.imagesBefore) imagesBefore = layers.length;
+			return color[3] > 0 ? [{ index, color, minWidthPx: 0 }] : [];
+		});
 
-		if (color[3] > 0) layers.push({ index, color, minWidthPx: 0 });
-	});
-
-	if (draw.imagesBefore >= draw.layers.length) imagesBefore = layers.length;
+	const below = drawn(draw.layers.slice(0, draw.imagesBefore));
 
 	return {
 		background: SCHEMATIC_BACKGROUND,
 		selectionColor: SCHEMATIC_SELECTION,
-		layers,
+		layers: [...below, ...drawn(draw.layers.slice(draw.imagesBefore))],
 		overlays: [],
-		images: { before: imagesBefore, images: pageImages(schematic, draw.images) }
+		images: { before: below.length, images: pageImages(schematic, draw.images) }
 	};
 }
 

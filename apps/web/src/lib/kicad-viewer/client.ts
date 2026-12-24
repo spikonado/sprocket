@@ -15,7 +15,7 @@ type ViewerEvents = {
 	onError: (view: View, message: string) => void;
 	onCamera?: (quaternion: CameraQuaternion) => void;
 	onModels?: (error: string | null) => void;
-	/** A double-click on a schematic sheet asks to open its page. */
+	/** A double-click on a schematic sheet opened its page. */
 	onEnter?: (page: number) => void;
 };
 

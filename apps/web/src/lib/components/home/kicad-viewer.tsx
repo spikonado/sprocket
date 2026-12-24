@@ -77,13 +77,6 @@ export default function KicadViewer({
 					belowToggle={views.length > 1}
 				/>
 			)}
-			{!isBoard && view === 'Schematic' && schematic.kind === 'missing' && (
-				<ViewerStatusNotice
-					status={{ kind: 'error', message: schematic.message }}
-					drawn={false}
-					opening=""
-				/>
-			)}
 			{api && boardPath && boardOpened && board.kind !== 'missing' && (
 				<PcbViewer
 					api={api}

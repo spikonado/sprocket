@@ -52,10 +52,7 @@ export default function SchematicViewer({
 				setStatus({ kind: 'ready' });
 			},
 			onPick: (next) => setPick(next?.kind === 'schematic' ? next : null),
-			onEnter: (next) => {
-				setPage(next);
-				client.showPage(next);
-			},
+			onEnter: setPage,
 			onError: (_, message) => setStatus({ kind: 'error', message })
 		});
 
