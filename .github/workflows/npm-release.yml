@@ -182,14 +182,12 @@ jobs:
       - run: rustup toolchain install
       - if: matrix.rust-target
         run: rustup target add ${{ matrix.rust-target }}
-      # Matrix jobs on the same runner would otherwise share a key, so one target always built cold.
-      # Only main's dev builds save: tag caches serve no later ref and evict main's.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.id }}
-          save-if: ${{ github.event_name == 'workflow_run' }}
+      # No build caches: these 5 targets saved about 4.5 GB on every main push, which pushed the
+      # PR caches out of the repository's 10 GB limit. Dev releases build cold instead.
       - uses: mlugg/setup-zig@v2
         if: matrix.glibc-version
+        with:
+          use-cache: false
       - uses: taiki-e/install-action@cargo-zigbuild
         if: matrix.glibc-version
       - name: Build native CLI for Linux
