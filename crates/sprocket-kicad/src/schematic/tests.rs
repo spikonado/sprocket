@@ -85,7 +85,7 @@ fn assert_near(actual: f64, expected: f64) {
 fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
     let child = format!(
         r#"(kicad_sch (version 20231120) (uuid "child") (paper "A3") {}
-            {})"#,
+            {} {})"#,
         lib_symbols(),
         placed(
             "Device:P",
@@ -94,7 +94,9 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
             "R?",
             r#"(instances (project "p" (path "/root/a" (reference "R10")) (path "/root/b" (reference "R20"))))"#,
         ),
+        sheet("g", "Leaf", "leaf.kicad_sch", ""),
     );
+    let leaf = r#"(kicad_sch (version 20231120) (uuid "leaf"))"#.to_owned();
     let root = format!(
         r#"(kicad_sch (version 20231120) (uuid "root") (paper "A4") {} {} {} {} {})"#,
         lib_symbols(),
@@ -109,7 +111,11 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         sheet("b", "Second", "child.kicad_sch", "3"),
         sheet("c", "Gone", "missing.kicad_sch", "4"),
     );
-    let meta = draw(&[("root.kicad_sch", root), ("child.kicad_sch", child)]);
+    let meta = draw(&[
+        ("root.kicad_sch", root),
+        ("child.kicad_sch", child),
+        ("leaf.kicad_sch", leaf),
+    ]);
 
     let pages = meta["pages"].as_array().unwrap();
     let summary: Vec<(&str, &str, &str, &Value)> = pages
@@ -128,20 +134,22 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         [
             ("Root", "/", "1", &Value::Null),
             ("First", "/a", "2", &Value::from(0)),
+            ("Leaf", "/a/g", "", &Value::from(1)),
             ("Second", "/b", "3", &Value::from(0)),
+            ("Leaf", "/b/g", "", &Value::from(3)),
             ("Gone", "/c", "4", &Value::from(0)),
         ]
     );
     assert_eq!(pages[1]["paper"], serde_json::json!([420.0, 297.0]));
     assert!(
-        pages[3]["error"]
+        pages[5]["error"]
             .as_str()
             .unwrap()
             .contains("missing.kicad_sch")
     );
     assert_eq!(symbols(&meta, 0)[0]["reference"], "R1");
     assert_eq!(symbols(&meta, 1)[0]["reference"], "R10");
-    assert_eq!(symbols(&meta, 2)[0]["reference"], "R20");
+    assert_eq!(symbols(&meta, 3)[0]["reference"], "R20");
     let targets: Vec<&Value> = meta["items"]
         .as_array()
         .unwrap()
@@ -149,7 +157,10 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         .filter(|item| item["kind"] == "sheet")
         .map(|item| &item["target"])
         .collect();
-    assert_eq!(targets, [&Value::from(1), &Value::from(2), &Value::from(3)]);
+    assert_eq!(
+        targets,
+        [1, 3, 5, 2, 4].map(Value::from).iter().collect::<Vec<_>>()
+    );
 }
 
 #[test]

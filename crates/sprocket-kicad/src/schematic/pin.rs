@@ -174,6 +174,16 @@ impl Painter<'_, '_, '_> {
         let offset = text_offset + TEXT_MARGIN + line;
         let vertical = !horizontal;
         let middle = (start + end) * 0.5;
+        let above = if vertical {
+            point(end.x - offset, middle.y)
+        } else {
+            point(middle.x, end.y - offset)
+        };
+        let below = if vertical {
+            point(end.x + offset, middle.y)
+        } else {
+            point(middle.x, end.y + offset)
+        };
         let name_text = |painter: &mut Self, anchor: Point, h_align: HAlign, v_align: VAlign| {
             let pen = painter.pen(id, SchematicLayer::PinName, None);
             let style = pin_style(name_size, line, vertical, h_align, v_align);
@@ -197,32 +207,15 @@ impl Painter<'_, '_, '_> {
                 name_text(self, end + inward * inside, h_align, VAlign::Center);
             }
             if draw_number {
-                let anchor = if vertical {
-                    point(end.x - offset, middle.y)
-                } else {
-                    point(middle.x, end.y - offset)
-                };
-                number_text(self, anchor, VAlign::Bottom);
-            }
-        } else {
-            let above = if vertical {
-                point(end.x - offset, middle.y)
-            } else {
-                point(middle.x, end.y - offset)
-            };
-            let below = if vertical {
-                point(end.x + offset, middle.y)
-            } else {
-                point(middle.x, end.y + offset)
-            };
-            if draw_name {
-                name_text(self, above, HAlign::Center, VAlign::Bottom);
-                if draw_number {
-                    number_text(self, below, VAlign::Top);
-                }
-            } else if draw_number {
                 number_text(self, above, VAlign::Bottom);
             }
+        } else if draw_name {
+            name_text(self, above, HAlign::Center, VAlign::Bottom);
+            if draw_number {
+                number_text(self, below, VAlign::Top);
+            }
+        } else if draw_number {
+            number_text(self, above, VAlign::Bottom);
         }
         Some((id, start))
     }

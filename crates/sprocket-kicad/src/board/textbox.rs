@@ -1,5 +1,5 @@
 use super::{Board, Fields, child_point, points};
-use crate::geometry::{Bounds, Point, Transform, point};
+use crate::geometry::{Bounds, Point, Transform, point, rectangle};
 use crate::scene::{ItemInfo, ItemKind, Part, Pen};
 use crate::sexpr::Expr;
 use crate::stroke::Stroke;
@@ -222,10 +222,6 @@ fn box_corners(text: Expr, frame: &Transform) -> Option<[Point; 4]> {
     let scale = frame.scale();
     let half = point(((b.x - a.x) * scale.x).abs(), ((b.y - a.y) * scale.y).abs()) * 0.5;
     Some(rectangle(-half, half).map(|p| center + p.rotated(degrees)))
-}
-
-fn rectangle(a: Point, b: Point) -> [Point; 4] {
-    [a, point(b.x, a.y), b, point(a.x, b.y)]
 }
 
 fn margins(text: Expr, frame: &Transform, style: &TextStyle) -> [f64; 4] {

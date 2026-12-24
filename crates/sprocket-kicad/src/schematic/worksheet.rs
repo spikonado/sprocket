@@ -1,7 +1,7 @@
 //! KiCad's default drawing sheet: the border, grid references and title block.
 
 use super::Painter;
-use crate::geometry::{Bounds, Point, point};
+use crate::geometry::{Bounds, Point, point, rectangle};
 use crate::read::xy;
 use crate::scene::{SchematicItem, SchematicLayer};
 use crate::sexpr::{Expr, Tree};
@@ -116,8 +116,7 @@ impl Painter<'_, '_, '_> {
                 match kind {
                     "line" => self.scene.segment(pen, a, b, LINE_WIDTH),
                     "rect" => {
-                        let outline = [a, point(b.x, a.y), b, point(a.x, b.y)];
-                        self.scene.polyline(pen, &outline, LINE_WIDTH, true);
+                        self.scene.polyline(pen, &rectangle(a, b), LINE_WIDTH, true);
                     }
                     "tbtext" => {
                         let raw = item.text_arg(0).unwrap_or_default();

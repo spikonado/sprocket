@@ -16,6 +16,11 @@ pub const fn point(x: f64, y: f64) -> Point {
     Point { x, y }
 }
 
+/// The corners of the axis-aligned rectangle with opposite corners `a` and `b`.
+pub fn rectangle(a: Point, b: Point) -> [Point; 4] {
+    [a, point(b.x, a.y), b, point(a.x, b.y)]
+}
+
 impl Point {
     pub fn length(self) -> f64 {
         self.x.hypot(self.y)

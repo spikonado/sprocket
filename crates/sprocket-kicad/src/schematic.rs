@@ -167,7 +167,7 @@ struct SheetInfo {
     pages: HashMap<String, String>,
 }
 
-/// One page per sheet instance, depth-first from the root.
+/// One page per sheet instance, each followed by its sheets' subtrees in file order.
 struct PageInfo {
     file: usize,
     name: String,
@@ -251,95 +251,71 @@ impl Hierarchy {
             children: HashMap::new(),
             cycle: None,
         });
-        let mut stack = vec![(0u32, vec![root])];
-        while let Some((page, ancestors)) = stack.pop() {
-            let page_info = &self.pages[page as usize];
-            let instance = self.instance_path(page_info);
-            let parent_path = page_info.path.clone();
-            let Some(info) = self.files[page_info.file].info.as_ref() else {
-                continue;
-            };
-            let sheets: Vec<(String, String, String, Option<String>)> = info
-                .sheets
-                .iter()
-                .map(|sheet| {
-                    let number = sheet.pages.get(&instance).cloned();
-                    (
-                        sheet.uuid.clone(),
-                        sheet.name.clone(),
-                        sheet.file.clone(),
-                        number,
-                    )
-                })
-                .collect();
-            let mut children = Vec::new();
-            for (uuid, name, file, number) in sheets {
-                let path = match parent_path.as_str() {
-                    "/" => format!("/{uuid}"),
-                    parent => format!("{parent}/{uuid}"),
-                };
-                let number = number
-                    .or_else(|| {
-                        self.root_info()?
-                            .legacy_pages
-                            .get(&format!("{path}/"))
-                            .cloned()
-                    })
-                    .unwrap_or_default();
-                let file_path = join(directory, &file);
-                let id = self.file(&file_path, read);
-                let child = self.pages.len() as u32;
-                let cycle = (ancestors.contains(&id) || ancestors.len() >= MAX_DEPTH)
-                    .then(|| format!("{file_path} includes itself"));
-                self.pages.push(PageInfo {
-                    file: id,
-                    name,
-                    path,
-                    number,
-                    parent: Some(page),
-                    children: HashMap::new(),
-                    cycle: cycle.clone(),
-                });
-                self.pages[page as usize].children.insert(uuid, child);
-                if cycle.is_some() {
-                    continue;
-                }
-                let mut ancestors = ancestors.clone();
-                ancestors.push(id);
-                children.push((child, ancestors));
-            }
-            // Depth-first in file order, so a parent always precedes its sheets.
-            stack.extend(children.into_iter().rev());
-        }
-        self.order_depth_first();
+        self.discover_sheets(0, &mut vec![root], directory, read);
     }
 
-    /// Renumbers pages so each one's subtree follows it, in sheet order.
-    fn order_depth_first(&mut self) {
-        let mut order = Vec::with_capacity(self.pages.len());
-        let mut stack = vec![0u32];
-        let mut kids: Vec<Vec<u32>> = vec![Vec::new(); self.pages.len()];
-        for (index, page) in self.pages.iter().enumerate().skip(1) {
-            if let Some(parent) = page.parent {
-                kids[parent as usize].push(index as u32);
+    /// Adds a page for each sheet on `page`, each followed by its own sheets' pages.
+    /// `ancestors` holds the files from the root down to `page`.
+    fn discover_sheets(
+        &mut self,
+        page: u32,
+        ancestors: &mut Vec<usize>,
+        directory: &str,
+        read: &mut Read,
+    ) {
+        let page_info = &self.pages[page as usize];
+        let instance = self.instance_path(page_info);
+        let parent_path = page_info.path.clone();
+        let Some(info) = self.files[page_info.file].info.as_ref() else {
+            return;
+        };
+        let sheets: Vec<(String, String, String, Option<String>)> = info
+            .sheets
+            .iter()
+            .map(|sheet| {
+                let number = sheet.pages.get(&instance).cloned();
+                (
+                    sheet.uuid.clone(),
+                    sheet.name.clone(),
+                    sheet.file.clone(),
+                    number,
+                )
+            })
+            .collect();
+        for (uuid, name, file, number) in sheets {
+            let path = match parent_path.as_str() {
+                "/" => format!("/{uuid}"),
+                parent => format!("{parent}/{uuid}"),
+            };
+            let number = number
+                .or_else(|| {
+                    self.root_info()?
+                        .legacy_pages
+                        .get(&format!("{path}/"))
+                        .cloned()
+                })
+                .unwrap_or_default();
+            let file_path = join(directory, &file);
+            let id = self.file(&file_path, read);
+            let child = self.pages.len() as u32;
+            let cycle = (ancestors.contains(&id) || ancestors.len() >= MAX_DEPTH)
+                .then(|| format!("{file_path} includes itself"));
+            let recurse = cycle.is_none();
+            self.pages.push(PageInfo {
+                file: id,
+                name,
+                path,
+                number,
+                parent: Some(page),
+                children: HashMap::new(),
+                cycle,
+            });
+            self.pages[page as usize].children.insert(uuid, child);
+            if recurse {
+                ancestors.push(id);
+                self.discover_sheets(child, ancestors, directory, read);
+                ancestors.pop();
             }
-        }
-        while let Some(page) = stack.pop() {
-            order.push(page);
-            stack.extend(kids[page as usize].iter().rev());
-        }
-        let mut new_index = vec![0u32; self.pages.len()];
-        for (new, &old) in order.iter().enumerate() {
-            new_index[old as usize] = new as u32;
-        }
-        let mut old_pages: Vec<Option<PageInfo>> = self.pages.drain(..).map(Some).collect();
-        for old in order {
-            let mut page = old_pages[old as usize].take().expect("each page once");
-            page.parent = page.parent.map(|parent| new_index[parent as usize]);
-            for child in page.children.values_mut() {
-                *child = new_index[*child as usize];
-            }
-            self.pages.push(page);
         }
     }
 }
@@ -443,7 +419,6 @@ fn sheet_property(sheet: Expr, names: [&str; 2]) -> Option<String> {
 /// The paper size in mm with portrait applied, from `(paper "A4" portrait)` or
 /// `(paper "User" 200 100)`.
 fn paper(item: Expr) -> [f64; 2] {
-    const MILS: f64 = 0.0254;
     let name = item.text_arg(0).unwrap_or_default();
     let size = match name.as_ref() {
         "A5" => [210.0, 148.0],
@@ -452,16 +427,16 @@ fn paper(item: Expr) -> [f64; 2] {
         "A2" => [594.0, 420.0],
         "A1" => [841.0, 594.0],
         "A0" => [1189.0, 841.0],
-        "A" | "USLetter" => [11000.0 * MILS, 8500.0 * MILS],
-        "B" | "USLedger" => [17000.0 * MILS, 11000.0 * MILS],
-        "C" => [22000.0 * MILS, 17000.0 * MILS],
-        "D" => [34000.0 * MILS, 22000.0 * MILS],
-        "E" => [44000.0 * MILS, 34000.0 * MILS],
-        "USLegal" => [14000.0 * MILS, 8500.0 * MILS],
-        "GERBER" => [32000.0 * MILS, 32000.0 * MILS],
+        "A" | "USLetter" => [11000.0 * MIL, 8500.0 * MIL],
+        "B" | "USLedger" => [17000.0 * MIL, 11000.0 * MIL],
+        "C" => [22000.0 * MIL, 17000.0 * MIL],
+        "D" => [34000.0 * MIL, 22000.0 * MIL],
+        "E" => [44000.0 * MIL, 34000.0 * MIL],
+        "USLegal" => [14000.0 * MIL, 8500.0 * MIL],
+        "GERBER" => [32000.0 * MIL, 32000.0 * MIL],
         "User" => match (item.number_arg(1), item.number_arg(2)) {
             (Some(width), Some(height)) if width > 0.0 && height > 0.0 => [width, height],
-            _ => [17000.0 * MILS, 11000.0 * MILS],
+            _ => [17000.0 * MIL, 11000.0 * MIL],
         },
         _ => A4,
     };

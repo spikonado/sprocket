@@ -62,9 +62,9 @@ impl Spin {
     }
 }
 
-/// `TemplateShape` rows for input, output, bidirectional, tri-state and passive, by spin, in
-/// units of half the text height.
-const TEMPLATES: [[&[i8]; 4]; 5] = [
+/// `TemplateShape` rows for input, output, bidirectional and tri-state, and passive, by spin,
+/// in units of half the text height.
+const TEMPLATES: [[&[i8]; 4]; 4] = [
     [
         &[0, 0, -1, -1, -2, -1, -2, 1, -1, 1, 0, 0],
         &[0, 0, 1, -1, 1, -2, -1, -2, -1, -1, 0, 0],
@@ -84,12 +84,6 @@ const TEMPLATES: [[&[i8]; 4]; 5] = [
         &[0, 0, -1, 1, 0, 2, 1, 1, 0, 0],
     ],
     [
-        &[0, 0, -1, -1, -2, 0, -1, 1, 0, 0],
-        &[0, 0, -1, -1, 0, -2, 1, -1, 0, 0],
-        &[0, 0, 1, -1, 2, 0, 1, 1, 0, 0],
-        &[0, 0, -1, 1, 0, 2, 1, 1, 0, 0],
-    ],
-    [
         &[0, -1, -2, -1, -2, 1, 0, 1, 0, -1],
         &[1, 0, 1, -2, -1, -2, -1, 0, 1, 0],
         &[0, -1, 2, -1, 2, 1, 0, 1, 0, -1],
@@ -101,9 +95,8 @@ fn template_row(shape: &str) -> usize {
     match shape {
         "input" => 0,
         "output" => 1,
-        "bidirectional" => 2,
-        "tri_state" => 3,
-        _ => 4,
+        "bidirectional" | "tri_state" => 2,
+        _ => 3,
     }
 }
 
@@ -163,6 +156,17 @@ impl Painter<'_, '_, '_> {
         self.draw_text(pen, &label.text, label.anchor + offset, &style);
     }
 
+    /// Draws a label's text above its anchor, as local and directive labels place it.
+    fn label_text_above(&mut self, id: u32, layer: SchematicLayer, label: &Label) {
+        let distance = self.text_offset(label) + label.effects.pen_width(0.0);
+        let offset = if label.spin.is_vertical() {
+            point(-distance, 0.0)
+        } else {
+            point(0.0, -distance)
+        };
+        self.label_text(id, layer, label, offset, VAlign::Bottom);
+    }
+
     fn label_fields(&mut self, item: Expr, id: u32) {
         for property in item.children_named("property") {
             self.field(property, id, SchematicLayer::Field, None, None);
@@ -177,13 +181,7 @@ impl Painter<'_, '_, '_> {
     pub(super) fn local_label(&mut self, item: Expr) {
         let label = self.read_label(item, Spin::from_degrees);
         let id = self.label_item(&label, LabelKind::Local, None);
-        let distance = self.text_offset(&label) + label.effects.pen_width(0.0);
-        let offset = if label.spin.is_vertical() {
-            point(-distance, 0.0)
-        } else {
-            point(0.0, -distance)
-        };
-        self.label_text(id, SchematicLayer::Label, &label, offset, VAlign::Bottom);
+        self.label_text_above(id, SchematicLayer::Label, &label);
         self.label_fields(item, id);
     }
 
@@ -352,19 +350,7 @@ impl Painter<'_, '_, '_> {
             }
             _ => self.scene.polyline(pen, &points, width, false),
         }
-        let distance = self.text_offset(&label) + label.effects.pen_width(0.0);
-        let offset = if label.spin.is_vertical() {
-            point(-distance, 0.0)
-        } else {
-            point(0.0, -distance)
-        };
-        self.label_text(
-            id,
-            SchematicLayer::Directive,
-            &label,
-            offset,
-            VAlign::Bottom,
-        );
+        self.label_text_above(id, SchematicLayer::Directive, &label);
         self.label_fields(item, id);
     }
 }

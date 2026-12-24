@@ -3,7 +3,7 @@
 use base64::Engine;
 
 use super::{Effects, Fill, Frame, MIL, Painter, at, color, start_end};
-use crate::geometry::{Arc, Bounds, Point, cubic_bezier, point};
+use crate::geometry::{Arc, Bounds, Point, cubic_bezier, point, rectangle};
 use crate::read::{child_point, points, xy};
 use crate::scene::{Image, Rgba, SchematicItem, SchematicLayer};
 use crate::sexpr::Expr;
@@ -41,8 +41,7 @@ fn outline(item: Expr, name: &str, frame: &Frame) -> Option<Outline> {
         }
         "rectangle" => {
             let (a, b) = start_end(item)?;
-            let corners = [a, point(b.x, a.y), b, point(a.x, b.y)];
-            Outline::Path(corners.into_iter().map(map).collect(), true)
+            Outline::Path(rectangle(a, b).into_iter().map(map).collect(), true)
         }
         "circle" => {
             let center = child_point(item, "center")?;
@@ -209,7 +208,7 @@ impl Painter<'_, '_, '_> {
             }
             _ => start_end(item)?,
         };
-        let corners = [start, point(end.x, start.y), end, point(start.x, end.y)];
+        let corners = rectangle(start, end);
         match Fill::read(item) {
             Fill::Background | Fill::Outline => {
                 let pen = self.pen(id, SchematicLayer::NoteFill, None);
@@ -327,15 +326,9 @@ impl Painter<'_, '_, '_> {
             if let (Some(position), Some(size)) =
                 (cell.child("at").and_then(xy), child_point(cell, "size"))
             {
-                let end = position + size;
-                let corners = [
-                    position,
-                    point(end.x, position.y),
-                    end,
-                    point(position.x, end.y),
-                ];
                 let pen = self.pen(id, SchematicLayer::Image, None);
-                self.scene.polyline(pen, &corners, line, true);
+                self.scene
+                    .polyline(pen, &rectangle(position, position + size), line, true);
             }
         }
     }
@@ -384,8 +377,7 @@ impl Painter<'_, '_, '_> {
             .get(uuid.as_ref())
             .copied();
         let id = self.add(None, SchematicItem::Sheet { name, file, target });
-        let end = origin + size;
-        let corners = [origin, point(end.x, origin.y), end, point(origin.x, end.y)];
+        let corners = rectangle(origin, origin + size);
         let fill: Option<Rgba> = item
             .child("fill")
             .and_then(color)
