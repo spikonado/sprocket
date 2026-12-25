@@ -172,6 +172,7 @@ def merge_materials(mesh, finishes):
             material.use_nodes = True
             shader = material.node_tree.nodes["Principled BSDF"].inputs
             shader["Metallic"].default_value, shader["Roughness"].default_value = finish
+            shader["Base Color"].default_value = (1, 1, 1, 1)
         mesh.materials.append(finishes[finish])
     # Clearing the materials resets every index, so set them last.
     mesh.polygons.foreach_set("material_index", indices)

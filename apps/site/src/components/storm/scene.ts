@@ -186,8 +186,12 @@ export async function createStorm(
 	{
 		reducedMotion,
 		onPick,
-		onInteract
-	}: { reducedMotion: boolean; onPick: (product: Product) => void; onInteract: () => void }
+		onHold
+	}: {
+		reducedMotion: boolean;
+		onPick: (product: Product) => void;
+		onHold: (held: boolean) => void;
+	}
 ): Promise<Storm> {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.toneMapping = NeutralToneMapping;
@@ -224,10 +228,15 @@ export async function createStorm(
 	});
 
 	const scene = new Scene();
-	const environment = new PMREMGenerator(renderer);
-	scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
 	scene.environmentIntensity = 0.62;
-	environment.dispose();
+
+	const lightRoom = () => {
+		const environment = new PMREMGenerator(renderer);
+		scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
+		environment.dispose();
+	};
+
+	lightRoom();
 
 	const sun = new DirectionalLight('#fff6e6', 2.1);
 	sun.position.set(-4, 9, 5);
@@ -452,9 +461,9 @@ export async function createStorm(
 		frame = 0;
 		const elapsed = Math.min(now - lastFrame, 50) / 1000;
 		lastFrame = now;
-		keepUp(elapsed);
 
 		if (playing) {
+			keepUp(elapsed);
 			stormTime += elapsed * (1 + gust * 3);
 		}
 
@@ -549,6 +558,7 @@ export async function createStorm(
 		aim(event);
 		const { pointerId: id, clientX: x, timeStamp: time } = event;
 		drag = { id, startX: x, x, time, moved: false };
+		onHold(true);
 		turnSpeed = 0;
 		canvas.setPointerCapture(id);
 	});
@@ -585,10 +595,10 @@ export async function createStorm(
 		if (event.pointerId !== drag?.id) return;
 		const { moved, time } = drag;
 		drag = undefined;
+		onHold(false);
 		canvas.style.cursor = 'grab';
 
 		if (moved) {
-			onInteract();
 			const held = event.timeStamp - time > 80;
 			turnSpeed =
 				held || reducedMotion ? 0 : MathUtils.clamp(turnSpeed, -MAX_TURN_SPEED, MAX_TURN_SPEED);
@@ -602,15 +612,20 @@ export async function createStorm(
 
 		if (!part) return;
 
-		if (part.product === current) {
-			onInteract();
-			burst();
-		} else onPick(part.product);
+		if (part.product === current) burst();
+		else onPick(part.product);
 	});
 
 	canvas.addEventListener('pointercancel', () => {
 		drag = undefined;
+		onHold(false);
 		canvas.style.cursor = 'grab';
+	});
+
+	// Three.js can't restore the room light, and a paused storm has no next frame to redraw it.
+	canvas.addEventListener('webglcontextrestored', () => {
+		lightRoom();
+		schedule();
 	});
 
 	canvas.addEventListener('pointerleave', () => {

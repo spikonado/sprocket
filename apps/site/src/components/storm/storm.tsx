@@ -36,7 +36,7 @@ export default function StormHero() {
 	const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
 	const [product, setProduct] = useState<Product>('robot');
 	const [playing, setPlaying] = useState(true);
-	const [interactions, setInteractions] = useState(0);
+	const [held, setHeld] = useState(false);
 
 	const pick = (next: Product) => {
 		setProduct(next);
@@ -54,7 +54,7 @@ export default function StormHero() {
 				createStorm(canvas.current!, {
 					reducedMotion,
 					onPick: pick,
-					onInteract: () => setInteractions((count) => count + 1)
+					onHold: setHeld
 				})
 			)
 			.then((created) => {
@@ -85,7 +85,7 @@ export default function StormHero() {
 	}, [status, playing]);
 
 	useEffect(() => {
-		if (status !== 'ready' || !playing) return;
+		if (status !== 'ready' || !playing || held) return;
 
 		const timer = setTimeout(() => {
 			const next = products.findIndex(({ id }) => id === product) + 1;
@@ -93,7 +93,7 @@ export default function StormHero() {
 		}, NEXT_PRODUCT_MS);
 
 		return () => clearTimeout(timer);
-	}, [status, playing, interactions, product]);
+	}, [status, playing, held, product]);
 
 	return (
 		<div className="storm" data-status={status}>
