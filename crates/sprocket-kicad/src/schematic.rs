@@ -63,8 +63,7 @@ pub fn scene(root: &str, read: &mut Read) -> Result<(Vec<u8>, Connectivity)> {
         });
     }
     let page_count = hierarchy.pages.len();
-    let mut connectivity = Connectivity::default();
-    connectivity.set_sheet_paths(
+    let mut connectivity = Connectivity::new(
         (0..page_count as u32)
             .map(|page| sheet_path(&hierarchy, page))
             .collect(),

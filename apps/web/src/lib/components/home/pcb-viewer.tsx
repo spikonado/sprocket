@@ -6,22 +6,14 @@ import {
 	MeasureOverlay,
 	NetPanel,
 	PanelAction,
-	ViewerSearch
+	ViewerSearch,
+	useSelectionTools
 } from '$lib/components/home/viewer-tools';
 import { SceneViewerClient } from '$lib/kicad-viewer/client';
-import { probeFor } from '$lib/kicad-viewer/find';
-import type {
-	Measurement,
-	PickResult,
-	Probe,
-	Selection,
-	View,
-	ViewerLayer
-} from '$lib/kicad-viewer/protocol';
+import type { PickResult, Probe, View, ViewerLayer } from '$lib/kicad-viewer/protocol';
 import { SceneLoader } from '$lib/kicad-viewer/scene-loader';
 import type { ItemKind } from '$lib/kicad-viewer/scene';
 import type { LocalApi } from '$lib/types/sprocket';
-import { useEscapeLayer } from '$lib/use-escape-layer';
 import OrientationGizmo from '$lib/viewer-3d/orientation-gizmo';
 import { VIEWER_PANEL, ViewerToolbar, ViewerToolButton } from '$lib/viewer-3d/toolbar';
 import type { CameraQuaternion, Projection } from '$lib/viewer-3d/viewport';
@@ -59,7 +51,6 @@ export default function PcbViewer({
 	const [error3d, setError3d] = useState<string | null>(null);
 	const [layers, setLayers] = useState<ViewerLayer[] | null>(null);
 	const [modelsKey, setModelsKey] = useState<string | null | undefined>(undefined);
-	const [selection, setSelection] = useState<Selection | null>(null);
 	const [flipped, setFlipped] = useState<Record<View, boolean>>({ '2d': false, '3d': false });
 	const [layersOpen, setLayersOpen] = useState(false);
 	const [componentsVisible, setComponentsVisible] = useState(true);
@@ -67,17 +58,19 @@ export default function PcbViewer({
 	const [quaternion, setQuaternion] = useState<CameraQuaternion>(DEFAULT_QUATERNION);
 	const [opened3d, setOpened3d] = useState(false);
 	const [modelsAttempt, setModelsAttempt] = useState(0);
-	const [measuring, setMeasuring] = useState(false);
-	const [measurement, setMeasurement] = useState<Measurement | null>(null);
+
+	const tools = useSelectionTools(viewer, {
+		shown: view === '2d',
+		onProbe,
+		onShowInOther: onShowInSchematic
+	});
+
+	const { selection, net, measuring, measurement, toggleMeasuring } = tools;
+	const onSelection = useEffectEvent(tools.select);
+	const onMeasurement = useEffectEvent(tools.setMeasurement);
 
 	const retryModels = useEffectEvent(() => {
 		if (view === '3d' && status3d.kind === 'error') setModelsAttempt((attempt) => attempt + 1);
-	});
-
-	const selected = useEffectEvent((next: Selection) => {
-		setSelection(next);
-
-		if (!next.probe) onProbe?.(probeFor(next, false));
 	});
 
 	useEffect(() => {
@@ -92,8 +85,8 @@ export default function PcbViewer({
 				setModelsKey(scene.models);
 				setStatus({ kind: 'ready' });
 			},
-			onSelection: selected,
-			onMeasurement: setMeasurement,
+			onSelection,
+			onMeasurement,
 			onCamera: setQuaternion,
 			onError: (failed, message) =>
 				failed === '3d' ? setError3d(message) : setStatus({ kind: 'error', message }),
@@ -165,20 +158,7 @@ export default function PcbViewer({
 	}, [api, workspacePath, path, probe]);
 
 	const pick = selection?.pick?.kind === 'pcb' ? selection.pick : null;
-	const net = selection?.net ?? null;
-
-	const showInSchematic =
-		onShowInSchematic && selection && (() => onShowInSchematic(probeFor(selection, true)));
-
-	useEscapeLayer(
-		() => (measuring ? toggleMeasuring() : viewer.current?.clearSelection()),
-		view === '2d' && (measuring || pick !== null || net !== null)
-	);
-
-	function toggleMeasuring() {
-		viewer.current?.setMeasuring(!measuring);
-		setMeasuring(!measuring);
-	}
+	const showInSchematic = tools.showInOther;
 
 	function toggleLayer(name: string, visible: boolean) {
 		viewer.current?.setLayerVisible(name, visible);

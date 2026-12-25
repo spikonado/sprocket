@@ -6,16 +6,15 @@ import {
 	MeasureOverlay,
 	NetPanel,
 	PanelAction,
-	ViewerSearch
+	ViewerSearch,
+	useSelectionTools
 } from '$lib/components/home/viewer-tools';
 import { SceneViewerClient } from '$lib/kicad-viewer/client';
-import { probeFor } from '$lib/kicad-viewer/find';
-import type { Measurement, PickResult, Probe, Selection } from '$lib/kicad-viewer/protocol';
+import type { PickResult, Probe } from '$lib/kicad-viewer/protocol';
 import type { SchematicItem, SchematicNets, SchematicPage } from '$lib/kicad-viewer/scene';
 import { SceneLoader } from '$lib/kicad-viewer/scene-loader';
 import { childPages, pageTrail } from '$lib/kicad-viewer/schematic';
 import type { LocalApi } from '$lib/types/sprocket';
-import { useEscapeLayer } from '$lib/use-escape-layer';
 import { VIEWER_PANEL, ViewerToolbar, ViewerToolButton } from '$lib/viewer-3d/toolbar';
 
 type SchematicPick = Extract<PickResult, { kind: 'schematic' }>;
@@ -57,17 +56,12 @@ export default function SchematicViewer({
 	const [pages, setPages] = useState<SchematicPage[] | null>(null);
 	const [nets, setNets] = useState<SchematicNets | null>(null);
 	const [page, setPage] = useState(0);
-	const [selection, setSelection] = useState<Selection | null>(null);
 	const [sheetsOpen, setSheetsOpen] = useState(false);
 	const [netsError, setNetsError] = useState<{ message: string; retry: () => void } | null>(null);
-	const [measuring, setMeasuring] = useState(false);
-	const [measurement, setMeasurement] = useState<Measurement | null>(null);
-
-	const selected = useEffectEvent((next: Selection) => {
-		setSelection(next);
-
-		if (!next.probe) onProbe?.(probeFor(next, false));
-	});
+	const tools = useSelectionTools(viewer, { shown, onProbe, onShowInOther: onShowInPcb });
+	const { selection, net, measuring, measurement, toggleMeasuring } = tools;
+	const onSelection = useEffectEvent(tools.select);
+	const onMeasurement = useEffectEvent(tools.setMeasurement);
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -84,9 +78,9 @@ export default function SchematicViewer({
 				setPage(scene.page);
 				setStatus({ kind: 'ready' });
 			},
-			onSelection: selected,
+			onSelection,
 			onPage: setPage,
-			onMeasurement: setMeasurement,
+			onMeasurement,
 			onError: (_, message) => setStatus({ kind: 'error', message })
 		});
 
@@ -139,28 +133,15 @@ export default function SchematicViewer({
 		if (probe) viewer.current?.probe(probe);
 	}, [api, workspacePath, path, probe]);
 
-	const hasSelection = selection !== null && (selection.pick !== null || selection.net !== null);
-
-	useEscapeLayer(
-		() => (measuring ? toggleMeasuring() : viewer.current?.clearSelection()),
-		shown && (measuring || hasSelection)
-	);
-
 	function open(next: number) {
 		if (!pages?.[next]) return;
 		setPage(next);
 		viewer.current?.showPage(pages[next].path);
 	}
 
-	function toggleMeasuring() {
-		viewer.current?.setMeasuring(!measuring);
-		setMeasuring(!measuring);
-	}
-
 	const current = pages?.[page];
 	const pick = selection?.pick?.kind === 'schematic' ? selection.pick : null;
-	const net = selection?.net ?? null;
-	const showInPcb = onShowInPcb && selection && (() => onShowInPcb(probeFor(selection, true)));
+	const showInPcb = tools.showInOther;
 
 	return (
 		<div

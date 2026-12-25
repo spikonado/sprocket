@@ -401,12 +401,11 @@ async fn kicad_schematic_nets(
     State(state): State<AppState>,
     Json(payload): Json<WorkspaceEntryRequest>,
 ) -> Result<([(header::HeaderName, &'static str); 1], Bytes), ApiError> {
-    let workspace = workspace_root(payload.workspace_path.clone()).await?;
     let scene = schematic_scene(&state, payload).await?;
     let nets = state
         .host
         .kicad
-        .schematic_nets(&workspace, scene)
+        .schematic_nets(scene)
         .await
         .map_err(ApiError::bad_request)?;
     Ok((

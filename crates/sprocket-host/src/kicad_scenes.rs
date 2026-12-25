@@ -19,7 +19,7 @@ pub struct KiCadScenes {
 }
 
 pub struct SchematicScene {
-    workspace: PathBuf,
+    pub workspace: PathBuf,
     /// Every path the scene read or tried to read, sorted, with its version or `None` when it
     /// couldn't be read. A missing sheet that appears later changes the version too.
     sources: Vec<(String, Option<String>)>,

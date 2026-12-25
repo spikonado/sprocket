@@ -203,12 +203,8 @@ impl KiCadIntegration {
 
     /// Names the scene's nets from KiCad's netlist, which takes seconds on large schematics, as
     /// JSON with the scene version they name.
-    pub async fn schematic_nets(
-        &self,
-        workspace: &Path,
-        scene: Arc<SchematicScene>,
-    ) -> anyhow::Result<Arc<[u8]>> {
-        let key = workspace.join(&scene.root);
+    pub async fn schematic_nets(&self, scene: Arc<SchematicScene>) -> anyhow::Result<Arc<[u8]>> {
+        let key = scene.workspace.join(&scene.root);
         if let Some(nets) = self.nets.get(&key, &scene.version) {
             return Ok(nets);
         }

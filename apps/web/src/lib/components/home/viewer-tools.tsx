@@ -2,8 +2,61 @@ import { Search } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState, type RefObject } from 'react';
 import { PropertiesPanel } from '$lib/components/home/viewer-properties';
 import type { SceneViewerClient } from '$lib/kicad-viewer/client';
-import type { Measurement, SearchResult } from '$lib/kicad-viewer/protocol';
+import { probeFor } from '$lib/kicad-viewer/find';
+import type { Measurement, Probe, SearchResult, Selection } from '$lib/kicad-viewer/protocol';
+import { useEscapeLayer } from '$lib/use-escape-layer';
 import { VIEWER_PANEL } from '$lib/viewer-3d/toolbar';
+
+/**
+ * The selection and ruler of a 2D view. Escape leaves Measure first, then clears the selection.
+ * Selections made here probe the project's other view through `onProbe`. Wrap `select` and
+ * `setMeasurement` in `useEffectEvent` to pass them to the viewer client.
+ */
+export function useSelectionTools(
+	viewer: RefObject<SceneViewerClient | null>,
+	{
+		shown,
+		onProbe,
+		onShowInOther
+	}: {
+		shown: boolean;
+		onProbe: ((probe: Probe) => void) | undefined;
+		onShowInOther: ((probe: Probe) => void) | undefined;
+	}
+) {
+	const [selection, setSelection] = useState<Selection | null>(null);
+	const [measuring, setMeasuring] = useState(false);
+	const [measurement, setMeasurement] = useState<Measurement | null>(null);
+
+	function select(next: Selection) {
+		setSelection(next);
+
+		if (!next.probe) onProbe?.(probeFor(next, false));
+	}
+
+	function toggleMeasuring() {
+		viewer.current?.setMeasuring(!measuring);
+		setMeasuring(!measuring);
+	}
+
+	const net = selection?.net ?? null;
+
+	useEscapeLayer(
+		() => (measuring ? toggleMeasuring() : viewer.current?.clearSelection()),
+		shown && (measuring || selection?.pick != null || net !== null)
+	);
+
+	return {
+		selection,
+		net,
+		measuring,
+		measurement,
+		select,
+		setMeasurement,
+		toggleMeasuring,
+		showInOther: onShowInOther && selection && (() => onShowInOther(probeFor(selection, true)))
+	};
+}
 
 type Found = { query: string; items: SearchResult[] };
 

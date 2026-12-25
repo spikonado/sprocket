@@ -63,8 +63,11 @@ pub struct SchematicNets {
 }
 
 impl Connectivity {
-    pub(super) fn set_sheet_paths(&mut self, paths: Vec<String>) {
-        self.sheet_paths = paths;
+    pub(super) fn new(sheet_paths: Vec<String>) -> Connectivity {
+        Connectivity {
+            sheet_paths,
+            ..Connectivity::default()
+        }
     }
 
     /// Call once everything is drawn. A bus entry connects only at its wire end, and its bus
