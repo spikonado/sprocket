@@ -50,8 +50,8 @@ interface Part {
 	product: Product;
 	home: Vector3;
 	bounds: Sphere;
-	/** How far the pointer has pushed it out of its path. */
-	push: Vector3;
+	/** How far the pointer has pulled it out of its path. */
+	pull: Vector3;
 	storm: { height: number; angle: number; scale: number; tumble: Vector3 };
 	/** 0 in the storm, 1 in the finished product. */
 	landed: number;
@@ -73,11 +73,15 @@ const BURST_MS = 1300;
 const DRAG_THRESHOLD = 6;
 const DRAG_RADIANS_PER_PIXEL = 0.009;
 const MAX_TURN_SPEED = 14;
-const PUSH_REACH = 1.1;
+const TURN_SPRING = 2.6;
+const FULL_TURN = Math.PI * 2;
+const NO_PULL = new Vector3();
+const LET_GO_REACH = 1.1;
 const TOUCH_REACH = 0.35;
 const WIDE_SCREEN = 1024;
 const VIEW_HEIGHT = 6;
 const CAMERA_DISTANCE = 13;
+const RIBBONS = 13;
 
 /** Holds VarioBot's layers apart so the parts inside its opaque walls stay visible. */
 const LAYER_GAP = 0.24;
@@ -88,6 +92,8 @@ const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const funnelRadius = (height: number) => 0.6 + 1.75 * height ** 1.3;
 const funnelY = (height: number) => 2.3 + 1.75 * height;
 const funnelSpeed = (height: number) => 1 - 0.55 * height;
+
+const nearestFront = (turn: number) => Math.round(turn / FULL_TURN) * FULL_TURN;
 
 function seededRandom(seed: number) {
 	return () => {
@@ -240,7 +246,7 @@ export async function createStorm(
 			product,
 			home,
 			bounds: box.getBoundingSphere(new Sphere()),
-			push: new Vector3(),
+			pull: new Vector3(),
 			landed: 0,
 			storm: {
 				height: 0.08 + 0.92 * random(),
@@ -283,8 +289,8 @@ export async function createStorm(
 
 	const wind = new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, toneMapped: false });
 
-	const ribbons = Array.from({ length: 13 }, (_, i) => {
-		const height = i / 13;
+	const ribbons = Array.from({ length: RIBBONS }, (_, i) => {
+		const height = i / RIBBONS;
 
 		const ribbon = new Mesh(
 			windRibbon(height, random() * 6.3, 1.5 + random() * 1.6, 0.035 + 0.06 * height),
@@ -316,10 +322,12 @@ export async function createStorm(
 	let gust = 0;
 	let turn = 0;
 	let turnSpeed = 0;
-	/** Set while the storm turns back to show a new product from the front. */
-	let turnHome: number | undefined;
+	/** The turn the storm springs to, which shows the product from the front. */
+	let turnHome = 0;
 	let drag: { id: number; startX: number; x: number; time: number; moved: boolean } | undefined;
 	let hovering = false;
+	/** The loose part that sticks to the pointer until its path leads too far away. */
+	let caught: Part | undefined;
 
 	const pointer = new Vector2();
 	const caster = new Raycaster();
@@ -349,7 +357,7 @@ export async function createStorm(
 			MathUtils.lerp(funnelY(storm.height), landing.y, down),
 			MathUtils.lerp(Math.sin(angle) * radius, landing.z, across)
 		);
-		object.position.add(part.push);
+		object.position.add(part.pull);
 		spin.set(
 			storm.angle + storm.tumble.x * stormTime,
 			storm.tumble.y * stormTime,
@@ -357,20 +365,6 @@ export async function createStorm(
 		);
 		object.quaternion.copy(stormRotation.setFromEuler(spin)).slerp(poseRotation, across);
 		object.scale.setScalar(MathUtils.lerp(storm.scale, pose.scale, across));
-	}
-
-	/** Moves loose parts out of the pointer's way. */
-	function pushAside(part: Part, elapsed: number) {
-		const away = new Vector3();
-
-		if (hovering && !drag && playing && part.landed < 0.5) {
-			const nearest = ray.closestPointToPoint(part.object.position, new Vector3());
-			away.subVectors(part.object.position, nearest);
-			const distance = away.length() || 1;
-			away.multiplyScalar((0.9 * Math.max(0, 1 - distance / PUSH_REACH)) / distance);
-		}
-
-		part.push.lerp(away, 1 - Math.exp(-7 * elapsed));
 	}
 
 	function partUnderPointer() {
@@ -391,6 +385,30 @@ export async function createStorm(
 		}
 
 		return found?.part;
+	}
+
+	function touchParts() {
+		const touched = hovering && !drag ? partUnderPointer() : undefined;
+
+		if (!drag) canvas.style.cursor = touched ? 'pointer' : 'grab';
+
+		if (touched?.landed === 0) caught ??= touched;
+	}
+
+	function pullCaught(elapsed: number) {
+		const follow = 1 - Math.exp(-9 * elapsed);
+		const path = new Vector3();
+		const pull = new Vector3();
+
+		if (caught) {
+			path.subVectors(caught.object.position, caught.pull);
+			ray.closestPointToPoint(path, pull).sub(path);
+
+			if (!hovering || drag?.moved || caught.landed || pull.length() > LET_GO_REACH)
+				caught = undefined;
+		}
+
+		for (const part of parts) part.pull.lerp(part === caught ? pull : NO_PULL, follow);
 	}
 
 	/** Throws the finished product into the storm, which then builds it again. */
@@ -425,18 +443,22 @@ export async function createStorm(
 
 		gust *= Math.exp(-1.6 * elapsed);
 
-		if (turnHome !== undefined) {
-			turn += (turnHome - turn) * (1 - Math.exp(-4 * elapsed));
-
-			if (Math.abs(turnHome - turn) < 0.001) turnHome = undefined;
-		} else if (!drag) {
+		if (!drag) {
+			turnSpeed += (TURN_SPRING ** 2 * (turnHome - turn) - 2 * TURN_SPRING * turnSpeed) * elapsed;
 			turn += turnSpeed * elapsed;
-			turnSpeed *= Math.exp(-1.8 * elapsed);
 
-			if (Math.abs(turnSpeed) < 0.01) turnSpeed = 0;
+			if (Math.abs(turnHome - turn) < 0.001 && Math.abs(turnSpeed) < 0.01) {
+				turn = turnHome;
+				turnSpeed = 0;
+			}
 		}
 
-		let moving = turnHome !== undefined || turnSpeed !== 0;
+		if (playing) {
+			touchParts();
+			pullCaught(elapsed);
+		}
+
+		let moving = turn !== turnHome;
 
 		for (const part of parts) {
 			if (part.move) {
@@ -452,7 +474,6 @@ export async function createStorm(
 				if (part.move) moving = true;
 			}
 
-			pushAside(part, elapsed);
 			place(part);
 		}
 
@@ -500,7 +521,6 @@ export async function createStorm(
 		aim(event);
 		const { pointerId: id, clientX: x, timeStamp: time } = event;
 		drag = { id, startX: x, x, time, moved: false };
-		turnHome = undefined;
 		turnSpeed = 0;
 		canvas.setPointerCapture(id);
 	});
@@ -510,7 +530,7 @@ export async function createStorm(
 		hovering = event.pointerType === 'mouse';
 
 		if (!drag) {
-			canvas.style.cursor = partUnderPointer() ? 'pointer' : 'grab';
+			touchParts();
 
 			return;
 		}
@@ -544,12 +564,13 @@ export async function createStorm(
 			const held = event.timeStamp - time > 80;
 			turnSpeed =
 				held || reducedMotion ? 0 : MathUtils.clamp(turnSpeed, -MAX_TURN_SPEED, MAX_TURN_SPEED);
+			turnHome = reducedMotion ? turn : nearestFront(turn + (turnSpeed * 2) / TURN_SPRING);
 			schedule();
 
 			return;
 		}
 
-		const part = partUnderPointer();
+		const part = caught ?? partUnderPointer();
 
 		if (!part) return;
 
@@ -561,6 +582,7 @@ export async function createStorm(
 
 	canvas.addEventListener('pointercancel', () => {
 		drag = undefined;
+		canvas.style.cursor = 'grab';
 	});
 
 	canvas.addEventListener('pointerleave', () => {
@@ -584,8 +606,7 @@ export async function createStorm(
 				});
 			}
 
-			turnHome = Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
-			turnSpeed = 0;
+			turnHome = nearestFront(turn);
 
 			if (reducedMotion) turn = turnHome;
 			current = product;

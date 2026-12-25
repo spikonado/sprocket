@@ -100,51 +100,51 @@ export default function StormHero() {
 			{status === 'failed' ? (
 				<img src={poster.src} width={poster.width} height={poster.height} alt="" />
 			) : (
-				<canvas ref={canvas} aria-hidden="true" />
-			)}
-			{status !== 'failed' && (
-				<div className="storm-controls">
-					<div className="flex items-center gap-2">
-						<fieldset className="bg-surface flex rounded-full p-1">
-							<legend className="sr-only">Build a</legend>
-							{products.map(({ id, label }) => (
-								<label key={id} className="cursor-pointer">
-									<input
-										type="radio"
-										name="storm-product"
-										value={id}
-										checked={product === id}
-										onClick={() => setHeld(true)}
-										onChange={() => pick(id)}
-										className="peer sr-only"
-									/>
-									<span className="peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:outline-foreground block rounded-full px-3 py-2 text-[0.9375rem] font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 sm:px-4">
-										{label}
-									</span>
-								</label>
-							))}
-						</fieldset>
-						<button
-							type="button"
-							onClick={() => setPlaying(!playing)}
-							aria-label={playing ? 'Pause animation' : 'Play animation'}
-							className="bg-surface grid size-11 place-items-center rounded-full"
-						>
-							<svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden="true">
-								<path d={playing ? 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z' : 'M4 2v12l10-6z'} />
-							</svg>
-						</button>
+				<>
+					<canvas ref={canvas} aria-hidden="true" />
+					<div className="storm-controls">
+						<div className="flex items-center gap-2">
+							<fieldset className="bg-surface flex rounded-full p-1">
+								<legend className="sr-only">Build a</legend>
+								{products.map(({ id, label }) => (
+									<label key={id} className="cursor-pointer">
+										<input
+											type="radio"
+											name="storm-product"
+											value={id}
+											checked={product === id}
+											onClick={() => setHeld(true)}
+											onChange={() => pick(id)}
+											className="peer sr-only"
+										/>
+										<span className="peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:outline-foreground block rounded-full px-3 py-2 text-[0.9375rem] font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 sm:px-4">
+											{label}
+										</span>
+									</label>
+								))}
+							</fieldset>
+							<button
+								type="button"
+								onClick={() => setPlaying(!playing)}
+								aria-label={playing ? 'Pause animation' : 'Play animation'}
+								className="bg-surface grid size-11 place-items-center rounded-full"
+							>
+								<svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden="true">
+									<path d={playing ? 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z' : 'M4 2v12l10-6z'} />
+								</svg>
+							</button>
+						</div>
+						<p className="text-center text-[0.9375rem]">
+							<a
+								href={shown.href}
+								className="decoration-foreground/35 hover:decoration-foreground underline underline-offset-4"
+							>
+								{shown.credit}
+							</a>
+							, {shown.by}. Drag to spin it, or click any part.
+						</p>
 					</div>
-					<p className="text-center text-[0.9375rem]">
-						<a
-							href={shown.href}
-							className="decoration-foreground/35 hover:decoration-foreground underline underline-offset-4"
-						>
-							{shown.credit}
-						</a>
-						, {shown.by}. Drag to spin it, or click any part.
-					</p>
-				</div>
+				</>
 			)}
 		</div>
 	);
