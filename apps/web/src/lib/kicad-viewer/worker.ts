@@ -371,6 +371,7 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) 
 	}
 
 	measure = null;
+	pendingFrame = null;
 
 	// Item indexes don't survive a reload, so the selection can't either.
 	const waiting = pendingProbe;

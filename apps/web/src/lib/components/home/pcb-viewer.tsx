@@ -276,7 +276,11 @@ export default function PcbViewer({
 							)}
 						</ViewerToolbar>
 						{view === '2d' && (
-							<ViewerSearch viewer={viewer} scene={layers} placeholder="Find footprints and nets" />
+							<ViewerSearch
+								viewer={viewer}
+								contents={layers}
+								placeholder="Find footprints and nets"
+							/>
 						)}
 						{view === '2d' && layersOpen && (
 							<ul

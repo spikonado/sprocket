@@ -12,12 +12,12 @@ const NO_RESULTS: Found = { query: '', items: [] };
 /** Finds parts and nets in the worker's scene. Picking a result frames it. */
 export function ViewerSearch({
 	viewer,
-	scene,
+	contents,
 	placeholder
 }: {
 	viewer: RefObject<SceneViewerClient | null>;
-	/** Changes with each loaded scene, which the results have to match. */
-	scene: unknown;
+	/** Changes with each loaded scene and its nets, which the results have to match. */
+	contents: unknown;
 	placeholder: string;
 }) {
 	const listId = useId();
@@ -45,7 +45,7 @@ export function ViewerSearch({
 		if (query) void change(query);
 	});
 
-	useEffect(() => refresh(), [scene]);
+	useEffect(() => refresh(), [contents]);
 
 	function choose(result: SearchResult | undefined) {
 		// The shown results stay until the next ones arrive, so they can be for an older query.

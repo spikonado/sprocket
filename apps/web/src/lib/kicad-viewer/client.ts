@@ -84,7 +84,7 @@ export class SceneViewerClient {
 	/**
 	 * Moves each chunk of `stream` to the worker without copying, so the page never holds the
 	 * whole file. Transferring the stream itself makes Firefox copy every chunk on this thread.
-	 * A `null` stream sends an empty file.
+	 * A `null` stream sends an empty file. Resolves to the load's ID.
 	 */
 	async load(kind: Stream, stream: ReadableStream<Uint8Array<ArrayBuffer>> | null) {
 		const load = ++this.loads[kind];
@@ -96,13 +96,19 @@ export class SceneViewerClient {
 
 				if (chunk.done) break;
 
-				if (load !== this.loads[kind]) return reader.cancel();
+				if (load !== this.loads[kind]) {
+					await reader.cancel();
+
+					return load;
+				}
 
 				this.post({ type: 'chunk', stream: kind, load, bytes: chunk.value }, [chunk.value.buffer]);
 			}
 		}
 
 		if (load === this.loads[kind]) this.post({ type: 'end', stream: kind, load });
+
+		return load;
 	}
 
 	setLayerVisible(name: string, visible: boolean) {
@@ -147,9 +153,9 @@ export class SceneViewerClient {
 		this.post({ type: 'probe', probe });
 	}
 
-	/** Names the nets of the last loaded scene. */
-	setNets(nets: SchematicNets) {
-		this.post({ type: 'nets', load: this.loads.scene, nets });
+	/** Names the nets of the scene that `load` brought. */
+	setNets(load: number, nets: SchematicNets) {
+		this.post({ type: 'nets', load, nets });
 	}
 
 	/** Only the latest search resolves. Older ones resolve empty. */

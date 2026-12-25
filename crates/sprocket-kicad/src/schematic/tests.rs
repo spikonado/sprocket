@@ -19,6 +19,8 @@ fn lib_symbols() -> String {
               (symbol "H_1_1"
                 (pin power_in line (at 3.81 0 180) (length 2.81) (hide yes) (name "A" {FONT}) (number "1" {FONT}))
                 (pin power_in line (at -3.81 0 0) (length 2.81) (hide yes) (name "B" {FONT}) (number "2" {FONT}))))
+            (symbol "power:F" (power)
+              (symbol "F_1_1" (pin power_out line (at 0 0 90) (length 0) (name "~" {FONT}) (number "1" {FONT}))))
             (symbol "Device:U"
               (symbol "U_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
               (symbol "U_2_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))))"#
@@ -358,6 +360,7 @@ fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins(
             placed("Device:P", "100 47.46 0", "", "R2", ""),
             placed("Device:P", "100 52.54 0", "", "R3", ""),
             placed("Device:H", "100 120 0", "", "U1", ""),
+            placed("power:F", "120 120 0", "", "#FLG1", ""),
         ]
         .concat(),
         [
@@ -375,6 +378,9 @@ fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins(
             label("label", "~{RESET}", (140.0, 80.0)),
             wire((103.81, 120.0), (120.0, 120.0)),
             wire((96.19, 120.0), (80.0, 120.0)),
+            // The flag's value is also this label's name, which doesn't join them.
+            wire((130.0, 140.0), (140.0, 140.0)),
+            label("label", "V", (140.0, 140.0)),
         ]
         .concat(),
     );
@@ -390,7 +396,7 @@ fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins(
 
     assert_eq!(
         nets_of(&meta, &nets, "wire", 0),
-        ["GND", "GND", "/D0", "/D1", "/~{RESET}", "VDD", ""]
+        ["GND", "GND", "/D0", "/D1", "/~{RESET}", "VDD", "", "/V"]
     );
     assert_eq!(nets_of(&meta, &nets, "busEntry", 0), ["/D0", "/D1"]);
 }

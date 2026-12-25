@@ -11,7 +11,7 @@ import {
 import { SceneViewerClient } from '$lib/kicad-viewer/client';
 import { probeFor } from '$lib/kicad-viewer/find';
 import type { Measurement, PickResult, Probe, Selection } from '$lib/kicad-viewer/protocol';
-import type { SchematicItem, SchematicPage } from '$lib/kicad-viewer/scene';
+import type { SchematicItem, SchematicNets, SchematicPage } from '$lib/kicad-viewer/scene';
 import { SceneLoader } from '$lib/kicad-viewer/scene-loader';
 import { childPages, pageTrail } from '$lib/kicad-viewer/schematic';
 import type { LocalApi } from '$lib/types/sprocket';
@@ -55,6 +55,7 @@ export default function SchematicViewer({
 	const loader = useRef<SceneLoader | null>(null);
 	const [status, setStatus] = useState<ViewerStatus>({ kind: 'loading' });
 	const [pages, setPages] = useState<SchematicPage[] | null>(null);
+	const [nets, setNets] = useState<SchematicNets | null>(null);
 	const [page, setPage] = useState(0);
 	const [selection, setSelection] = useState<Selection | null>(null);
 	const [sheetsOpen, setSheetsOpen] = useState(false);
@@ -73,12 +74,13 @@ export default function SchematicViewer({
 
 		if (!container) return;
 
-		let nets: AbortController | null = null;
+		let netsRequest: AbortController | null = null;
 
 		const client = new SceneViewerClient(container, {
 			onLoaded: (scene) => {
 				if (scene.kind !== 'schematic') return;
 				setPages(scene.pages);
+				setNets(null);
 				setPage(scene.page);
 				setStatus({ kind: 'ready' });
 			},
@@ -88,22 +90,23 @@ export default function SchematicViewer({
 			onError: (_, message) => setStatus({ kind: 'error', message })
 		});
 
-		const loadNets = async (version: string) => {
-			nets?.abort();
-			nets = new AbortController();
-			const { signal } = nets;
+		const loadNets = async (version: string, load: number) => {
+			netsRequest?.abort();
+			netsRequest = new AbortController();
+			const { signal } = netsRequest;
 			setNetsError(null);
 
 			try {
 				const loaded = await api.kicadSchematicNets({ workspacePath, path }, signal);
 
 				if (signal.aborted || loaded.version !== version) return;
-				client.setNets(loaded.nets);
+				client.setNets(load, loaded.nets);
+				setNets(loaded.nets);
 			} catch (error) {
 				if (signal.aborted) return;
 				setNetsError({
 					message: error instanceof Error ? error.message : 'Could not load the nets.',
-					retry: () => void loadNets(version)
+					retry: () => void loadNets(version, load)
 				});
 			}
 		};
@@ -114,11 +117,11 @@ export default function SchematicViewer({
 			(signal) => api.kicadSchematic({ workspacePath, path }, signal),
 			setStatus,
 			'Could not open the schematic.',
-			(version) => void loadNets(version)
+			(version, load) => void loadNets(version, load)
 		);
 
 		return () => {
-			nets?.abort();
+			netsRequest?.abort();
 			loader.current?.dispose();
 			loader.current = null;
 			client.dispose();
@@ -187,7 +190,11 @@ export default function SchematicViewer({
 								<Ruler className="size-3.5" aria-hidden="true" />
 							</ViewerToolButton>
 						</ViewerToolbar>
-						<ViewerSearch viewer={viewer} scene={pages} placeholder="Find symbols and nets" />
+						<ViewerSearch
+							viewer={viewer}
+							contents={nets ?? pages}
+							placeholder="Find symbols and nets"
+						/>
 						{sheetsOpen && pages.length > 1 && (
 							<SheetTree pages={pages} page={page} onOpen={open} />
 						)}

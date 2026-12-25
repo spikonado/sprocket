@@ -116,7 +116,7 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let body = self.scene.bounds(id);
         let mut with_pins = body;
         if let Some(lib) = lib {
-            // A power symbol's pin, usually hidden, joins the global net named by its value.
+            // A power symbol's input pin, usually hidden, joins the global net named by its value.
             let power =
                 lib.child("power")
                     .map(|power| match power.arg(0).and_then(|scope| scope.atom()) {
@@ -138,7 +138,12 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     .child("number")
                     .and_then(|number| number.text_arg(0))
                     .unwrap_or_default();
-                let name = power.clone().map(|scope| (scope, value.as_str()));
+                // A flag such as PWR_FLAG has an output pin, which names nothing.
+                let is_input = pin.arg(0).and_then(|kind| kind.atom()) == Some("power_in");
+                let name = power
+                    .clone()
+                    .filter(|_| is_input)
+                    .map(|scope| (scope, value.as_str()));
                 match self.pin(pin, id, &frame, text) {
                     Some((pin_id, tip)) => {
                         self.scene.merge_bounds(id, pin_id);
@@ -148,7 +153,7 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     // A power symbol stands in for its hidden pin. Another symbol's hidden pins
                     // can be on different nets, so they connect without an item.
                     None => {
-                        let item = name.is_some().then_some(id);
+                        let item = power.is_some().then_some(id);
                         let tip = frame.place(at(pin).0);
                         self.connect(item, tip, Some((&reference, &number)), name);
                     }
