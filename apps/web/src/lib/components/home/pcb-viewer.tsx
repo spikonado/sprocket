@@ -1,27 +1,22 @@
-import { Box, FlipHorizontal2, Layers, Maximize, Scan, X } from 'lucide-react';
+import { Box, FlipHorizontal2, Layers, Maximize, Scan } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { PropertiesPanel, PropertyRow } from '$lib/components/home/viewer-properties';
 import ViewerStatusNotice, { type ViewerStatus } from '$lib/components/home/viewer-status';
-import { BoardViewerClient } from '$lib/kicad-viewer/client';
+import { SceneViewerClient } from '$lib/kicad-viewer/client';
 import type { PickResult, View, ViewerLayer } from '$lib/kicad-viewer/protocol';
+import { SceneLoader } from '$lib/kicad-viewer/scene-loader';
 import type { ItemKind } from '$lib/kicad-viewer/scene';
 import type { LocalApi } from '$lib/types/sprocket';
 import { useEscapeLayer } from '$lib/use-escape-layer';
 import OrientationGizmo from '$lib/viewer-3d/orientation-gizmo';
-import {
-	VIEWER_ICON_BUTTON,
-	VIEWER_PANEL,
-	ViewerToolbar,
-	ViewerToolButton
-} from '$lib/viewer-3d/toolbar';
+import { VIEWER_PANEL, ViewerToolbar, ViewerToolButton } from '$lib/viewer-3d/toolbar';
 import type { CameraQuaternion, Projection } from '$lib/viewer-3d/viewport';
 
-const RELOAD_DELAY_MS = 500;
+type BoardPick = Extract<PickResult, { kind: 'pcb' }>;
+
 const DEFAULT_QUATERNION: CameraQuaternion = [-0.39, 0, 0, 0.92];
 
-/**
- * Failed scene loads retry on the next watch snapshot, including after a reconnect.
- * Component exports are slow, so load them only after 3D opens and their key changes.
- */
+/** Component exports are slow, so load them only after 3D opens and their key changes. */
 export default function PcbViewer({
 	api,
 	workspacePath,
@@ -36,13 +31,14 @@ export default function PcbViewer({
 	view: View | null;
 }) {
 	const containerRef = useRef<HTMLDivElement>(null);
-	const viewer = useRef<BoardViewerClient | null>(null);
+	const viewer = useRef<SceneViewerClient | null>(null);
+	const loader = useRef<SceneLoader | null>(null);
 	const [status, setStatus] = useState<ViewerStatus>({ kind: 'loading' });
 	const [status3d, setStatus3d] = useState<ViewerStatus>({ kind: 'ready' });
 	const [error3d, setError3d] = useState<string | null>(null);
 	const [layers, setLayers] = useState<ViewerLayer[] | null>(null);
 	const [modelsKey, setModelsKey] = useState<string | null | undefined>(undefined);
-	const [pick, setPick] = useState<PickResult | null>(null);
+	const [pick, setPick] = useState<BoardPick | null>(null);
 	const [flipped, setFlipped] = useState<Record<View, boolean>>({ '2d': false, '3d': false });
 	const [layersOpen, setLayersOpen] = useState(false);
 	const [componentsVisible, setComponentsVisible] = useState(true);
@@ -55,27 +51,19 @@ export default function PcbViewer({
 		if (view === '3d' && status3d.kind === 'error') setModelsAttempt((attempt) => attempt + 1);
 	});
 
-	const loaded = useRef<{ version: string | null; state: 'loading' | 'loaded' | 'failed' }>({
-		version: null,
-		state: 'loading'
-	});
-
-	const latestVersion = useRef(snapshot?.version ?? null);
-	const reload = useRef<(retryFailed: boolean) => void>(() => {});
-	latestVersion.current = snapshot?.version ?? null;
-
 	useEffect(() => {
 		const container = containerRef.current;
 
 		if (!container) return;
 
-		const client = new BoardViewerClient(container, {
-			onLoaded: (next, models) => {
-				setLayers(next);
-				setModelsKey(models);
+		const client = new SceneViewerClient(container, {
+			onLoaded: (scene) => {
+				if (scene.kind !== 'pcb') return;
+				setLayers(scene.layers);
+				setModelsKey(scene.models);
 				setStatus({ kind: 'ready' });
 			},
-			onPick: setPick,
+			onPick: (next) => setPick(next?.kind === 'pcb' ? next : null),
 			onCamera: setQuaternion,
 			onError: (failed, message) =>
 				failed === '3d' ? setError3d(message) : setStatus({ kind: 'error', message }),
@@ -83,48 +71,17 @@ export default function PcbViewer({
 				setStatus3d(error ? { kind: 'error', message: error } : { kind: 'ready' })
 		});
 
-		const closed = new AbortController();
-		let timer: ReturnType<typeof setTimeout> | undefined;
-
-		const load = async () => {
-			loaded.current = { version: latestVersion.current, state: 'loading' };
-			setStatus({ kind: 'loading' });
-
-			try {
-				const { scene, version } = await api.kicadScene({ workspacePath, path }, closed.signal);
-
-				if (closed.signal.aborted) return;
-				loaded.current.version = version;
-				await client.load('scene', scene);
-				loaded.current.state = 'loaded';
-			} catch (error) {
-				if (closed.signal.aborted) return;
-				loaded.current.state = 'failed';
-				setStatus({
-					kind: 'error',
-					message: error instanceof Error ? error.message : 'Could not open the board.'
-				});
-			}
-
-			// The file may have changed again while this load ran.
-			reload.current(false);
-		};
-
-		reload.current = (retryFailed) => {
-			const { version, state } = loaded.current;
-			const stale = latestVersion.current !== version || (retryFailed && state === 'failed');
-
-			if (state === 'loading' || !latestVersion.current || !stale) return;
-			clearTimeout(timer);
-			timer = setTimeout(() => void load(), RELOAD_DELAY_MS);
-		};
-
 		viewer.current = client;
-		void load();
+		loader.current = new SceneLoader(
+			client,
+			(signal) => api.kicadScene({ workspacePath, path }, signal),
+			setStatus,
+			'Could not open the board.'
+		);
 
 		return () => {
-			closed.abort();
-			clearTimeout(timer);
+			loader.current?.dispose();
+			loader.current = null;
 			client.dispose();
 			viewer.current = null;
 			setModelsKey(undefined);
@@ -132,7 +89,7 @@ export default function PcbViewer({
 		};
 	}, [api, workspacePath, path]);
 
-	useEffect(() => reload.current(true), [snapshot]);
+	useEffect(() => loader.current?.update(snapshot?.version ?? null), [snapshot]);
 	useEffect(() => retryModels(), [view, snapshot]);
 
 	useEffect(() => {
@@ -317,7 +274,7 @@ export default function PcbViewer({
 	);
 }
 
-function Properties({ pick, onClose }: { pick: PickResult; onClose: () => void }) {
+function Properties({ pick, onClose }: { pick: BoardPick; onClose: () => void }) {
 	const { item, parent } = pick;
 	const title = item.reference ?? (item.number ? `${kindLabel(item.kind)} ${item.number}` : null);
 
@@ -327,46 +284,25 @@ function Properties({ pick, onClose }: { pick: PickResult; onClose: () => void }
 			(item.position[2] ? ` · ${rounded(item.position[2])}°` : '');
 
 	return (
-		<section
-			aria-label="Selected item"
-			className={`${VIEWER_PANEL} absolute top-12 left-3 z-10 w-60 max-w-[calc(100%-1.5rem)] p-2`}
+		<PropertiesPanel
+			kind={kindLabel(item.kind)}
+			title={title}
+			onClose={onClose}
+			className="absolute top-12 left-3"
 		>
-			<header className="mb-1 flex items-center gap-2">
-				<span className="text-muted-foreground">{kindLabel(item.kind)}</span>
-				{title && <span className="truncate font-mono">{title}</span>}
-				<button type="button" onClick={onClose} className={`${VIEWER_ICON_BUTTON} ml-auto size-5`}>
-					<X className="size-3.5" aria-hidden="true" />
-					<span className="sr-only">Clear selection</span>
-				</button>
-			</header>
-			<dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
-				{parent && (
-					<Row
-						label={kindLabel(parent.kind)}
-						value={[parent.reference, parent.value].filter(Boolean).join(' · ')}
-					/>
-				)}
-				<Row label="Value" value={item.value} />
-				<Row label="Text" value={item.text} />
-				<Row label="Library" value={item.footprint} />
-				<Row label="Net" value={item.net} />
-				<Row label="Layer" value={item.layer} />
-				<Row label="Position" value={position} />
-			</dl>
-		</section>
-	);
-}
-
-function Row({ label, value }: { label: string; value: string | null | undefined }) {
-	if (!value) return null;
-
-	return (
-		<>
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="truncate font-mono" title={value}>
-				{value}
-			</dd>
-		</>
+			{parent && (
+				<PropertyRow
+					label={kindLabel(parent.kind)}
+					value={[parent.reference, parent.value].filter(Boolean).join(' · ')}
+				/>
+			)}
+			<PropertyRow label="Value" value={item.value} />
+			<PropertyRow label="Text" value={item.text} />
+			<PropertyRow label="Library" value={item.footprint} />
+			<PropertyRow label="Net" value={item.net} />
+			<PropertyRow label="Layer" value={item.layer} />
+			<PropertyRow label="Position" value={position} />
+		</PropertiesPanel>
 	);
 }
 

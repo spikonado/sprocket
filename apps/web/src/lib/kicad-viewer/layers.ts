@@ -1,6 +1,6 @@
-import type { LayerKind, LayerPart, SceneLayerMeta } from '$lib/kicad-viewer/scene';
+import type { LayerKind, LayerPart, BoardLayerMeta } from '$lib/kicad-viewer/scene';
 
-type Layer = Pick<SceneLayerMeta, 'name' | 'kind' | 'side' | 'part'>;
+type Layer = Pick<BoardLayerMeta, 'name' | 'kind' | 'side' | 'part'>;
 
 /** Bottom-to-top groups for one view, after KiCad's `GAL_LAYER_ORDER` with the near copper on top. */
 const GROUP = {
@@ -73,6 +73,6 @@ export function drawsOverSelection(rank: Rank) {
 	return rank[0] >= GROUP.holes;
 }
 
-export function visibleByDefault(layer: Pick<SceneLayerMeta, 'kind'>) {
+export function visibleByDefault(layer: Pick<BoardLayerMeta, 'kind'>) {
 	return SHOWN_BY_DEFAULT.includes(layer.kind);
 }

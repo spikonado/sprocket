@@ -9572,6 +9572,7 @@ name = "sprocket-kicad"
 version = "0.6.4"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "earcut",
  "i_overlay",
  "serde",

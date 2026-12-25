@@ -163,6 +163,7 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/workspace/file/delete", post(delete_entry))
         .route("/workspace/file/kicad-models", post(kicad_models))
         .route("/workspace/file/kicad-scene", post(kicad_scene))
+        .route("/workspace/file/kicad-schematic", post(kicad_schematic))
         .route("/workspace/image", get(image::local_image))
         .route("/workspace/media", get(media::local_media))
         .route("/workspace/model", get(model::local_model))
@@ -383,6 +384,69 @@ async fn kicad_scene(
         ],
         Bytes::from_owner(scene),
     ))
+}
+
+async fn kicad_schematic(
+    MachineSession: MachineSession,
+    State(state): State<AppState>,
+    Json(payload): Json<WorkspaceEntryRequest>,
+) -> Result<([(header::HeaderName, String); 2], Bytes), ApiError> {
+    let scene = schematic_scene(&state, payload).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
+            (
+                header::HeaderName::from_static("x-file-version"),
+                scene.version.clone(),
+            ),
+        ],
+        Bytes::from_owner(Arc::clone(&scene.bytes)),
+    ))
+}
+
+async fn schematic_scene(
+    state: &AppState,
+    request: WorkspaceEntryRequest,
+) -> Result<Arc<sprocket_host::kicad_scenes::SchematicScene>, ApiError> {
+    let workspace = workspace_root(request.workspace_path).await?;
+    // A project opens the root sheet named after it.
+    let root = match request.path.strip_suffix(".kicad_pro") {
+        Some(stem) => format!("{stem}.kicad_sch"),
+        None => request.path,
+    };
+    state
+        .host
+        .kicad_scenes
+        .schematic(workspace, root)
+        .await
+        .map_err(ApiError::bad_request)
+}
+
+#[derive(Serialize)]
+pub(crate) struct SchematicVersion {
+    version: String,
+}
+
+/// Sends the schematic's combined version whenever one of its files changes. Checking
+/// re-encodes a changed schematic, so the viewer's next fetch is a cache hit.
+pub(crate) fn schematic_events(
+    state: &AppState,
+    request: WorkspaceEntryRequest,
+) -> BoxStream<'static, DiskEvent<SchematicVersion>> {
+    let state = state.clone();
+    disk_changes(
+        move || {
+            let state = state.clone();
+            let request = request.clone();
+            async move {
+                let scene = schematic_scene(&state, request).await?;
+                Ok(SchematicVersion {
+                    version: scene.version.clone(),
+                })
+            }
+        },
+        |scene| (scene.version.clone(), DISK_CHECK_INTERVAL),
+    )
 }
 
 async fn write_file(

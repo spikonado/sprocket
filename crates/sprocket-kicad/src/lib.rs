@@ -1,4 +1,4 @@
-//! Turns KiCad board files into the binary scenes Sprocket's PCB viewer draws.
+//! Turns KiCad board and schematic files into the binary scenes Sprocket's viewers draw.
 
 use anyhow::{Context, Result};
 
@@ -6,15 +6,25 @@ mod board;
 mod geometry;
 mod models;
 mod outline;
+mod read;
 mod scene;
+mod schematic;
 mod sexpr;
+mod stroke;
 mod text;
 
 pub use models::ModelsBoard;
+pub use schematic::Read;
 
 /// Parses a `.kicad_pcb` file and encodes its drawable geometry as an `SPKS` scene.
 pub fn pcb_scene(bytes: &[u8]) -> Result<Vec<u8>> {
     board::scene(utf8(bytes)?)
+}
+
+/// Draws the schematic hierarchy under the root sheet `root`, reading every sheet file
+/// through `read` by project-relative path, and encodes it as an `SPKS` scene.
+pub fn schematic_scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
+    schematic::scene(root, read)
 }
 
 /// The board reduced to what KiCad's glTF export needs to place component models, or `None`

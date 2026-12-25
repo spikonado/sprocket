@@ -36,8 +36,8 @@ import {
 	SEGMENT_BYTES,
 	VERTEX_BYTES,
 	type ColorRgba,
-	type Scene,
-	type SceneLayer
+	type BoardScene,
+	type BoardLayer
 } from '$lib/kicad-viewer/scene';
 import {
 	disposeObject,
@@ -283,7 +283,7 @@ export class Board3d {
 		this.viewport.setShown(shown);
 	}
 
-	setScene(scene: Scene) {
+	setScene(scene: BoardScene) {
 		if (this.board) {
 			this.viewport.scene.remove(this.board.group);
 			disposeObject(this.board.group);
@@ -393,7 +393,7 @@ export class Board3d {
 	}
 }
 
-function buildBoard(scene: Scene, uniforms: Uniforms) {
+function buildBoard(scene: BoardScene, uniforms: Uniforms) {
 	const { board } = scene.meta;
 	const { body, colors } = board;
 	const [frontCopper, backCopper] = board.copper;
@@ -441,12 +441,12 @@ function buildBoard(scene: Scene, uniforms: Uniforms) {
 		const mask = copper + sign * MASK_ABOVE_COPPER;
 		const silk = copper + sign * SILK_ABOVE_COPPER;
 
-		const onSide = (kind: SceneLayer['kind']) =>
+		const onSide = (kind: BoardLayer['kind']) =>
 			scene.layers.filter(
 				(layer) => layer.kind === kind && layer.side === side && layer.part !== 'labels'
 			);
 
-		const add = (layers: SceneLayer[], height: number, role: Role, order: number) => {
+		const add = (layers: BoardLayer[], height: number, role: Role, order: number) => {
 			for (const layer of layers) {
 				into.add(...flatMeshes(scene, layer, height, role, order, uniforms));
 			}
@@ -498,7 +498,7 @@ function buildBoard(scene: Scene, uniforms: Uniforms) {
 }
 
 /** The outline's face as triangles in board mm, and its side walls one mm tall. */
-function outlineGeometry(outlines: Scene['meta']['board']['outlines']) {
+function outlineGeometry(outlines: BoardScene['meta']['board']['outlines']) {
 	const cap: number[] = [];
 	const positions: number[] = [];
 	const normals: number[] = [];
@@ -556,8 +556,8 @@ function toVectors(ring: number[]) {
 }
 
 function flatMeshes(
-	scene: Scene,
-	layer: SceneLayer,
+	scene: BoardScene,
+	layer: BoardLayer,
 	height: number,
 	role: Role,
 	order: number,
@@ -659,7 +659,13 @@ function flatMesh(
 }
 
 /** Plated walls span both outer coppers, unplated ones only the body. */
-function holeWalls(scene: Scene, layer: SceneLayer, color: ColorRgba, bottom: number, top: number) {
+function holeWalls(
+	scene: BoardScene,
+	layer: BoardLayer,
+	color: ColorRgba,
+	bottom: number,
+	top: number
+) {
 	const meshes: Mesh[] = [];
 
 	const add = (
@@ -711,7 +717,7 @@ function holeWalls(scene: Scene, layer: SceneLayer, color: ColorRgba, bottom: nu
 	return meshes;
 }
 
-function layerRecords(scene: Scene, offset: number, count: number, bytes: number) {
+function layerRecords(scene: BoardScene, offset: number, count: number, bytes: number) {
 	return new InstancedInterleavedBuffer(
 		new Float32Array(scene.buffer, offset, (count * bytes) / 4),
 		bytes / 4

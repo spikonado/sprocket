@@ -1,16 +1,29 @@
-import { BACKGROUND, SELECTION, type Rgba } from '$lib/kicad-viewer/colors';
-import { CIRCLE_BYTES, SEGMENT_BYTES, VERTEX_BYTES, type Scene } from '$lib/kicad-viewer/scene';
+import type { Rgba } from '$lib/kicad-viewer/colors';
+import {
+	CIRCLE_BYTES,
+	SEGMENT_BYTES,
+	VERTEX_BYTES,
+	type Bounds,
+	type Scene
+} from '$lib/kicad-viewer/scene';
 
 /** Segments thinner than `minWidthPx` device pixels are skipped, as KiCad hides small text. */
 export type DrawLayer = { index: number; color: Rgba; minWidthPx: number };
+
+/** `key` names the image's texture, which the renderer keeps until it's disposed. */
+export type DrawImage = { key: number; bitmap: ImageBitmap; bbox: Bounds };
 
 export type Frame = {
 	scale: readonly number[];
 	offset: readonly number[];
 	/** Device pixels per mm. */
 	pxPerMm: number;
+	background: Rgba;
+	selectionColor: Rgba;
 	/** Bottom to top. */
 	layers: DrawLayer[];
+	/** Drawn just before `layers[before]`. */
+	images: { before: number; images: DrawImage[] } | null;
 	/** Drawn after the selection, so holes stay open and labels readable in selected pads. */
 	overlays: DrawLayer[];
 	selection: boolean;
@@ -135,6 +148,29 @@ void main() {
 }
 `;
 
+const IMAGE_VERTEX = `#version 300 es
+uniform vec2 u_scale;
+uniform vec2 u_offset;
+uniform vec4 u_rect;
+out vec2 v_uv;
+
+void main() {
+	v_uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+	gl_Position = vec4(mix(u_rect.xy, u_rect.zw, v_uv) * u_scale + u_offset, 0.0, 1.0);
+}
+`;
+
+const IMAGE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_image;
+in vec2 v_uv;
+out vec4 color;
+
+void main() {
+	color = texture(u_image, v_uv);
+}
+`;
+
 type Program = {
 	program: WebGLProgram;
 	vao: WebGLVertexArrayObject;
@@ -150,18 +186,22 @@ const UNIFORMS = [
 	'u_flags',
 	'u_flagsWidth',
 	'u_selectedOnly',
-	'u_color'
+	'u_color',
+	'u_rect',
+	'u_image'
 ];
 
 /** Draws one scene. Recreate it after a lost context. */
-export class BoardRenderer {
+export class SceneRenderer {
 	private readonly segments: Program;
 	private readonly circles: Program;
 	private readonly triangles: Program;
+	private readonly image: Program;
 	private readonly geometry: WebGLBuffer;
 	private readonly flags: WebGLTexture;
 	private readonly flagsWidth: number;
 	private readonly flagsHeight: number;
+	private readonly textures = new Map<number, WebGLTexture>();
 
 	constructor(
 		private readonly gl: WebGL2RenderingContext,
@@ -177,6 +217,7 @@ export class BoardRenderer {
 			'a_position',
 			'a_item'
 		]);
+		this.image = createProgram(gl, IMAGE_VERTEX, IMAGE_FRAGMENT, []);
 
 		this.geometry = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.geometry);
@@ -221,7 +262,7 @@ export class BoardRenderer {
 
 	draw(frame: Frame) {
 		const { gl } = this;
-		const [r, g, b] = BACKGROUND;
+		const [r, g, b] = frame.background;
 
 		gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
 		gl.clearColor(r / 255, g / 255, b / 255, 1);
@@ -251,9 +292,16 @@ export class BoardRenderer {
 			for (const layer of layers) this.drawLayer(frame, layer, color, selectedOnly);
 		};
 
-		for (const layer of frame.layers) pass([layer], layer.color, false);
+		frame.layers.forEach((layer, index) => {
+			if (frame.images?.before === index) this.drawImages(frame, frame.images.images);
+			pass([layer], layer.color, false);
+		});
 
-		if (frame.selection) pass(frame.layers, SELECTION, true);
+		if (frame.images && frame.images.before >= frame.layers.length) {
+			this.drawImages(frame, frame.images.images);
+		}
+
+		if (frame.selection) pass(frame.layers, frame.selectionColor, true);
 
 		for (const layer of frame.overlays) pass([layer], layer.color, false);
 	}
@@ -261,13 +309,63 @@ export class BoardRenderer {
 	dispose() {
 		const { gl } = this;
 
-		for (const { program, vao } of [this.segments, this.circles, this.triangles]) {
+		for (const { program, vao } of [this.segments, this.circles, this.triangles, this.image]) {
 			gl.deleteProgram(program);
 			gl.deleteVertexArray(vao);
 		}
 
 		gl.deleteBuffer(this.geometry);
 		gl.deleteTexture(this.flags);
+
+		for (const texture of this.textures.values()) gl.deleteTexture(texture);
+	}
+
+	/** Images carry their own alpha, so they skip the per-layer stencil and coverage tricks. */
+	private drawImages(frame: Frame, images: DrawImage[]) {
+		const { gl } = this;
+		const { uniforms: u } = this.image;
+
+		if (images.length === 0) return;
+
+		gl.disable(gl.STENCIL_TEST);
+		gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+		gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+		gl.useProgram(this.image.program);
+		gl.bindVertexArray(this.image.vao);
+		gl.uniform2f(u.u_scale, frame.scale[0], frame.scale[1]);
+		gl.uniform2f(u.u_offset, frame.offset[0], frame.offset[1]);
+		gl.uniform1i(u.u_image, 1);
+		gl.activeTexture(gl.TEXTURE1);
+
+		for (const { key, bitmap, bbox } of images) {
+			gl.bindTexture(gl.TEXTURE_2D, this.texture(key, bitmap));
+			gl.uniform4f(u.u_rect, bbox[0], bbox[1], bbox[2], bbox[3]);
+			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		}
+
+		gl.activeTexture(gl.TEXTURE0);
+		gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+		gl.enable(gl.STENCIL_TEST);
+	}
+
+	private texture(key: number, bitmap: ImageBitmap) {
+		const { gl } = this;
+		let texture = this.textures.get(key);
+
+		if (texture) return texture;
+
+		texture = gl.createTexture();
+		this.textures.set(key, texture);
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+		gl.generateMipmap(gl.TEXTURE_2D);
+
+		return texture;
 	}
 
 	private drawLayer(frame: Frame, drawn: DrawLayer, color: Rgba, selectedOnly: boolean) {
@@ -363,7 +461,7 @@ function createProgram(
 		gl.compileShader(shader);
 
 		if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-			throw new Error(`Could not build the board shaders: ${gl.getShaderInfoLog(shader)}`);
+			throw new Error(`Could not build the viewer shaders: ${gl.getShaderInfoLog(shader)}`);
 		}
 
 		gl.attachShader(program, shader);
@@ -373,7 +471,7 @@ function createProgram(
 	gl.linkProgram(program);
 
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-		throw new Error(`Could not build the board shaders: ${gl.getProgramInfoLog(program)}`);
+		throw new Error(`Could not build the viewer shaders: ${gl.getProgramInfoLog(program)}`);
 	}
 
 	return {

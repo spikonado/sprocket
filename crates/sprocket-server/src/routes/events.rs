@@ -51,6 +51,7 @@ pub(crate) enum Topic {
     PackageUpdate,
     WorkspaceFiles(workspace::WorkspaceFilesWatchRequest),
     WorkspaceFile(workspace::WorkspaceEntryRequest),
+    KicadSchematic(workspace::WorkspaceEntryRequest),
 }
 
 impl Topic {
@@ -66,7 +67,8 @@ impl Topic {
             | Self::BrowserStatus
             | Self::PackageUpdate
             | Self::WorkspaceFiles(_)
-            | Self::WorkspaceFile(_) => None,
+            | Self::WorkspaceFile(_)
+            | Self::KicadSchematic(_) => None,
         }
     }
 }
@@ -327,6 +329,7 @@ pub(crate) async fn open(
         Topic::PackageUpdate => json(state.host.package_updates.watch()),
         Topic::WorkspaceFiles(request) => json(workspace::file_list_events(state, request)),
         Topic::WorkspaceFile(request) => json(workspace::file_events(request)),
+        Topic::KicadSchematic(request) => json(workspace::schematic_events(state, request)),
     })
 }
 

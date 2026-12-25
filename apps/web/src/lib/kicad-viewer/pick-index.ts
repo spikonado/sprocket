@@ -2,6 +2,7 @@ import {
 	CIRCLE_BYTES,
 	SEGMENT_BYTES,
 	VERTEX_BYTES,
+	type BoardScene,
 	type Bounds,
 	type Scene
 } from '$lib/kicad-viewer/scene';
@@ -17,8 +18,9 @@ const MAX_CELLS = 1 << 18;
 const PRIMITIVES_PER_CELL = 4;
 
 /**
- * A uniform grid over every primitive, with one flat entry list per cell. Primitives get global
- * ids, numbered by layer and then by segments, circles and triangles, so an entry is one u32.
+ * A uniform grid over the primitives of some layers, with one flat entry list per cell. Primitives
+ * get global ids, numbered by layer and then by segments, circles and triangles, so an entry is one
+ * u32. Primitives outside `bounds` still land in the edge cells, so `bounds` only tunes speed.
  */
 export class PickIndex {
 	private readonly f32: Float32Array;
@@ -34,14 +36,20 @@ export class PickIndex {
 	private readonly entries: Uint32Array;
 	private readonly outline = new Float64Array(8);
 
-	constructor(private readonly scene: Scene) {
+	constructor(
+		private readonly scene: Scene,
+		/** Scene layer indexes to index. */
+		private readonly layers: readonly number[],
+		bounds: Bounds
+	) {
 		this.f32 = new Float32Array(scene.buffer, 0, scene.buffer.byteLength >> 2);
 		this.u32 = new Uint32Array(scene.buffer, 0, scene.buffer.byteLength >> 2);
-		this.starts = new Uint32Array(scene.layers.length * 3 + 1);
+		this.starts = new Uint32Array(layers.length * 3 + 1);
 
 		let total = 0;
 
-		scene.layers.forEach((layer, index) => {
+		layers.forEach((source, index) => {
+			const layer = scene.layers[source];
 			this.starts[index * 3 + SEGMENT] = total;
 			total += layer.segments;
 			this.starts[index * 3 + CIRCLE] = total;
@@ -49,9 +57,9 @@ export class PickIndex {
 			this.starts[index * 3 + TRIANGLE] = total;
 			total += layer.triangleVertices / 3;
 		});
-		this.starts[scene.layers.length * 3] = total;
+		this.starts[layers.length * 3] = total;
 
-		const [minX, minY, maxX, maxY] = gridBounds(scene);
+		const [minX, minY, maxX, maxY] = bounds;
 		const area = Math.max(maxX - minX, 1e-3) * Math.max(maxY - minY, 1e-3);
 		const cells = Math.min(Math.max(Math.ceil(total / PRIMITIVES_PER_CELL), 1), MAX_CELLS);
 		this.cell = Math.sqrt(area / cells);
@@ -88,7 +96,7 @@ export class PickIndex {
 
 				for (let entry = this.cellStarts[cell]; entry < this.cellStarts[cell + 1]; entry++) {
 					const range = this.rangeOf(this.entries[entry]);
-					const layer = Math.floor(range / 3);
+					const layer = this.layers[Math.floor(range / 3)];
 
 					if (!visible(layer)) continue;
 
@@ -171,7 +179,9 @@ export class PickIndex {
 		const { f32, outline } = this;
 		let id = 0;
 
-		for (const layer of this.scene.layers) {
+		for (const source of this.layers) {
+			const layer = this.scene.layers[source];
+
 			for (let index = 0; index < layer.segments; index++, id++) {
 				const base = (layer.segmentOffset + index * SEGMENT_BYTES) >> 2;
 				segmentOutline(
@@ -275,7 +285,8 @@ function area([minX, minY, maxX, maxY]: Bounds) {
 	return (maxX - minX) * (maxY - minY);
 }
 
-function gridBounds(scene: Scene): Bounds {
+/** The board outline and every item, since parts may sit off the board. */
+export function boardPickBounds(scene: BoardScene): Bounds {
 	let [minX, minY, maxX, maxY] = scene.meta.bounds;
 
 	for (const { bbox } of scene.meta.items) {
