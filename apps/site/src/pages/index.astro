@@ -10,8 +10,8 @@ import Integrations from '@/components/sprocket/integrations.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
 import ProductHuntBadge from '@/components/sprocket/product-hunt-badge.astro';
 import ProjectGallery from '@/components/sprocket/project-gallery';
-import ProjectStorm from '@/components/sprocket/project-storm.astro';
 import Suppliers from '@/components/sprocket/suppliers.astro';
+import StormHero from '@/components/storm/storm';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
@@ -131,15 +131,15 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 
 <BaseLayout jsonLd={[softwareLd, faqSchema(faqs)]}>
 	<main id="main">
-		<div class="sky hero-sky isolate overflow-x-clip pt-[72px]">
-			<section class="relative" data-ph-capture-attribute-section="sprocket_hero">
-				<div class="wrap-site pt-8 text-center sm:pt-10">
-					<ProductHuntBadge />
-					<h1 class="mx-auto mt-5 max-w-[11em] font-display text-balance">The best AI agent for building real products.</h1>
-					<p class="mx-auto mt-5 max-w-[38rem] text-[17px] leading-[1.5] text-pretty sm:text-lg xl:text-xl">
+		<div class="sky hero-sky isolate overflow-x-clip">
+			<section class="hero" data-ph-capture-attribute-section="sprocket_hero">
+				<div class="hero-copy wrap-site">
+					<div><ProductHuntBadge /></div>
+					<h1 class="mt-5 max-w-[8.5em] font-display text-balance">The best AI agent for building real products.</h1>
+					<p class="mt-5 max-w-[30rem] text-[17px] leading-[1.5] text-pretty sm:text-lg xl:text-xl">
 						Design circuit boards and enclosures, write firmware, build apps, websites and games, and animate 3D models.
 					</p>
-					<div class="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-7">
+					<div class="mt-6 flex flex-wrap items-center gap-3 sm:mt-7">
 						<SprocketDownload client:load {release} className="h-12 px-6 text-[15px] max-sm:hidden" />
 						<a class="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface px-6 text-[15px] font-medium transition-colors hover:bg-accent-soft" href="#demo">
 							<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linejoin="round" d="M5 3 17 10 5 17Z" /></svg>
@@ -152,7 +152,7 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 						<a href="#download" class={linkClass}><span class="sm:hidden">Desktop app</span><span class="hidden sm:inline">Other platforms</span> and CLI</a>
 					</p>
 				</div>
-				<ProjectStorm />
+				<StormHero client:load />
 			</section>
 			<LivePreview />
 		</div>
@@ -240,14 +240,101 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 </BaseLayout>
 
 <style>
+	/* The storm is white, so the sky stays blue until the demo below it. */
+	.hero-sky {
+		background: linear-gradient(var(--sky), var(--accent) 20rem, #a9d0ee 60rem, var(--background) 100%);
+	}
+
+	.hero {
+		position: relative;
+	}
+
+	.hero-copy {
+		position: relative;
+		z-index: 1;
+		padding-top: 6.5rem;
+		pointer-events: none;
+	}
+
+	.hero-copy > * {
+		pointer-events: auto;
+	}
+
 	h1 {
-		font-size: clamp(2.9rem, 6.6vw, 6rem);
+		font-size: clamp(2.9rem, 5.3vw, 5.25rem);
 		line-height: 0.96;
 		letter-spacing: -0.03em;
 	}
 
-	/* The storm is white, so the sky stays blue until the demo it rises from. */
-	.hero-sky {
-		background: linear-gradient(var(--sky), var(--accent) 20rem, #a9d0ee 60rem, var(--background) 100%);
+	.hero :global(.storm) {
+		position: relative;
+		height: 37rem;
+	}
+
+	.hero :global(.storm canvas),
+	.hero :global(.storm img) {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: calc(100% - 6rem);
+		object-fit: contain;
+	}
+
+	.hero :global(.storm canvas) {
+		cursor: grab;
+		opacity: 0;
+		touch-action: pan-y;
+		transition: opacity 500ms;
+	}
+
+	.hero :global(.storm[data-status='ready'] canvas) {
+		opacity: 1;
+	}
+
+	.hero :global(.storm-controls) {
+		position: absolute;
+		inset: auto 1rem 1.5rem;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	@media (width >= 64rem) {
+		.hero {
+			height: clamp(42rem, 100svh - 2rem, 60rem);
+		}
+
+		.hero-copy {
+			display: flex;
+			height: 100%;
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: center;
+			padding-top: 4.5rem;
+		}
+
+		.hero :global(.storm) {
+			position: absolute;
+			inset: 0;
+			height: auto;
+		}
+
+		.hero :global(.storm canvas),
+		.hero :global(.storm img) {
+			height: calc(100% - 2.5rem);
+		}
+
+		.hero :global(.storm img) {
+			left: 43%;
+			width: 57%;
+		}
+
+		.hero :global(.storm-controls) {
+			left: 43%;
+			right: 0;
+			bottom: 2rem;
+		}
 	}
 </style>

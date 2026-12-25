@@ -9,16 +9,10 @@ export const OG_IMAGE_HEIGHT = 630;
 
 const INK = '#0b1d30';
 
-const PROJECTS = [
-	{ name: 'watch', left: 640, top: 190, size: 270 },
-	{ name: 'robot-controller', left: 850, top: 30, size: 290 },
-	{ name: 'variobot', left: 890, top: 330, size: 260 }
-];
-
 export async function renderOgImagePng() {
 	const assets = join(process.cwd(), 'src/assets');
 
-	const [font, lockup, ...projects] = await Promise.all([
+	const [font, lockup, storm] = await Promise.all([
 		readFile(
 			join(
 				process.cwd(),
@@ -26,12 +20,7 @@ export async function renderOgImagePng() {
 			)
 		),
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
-		...PROJECTS.map(({ name, size }) =>
-			sharp(join(assets, `storm/${name}.webp`))
-				.resize(size, size, { fit: 'contain', background: 'transparent' })
-				.png()
-				.toBuffer()
-		)
+		sharp(join(assets, 'storm/poster.webp')).png().toBuffer()
 	]);
 
 	const logo = Buffer.from(lockup.replace('currentColor', INK).replace('#8cc0e7', '#fff')).toString(
@@ -68,19 +57,12 @@ export async function renderOgImagePng() {
 				<div style={{ fontSize: 80, letterSpacing: '-0.03em', lineHeight: 1 }}>{TAGLINE}.</div>
 				<div style={{ fontSize: 28 }}>{new URL(SITE_URL).host}</div>
 			</div>
-			{projects.map((project, index) => {
-				const { name, left, top, size } = PROJECTS[index];
-
-				return (
-					<img
-						key={name}
-						src={`data:image/png;base64,${project.toString('base64')}`}
-						width={size}
-						height={size}
-						style={{ position: 'absolute', left, top }}
-					/>
-				);
-			})}
+			<img
+				src={`data:image/png;base64,${storm.toString('base64')}`}
+				width={600}
+				height={530}
+				style={{ position: 'absolute', right: 24, top: 50 }}
+			/>
 		</div>,
 		{
 			width: OG_IMAGE_WIDTH,

@@ -110,7 +110,10 @@ const iconProps = {
 	@supports (animation-timeline: scroll()) {
 		:global(body:has(.sky)) header,
 		:global(body:has(.sky)) header :global(.lockup > path:first-child) {
-			animation: clear-over-sky linear backwards;
+			/* The build merges the shorthand with animation-timeline, which browsers reject. */
+			animation-name: clear-over-sky;
+			animation-timing-function: linear;
+			animation-fill-mode: backwards;
 			animation-timeline: scroll(root);
 			animation-range: 0 6rem;
 		}

@@ -1,0 +1,160 @@
+"""Builds src/assets/storm/parts.glb, the 3D parts of the home page hero.
+
+First run the "Renders and simulation meshes" steps of github.com/spikonado/variobot's cad/README.md
+up to `stack.py --hardware`. Then, with PCBBench's rp2350-devboard:
+  kicad-cli pcb export glb -f --subst-models --no-dnp -o <devboard.glb> <rp2350-devboard.kicad_pcb>
+  blender -b --factory-startup --python-exit-code 1 -P scripts/build-storm-parts.py -- \
+    <variobot checkout> <devboard.glb> src/assets/storm/parts.glb
+
+Nodes are named robot_<layer>_<part> or board_<part>, and each translation is the part's place in the
+finished product. The page adds the board substrates, which are textured boxes.
+"""
+
+import subprocess
+import sys
+import tempfile
+from math import radians
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+
+variobot, devboard, out = map(Path, sys.argv[sys.argv.index("--") + 1 :])
+sys.path.insert(0, str(variobot / "cad"))
+import views  # noqa: E402
+
+# Everything else, such as the clamp and adapter screws, is hidden once the robot is together.
+ROBOT_PARTS = {
+    "robot_0_shell": ("0_mobility", "0_Standoffs"),
+    "robot_1_shell": ("1_controller", "1_Standoffs", "1_imu"),
+    "robot_1_urc": ("1_BoardScrews",),
+    "robot_2_shell": ("2_power", "2_Standoffs"),
+    "robot_2_battery": ("2_Battery", "2_Strap", "2_Loop"),
+    "robot_2_switch": ("2_Switch",),
+    "robot_3_shell": ("3_top_deck", "3_DeckScrews", "3_Standoffs"),
+    "robot_3_lidar": ("3_Lidar", "3_Feet"),
+    "robot_4_shell": ("4_roof", "4_RoofScrews"),
+}
+DEVBOARD_ORIGIN = (-114, 89.25, 0)
+DEVBOARD_SCALE = 2.6
+DEVBOARD_LARGE_PARTS = 13
+
+
+def meshes():
+    return [o for o in bpy.data.objects if o.type == "MESH"]
+
+
+def center(obj):
+    return obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8)
+
+
+def finish(name, objects, scale=1.0):
+    """Join objects given in millimetres into one node, centered on its own bounds."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.data = obj.data.copy()
+        obj.data.transform(obj.matrix_world)
+        obj.matrix_world = Matrix.Identity(4)
+        for slot in obj.material_slots:
+            slot.material = bpy.data.materials[slot.material.name.split(".")[0]]
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    if len(objects) > 1:
+        bpy.ops.object.join()
+    obj = bpy.context.object
+    obj.name = obj.data.name = name
+    obj.data.transform(Matrix.Scale(scale / 100, 4))
+    middle = sum((Vector(c) for c in obj.bound_box), Vector()) / 8
+    obj.data.transform(Matrix.Translation(-middle))
+    obj.location = middle
+    return obj
+
+
+def is_substrate(obj):
+    """The laminate, copper, mask and silkscreen span the board, and the page draws them as a texture."""
+    return obj.dimensions.z < 2 and max(obj.dimensions) > 45
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+views.load("assembled", False)
+bpy.context.view_layer.update()
+loaded = meshes()
+parts = {name: [o for o in loaded if o.name.startswith(p)] for name, p in ROBOT_PARTS.items()}
+parts["robot_1_urc"] += [o for o in loaded if not o.name[0].isdigit() and not is_substrate(o)]
+
+for i, hub in enumerate(o for o in loaded if o.name.startswith("0_Hub")):
+    corner = hub.name.removeprefix("0_Hub")
+    parts[f"robot_0_wheel{i}"] = [
+        o for o in loaded if o.name in (hub.name, f"0_Roller{corner}", f"0_Axles{corner}")
+    ]
+    at = center(hub)
+    parts[f"robot_0_motor{i}"] = [
+        o
+        for o in loaded
+        if o.name.startswith(("0_N20", "0_n20", "0_wheel_coupling"))
+        and center(o).x * at.x > 0
+        and center(o).y * at.y > 0
+    ]
+
+if missing := [name for name, objects in parts.items() if not objects]:
+    raise SystemExit(f"No geometry for {missing}")
+done = {finish(name, objects) for name, objects in parts.items()}
+for obj in [o for o in meshes() if o not in done]:
+    bpy.data.objects.remove(obj)
+
+bpy.data.materials["d0141e"].node_tree.nodes["Principled BSDF"].inputs[
+    "Transmission Weight"
+].default_value = 0
+for material in bpy.data.materials:
+    material.name = f"robot {material.name}"
+
+before = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=str(devboard))
+board = []
+for obj in [o for o in meshes() if o not in before]:
+    world = obj.matrix_world.copy()
+    obj.parent = None
+    obj.matrix_world = Matrix.Translation(DEVBOARD_ORIGIN) @ Matrix.Scale(1000, 4) @ world
+    board.append(obj)
+bpy.context.view_layer.update()
+board.sort(key=lambda o: o.dimensions.x * o.dimensions.y, reverse=True)
+substrate, *board = board
+bpy.data.objects.remove(substrate)
+for i, obj in enumerate(board[:DEVBOARD_LARGE_PARTS]):
+    finish(f"board_part{i}", [obj], DEVBOARD_SCALE)
+finish("board_passives", board[DEVBOARD_LARGE_PARTS:], DEVBOARD_SCALE)
+
+for obj in [o for o in bpy.data.objects if o.type != "MESH"]:
+    bpy.data.objects.remove(obj)
+
+
+def export(path, normals):
+    bpy.ops.export_scene.gltf(
+        filepath=str(path),
+        export_format="GLB",
+        export_normals=normals,
+        export_texcoords=False,
+        export_vertex_color="NONE",
+        export_animations=False,
+    )
+
+
+def gltf_transform(*args):
+    subprocess.run(["bunx", "@gltf-transform/cli@4.5.1", *map(str, args)], check=True)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    full, welded, simple, sharp = (
+        Path(folder) / f"{step}.glb" for step in ("full", "welded", "simple", "sharp")
+    )
+    # Normals split the mesh at every hard edge, which stops it from simplifying, so add them after.
+    export(full, normals=False)
+    gltf_transform("weld", full, welded)
+    gltf_transform("simplify", "--ratio", "0", "--error", "0.002", welded, simple)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(simple))
+    for obj in meshes():
+        obj.data.shade_smooth()
+        obj.data.set_sharp_from_angle(angle=radians(35))
+    export(sharp, normals=True)
+    gltf_transform("meshopt", sharp, out)

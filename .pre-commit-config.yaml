@@ -2,7 +2,7 @@ repos:
   - repo: builtin
     hooks:
       - id: check-added-large-files
-        exclude: ^apps/web/src/demo/fixtures/rp2350-devboard/kicad/
+        exclude: ^apps/(web/src/demo/fixtures/rp2350-devboard/kicad/|site/src/assets/storm/parts\.glb$)
       - id: check-case-conflict
       - id: check-json
       - id: check-merge-conflict

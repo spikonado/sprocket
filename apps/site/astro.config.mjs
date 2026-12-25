@@ -46,6 +46,8 @@ export default defineConfig({
 			scriptDirective: {
 				resources: [
 					"'self'",
+					// The hero's 3D model decoder is WebAssembly.
+					"'wasm-unsafe-eval'",
 					'https://kpg.spikonado.com',
 					'https://*.posthog.com',
 					'https://vercel.live'
