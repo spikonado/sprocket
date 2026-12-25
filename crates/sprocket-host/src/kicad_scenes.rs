@@ -1,20 +1,81 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sprocket_workspace::WorkspaceBytes;
+use anyhow::Context;
+use sha2::{Digest, Sha256};
+use sprocket_workspace::{
+    UnsupportedFile, WorkspaceBytes, read_workspace_bytes, read_workspace_file,
+};
 use tokio::sync::Semaphore;
 
 use crate::kicad_cache::KiCadCache;
 
-/// Encodes boards into PCB viewer scenes one at a time and keeps the most recent ones.
+/// Encodes boards and schematics into viewer scenes one at a time and keeps the most recent
+/// ones.
 pub struct KiCadScenes {
     recent: KiCadCache,
+    schematics: KiCadCache<Arc<SchematicScene>>,
     parsing: Arc<Semaphore>,
+}
+
+pub struct SchematicScene {
+    workspace: PathBuf,
+    /// Every path the scene read or tried to read, sorted, with its version or `None` when it
+    /// couldn't be read. A missing sheet that appears later changes the version too.
+    sources: Vec<(String, Option<String>)>,
+    pub version: String,
+    pub bytes: Arc<[u8]>,
+}
+
+impl SchematicScene {
+    fn is_current(&self, workspace: &Path) -> bool {
+        self.sources
+            .iter()
+            .all(|(path, version)| source_version(workspace, path) == *version)
+    }
+}
+
+fn source_version(workspace: &Path, path: &str) -> Option<String> {
+    read_workspace_file(workspace, path)
+        .ok()
+        .map(|file| file.version)
+}
+
+fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicScene> {
+    let mut sources = Vec::new();
+    let bytes = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
+        let file = read_workspace_bytes(workspace, path);
+        // A file too large to read still has the version `is_current` checks. Any other failure
+        // records `None`, so a sheet that appears right after the failed read invalidates the scene.
+        let version = match &file {
+            Ok(file) => Some(file.version.clone()),
+            Err(_) => read_workspace_file(workspace, path)
+                .ok()
+                .filter(|file| file.unsupported == Some(UnsupportedFile::TooLarge))
+                .map(|file| file.version),
+        };
+        sources.push((path.to_owned(), version));
+        Ok(file?.bytes)
+    })?;
+    sources.sort();
+    sources.dedup();
+    let mut hasher = Sha256::new();
+    for (path, version) in &sources {
+        hasher.update(format!("{path}:{}\n", version.as_deref().unwrap_or("")));
+    }
+    Ok(SchematicScene {
+        workspace: workspace.to_owned(),
+        sources,
+        version: hex::encode(hasher.finalize()),
+        bytes: bytes.into(),
+    })
 }
 
 impl Default for KiCadScenes {
     fn default() -> Self {
         Self {
             recent: KiCadCache::default(),
+            schematics: KiCadCache::default(),
             parsing: Arc::new(Semaphore::new(1)),
         }
     }
@@ -43,5 +104,51 @@ impl KiCadScenes {
         .into();
         self.recent.insert(path, version, Arc::clone(&scene));
         Ok(scene)
+    }
+
+    /// Re-encodes only when a file it was drawn from changed.
+    pub async fn schematic(
+        &self,
+        workspace: PathBuf,
+        root: String,
+    ) -> anyhow::Result<Arc<SchematicScene>> {
+        let key = workspace.join(&root);
+        if let Some(scene) = self.current_schematic(&workspace, &key).await? {
+            return Ok(scene);
+        }
+        let permit = Arc::clone(&self.parsing).acquire_owned().await?;
+        if let Some(scene) = self.current_schematic(&workspace, &key).await? {
+            return Ok(scene);
+        }
+        let scene = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            encode_schematic(&workspace, &root)
+                .with_context(|| format!("drawing {root}"))
+                .map(Arc::new)
+        })
+        .await??;
+        self.schematics
+            .insert(key, scene.version.clone(), Arc::clone(&scene));
+        Ok(scene)
+    }
+
+    async fn current_schematic(
+        &self,
+        workspace: &Path,
+        key: &Path,
+    ) -> anyhow::Result<Option<Arc<SchematicScene>>> {
+        // A parent and a nested workspace can reach the same file through different paths.
+        let Some(scene) = self
+            .schematics
+            .latest(key)
+            .filter(|scene| scene.workspace == workspace)
+        else {
+            return Ok(None);
+        };
+        let workspace = workspace.to_owned();
+        Ok(
+            tokio::task::spawn_blocking(move || scene.is_current(&workspace).then_some(scene))
+                .await?,
+        )
     }
 }

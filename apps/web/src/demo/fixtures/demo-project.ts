@@ -18,6 +18,7 @@ type ProjectSpec = {
 	/** Files too large to bundle up front, loaded when opened. */
 	lazyFiles?: WorkspaceFiles;
 	boards?: DemoWorkspace['boards'];
+	schematics?: DemoWorkspace['schematics'];
 	models?: DemoWorkspace['models'];
 	gitStatus?: DemoWorkspace['gitStatus'];
 	/** Workspace files the threads bound as artifacts. */
@@ -30,6 +31,7 @@ export function demoProject({
 	files,
 	lazyFiles = {},
 	boards = {},
+	schematics = {},
 	models = {},
 	gitStatus = [],
 	artifacts = [],
@@ -50,6 +52,7 @@ export function demoProject({
 				...lazyFiles
 			},
 			boards,
+			schematics,
 			models,
 			gitStatus
 		},

@@ -1,26 +1,29 @@
 import type {
 	FromWorker,
+	LoadedScene,
 	PickResult,
 	PointerPhase,
 	Stream,
 	ToWorker,
-	View,
-	ViewerLayer
+	View
 } from '$lib/kicad-viewer/protocol';
 import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 type ViewerEvents = {
-	onLoaded: (layers: ViewerLayer[], models: string | null) => void;
+	onLoaded: (scene: LoadedScene) => void;
 	onPick: (pick: PickResult | null) => void;
-	onCamera?: (quaternion: CameraQuaternion) => void;
 	onError: (view: View, message: string) => void;
-	onModels: (error: string | null) => void;
+	onCamera?: (quaternion: CameraQuaternion) => void;
+	onModels?: (error: string | null) => void;
+	/** A double-click on a schematic sheet opened its page. */
+	onEnter?: (page: number) => void;
 };
 
 /**
- * Both canvases share a worker. The 3D canvas and three.js start only on the first `show('3d')`.
+ * Draws a board or a schematic. A board's 2D and 3D canvases share the worker, and the 3D canvas
+ * and three.js start only on the first `show('3d')`.
  */
-export class BoardViewerClient {
+export class SceneViewerClient {
 	private readonly worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 	private readonly canvases = new Map<View, HTMLCanvasElement>();
 	private readonly sizes = new Map<View, { width: number; height: number }>();
@@ -33,16 +36,17 @@ export class BoardViewerClient {
 		events: ViewerEvents
 	) {
 		this.worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
-			if (data.type === 'loaded') events.onLoaded(data.layers, data.models);
+			if (data.type === 'loaded') events.onLoaded(data.scene);
 			else if (data.type === 'pick') events.onPick(data.pick);
+			else if (data.type === 'enter') events.onEnter?.(data.page);
 			else if (data.type === 'camera') events.onCamera?.(data.quaternion);
-			else if (data.type === 'models') events.onModels(data.error);
+			else if (data.type === 'models') events.onModels?.(data.error);
 			else events.onError(data.view, data.message);
 		});
 
 		this.worker.addEventListener('error', (event) => {
 			event.preventDefault();
-			events.onError('2d', event.message || 'The board viewer stopped.');
+			events.onError('2d', event.message || 'The KiCad viewer stopped.');
 		});
 
 		this.resizeObserver = new ResizeObserver((entries) => {
@@ -117,6 +121,11 @@ export class BoardViewerClient {
 		this.post({ type: 'clearSelection' });
 	}
 
+	/** Pages go by instance path, which still means the same sheet if a reload renumbers them. */
+	showPage(path: string) {
+		this.post({ type: 'page', path });
+	}
+
 	dispose() {
 		this.worker.terminate();
 		this.resizeObserver.disconnect();
@@ -181,6 +190,12 @@ export class BoardViewerClient {
 		if (view === '3d') {
 			canvas.addEventListener('dblclick', () => this.fit('3d'), { signal });
 			canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
+		} else {
+			canvas.addEventListener(
+				'dblclick',
+				(event) => this.post({ type: 'open', x: event.offsetX, y: event.offsetY }),
+				{ signal }
+			);
 		}
 	}
 

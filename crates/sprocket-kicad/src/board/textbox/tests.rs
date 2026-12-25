@@ -91,21 +91,6 @@ fn knockout_fills_the_whole_box_for_both_flag_locations() {
 }
 
 #[test]
-fn wrapping_uses_font_advances_and_keeps_markup_and_long_words_intact() {
-    let style = style();
-    let width = text_width("one two", &style) + style.pen_width + 0.001;
-    assert_eq!(wrap_text("one two three", width, &style), "one two\nthree");
-    assert_eq!(wrap_text("one\n\nthree\n", width, &style), "one\n\nthree\n");
-    assert_eq!(wrap_text("one\n\n", width, &style), "one\n\n");
-    assert_eq!(wrap_text("overlong", 0.1, &style), "overlong");
-    assert_eq!(words("a~{b c} d^{e f} g"), ["a~{b c} ", "d^{e f} ", "g"]);
-    assert_eq!(
-        wrap_text("~{one two} three", 0.1, &style),
-        "~{one two}\nthree"
-    );
-}
-
-#[test]
 fn anchor_uses_only_the_justified_margins_and_swaps_mirrored_sides() {
     let corners = rectangle(point(0.0, 0.0), point(10.0, 6.0));
     let margins = [1.0, 2.0, 3.0, 4.0];

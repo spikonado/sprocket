@@ -1,6 +1,7 @@
 import { demoProject } from '../demo-project';
 import boardModels from './kicad/rp2350-devboard.glb.gzip?url';
 import boardScene from './kicad/rp2350-devboard.spks.gzip?url';
+import schematicScene from './kicad/rp2350-devboard.sch.spks.gzip?url';
 import { threads } from './threads';
 
 const BOM = `# RP2350 Wi-Fi dev board BOM (rev A)
@@ -337,6 +338,7 @@ export const rp2350Devboard = demoProject({
 		Object.entries(kicadFiles).map(([path, load]) => [path, async () => (await load()).default])
 	),
 	boards: { 'hardware/rp2350-devboard.kicad_pcb': { scene: boardScene, models: boardModels } },
+	schematics: { 'hardware/rp2350-devboard.kicad_sch': schematicScene },
 	gitStatus: [
 		{ path: 'hardware/rp2350-devboard.kicad_pcb', status: 'modified' },
 		{ path: 'hardware/bom.md', status: 'modified' }

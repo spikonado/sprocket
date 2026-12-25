@@ -34,17 +34,6 @@ const dropWorkerSourceMaps: Plugin = {
 	}
 };
 
-// Matches the Rust server: the KiCanvas frame's opaque origin hides the bundle's errors unless it may read it.
-const kicanvasCors: Plugin = {
-	name: 'kicanvas-cors',
-	configureServer(server) {
-		server.middlewares.use('/kicanvas/', (_req, res, next) => {
-			res.setHeader('Access-Control-Allow-Origin', '*');
-			next();
-		});
-	}
-};
-
 // Bun's global store keeps package files outside the repo, at `<store>/<entry>/node_modules/react`.
 const bunGlobalStore = path.resolve(
 	realpathSync(path.join(import.meta.dirname, 'node_modules/react')),
@@ -77,7 +66,7 @@ export default defineConfig({
 			}
 		}
 	},
-	plugins: [tailwindcss(), react(), kicanvasCors, ...posthogSourceMaps],
+	plugins: [tailwindcss(), react(), ...posthogSourceMaps],
 	test: {
 		// Component `/test` entrypoints use `import.meta.glob`; Vite must transform them.
 		server: {

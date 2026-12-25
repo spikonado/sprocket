@@ -1,11 +1,13 @@
+//! Line styles shared by board and schematic shapes, after KiCad's `STROKE_PARAMS`.
+
 use crate::geometry::{Arc, Point, Transform};
-use crate::scene::{Pen, Scene};
+use crate::scene::{Kind, Pen, Scene};
 use crate::sexpr::Expr;
 
 const MAX_PATTERN_ELEMENTS: usize = 10_000;
 
 #[derive(Clone, Copy)]
-pub(super) struct Stroke {
+pub struct Stroke {
     pub width: f64,
     style: Style,
 }
@@ -48,6 +50,8 @@ impl Stroke {
         matches!(self.style, Style::Solid)
     }
 
+    /// Dash, gap and dot lengths per unit of width. KiCad's board and schematic defaults
+    /// (dash 12, gap 3, less one width each for the round caps) give the same pattern.
     fn pattern(self) -> &'static [f64] {
         match self.style {
             Style::Solid => &[],
@@ -58,11 +62,11 @@ impl Stroke {
         }
     }
 
-    pub fn line(self, scene: &mut Scene, pen: Pen, a: Point, b: Point) {
+    pub fn line<K: Kind>(self, scene: &mut Scene<K>, pen: Pen, a: Point, b: Point) {
         self.chain(scene, pen, &[a, b]);
     }
 
-    pub fn closed(self, scene: &mut Scene, pen: Pen, points: &[Point]) {
+    pub fn closed<K: Kind>(self, scene: &mut Scene<K>, pen: Pen, points: &[Point]) {
         if self.is_solid() {
             scene.polyline(pen, points, self.width, true);
             return;
@@ -75,7 +79,7 @@ impl Stroke {
         }
     }
 
-    pub fn chain(self, scene: &mut Scene, pen: Pen, points: &[Point]) {
+    pub fn chain<K: Kind>(self, scene: &mut Scene<K>, pen: Pen, points: &[Point]) {
         if self.is_solid() {
             scene.polyline(pen, points, self.width, false);
             return;
@@ -117,7 +121,7 @@ impl Stroke {
         }
     }
 
-    pub fn arc(self, scene: &mut Scene, pen: Pen, mut arc: Arc, frame: &Transform) {
+    pub fn arc<K: Kind>(self, scene: &mut Scene<K>, pen: Pen, mut arc: Arc, frame: &Transform) {
         if self.is_solid() {
             let points: Vec<_> = arc.points().into_iter().map(|p| frame.apply(p)).collect();
             scene.polyline(pen, &points, self.width, false);
