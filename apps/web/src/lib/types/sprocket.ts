@@ -440,10 +440,6 @@ export type LocalApi = {
 		input: WorkspaceFileTarget,
 		handlers: WatchHandlers<DiskEvent<WorkspaceFileContent>>
 	) => Promise<void>;
-	readWorkspaceText: (
-		input: WorkspaceFileTarget,
-		signal?: AbortSignal
-	) => Promise<{ content: string; version: string }>;
 	kicadScene: (
 		input: WorkspaceFileTarget,
 		signal?: AbortSignal

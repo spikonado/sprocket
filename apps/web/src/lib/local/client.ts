@@ -628,18 +628,6 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				handlers.signal,
 				handlers.onEvent
 			),
-		readWorkspaceText: async (input, signal) => {
-			const response = await transport.response('/api/workspace/file/text', {
-				method: 'POST',
-				body: JSON.stringify(input),
-				signal
-			});
-
-			return {
-				content: await response.text(),
-				version: response.headers.get('x-file-version') ?? ''
-			};
-		},
 		kicadScene: (input, signal) => kicadScene('/api/workspace/file/kicad-scene', input, signal),
 		kicadSchematic: (input, signal) =>
 			kicadScene('/api/workspace/file/kicad-schematic', input, signal),

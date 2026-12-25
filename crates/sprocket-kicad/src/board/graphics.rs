@@ -402,7 +402,7 @@ impl Board {
         })
     }
 
-    /// After KiCanvas's `DimensionPainter`, which follows KiCad's `updateGeometry` methods.
+    /// Follows KiCad's `updateGeometry` methods.
     pub(super) fn dimension(&mut self, dimension: Expr, parent: Option<u32>) {
         let Some(layer) = dimension.value("layer") else {
             return;
