@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { bestHit, PickIndex } from './pick-index';
+import { bestHit, boardPickBounds, PickIndex } from './pick-index';
 import {
 	decodeScene,
 	FORMAT_VERSION,
 	MAGIC,
-	type SceneItem,
-	type SceneLayerMeta,
-	type SceneMeta
+	type BoardItem,
+	type BoardLayerMeta,
+	type BoardMeta
 } from './scene';
 
 type Records = { segments?: number[][]; circles?: number[][]; triangles?: number[][] };
 
 /** Writes the SPKS layout: f32 fields with the u32 item last in each record. */
 function encode(
-	meta: Omit<SceneMeta, 'layers'>,
-	layers: (Pick<SceneLayerMeta, 'name' | 'kind'> & Records)[]
+	meta: Omit<BoardMeta, 'layers'>,
+	layers: (Pick<BoardLayerMeta, 'name' | 'kind'> & Records)[]
 ) {
-	const full: SceneMeta = {
+	const full: BoardMeta = {
 		...meta,
 		layers: layers.map(({ name, kind, segments = [], circles = [], triangles = [] }) => ({
 			name,
@@ -61,14 +61,18 @@ function encode(
 		});
 	}
 
-	return decodeScene(buffer);
+	const scene = decodeScene(buffer);
+
+	if (scene.kind !== 'pcb') throw new Error('Expected a board scene.');
+
+	return scene;
 }
 
 const item = (
-	kind: SceneItem['kind'],
-	bbox: SceneItem['bbox'],
+	kind: BoardItem['kind'],
+	bbox: BoardItem['bbox'],
 	parent: number | null = null
-): SceneItem => ({
+): BoardItem => ({
 	kind,
 	parent,
 	layer: null,
@@ -120,7 +124,12 @@ const scene = encode(
 	]
 );
 
-const index = new PickIndex(scene);
+const index = new PickIndex(
+	scene,
+	scene.layers.map((_, layer) => layer),
+	boardPickBounds(scene)
+);
+
 const all = () => true;
 
 const pickAt = (x: number, y: number, visible: (layer: number) => boolean = all) =>

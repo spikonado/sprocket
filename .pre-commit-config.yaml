@@ -19,7 +19,7 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
-        exclude: (^(bun\.lock|Cargo\.lock|crates/sprocket-kicad/src/text/newstroke\.txt)$|/_generated/|^apps/web/static/kicanvas/|^apps/web/src/demo/fixtures/rp2350-devboard/kicad/)
+        exclude: (^(bun\.lock|Cargo\.lock|crates/sprocket-kicad/src/text/newstroke\.txt)$|/_generated/|^apps/web/src/demo/fixtures/rp2350-devboard/kicad/)
         exclude_types: [svg]
 
   - repo: https://github.com/python-jsonschema/check-jsonschema

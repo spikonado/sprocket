@@ -440,14 +440,20 @@ export type LocalApi = {
 		input: WorkspaceFileTarget,
 		handlers: WatchHandlers<DiskEvent<WorkspaceFileContent>>
 	) => Promise<void>;
-	readWorkspaceText: (
-		input: WorkspaceFileTarget,
-		signal?: AbortSignal
-	) => Promise<{ content: string; version: string }>;
 	kicadScene: (
 		input: WorkspaceFileTarget,
 		signal?: AbortSignal
 	) => Promise<{ scene: ReadableStream<Uint8Array<ArrayBuffer>>; version: string }>;
+	/** A `.kicad_sch` or a `.kicad_pro`'s schematic, with every sheet it reaches. */
+	kicadSchematic: (
+		input: WorkspaceFileTarget,
+		signal?: AbortSignal
+	) => Promise<{ scene: ReadableStream<Uint8Array<ArrayBuffer>>; version: string }>;
+	/** Sends the combined version of the schematic's sources whenever any of them changes. */
+	watchKicadSchematic: (
+		input: WorkspaceFileTarget,
+		handlers: WatchHandlers<DiskEvent<{ version: string }>>
+	) => Promise<void>;
 	/** KiCad's GLB of the board's component models, or `null` when no footprint has a model. */
 	kicadModels: (
 		input: WorkspaceFileTarget,

@@ -16,6 +16,3 @@ crates/sprocket-workspace/skills/ui-sdk/SKILL.md
 
 # Vendored Oxlint plugin
 tools/oxlint/anti-slop/
-
-# Built by tools/kicanvas/build.sh
-apps/web/static/kicanvas/

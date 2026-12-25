@@ -102,6 +102,75 @@ pub fn text_width(text: &str, style: &TextStyle) -> f64 {
     Layout::width(&parse_markup(text), style)
 }
 
+/// Breaks lines at spaces so each fits `width`, as KiCad wraps text box contents. Markup
+/// groups and words longer than `width` stay whole.
+pub fn wrap_text(text: &str, width: f64, style: &TextStyle) -> String {
+    let mut wrapped = String::with_capacity(text.len());
+    let space_width = text_width(" ", style);
+    for (index, line) in text.split('\n').enumerate() {
+        if index != 0 {
+            wrapped.push('\n');
+        }
+        let mut line_width = 0.0;
+        let mut pending_spaces = 0;
+        let mut bury_spaces = false;
+        for word in words(line) {
+            let trimmed = word.trim_end();
+            let word_width = text_width(if trimmed.is_empty() { word } else { trimmed }, style);
+            let mut pending_width = pending_spaces as f64 * space_width;
+            if line_width + pending_width + word_width > width - style.pen_width
+                && pending_spaces > 0
+            {
+                wrapped.push('\n');
+                line_width = 0.0;
+                pending_spaces = 0;
+                pending_width = 0.0;
+                bury_spaces = true;
+            }
+            if word == " " {
+                pending_spaces += 1;
+                continue;
+            }
+            if !bury_spaces {
+                wrapped.extend(std::iter::repeat_n(' ', pending_spaces));
+                line_width += pending_width;
+            }
+            bury_spaces = false;
+            let bare = word.strip_suffix(' ');
+            wrapped.push_str(bare.unwrap_or(word));
+            pending_spaces = usize::from(bare.is_some());
+            line_width += word_width;
+        }
+    }
+    wrapped
+}
+
+fn words(line: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut start = 0;
+    let mut depth = 0;
+    let bytes = line.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if matches!(bytes[index], b'~' | b'_' | b'^') && bytes.get(index + 1) == Some(&b'{') {
+            depth += 1;
+            index += 2;
+            continue;
+        }
+        if bytes[index] == b'}' && depth > 0 {
+            depth -= 1;
+        } else if bytes[index] == b' ' && depth == 0 {
+            words.push(&line[start..=index]);
+            start = index + 1;
+        }
+        index += 1;
+    }
+    if start < line.len() {
+        words.push(&line[start..]);
+    }
+    words
+}
+
 /// Lays out `text` anchored at `anchor` and returns its strokes in board coordinates.
 pub fn stroke_text(text: &str, anchor: Point, style: &TextStyle) -> Vec<Vec<Point>> {
     // KiCad's wxStringSplit drops one trailing empty line.

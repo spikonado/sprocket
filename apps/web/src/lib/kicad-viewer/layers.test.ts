@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compareRanks, drawRank } from './layers';
-import type { LayerKind, LayerPart, SceneLayerMeta } from './scene';
+import type { LayerKind, LayerPart, BoardLayerMeta } from './scene';
 
-type Layer = Pick<SceneLayerMeta, 'name' | 'kind' | 'side' | 'part'>;
+type Layer = Pick<BoardLayerMeta, 'name' | 'kind' | 'side' | 'part'>;
 
 const PARTS: LayerPart[] = ['zones', 'labels', 'viaWalls', 'viaHoles'];
 

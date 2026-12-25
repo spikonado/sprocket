@@ -4,7 +4,8 @@ import type {
 	ProjectAttachment,
 	TranscriptRow,
 	TranscriptSnapshot,
-	TranscriptEvent
+	TranscriptEvent,
+	WorkspaceFileTarget
 } from '$lib/types/sprocket';
 import { z } from 'zod';
 import { localSocket } from './socket';
@@ -107,6 +108,11 @@ const workspaceFilesEventSchema = z.discriminatedUnion('kind', [
 
 const workspaceFileEventSchema = z.discriminatedUnion('kind', [
 	workspaceFileContentSchema.extend({ kind: z.literal('snapshot') }),
+	diskErrorSchema
+]);
+
+const kicadSchematicEventSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('snapshot'), version: z.string() }),
 	diskErrorSchema
 ]);
 
@@ -550,6 +556,19 @@ export function createLocalClient(baseUrl: string): LocalApi {
 	const { request } = transport;
 	const socket = localSocket(baseUrl);
 
+	const kicadScene = async (route: string, input: WorkspaceFileTarget, signal?: AbortSignal) => {
+		const response = await transport.response(route, {
+			method: 'POST',
+			body: JSON.stringify(input),
+			signal
+		});
+
+		if (!response.body) throw new Error('The KiCad scene is empty.');
+
+		// A stream, since `arrayBuffer()` copies the whole scene in one main-thread task.
+		return { scene: response.body, version: response.headers.get('x-file-version') ?? '' };
+	};
+
 	return {
 		ensureBrowser: (signal) =>
 			request('/api/browser/start', browserStatusSchema, { method: 'POST', signal }),
@@ -609,30 +628,16 @@ export function createLocalClient(baseUrl: string): LocalApi {
 				handlers.signal,
 				handlers.onEvent
 			),
-		readWorkspaceText: async (input, signal) => {
-			const response = await transport.response('/api/workspace/file/text', {
-				method: 'POST',
-				body: JSON.stringify(input),
-				signal
-			});
-
-			return {
-				content: await response.text(),
-				version: response.headers.get('x-file-version') ?? ''
-			};
-		},
-		kicadScene: async (input, signal) => {
-			const response = await transport.response('/api/workspace/file/kicad-scene', {
-				method: 'POST',
-				body: JSON.stringify(input),
-				signal
-			});
-
-			if (!response.body) throw new Error('The board scene is empty.');
-
-			// A stream, since `arrayBuffer()` copies the whole scene in one main-thread task.
-			return { scene: response.body, version: response.headers.get('x-file-version') ?? '' };
-		},
+		kicadScene: (input, signal) => kicadScene('/api/workspace/file/kicad-scene', input, signal),
+		kicadSchematic: (input, signal) =>
+			kicadScene('/api/workspace/file/kicad-schematic', input, signal),
+		watchKicadSchematic: (input, handlers) =>
+			socket.subscribeOnce(
+				{ kind: 'kicadSchematic', params: input },
+				kicadSchematicEventSchema,
+				handlers.signal,
+				handlers.onEvent
+			),
 		kicadModels: async (input, signal) => {
 			const response = await transport.response('/api/workspace/file/kicad-models', {
 				method: 'POST',

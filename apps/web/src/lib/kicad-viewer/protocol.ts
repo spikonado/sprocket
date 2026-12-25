@@ -1,5 +1,5 @@
 import type { Size } from '$lib/kicad-viewer/camera';
-import type { SceneItem } from '$lib/kicad-viewer/scene';
+import type { BoardItem, SchematicItem, SchematicPage } from '$lib/kicad-viewer/scene';
 import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 export type ViewportSize = Size & { dpr: number };
@@ -43,7 +43,9 @@ export type ToWorker =
 	| { type: 'flip'; view: View; flipped: boolean }
 	| { type: 'setProjection'; projection: Projection }
 	| { type: 'setView'; preset: ViewPreset }
-	| { type: 'clearSelection' };
+	| { type: 'clearSelection' }
+	| { type: 'page'; path: string }
+	| { type: 'open'; x: number; y: number };
 
 export type ViewerLayer = {
 	name: string;
@@ -52,13 +54,21 @@ export type ViewerLayer = {
 	visible: boolean;
 };
 
-export type PickedItem = Omit<SceneItem, 'parent' | 'net' | 'bbox'> & { net: string | null };
+export type BoardPickedItem = Omit<BoardItem, 'parent' | 'net' | 'bbox'> & { net: string | null };
 
-export type PickResult = { item: PickedItem; parent: PickedItem | null };
+export type PickResult =
+	| { kind: 'pcb'; item: BoardPickedItem; parent: BoardPickedItem | null }
+	| { kind: 'schematic'; item: SchematicItem; parent: SchematicItem | null };
+
+/** `page` is the page the worker shows, which a reload keeps by instance path. */
+export type LoadedScene =
+	| { kind: 'pcb'; layers: ViewerLayer[]; models: string | null }
+	| { kind: 'schematic'; pages: SchematicPage[]; page: number };
 
 export type FromWorker =
-	| { type: 'loaded'; layers: ViewerLayer[]; models: string | null }
+	| { type: 'loaded'; scene: LoadedScene }
 	| { type: 'pick'; pick: PickResult | null }
+	| { type: 'enter'; page: number }
 	| { type: 'camera'; quaternion: CameraQuaternion }
 	| { type: 'error'; view: View; message: string }
 	| { type: 'models'; error: string | null };

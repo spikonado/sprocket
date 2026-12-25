@@ -1,177 +1,118 @@
+//! The `SPKS` container both viewers read: a JSON meta, then each drawn layer's segment,
+//! circle and triangle records, then any trailing blobs such as schematic images.
+
 use std::collections::HashMap;
+use std::hash::Hash;
 
 use earcut::Earcut;
 use serde::{Serialize, Serializer};
 
-use crate::board::Colors;
 use crate::geometry::{Bounds, Point, clip_ring, point};
-use crate::outline::Outline;
 
+mod pcb;
 mod polygon;
+mod schematic;
+
+pub use pcb::{BoardMeta, HOLES_LAYER, ItemInfo, ItemKind, Part, Pcb, inner_copper_number};
+pub use schematic::{
+    Image, LabelKind, Page, Rgba, Schematic, SchematicItem, SchematicLayer, Symbol,
+};
 
 const MAGIC: &[u8; 4] = b"SPKS";
-const FORMAT_VERSION: u32 = 2;
-pub const HOLES_LAYER: &str = "Holes";
-const EDGE_LAYER: &str = "Edge.Cuts";
+const FORMAT_VERSION: u32 = 3;
+const SEGMENT_BYTES: usize = 24;
+const CIRCLE_BYTES: usize = 20;
+const VERTEX_BYTES: usize = 12;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ItemKind {
-    Footprint,
-    Pad,
-    Track,
-    Arc,
-    Via,
-    Zone,
-    Text,
-    Shape,
-    Dimension,
-}
+/// What a scene holds beyond its geometry: how layers are keyed, what items say about
+/// themselves, and any state its meta needs.
+pub trait Kind: Default {
+    type Layer: Clone + Eq + Hash;
+    type Item: Serialize;
 
-#[derive(Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ItemInfo {
-    pub parent: Option<u32>,
-    pub layer: Option<String>,
-    pub net: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reference: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub footprint: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub number: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub position: Option<[f64; 3]>,
+    /// Whether primitives on `layer` grow their item's box.
+    fn grows_item(_layer: &Self::Layer) -> bool {
+        true
+    }
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Item {
-    kind: ItemKind,
+pub struct Item<I> {
     #[serde(flatten)]
-    info: ItemInfo,
+    pub info: I,
     #[serde(rename = "bbox", serialize_with = "serialize_bounds")]
-    bounds: Bounds,
+    pub bounds: Bounds,
 }
 
-/// Where primitives go: the item they belong to and the layer part they draw on.
+/// Where primitives go: the item they belong to and the layer they draw on.
 #[derive(Clone, Copy, Debug)]
 pub struct Pen {
     pub item: u32,
     pub layer: usize,
 }
 
-/// The separately drawn parts of a board layer, each with its own buffers.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Part {
-    #[default]
-    Main,
-    Zones,
-    /// Pad numbers and net names, readable from the layer's side.
-    Labels,
-    Npth,
-    PadWalls,
-    PadHoles,
-    ViaWalls,
-    ViaHoles,
-}
-
-#[derive(Default)]
-struct Layer {
-    name: String,
-    part: Part,
+struct Layer<L> {
+    key: L,
     segments: Vec<u8>,
     circles: Vec<u8>,
     triangles: Vec<u8>,
     bounds: Bounds,
 }
 
-#[derive(Default)]
-pub struct Scene {
-    layers: Vec<Layer>,
-    layer_ids: HashMap<(String, Part), usize>,
-    pending_ids: HashMap<String, usize>,
-    user_names: HashMap<String, String>,
-    items: Vec<Item>,
-    nets: Vec<String>,
-    net_ids: HashMap<String, u32>,
+impl<L> Layer<L> {
+    fn new(key: L) -> Layer<L> {
+        Layer {
+            key,
+            segments: Vec::new(),
+            circles: Vec::new(),
+            triangles: Vec::new(),
+            bounds: Bounds::EMPTY,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.segments.is_empty() && self.circles.is_empty() && self.triangles.is_empty()
+    }
+
+    fn byte_len(&self) -> usize {
+        self.segments.len() + self.circles.len() + self.triangles.len()
+    }
+}
+
+/// Record counts of one drawn layer, as its meta lists them.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Counts {
+    pub segments: usize,
+    pub circles: usize,
+    pub triangle_vertices: usize,
+}
+
+pub struct Scene<K: Kind> {
+    layers: Vec<Layer<K::Layer>>,
+    layer_ids: HashMap<K::Layer, usize>,
+    items: Vec<Item<K::Item>>,
     earcut: Earcut<f64>,
     flat: Vec<[f64; 2]>,
     hole_starts: Vec<u32>,
     indices: Vec<u32>,
-    board: Option<BoardMeta>,
-    models: Option<String>,
+    pub kind: K,
 }
 
-/// The physical board for the 3D view. z runs from 0 to `body` through the board body; F.Cu
-/// spans `body..body + copper[0]` and B.Cu `-copper[1]..0`.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BoardMeta {
-    pub outlines: Vec<Outline>,
-    pub body: f64,
-    pub copper: [f64; 2],
-    pub colors: Colors,
+impl<K: Kind> Default for Scene<K> {
+    fn default() -> Self {
+        Scene {
+            layers: Vec::new(),
+            layer_ids: HashMap::new(),
+            items: Vec::new(),
+            earcut: Earcut::new(),
+            flat: Vec::new(),
+            hole_starts: Vec::new(),
+            indices: Vec::new(),
+            kind: K::default(),
+        }
+    }
 }
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Meta<'a> {
-    kind: &'static str,
-    #[serde(serialize_with = "serialize_bounds")]
-    bounds: Bounds,
-    layers: Vec<LayerMeta<'a>>,
-    items: &'a [Item],
-    nets: &'a [String],
-    board: Option<&'a BoardMeta>,
-    /// The component models key, or `None` when no footprint has a model.
-    models: Option<&'a str>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LayerMeta<'a> {
-    name: &'a str,
-    user_name: Option<&'a str>,
-    kind: LayerKind,
-    side: Option<Side>,
-    part: Part,
-    segments: usize,
-    circles: usize,
-    triangle_vertices: usize,
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum LayerKind {
-    Copper,
-    Silk,
-    Mask,
-    Paste,
-    Fab,
-    Courtyard,
-    Edge,
-    Adhesive,
-    User,
-    Holes,
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Side {
-    Front,
-    Back,
-    Inner,
-}
-
-const SEGMENT_BYTES: usize = 24;
-const CIRCLE_BYTES: usize = 20;
-const VERTEX_BYTES: usize = 12;
 
 fn record_float(record: &[u8], field: usize) -> f64 {
     f64::from(f32::from_le_bytes(
@@ -183,108 +124,20 @@ fn record_point(record: &[u8], field: usize) -> Point {
     point(record_float(record, field), record_float(record, field + 1))
 }
 
-impl Scene {
-    pub fn new() -> Scene {
-        let mut scene = Scene::default();
-        scene.net("");
-        scene
-    }
-
-    pub fn layer(&mut self, name: &str, part: Part) -> usize {
-        let key = (name.to_owned(), part);
+impl<K: Kind> Scene<K> {
+    pub fn layer_for(&mut self, key: K::Layer) -> usize {
         if let Some(&id) = self.layer_ids.get(&key) {
             return id;
         }
         let id = self.layers.len();
-        self.layers.push(Layer {
-            name: name.to_owned(),
-            part,
-            ..Layer::default()
-        });
+        self.layers.push(Layer::new(key.clone()));
         self.layer_ids.insert(key, id);
         id
     }
 
-    /// A layer that holds conditionally flashed copper until `flash` keeps or drops it.
-    pub fn pending_layer(&mut self, name: &str) -> usize {
-        if let Some(&id) = self.pending_ids.get(name) {
-            return id;
-        }
-        let id = self.layers.len();
-        self.layers.push(Layer {
-            name: name.to_owned(),
-            ..Layer::default()
-        });
-        self.pending_ids.insert(name.to_owned(), id);
-        id
-    }
-
-    /// Moves the pending primitives that `keep(item, layer)` accepts into their layer's main
-    /// part and drops the rest.
-    pub fn flash(&mut self, keep: impl Fn(u32, &str) -> bool) {
-        let item = |bytes: &[u8], offset: usize| {
-            u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
-        };
-        let mut pending: Vec<usize> = self.pending_ids.drain().map(|(_, id)| id).collect();
-        pending.sort_unstable();
-        for id in pending {
-            let pending = std::mem::take(&mut self.layers[id]);
-            let target = self.layer(&pending.name, Part::Main);
-            let layer = &mut self.layers[target];
-            let kept = |record: &&[u8], offset| keep(item(record, offset), &pending.name);
-            for record in pending
-                .segments
-                .chunks(SEGMENT_BYTES)
-                .filter(|r| kept(r, 20))
-            {
-                let half = record_float(record, 4) / 2.0;
-                layer.bounds.include(record_point(record, 0), half);
-                layer.bounds.include(record_point(record, 2), half);
-                layer.segments.extend_from_slice(record);
-            }
-            for record in pending.circles.chunks(CIRCLE_BYTES).filter(|r| kept(r, 16)) {
-                let reach = record_float(record, 2) + record_float(record, 3) / 2.0;
-                layer.bounds.include(record_point(record, 0), reach);
-                layer.circles.extend_from_slice(record);
-            }
-            for triangle in pending
-                .triangles
-                .chunks(3 * VERTEX_BYTES)
-                .filter(|r| kept(r, 8))
-            {
-                for vertex in triangle.chunks(VERTEX_BYTES) {
-                    layer.bounds.include(record_point(vertex, 0), 0.0);
-                }
-                layer.triangles.extend_from_slice(triangle);
-            }
-        }
-    }
-
-    pub fn set_user_name(&mut self, layer: &str, user_name: &str) {
-        if layer != user_name {
-            self.user_names
-                .insert(layer.to_owned(), user_name.to_owned());
-        }
-    }
-
-    pub fn net(&mut self, name: &str) -> u32 {
-        if let Some(&id) = self.net_ids.get(name) {
-            return id;
-        }
-        let id = self.nets.len() as u32;
-        self.nets.push(name.to_owned());
-        self.net_ids.insert(name.to_owned(), id);
-        id
-    }
-
-    pub fn net_name(&self, net: u32) -> &str {
-        &self.nets[net as usize]
-    }
-
-    pub fn add_item(&mut self, kind: ItemKind, info: ItemInfo) -> u32 {
+    pub fn push_item(&mut self, info: K::Item) -> u32 {
         let id = self.items.len() as u32;
         self.items.push(Item {
-            kind,
             info,
             bounds: Bounds::EMPTY,
         });
@@ -306,37 +159,10 @@ impl Scene {
         self.items[item as usize].bounds
     }
 
-    /// The board edges' box, or the box of everything drawn when there are none.
-    pub fn view_bounds(&self) -> Bounds {
-        let edges = self
-            .layer_ids
-            .get(&(EDGE_LAYER.to_owned(), Part::Main))
-            .map(|&id| self.layers[id].bounds)
-            .filter(|bounds| !bounds.is_empty());
-        edges.unwrap_or_else(|| {
-            let mut all = Bounds::EMPTY;
-            for layer in &self.layers {
-                all.merge(&layer.bounds);
-            }
-            all
-        })
-    }
-
-    pub fn is_edge(&self, layer: usize) -> bool {
-        let layer = &self.layers[layer];
-        layer.name == EDGE_LAYER && layer.part == Part::Main
-    }
-
-    pub fn set_board(&mut self, board: BoardMeta, models: Option<String>) {
-        self.board = Some(board);
-        self.models = models;
-    }
-
     fn touch(&mut self, pen: Pen, p: Point, margin: f64) {
         let layer = &mut self.layers[pen.layer];
         layer.bounds.include(p, margin);
-        // Labels can overhang their pad, whose box stays that of its copper.
-        if layer.part != Part::Labels {
+        if K::grows_item(&layer.key) {
             self.items[pen.item as usize].bounds.include(p, margin);
         }
     }
@@ -441,63 +267,54 @@ impl Scene {
         }
     }
 
-    pub fn encode(self) -> Vec<u8> {
-        let order: Vec<usize> = (0..self.layers.len())
-            .filter(|&id| {
-                let layer = &self.layers[id];
-                !(layer.segments.is_empty()
-                    && layer.circles.is_empty()
-                    && layer.triangles.is_empty())
-            })
-            .collect();
-        let bounds = self.view_bounds();
-        let layers = order
+    /// The layers with primitives, in creation order, with their record counts.
+    fn drawn(&self) -> impl Iterator<Item = (&K::Layer, Counts)> {
+        self.layers
             .iter()
-            .map(|&id| {
-                let layer = &self.layers[id];
-                let (kind, side) = classify(&layer.name);
-                LayerMeta {
-                    name: &layer.name,
-                    user_name: self.user_names.get(&layer.name).map(String::as_str),
-                    kind,
-                    side,
-                    part: layer.part,
+            .filter(|layer| !layer.is_empty())
+            .map(|layer| {
+                let counts = Counts {
                     segments: layer.segments.len() / SEGMENT_BYTES,
                     circles: layer.circles.len() / CIRCLE_BYTES,
                     triangle_vertices: layer.triangles.len() / VERTEX_BYTES,
-                }
+                };
+                (&layer.key, counts)
             })
-            .collect();
-        let meta = serde_json::to_vec(&Meta {
-            kind: "pcb",
-            bounds,
-            layers,
-            items: &self.items,
-            nets: &self.nets,
-            board: self.board.as_ref(),
-            models: self.models.as_deref(),
-        })
-        .expect("scene meta serializes");
+    }
 
-        let padding = meta.len().next_multiple_of(4) - meta.len();
-        let buffers: usize = order
+    fn geometry_len(&self) -> usize {
+        self.layers.iter().map(Layer::byte_len).sum()
+    }
+
+    /// Reorders layers for encoding, keeping creation order among equal keys.
+    fn sort_layers_by<O: Ord>(&mut self, order: impl Fn(&K::Layer) -> O) {
+        self.layers.sort_by_key(|layer| order(&layer.key));
+        self.layer_ids.clear();
+    }
+
+    /// Writes the header, `meta`, the drawn layers' records and then each blob, every part
+    /// starting 4-byte aligned.
+    fn write(&self, meta: &[u8], blobs: &[&[u8]]) -> Vec<u8> {
+        let blob_len: usize = blobs
             .iter()
-            .map(|&id| {
-                let layer = &self.layers[id];
-                layer.segments.len() + layer.circles.len() + layer.triangles.len()
-            })
+            .map(|blob| blob.len().next_multiple_of(4))
             .sum();
-        let mut out = Vec::with_capacity(12 + meta.len() + padding + buffers);
+        let mut out = Vec::with_capacity(
+            12 + meta.len().next_multiple_of(4) + self.geometry_len() + blob_len,
+        );
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
         out.extend_from_slice(&(meta.len() as u32).to_le_bytes());
-        out.extend_from_slice(&meta);
-        out.resize(out.len() + padding, 0);
-        for &id in &order {
-            let layer = &self.layers[id];
+        out.extend_from_slice(meta);
+        out.resize(out.len().next_multiple_of(4), 0);
+        for layer in self.layers.iter().filter(|layer| !layer.is_empty()) {
             out.extend_from_slice(&layer.segments);
             out.extend_from_slice(&layer.circles);
             out.extend_from_slice(&layer.triangles);
+        }
+        for blob in blobs {
+            out.extend_from_slice(blob);
+            out.resize(out.len().next_multiple_of(4), 0);
         }
         out
     }
@@ -512,39 +329,6 @@ fn serialize_bounds<S: Serializer>(bounds: &Bounds, serializer: S) -> Result<S::
             .map(|value| (value * 1e4).round() / 1e4)
     };
     corners.serialize(serializer)
-}
-
-fn classify(name: &str) -> (LayerKind, Option<Side>) {
-    if name == HOLES_LAYER {
-        return (LayerKind::Holes, None);
-    }
-    if name == EDGE_LAYER {
-        return (LayerKind::Edge, None);
-    }
-    let Some((prefix, suffix)) = name.split_once('.') else {
-        return (LayerKind::User, None);
-    };
-    let side = match prefix {
-        "F" => Side::Front,
-        "B" => Side::Back,
-        _ if suffix == "Cu" && prefix.starts_with("In") => Side::Inner,
-        _ => return (LayerKind::User, None),
-    };
-    let kind = match suffix {
-        "Cu" => LayerKind::Copper,
-        "SilkS" => LayerKind::Silk,
-        "Mask" => LayerKind::Mask,
-        "Paste" => LayerKind::Paste,
-        "Fab" => LayerKind::Fab,
-        "CrtYd" => LayerKind::Courtyard,
-        "Adhes" => LayerKind::Adhesive,
-        _ => return (LayerKind::User, None),
-    };
-    (kind, Some(side))
-}
-
-pub fn inner_copper_number(name: &str) -> Option<u32> {
-    name.strip_prefix("In")?.strip_suffix(".Cu")?.parse().ok()
 }
 
 #[cfg(test)]

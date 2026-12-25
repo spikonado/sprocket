@@ -2,14 +2,15 @@
 
 use std::borrow::Cow;
 
-use super::stroke::Stroke;
 use super::{
     Board, FIRST_BOLD_MULTIPLIER, Fields, LAST_IMPLICIT_POLY_FILL, child_point, item_layers, points,
 };
 use crate::geometry::polygon::{Polygon, difference, stroke_outline};
 use crate::geometry::{Arc, Bounds, Point, Transform, cubic_bezier, point};
-use crate::scene::{ItemInfo, ItemKind, Part, Pen, Scene};
+use crate::read;
+use crate::scene::{ItemInfo, ItemKind, Part, Pcb, Pen, Scene};
 use crate::sexpr::Expr;
+use crate::stroke::Stroke;
 use crate::text::{HAlign, TextStyle, VAlign, pen_width, stroke_text};
 
 const ARROW_ANGLE: f64 = 27.5;
@@ -58,7 +59,7 @@ impl Board {
             draw(self, pen);
             return;
         }
-        let real = std::mem::replace(&mut self.scene, Scene::new());
+        let real = std::mem::replace(&mut self.scene, Scene::<Pcb>::new());
         let temporary = Pen {
             item: self.scene.add_item(ItemKind::Shape, ItemInfo::default()),
             layer: self.scene.layer("F.Cu", Part::Main),
@@ -391,33 +392,17 @@ impl Board {
         fields: Option<&Fields>,
         layer: &str,
     ) -> Cow<'t, str> {
-        if !text.contains("${") {
-            return Cow::Borrowed(text);
-        }
-        let mut out = String::with_capacity(text.len());
-        let mut rest = text;
-        while let Some(open) = rest.find("${") {
-            let Some(close) = rest[open..].find('}') else {
-                break;
-            };
-            out.push_str(&rest[..open]);
-            let name = &rest[open + 2..open + close];
-            let value = fields
+        read::expand(text, |name| {
+            fields
                 .and_then(|fields| fields.get(name))
                 .or_else(|| self.vars.get(name))
                 .map(String::as_str)
-                .or((name == "LAYER").then_some(layer));
-            match value {
-                Some(value) => out.push_str(value),
-                None => out.push_str(&rest[open..=open + close]),
-            }
-            rest = &rest[open + close + 1..];
-        }
-        out.push_str(rest);
-        Cow::Owned(out)
+                .or((name == "LAYER").then_some(layer))
+                .map(Cow::Borrowed)
+        })
     }
 
-    /// After KiCanvas's `DimensionPainter`, which follows KiCad's `updateGeometry` methods.
+    /// Follows KiCad's `updateGeometry` methods.
     pub(super) fn dimension(&mut self, dimension: Expr, parent: Option<u32>) {
         let Some(layer) = dimension.value("layer") else {
             return;
@@ -460,7 +445,7 @@ impl Board {
         let text_position = text.and_then(|text| child_point(text, "at")).unwrap_or(end);
         let height = dimension.number_value("height").unwrap_or(0.0);
         // Arrow wings pointing back along `direction` from `tip`.
-        let arrow = |scene: &mut Scene, tip: Point, direction: Point| {
+        let arrow = |scene: &mut Scene<Pcb>, tip: Point, direction: Point| {
             let wing = direction.resized(if inward { -arrow_length } else { arrow_length });
             let wings = [
                 tip + wing.rotated(ARROW_ANGLE),

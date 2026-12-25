@@ -1,6 +1,6 @@
 import type { FileEditorApi } from '$lib/components/home/file-editor';
 import type { FilesApi } from '$lib/components/home/files-view';
-import type { KicanvasViewerApi } from '$lib/components/home/kicanvas-viewer';
+import { kicadSchematicPath } from '$lib/kicad';
 import type { LocalApi, WorkspaceFilesResult, WorkspaceFileTarget } from '$lib/types/sprocket';
 
 export type WorkspaceFiles = Record<string, () => Promise<string>>;
@@ -12,6 +12,8 @@ export type DemoWorkspace = {
 	 * They end in `.gzip` because static servers send `.gz` files with `Content-Encoding: gzip`.
 	 */
 	boards: Record<string, { scene: string; models: string }>;
+	/** Gzipped URLs of each root schematic's precomputed scene. */
+	schematics: Record<string, string>;
 	/** Bundled URLs of 3D model files, which the viewer fetches from the local server's model route. */
 	models: Record<string, string>;
 	gitStatus: WorkspaceFilesResult['gitStatus'];
@@ -40,7 +42,7 @@ function parentDirectories(path: string) {
 async function gunzip(url: string, signal?: AbortSignal) {
 	const response = await fetch(url, { signal });
 
-	if (!response.ok || !response.body) throw new Error('Could not load the board.');
+	if (!response.ok || !response.body) throw new Error('Could not load the KiCad scene.');
 
 	return response.body.pipeThrough(new DecompressionStream('gzip'));
 }
@@ -69,12 +71,10 @@ export function serveWorkspaceModels(workspaces: { path: string; workspace: Demo
 export function workspaceApi({
 	files,
 	boards,
+	schematics,
 	models,
 	gitStatus
-}: DemoWorkspace): FilesApi &
-	FileEditorApi &
-	KicanvasViewerApi &
-	Pick<LocalApi, 'workspaceEntryKind'> {
+}: DemoWorkspace): FilesApi & FileEditorApi & Pick<LocalApi, 'workspaceEntryKind'> {
 	const paths = [...Object.keys(files), ...Object.keys(models)].sort();
 	const directories = [...new Set(paths.flatMap(parentDirectories))].sort();
 	const contents = new Map<string, Promise<string>>();
@@ -117,7 +117,6 @@ export function workspaceApi({
 
 			await untilAborted(signal);
 		},
-		readWorkspaceText: (target) => read(target),
 		workspaceEntryKind: async ({ path }) => {
 			if (path in files || path in models) return 'file';
 
@@ -135,6 +134,21 @@ export function workspaceApi({
 			if (!board) throw new Error(`${path} has no board scene.`);
 
 			return { scene: await gunzip(board.scene, signal), version: VERSION };
+		},
+		kicadSchematic: async ({ path }, signal) => {
+			const scene = schematics[kicadSchematicPath(path) ?? ''];
+
+			if (!scene) throw new Error(`${path} has no schematic scene.`);
+
+			return { scene: await gunzip(scene, signal), version: VERSION };
+		},
+		watchKicadSchematic: async ({ path }, { onEvent, signal }) => {
+			onEvent(
+				schematics[kicadSchematicPath(path) ?? '']
+					? { kind: 'snapshot', version: VERSION }
+					: { kind: 'error', message: `${path} has no schematic scene.` }
+			);
+			await untilAborted(signal);
 		},
 		kicadModels: async ({ path }, signal) => {
 			const board = boards[path];

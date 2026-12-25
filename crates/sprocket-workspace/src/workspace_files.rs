@@ -69,26 +69,11 @@ pub fn read_workspace_file(root: &Path, path: &str) -> Result<WorkspaceFileConte
     })
 }
 
-pub struct WorkspaceText {
-    pub content: String,
-    /// Matches the `version` that file watches report, so a viewer can tell whether it missed a write.
-    pub version: String,
-}
-
-pub fn read_workspace_text(root: &Path, path: &str) -> Result<WorkspaceText> {
-    let file = read_workspace_bytes(root, path)?;
-    let content = String::from_utf8(file.bytes).map_err(|_| anyhow!("{path} is not UTF-8 text"))?;
-    Ok(WorkspaceText {
-        content,
-        version: file.version,
-    })
-}
-
 pub struct WorkspaceBytes {
     /// The resolved absolute path.
     pub path: PathBuf,
     pub bytes: Vec<u8>,
-    /// Same as [`WorkspaceText::version`].
+    /// Matches the `version` that file watches report, so a viewer can tell whether it missed a write.
     pub version: String,
 }
 

@@ -79,6 +79,36 @@ pub fn for_each_item<'a>(
 }
 
 impl<'a> Tree<'a> {
+    /// Parses a whole `(root …)` file into one tree, for files small enough to keep whole.
+    pub fn file(src: &'a str, root: &str) -> Result<Tree<'a>> {
+        if src.len() >= u32::MAX as usize {
+            bail!("file is too large");
+        }
+        let bytes = src.as_bytes();
+        let start = skip_space(bytes, 0);
+        if bytes.get(start) != Some(&b'(') {
+            bail!("not an s-expression file");
+        }
+        let head = skip_space(bytes, start + 1);
+        if &src[head..atom_end(bytes, head)] != root {
+            bail!("expected a ({root} …) file");
+        }
+        let mut tree = Tree {
+            src,
+            nodes: Vec::new(),
+            stack: Vec::new(),
+        };
+        tree.parse(start)?;
+        Ok(tree)
+    }
+
+    pub fn root(&self) -> Expr<'_, 'a> {
+        Expr {
+            tree: self,
+            index: 0,
+        }
+    }
+
     /// Parses the list starting at `start` and returns the offset after it.
     fn parse(&mut self, start: usize) -> Result<usize> {
         let bytes = self.src.as_bytes();
