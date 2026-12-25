@@ -66,7 +66,7 @@ export type ToWorker =
 	| { type: 'clearSelection' }
 	| { type: 'find'; target: SearchTarget }
 	| { type: 'probe'; probe: Probe }
-	| { type: 'nets'; nets: SchematicNets }
+	| { type: 'nets'; load: number; nets: SchematicNets }
 	| { type: 'search'; id: number; query: string }
 	| { type: 'measure'; active: boolean }
 	| { type: 'page'; path: string }

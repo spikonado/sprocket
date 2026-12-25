@@ -102,8 +102,10 @@ export function search(scene: Scene, nets: NetIndex | null, query: string): Sear
 				target: { item: index }
 			});
 		} else if (item.kind === 'symbol' && scene.kind === 'schematic' && !isVirtual(item.reference)) {
-			consider([item.reference, item.value], {
-				label: item.reference + (item.unit ?? ''),
+			const label = item.reference + (item.unit ?? '');
+
+			consider([item.reference, label, item.value], {
+				label,
 				detail: `${item.value} · ${scene.meta.pages[item.page].name}`,
 				target: { item: index }
 			});

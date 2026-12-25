@@ -220,19 +220,14 @@ impl KiCadIntegration {
         // kicad-cli saves the project's local settings next to the schematic it loads, so it
         // loads a copy and leaves the workspace untouched.
         let temporary = tempfile::tempdir()?;
-        let project = Path::new(&scene.root).with_extension("kicad_pro");
-        for path in scene.sheets().map(Path::new).chain([project.as_path()]) {
+        for (path, bytes) in &scene.files {
             let copy = temporary.path().join("project").join(path);
             if let Some(parent) = copy.parent() {
                 tokio::fs::create_dir_all(parent).await?;
             }
-            match tokio::fs::copy(workspace.join(path), &copy).await {
-                Ok(_) => {}
-                Err(error) if path == project && error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => {
-                    return Err(error).with_context(|| format!("copying {}", path.display()));
-                }
-            }
+            tokio::fs::write(&copy, bytes)
+                .await
+                .with_context(|| format!("copying {path}"))?;
         }
         let output = temporary.path().join("netlist.net");
         run_checked(

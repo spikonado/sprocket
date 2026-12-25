@@ -139,8 +139,10 @@ impl Painter<'_, '_, '_> {
         let stroke = self.stroke(item, default);
         let pen = self.pen(id, kind, item.child("stroke").and_then(color));
         stroke.chain(self.scene, pen, &pts);
-        if kind == SchematicLayer::Wire {
-            self.connectivity.wire(self.page, id, &pts);
+        match kind {
+            SchematicLayer::Wire => self.connectivity.wire(self.page, id, &pts),
+            SchematicLayer::Bus => self.connectivity.bus(self.page, id, &pts),
+            _ => {}
         }
     }
 
@@ -155,8 +157,8 @@ impl Painter<'_, '_, '_> {
             item.child("stroke").and_then(color),
         );
         stroke.line(self.scene, pen, start, start + size);
-        self.connect(id, start, None, None);
-        self.connect(id, start + size, None, None);
+        self.connectivity
+            .bus_entry(self.page, id, [start, start + size]);
     }
 
     pub(super) fn junction(&mut self, item: Expr) {

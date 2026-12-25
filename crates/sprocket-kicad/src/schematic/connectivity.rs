@@ -28,7 +28,8 @@ pub enum Scope {
 #[derive(Debug)]
 struct Node {
     page: u32,
-    item: u32,
+    /// `None` for a hidden pin, which connects without being drawn.
+    item: Option<u32>,
     at: Point,
     pin: Option<(String, String)>,
     name: Option<(Scope, String)>,
@@ -47,6 +48,8 @@ struct Wire {
 pub struct Connectivity {
     items: usize,
     wires: Vec<Wire>,
+    buses: Vec<Wire>,
+    bus_entries: Vec<Wire>,
     nodes: Vec<Node>,
     /// KiCad's sheet path of each page, such as `/` or `/CH1/`, which prefixes local net names.
     sheet_paths: Vec<String>,
@@ -64,19 +67,33 @@ impl Connectivity {
         self.sheet_paths = paths;
     }
 
-    pub(super) fn set_items(&mut self, items: usize) {
+    /// Call once everything is drawn. A bus entry connects only at its wire end, and its bus
+    /// can be drawn after it.
+    pub(super) fn finish(&mut self, items: usize) {
         self.items = items;
+        for entry in std::mem::take(&mut self.bus_entries) {
+            for end in [entry.a, entry.b] {
+                let on_bus = self
+                    .buses
+                    .iter()
+                    .any(|bus| bus.page == entry.page && on_segment(end, bus.a, bus.b));
+                if !on_bus {
+                    self.node(entry.page, Some(entry.item), end, None, None);
+                }
+            }
+        }
     }
 
     pub(super) fn wire(&mut self, page: u32, item: u32, points: &[Point]) {
-        for pair in points.windows(2) {
-            self.wires.push(Wire {
-                page,
-                item,
-                a: pair[0],
-                b: pair[1],
-            });
-        }
+        self.wires.extend(segments(page, item, points));
+    }
+
+    pub(super) fn bus(&mut self, page: u32, item: u32, points: &[Point]) {
+        self.buses.extend(segments(page, item, points));
+    }
+
+    pub(super) fn bus_entry(&mut self, page: u32, item: u32, ends: [Point; 2]) {
+        self.bus_entries.extend(segments(page, item, &ends));
     }
 
     /// A point where `item` connects, such as a pin tip, a label's anchor or a junction, with
@@ -84,7 +101,7 @@ impl Connectivity {
     pub(super) fn node(
         &mut self,
         page: u32,
-        item: u32,
+        item: Option<u32>,
         at: Point,
         pin: Option<(&str, &str)>,
         name: Option<(Scope, &str)>,
@@ -107,10 +124,15 @@ impl Connectivity {
 
         // Groups across pages that share a label name, for groups without netlisted pins.
         let mut named = groups.clone();
-        let mut first_named: HashMap<&(Scope, String), usize> = HashMap::new();
+        let mut first_named: HashMap<(Scope, &str), usize> = HashMap::new();
         for (index, node) in self.nodes.iter().enumerate() {
-            if let Some(name) = &node.name {
-                let first = *first_named.entry(name).or_insert(wires + index);
+            let Some((scope, name)) = &node.name else {
+                continue;
+            };
+            // KiCad also joins a global name to the same local name on its own sheet.
+            let own_page = (*scope == Scope::Global).then_some(Scope::Page(node.page));
+            for scope in [scope.clone()].into_iter().chain(own_page) {
+                let first = *first_named.entry((scope, name)).or_insert(wires + index);
                 named.union(first, wires + index);
             }
         }
@@ -183,7 +205,9 @@ impl Connectivity {
             assign(index, wire.item);
         }
         for (index, node) in self.nodes.iter().enumerate() {
-            assign(wires + index, node.item);
+            if let Some(item) = node.item {
+                assign(wires + index, item);
+            }
         }
         Ok(SchematicNets { nets, items })
     }
@@ -212,9 +236,12 @@ impl Connectivity {
         let items = self
             .wires
             .iter()
-            .map(|wire| wire.item)
+            .map(|wire| Some(wire.item))
             .chain(self.nodes.iter().map(|node| node.item));
         for (element, item) in items.enumerate() {
+            let Some(item) = item else {
+                continue;
+            };
             let first = *by_item.entry(item).or_insert(element);
             groups.union(first, element);
         }
@@ -233,13 +260,26 @@ impl Connectivity {
     }
 }
 
+fn segments(page: u32, item: u32, points: &[Point]) -> impl Iterator<Item = Wire> {
+    points.windows(2).map(move |pair| Wire {
+        page,
+        item,
+        a: pair[0],
+        b: pair[1],
+    })
+}
+
 fn quantize(value: f64) -> i64 {
     (value / SAME_POINT).round() as i64
 }
 
-/// A bus vector such as `D[0..7]` or a bus group such as `USB{DP DM}`.
+/// A bus vector such as `D[0..7]` or a bus group such as `USB{DP DM}`, but not text markup
+/// such as `~{RESET}` or `V_{REF}`.
 fn is_bus(name: &str) -> bool {
-    name.contains('{') || (name.contains('[') && name.contains(".."))
+    let group = name
+        .match_indices('{')
+        .any(|(at, _)| !name[..at].ends_with(['~', '_', '^']));
+    group || (name.contains('[') && name.contains(".."))
 }
 
 fn cell(p: Point) -> (i64, i64) {

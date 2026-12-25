@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::Context;
+use anyhow::{Context, ensure};
 use sha2::{Digest, Sha256};
 use sprocket_workspace::{
     UnsupportedFile, WorkspaceBytes, read_workspace_bytes, read_workspace_file,
@@ -23,6 +23,8 @@ pub struct SchematicScene {
     /// Every path the scene read or tried to read, sorted, with its version or `None` when it
     /// couldn't be read. A missing sheet that appears later changes the version too.
     sources: Vec<(String, Option<String>)>,
+    /// The project and sheets the scene was drawn from, by path inside the workspace.
+    pub files: Vec<(String, Vec<u8>)>,
     pub root: String,
     pub version: String,
     pub bytes: Arc<[u8]>,
@@ -30,14 +32,6 @@ pub struct SchematicScene {
 }
 
 impl SchematicScene {
-    /// The workspace-relative sheets the scene was drawn from.
-    pub fn sheets(&self) -> impl Iterator<Item = &str> {
-        self.sources
-            .iter()
-            .filter(|(_, version)| version.is_some())
-            .map(|(path, _)| path.as_str())
-    }
-
     fn is_current(&self, workspace: &Path) -> bool {
         self.sources
             .iter()
@@ -53,6 +47,7 @@ fn source_version(workspace: &Path, path: &str) -> Option<String> {
 
 fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicScene> {
     let mut sources = Vec::new();
+    let mut files = Vec::new();
     let (bytes, connectivity) = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
         let file = read_workspace_bytes(workspace, path);
         // A file too large to read still has the version `is_current` checks. Any other failure
@@ -65,7 +60,17 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
                 .map(|file| file.version),
         };
         sources.push((path.to_owned(), version));
-        Ok(file?.bytes)
+        let bytes = file?.bytes;
+        // The netlist export recreates these paths in another directory, where a `..` that
+        // leaves the workspace and comes back would lead anywhere.
+        ensure!(
+            Path::new(path)
+                .components()
+                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir)),
+            "{path} leaves the workspace"
+        );
+        files.push((path.to_owned(), bytes.clone()));
+        Ok(bytes)
     })?;
     sources.sort();
     sources.dedup();
@@ -76,6 +81,7 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     Ok(SchematicScene {
         workspace: workspace.to_owned(),
         sources,
+        files,
         root: root.to_owned(),
         version: hex::encode(hasher.finalize()),
         bytes: bytes.into(),
@@ -164,3 +170,6 @@ impl KiCadScenes {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

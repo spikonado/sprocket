@@ -86,6 +86,12 @@ let canvas: OffscreenCanvas | null = null;
 let gl: WebGL2RenderingContext | null = null;
 let size: ViewportSize = { width: 0, height: 0, dpr: 1 };
 let scene: Scene | null = null;
+
+/** The load `scene` came from, which a failed newer load leaves unchanged. */
+let sceneLoad = 0;
+
+/** The scene of the last search, whose results mean nothing in another one. */
+let searched: Scene | null = null;
 let renderer: SceneRenderer | null = null;
 
 /** By page, and page 0 for a board. */
@@ -156,7 +162,7 @@ function handle(message: ToWorker) {
 			if (message.stream === 'models') return with3d((board) => board.setModels(bytes));
 
 			// Without a context, init already reported why the board can't be drawn.
-			if (gl) load(gl, bytes);
+			if (gl) load(gl, bytes, message.load);
 
 			return;
 		}
@@ -213,8 +219,10 @@ function handle(message: ToWorker) {
 		case 'probe':
 			return probe(message.probe);
 		case 'nets':
-			return setNets(message.nets);
+			return setNets(message.load, message.nets);
 		case 'search':
+			searched = scene;
+
 			return post({
 				type: 'searchResults',
 				id: message.id,
@@ -326,7 +334,7 @@ function concat(chunks: Uint8Array[]) {
  * Keeps each board layer's visibility by name and each schematic page's camera by instance path,
  * so a reload keeps the user's view.
  */
-function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
+function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) {
 	const next = decodeScene(buffer);
 	// Built before anything is torn down, so a failure keeps the previous drawing.
 	const nextRenderer = new SceneRenderer(context, next);
@@ -334,6 +342,7 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 
 	renderer?.dispose();
 	renderer = nextRenderer;
+	sceneLoad = id;
 	indexes.clear();
 
 	for (const bitmap of bitmaps.values()) bitmap?.close();
@@ -364,25 +373,23 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer) {
 	measure = null;
 
 	// Item indexes don't survive a reload, so the selection can't either.
-	if (!applyPendingProbe()) select(null, { announce: selected !== null || highlighted !== null });
+	const waiting = pendingProbe;
+	select(null, {
+		announce: selected !== null || highlighted !== null,
+		probe: waiting !== null
+	});
+
+	if (waiting) probe(waiting);
 }
 
-/** Only nets for the loaded scene's items apply. A newer scene fetches its own. */
-function setNets(next: SchematicNets) {
-	if (scene?.kind !== 'schematic' || next.items.length !== scene.meta.items.length) return;
+/** Only nets for the shown scene apply. A newer scene fetches its own. */
+function setNets(id: number, next: SchematicNets) {
+	if (scene?.kind !== 'schematic' || id !== sceneLoad) return;
 
 	nets = new NetIndex(next.nets, next.items);
 
-	if (!applyPendingProbe() && selected !== null) select(selected);
-}
-
-function applyPendingProbe() {
-	const waiting = pendingProbe;
-	pendingProbe = null;
-
-	if (waiting) probe(waiting);
-
-	return waiting !== null;
+	if (pendingProbe) probe(pendingProbe);
+	else if (selected !== null) select(selected);
 }
 
 /** One entry per board layer, top first, which toggles all of that layer's parts. */
@@ -407,6 +414,7 @@ function boardLayers(board: BoardScene) {
 function showPage(schematic: SchematicScene, next: number) {
 	page = Math.min(Math.max(next, 0), schematic.meta.pages.length - 1);
 	pageLayers = pageDraw(schematic, page);
+	measure = null;
 	requestFrame();
 }
 
@@ -646,8 +654,10 @@ type SelectOptions = {
 	probe?: boolean;
 };
 
-/** Selects an item with its children and highlights a net, both optional. */
+/** Selects an item with its children and highlights a net, both optional. Replaces a waiting probe. */
 function select(item: number | null, options: SelectOptions = {}) {
+	pendingProbe = null;
+
 	if (!scene) return;
 
 	const { items } = scene.meta;
@@ -699,6 +709,8 @@ function describe(current: Scene, item: number | null) {
 }
 
 function find(target: SearchTarget) {
+	if (scene !== searched) return;
+
 	if ('item' in target) select(target.item, { frame: true });
 	else select(null, { net: target.net, frame: true });
 }

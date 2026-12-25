@@ -147,8 +147,9 @@ export class SceneViewerClient {
 		this.post({ type: 'probe', probe });
 	}
 
+	/** Names the nets of the last loaded scene. */
 	setNets(nets: SchematicNets) {
-		this.post({ type: 'nets', nets });
+		this.post({ type: 'nets', load: this.loads.scene, nets });
 	}
 
 	/** Only the latest search resolves. Older ones resolve empty. */

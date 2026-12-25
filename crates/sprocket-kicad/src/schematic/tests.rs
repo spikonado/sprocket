@@ -15,6 +15,10 @@ fn lib_symbols() -> String {
             (symbol "Device:G"
               (symbol "G_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
               (symbol "G_1_2" (rectangle (start -5 -1) (end 5 1) (stroke (width 0) (type default)) (fill (type none)))))
+            (symbol "Device:H"
+              (symbol "H_1_1"
+                (pin power_in line (at 3.81 0 180) (length 2.81) (hide yes) (name "A" {FONT}) (number "1" {FONT}))
+                (pin power_in line (at -3.81 0 0) (length 2.81) (hide yes) (name "B" {FONT}) (number "2" {FONT}))))
             (symbol "Device:U"
               (symbol "U_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
               (symbol "U_2_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))))"#
@@ -341,6 +345,54 @@ fn joins_wires_at_pins_junctions_and_shared_label_names() {
     );
     assert_eq!(nets_of(&meta, &nets, "junction", 0), ["/SIG/A"]);
     assert_eq!(nets_of(&meta, &nets, "pin", 0), ["/SIG/A", "VBUS"]);
+}
+
+/// Each case matches the netlist `kicad-cli` exports for the same connections.
+#[test]
+fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins() {
+    let root = format!(
+        r#"(kicad_sch (version 20231120) (uuid "root") {} {} {})"#,
+        lib_symbols(),
+        [
+            placed("Device:P", "100 20 0", "", "R1", ""),
+            placed("Device:P", "100 47.46 0", "", "R2", ""),
+            placed("Device:P", "100 52.54 0", "", "R3", ""),
+            placed("Device:H", "100 120 0", "", "U1", ""),
+        ]
+        .concat(),
+        [
+            wire((103.81, 20.0), (120.0, 20.0)),
+            label("global_label", "GND", (120.0, 20.0)),
+            wire((130.0, 20.0), (140.0, 20.0)),
+            label("label", "GND", (140.0, 20.0)),
+            // Two entries, one reversed, meet at one point of a bus drawn after them.
+            wire((103.81, 47.46), (197.46, 47.46)),
+            r#"(bus_entry (at 197.46 47.46) (size 2.54 2.54) (uuid "e1"))"#.to_owned(),
+            wire((103.81, 52.54), (197.46, 52.54)),
+            r#"(bus_entry (at 200 50) (size -2.54 2.54) (uuid "e2"))"#.to_owned(),
+            r#"(bus (pts (xy 200 10) (xy 200 90)) (uuid "b"))"#.to_owned(),
+            wire((130.0, 80.0), (140.0, 80.0)),
+            label("label", "~{RESET}", (140.0, 80.0)),
+            wire((103.81, 120.0), (120.0, 120.0)),
+            wire((96.19, 120.0), (80.0, 120.0)),
+        ]
+        .concat(),
+    );
+    let (meta, connectivity) = drawing(&[("root.kicad_sch", root)]);
+    let nets = connectivity
+        .nets(&netlist(&[
+            ("GND", "R1"),
+            ("/D0", "R2"),
+            ("/D1", "R3"),
+            ("VDD", "U1"),
+        ]))
+        .unwrap();
+
+    assert_eq!(
+        nets_of(&meta, &nets, "wire", 0),
+        ["GND", "GND", "/D0", "/D1", "/~{RESET}", "VDD", ""]
+    );
+    assert_eq!(nets_of(&meta, &nets, "busEntry", 0), ["/D0", "/D1"]);
 }
 
 #[test]

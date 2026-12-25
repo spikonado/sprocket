@@ -145,10 +145,13 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                         with_pins.include(tip, 0.0);
                         self.connect(pin_id, tip, Some((&reference, &number)), name);
                     }
-                    None if name.is_some() => {
-                        self.connect(id, frame.place(at(pin).0), None, name);
+                    // A power symbol stands in for its hidden pin. Another symbol's hidden pins
+                    // can be on different nets, so they connect without an item.
+                    None => {
+                        let item = name.is_some().then_some(id);
+                        let tip = frame.place(at(pin).0);
+                        self.connect(item, tip, Some((&reference, &number)), name);
                     }
-                    None => {}
                 }
             }
         }

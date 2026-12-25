@@ -1,37 +1,55 @@
 import { Search } from 'lucide-react';
-import { useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type RefObject } from 'react';
 import { PropertiesPanel } from '$lib/components/home/viewer-properties';
 import type { SceneViewerClient } from '$lib/kicad-viewer/client';
 import type { Measurement, SearchResult } from '$lib/kicad-viewer/protocol';
 import { VIEWER_PANEL } from '$lib/viewer-3d/toolbar';
 
+type Found = { query: string; items: SearchResult[] };
+
+const NO_RESULTS: Found = { query: '', items: [] };
+
 /** Finds parts and nets in the worker's scene. Picking a result frames it. */
 export function ViewerSearch({
 	viewer,
+	scene,
 	placeholder
 }: {
 	viewer: RefObject<SceneViewerClient | null>;
+	/** Changes with each loaded scene, which the results have to match. */
+	scene: unknown;
 	placeholder: string;
 }) {
 	const listId = useId();
+	const list = useRef<HTMLUListElement>(null);
 	const [query, setQuery] = useState('');
-	const [results, setResults] = useState<SearchResult[]>([]);
+	const [found, setFound] = useState(NO_RESULTS);
 	const [active, setActive] = useState(0);
 	const latest = useRef('');
+	const results = found.items;
 
 	async function change(next: string) {
 		setQuery(next);
 		latest.current = next;
 
-		const found = (await viewer.current?.search(next)) ?? [];
+		const items = (await viewer.current?.search(next)) ?? [];
 
 		if (latest.current !== next) return;
-		setResults(found);
+		setFound({ query: next, items });
 		setActive(0);
 	}
 
+	const refresh = useEffectEvent(() => {
+		setFound(NO_RESULTS);
+
+		if (query) void change(query);
+	});
+
+	useEffect(() => refresh(), [scene]);
+
 	function choose(result: SearchResult | undefined) {
-		if (!result) return;
+		// The shown results stay until the next ones arrive, so they can be for an older query.
+		if (!result || found.query !== query) return;
 		viewer.current?.find(result.target);
 		void change('');
 	}
@@ -40,7 +58,9 @@ export function ViewerSearch({
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			const step = event.key === 'ArrowDown' ? 1 : -1;
-			setActive((current) => (current + step + results.length) % Math.max(results.length, 1));
+			const next = (active + step + results.length) % Math.max(results.length, 1);
+			setActive(next);
+			list.current?.children[next]?.scrollIntoView({ block: 'nearest' });
 		} else if (event.key === 'Enter') {
 			choose(results[active]);
 		} else if (event.key === 'Escape' && query) {
@@ -69,6 +89,7 @@ export function ViewerSearch({
 			</label>
 			{results.length > 0 && (
 				<ul
+					ref={list}
 					id={listId}
 					role="listbox"
 					aria-label="Results"

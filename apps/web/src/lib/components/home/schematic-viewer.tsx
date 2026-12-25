@@ -58,7 +58,7 @@ export default function SchematicViewer({
 	const [page, setPage] = useState(0);
 	const [selection, setSelection] = useState<Selection | null>(null);
 	const [sheetsOpen, setSheetsOpen] = useState(false);
-	const [netsError, setNetsError] = useState<string | null>(null);
+	const [netsError, setNetsError] = useState<{ message: string; retry: () => void } | null>(null);
 	const [measuring, setMeasuring] = useState(false);
 	const [measurement, setMeasurement] = useState<Measurement | null>(null);
 
@@ -92,16 +92,19 @@ export default function SchematicViewer({
 			nets?.abort();
 			nets = new AbortController();
 			const { signal } = nets;
+			setNetsError(null);
 
 			try {
 				const loaded = await api.kicadSchematicNets({ workspacePath, path }, signal);
 
 				if (signal.aborted || loaded.version !== version) return;
 				client.setNets(loaded.nets);
-				setNetsError(null);
 			} catch (error) {
 				if (signal.aborted) return;
-				setNetsError(error instanceof Error ? error.message : 'Could not load the nets.');
+				setNetsError({
+					message: error instanceof Error ? error.message : 'Could not load the nets.',
+					retry: () => void loadNets(version)
+				});
 			}
 		};
 
@@ -184,7 +187,7 @@ export default function SchematicViewer({
 								<Ruler className="size-3.5" aria-hidden="true" />
 							</ViewerToolButton>
 						</ViewerToolbar>
-						<ViewerSearch viewer={viewer} placeholder="Find symbols and nets" />
+						<ViewerSearch viewer={viewer} scene={pages} placeholder="Find symbols and nets" />
 						{sheetsOpen && pages.length > 1 && (
 							<SheetTree pages={pages} page={page} onOpen={open} />
 						)}
@@ -219,9 +222,16 @@ export default function SchematicViewer({
 							className={`${VIEWER_PANEL} text-muted-foreground absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 px-2 py-1`}
 						>
 							<TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
-							<span className="truncate" title={netsError}>
-								Nets unavailable: {netsError}
+							<span className="truncate" title={netsError.message}>
+								Nets unavailable: {netsError.message}
 							</span>
+							<button
+								type="button"
+								onClick={netsError.retry}
+								className="hover:text-foreground focus-visible:ring-ring shrink-0 rounded underline focus-visible:ring-2 focus-visible:outline-none"
+							>
+								Retry
+							</button>
 						</p>
 					)}
 				</>

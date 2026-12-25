@@ -94,7 +94,7 @@ pub fn scene(root: &str, read: &mut Read) -> Result<(Vec<u8>, Connectivity)> {
             painter.draw();
         }
     }
-    connectivity.set_items(scene.item_count());
+    connectivity.finish(scene.item_count());
     Ok((scene.encode(), connectivity))
 }
 
@@ -835,12 +835,13 @@ impl<'p, 't, 'a> Painter<'p, 't, 'a> {
     /// Records where `item` connects, with a pin's `(reference, number)` or a label's name.
     fn connect(
         &mut self,
-        item: u32,
+        item: impl Into<Option<u32>>,
         at: Point,
         pin: Option<(&str, &str)>,
         name: Option<(Scope, &str)>,
     ) {
-        self.connectivity.node(self.page, item, at, pin, name);
+        self.connectivity
+            .node(self.page, item.into(), at, pin, name);
     }
 
     fn pen(&mut self, item: u32, kind: SchematicLayer, color: Option<Rgba>) -> Pen {
