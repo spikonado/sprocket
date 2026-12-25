@@ -22,6 +22,9 @@ import {
 	marketingTextLinkClass
 } from '@/styles/marketing';
 
+// The hero's 3D model decoder is WebAssembly.
+Astro.csp?.insertScriptResource("'wasm-unsafe-eval'");
+
 const release = await fetchLatestSprocketRelease();
 
 const capabilities = [
