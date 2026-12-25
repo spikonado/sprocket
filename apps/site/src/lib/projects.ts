@@ -10,6 +10,7 @@ import power from '@/assets/robot-power.webp';
 import chassis from '@/assets/soccer-chassis.webp';
 import match from '@/assets/soccer.mp4';
 import soccer from '@/assets/soccer.webp';
+import sprocketApp from '@/assets/sprocket-app.webp';
 import uecg from '@/assets/uecg.webp';
 import inside from '@/assets/watch-inside.webp';
 import mainboard from '@/assets/watch-mainboard.webp';
@@ -70,6 +71,13 @@ export const projects: Project[] = [
 			{ image: mainboard, label: 'ESP32-S3 mainboard' },
 			{ image: routing, label: 'Board routing' }
 		]
+	},
+	{
+		name: 'Sprocket',
+		description: 'We build the Sprocket desktop app, website and server with Sprocket.',
+		creator: { name: '@spikonado', href: 'https://github.com/spikonado' },
+		href: 'https://github.com/spikonado/sprocket',
+		views: [{ image: sprocketApp, label: 'Desktop app' }]
 	},
 	{
 		name: 'RP2350 dev board',
