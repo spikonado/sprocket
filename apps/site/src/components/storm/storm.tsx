@@ -36,7 +36,7 @@ export default function StormHero() {
 	const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
 	const [product, setProduct] = useState<Product>('robot');
 	const [playing, setPlaying] = useState(true);
-	const [held, setHeld] = useState(false);
+	const [interactions, setInteractions] = useState(0);
 
 	const pick = (next: Product) => {
 		setProduct(next);
@@ -54,7 +54,7 @@ export default function StormHero() {
 				createStorm(canvas.current!, {
 					reducedMotion,
 					onPick: pick,
-					onPlay: () => setHeld(true)
+					onInteract: () => setInteractions((count) => count + 1)
 				})
 			)
 			.then((created) => {
@@ -85,7 +85,7 @@ export default function StormHero() {
 	}, [status, playing]);
 
 	useEffect(() => {
-		if (status !== 'ready' || !playing || held) return;
+		if (status !== 'ready' || !playing) return;
 
 		const timer = setTimeout(() => {
 			const next = products.findIndex(({ id }) => id === product) + 1;
@@ -93,13 +93,18 @@ export default function StormHero() {
 		}, NEXT_PRODUCT_MS);
 
 		return () => clearTimeout(timer);
-	}, [status, playing, held, product]);
+	}, [status, playing, interactions, product]);
 
 	return (
 		<div className="storm" data-status={status}>
-			{status === 'failed' ? (
-				<img src={poster.src} width={poster.width} height={poster.height} alt="" />
-			) : (
+			<img
+				src={poster.src}
+				width={poster.width}
+				height={poster.height}
+				alt=""
+				fetchPriority="high"
+			/>
+			{status !== 'failed' && (
 				<>
 					<canvas ref={canvas} aria-hidden="true" />
 					<div className="storm-controls">
@@ -113,7 +118,6 @@ export default function StormHero() {
 											name="storm-product"
 											value={id}
 											checked={product === id}
-											onClick={() => setHeld(true)}
 											onChange={() => pick(id)}
 											className="peer sr-only"
 										/>

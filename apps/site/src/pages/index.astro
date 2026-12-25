@@ -1,5 +1,6 @@
 ---
 import githubLogo from '@/assets/github_logo.svg';
+import stormPartsUrl from '@/assets/storm/parts.glb?url';
 import CopyCommand from '@/components/copy-command';
 import Faq from '@/components/faq.astro';
 import Footer from '@/components/footer.astro';
@@ -133,6 +134,11 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 ---
 
 <BaseLayout jsonLd={[softwareLd, faqSchema(faqs)]}>
+	<link rel="preload" as="fetch" href={stormPartsUrl} crossorigin fetchpriority="low" />
+	<script>
+		// Starts the hero's largest script before React asks for it.
+		import('@/components/storm/scene').catch(() => {});
+	</script>
 	<main id="main">
 		<div class="sky hero-sky isolate overflow-x-clip">
 			<section class="hero" data-ph-capture-attribute-section="sprocket_hero">
@@ -292,6 +298,15 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 
 	.hero :global(.storm[data-status='ready'] canvas) {
 		opacity: 1;
+	}
+
+	.hero :global(.storm img) {
+		pointer-events: none;
+		transition: opacity 500ms;
+	}
+
+	.hero :global(.storm[data-status='ready'] img) {
+		opacity: 0;
 	}
 
 	.hero :global(.storm-controls) {

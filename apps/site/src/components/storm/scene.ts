@@ -8,6 +8,7 @@ import {
 	Euler,
 	Float32BufferAttribute,
 	Group,
+	ImageBitmapLoader,
 	MathUtils,
 	Mesh,
 	MeshBasicMaterial,
@@ -22,12 +23,11 @@ import {
 	ShadowMaterial,
 	Sphere,
 	SRGBColorSpace,
-	TextureLoader,
+	Texture,
 	Vector2,
 	Vector3,
 	WebGLRenderer,
-	type Object3D,
-	type Texture
+	type Object3D
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -82,6 +82,10 @@ const WIDE_SCREEN = 1024;
 const VIEW_HEIGHT = 6;
 const CAMERA_DISTANCE = 13;
 const RIBBONS = 13;
+const MAX_PIXEL_RATIO = 1.5;
+
+/** Below the 30 fps that browsers cap pages at to save power, where drawing less wouldn't help. */
+const SLOW_FRAME_SECONDS = 1 / 27;
 
 /** Holds VarioBot's layers apart so the parts inside its opaque walls stay visible. */
 const LAYER_GAP = 0.24;
@@ -182,18 +186,27 @@ export async function createStorm(
 	{
 		reducedMotion,
 		onPick,
-		onPlay
-	}: { reducedMotion: boolean; onPick: (product: Product) => void; onPlay: () => void }
+		onInteract
+	}: { reducedMotion: boolean; onPick: (product: Product) => void; onInteract: () => void }
 ): Promise<Storm> {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.toneMapping = NeutralToneMapping;
 	renderer.toneMappingExposure = 1.05;
 	renderer.shadowMap.enabled = true;
+	// Resizing waits for the GPU, so do it before there is work to wait for.
+	renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+	renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 
-	const textures = new TextureLoader();
+	// Checking for shader errors blocks the page until each shader has compiled.
+	renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
 	const loadTexture = async (url: string) => {
-		const texture = await textures.loadAsync(url);
+		const image = await new ImageBitmapLoader()
+			.setOptions({ imageOrientation: 'flipY' })
+			.loadAsync(url);
+
+		const texture = new Texture(image);
+		texture.needsUpdate = true;
 		texture.colorSpace = SRGBColorSpace;
 		texture.anisotropy = 8;
 
@@ -219,7 +232,7 @@ export async function createStorm(
 	const sun = new DirectionalLight('#fff6e6', 2.1);
 	sun.position.set(-4, 9, 5);
 	sun.castShadow = true;
-	sun.shadow.mapSize.set(2048, 2048);
+	sun.shadow.mapSize.set(1024, 1024);
 	sun.shadow.radius = 5;
 	sun.shadow.normalBias = 0.02;
 	Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -4, near: 1, far: 20 });
@@ -313,11 +326,14 @@ export async function createStorm(
 	camera.position.set(0, target.y + CAMERA_DISTANCE * 0.27, CAMERA_DISTANCE * 0.963);
 	camera.lookAt(target);
 
+	await renderer.compileAsync(scene, camera);
+
 	let current: Product | undefined;
 	let playing = !reducedMotion;
 	let visible = true;
 	let frame = 0;
 	let lastFrame = 0;
+	let frameSeconds = 0;
 	let stormTime = 0;
 	let gust = 0;
 	let turn = 0;
@@ -436,6 +452,7 @@ export async function createStorm(
 		frame = 0;
 		const elapsed = Math.min(now - lastFrame, 50) / 1000;
 		lastFrame = now;
+		keepUp(elapsed);
 
 		if (playing) {
 			stormTime += elapsed * (1 + gust * 3);
@@ -483,6 +500,16 @@ export async function createStorm(
 		if (playing || moving) schedule();
 	}
 
+	/** Trades sharpness for smoothness on GPUs that can't draw every pixel in time. */
+	function keepUp(elapsed: number) {
+		frameSeconds += (elapsed - frameSeconds) * 0.03;
+		const ratio = renderer.getPixelRatio();
+
+		if (frameSeconds < SLOW_FRAME_SECONDS || ratio <= 0.75) return;
+		frameSeconds = 0;
+		renderer.setPixelRatio(ratio * 0.75);
+	}
+
 	function schedule() {
 		if (frame || !visible) return;
 		frame = requestAnimationFrame(draw);
@@ -492,8 +519,9 @@ export async function createStorm(
 		const { clientWidth: width, clientHeight: height } = canvas;
 
 		if (!width || !height) return;
-		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-		renderer.setSize(width, height, false);
+		const size = renderer.getSize(new Vector2());
+
+		if (size.x !== width || size.y !== height) renderer.setSize(width, height, false);
 		camera.aspect = width / height;
 		const shift = window.innerWidth >= WIDE_SCREEN ? width * 0.215 : 0;
 		camera.setViewOffset(width, height, -shift, 0, width, height);
@@ -540,7 +568,6 @@ export async function createStorm(
 		if (!drag.moved) {
 			if (Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD) return;
 			drag.moved = true;
-			onPlay();
 			drag.x = event.clientX;
 			canvas.style.cursor = 'grabbing';
 		}
@@ -561,6 +588,7 @@ export async function createStorm(
 		canvas.style.cursor = 'grab';
 
 		if (moved) {
+			onInteract();
 			const held = event.timeStamp - time > 80;
 			turnSpeed =
 				held || reducedMotion ? 0 : MathUtils.clamp(turnSpeed, -MAX_TURN_SPEED, MAX_TURN_SPEED);
@@ -574,10 +602,10 @@ export async function createStorm(
 
 		if (!part) return;
 
-		onPlay();
-
-		if (part.product === current) burst();
-		else onPick(part.product);
+		if (part.product === current) {
+			onInteract();
+			burst();
+		} else onPick(part.product);
 	});
 
 	canvas.addEventListener('pointercancel', () => {
@@ -601,7 +629,7 @@ export async function createStorm(
 				[arriving, 1, current ? LAND_DELAY_MS : 0, LAND_STAGGER_MS]
 			] as const) {
 				group.forEach((part, index) => {
-					if (reducedMotion) part.landed = to;
+					if (reducedMotion || !current) part.landed = to;
 					else part.move = { from: part.landed, to, start: now + delay + index * stagger };
 				});
 			}

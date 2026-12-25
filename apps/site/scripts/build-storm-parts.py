@@ -13,7 +13,7 @@ finished product. The page adds the board substrates, which are textured boxes.
 import subprocess
 import sys
 import tempfile
-from math import radians
+from math import copysign, radians
 from pathlib import Path
 
 import bpy
@@ -102,6 +102,13 @@ done = {finish(name, objects) for name, objects in parts.items()}
 for obj in [o for o in meshes() if o not in done]:
     bpy.data.objects.remove(obj)
 
+# The drive's corners mirror each other, so they share one wheel mesh and one motor mesh.
+for kind in ("wheel", "motor"):
+    first, *others = (bpy.data.objects[f"robot_0_{kind}{i}"] for i in range(4))
+    for obj in others:
+        obj.data = first.data
+        obj.scale = [copysign(1, a * b) for a, b in zip(obj.location, first.location)]
+
 bpy.data.materials["d0141e"].node_tree.nodes["Principled BSDF"].inputs[
     "Transmission Weight"
 ].default_value = 0
@@ -128,15 +135,46 @@ for obj in [o for o in bpy.data.objects if o.type != "MESH"]:
     bpy.data.objects.remove(obj)
 
 
-def export(path, normals):
+def export(path, finished):
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",
-        export_normals=normals,
+        export_normals=finished,
         export_texcoords=False,
-        export_vertex_color="NONE",
+        export_vertex_color="ACTIVE" if finished else "NONE",
         export_animations=False,
     )
+
+
+def merge_materials(mesh, finishes):
+    """Move each material's color into the vertices, so parts with the same finish draw together."""
+    looks = []
+    for material in mesh.materials:
+        if material:
+            shader = material.node_tree.nodes["Principled BSDF"].inputs
+            finish = tuple(round(shader[k].default_value, 2) for k in ("Metallic", "Roughness"))
+            looks.append((tuple(shader["Base Color"].default_value), finish))
+        else:
+            looks.append(((1, 1, 1, 1), (1, 1)))  # glTF's default material
+    colors = mesh.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    slots, indices = [], []
+    for polygon in mesh.polygons:
+        color, finish = looks[polygon.material_index]
+        for corner in polygon.loop_indices:
+            colors.data[corner].color = color
+        if finish not in slots:
+            slots.append(finish)
+        indices.append(slots.index(finish))
+    mesh.materials.clear()
+    for finish in slots:
+        if finish not in finishes:
+            material = finishes[finish] = bpy.data.materials.new(f"metal {finish[0]} rough {finish[1]}")
+            material.use_nodes = True
+            shader = material.node_tree.nodes["Principled BSDF"].inputs
+            shader["Metallic"].default_value, shader["Roughness"].default_value = finish
+        mesh.materials.append(finishes[finish])
+    # Clearing the materials resets every index, so set them last.
+    mesh.polygons.foreach_set("material_index", indices)
 
 
 def gltf_transform(*args):
@@ -148,13 +186,15 @@ with tempfile.TemporaryDirectory() as folder:
         Path(folder) / f"{step}.glb" for step in ("full", "welded", "simple", "sharp")
     )
     # Normals split the mesh at every hard edge, which stops it from simplifying, so add them after.
-    export(full, normals=False)
+    export(full, finished=False)
     gltf_transform("weld", full, welded)
     gltf_transform("simplify", "--ratio", "0", "--error", "0.002", welded, simple)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(simple))
-    for obj in meshes():
-        obj.data.shade_smooth()
-        obj.data.set_sharp_from_angle(angle=radians(35))
-    export(sharp, normals=True)
-    gltf_transform("meshopt", sharp, out)
+    finishes = {}
+    for mesh in {o.data for o in meshes()}:
+        mesh.shade_smooth()
+        mesh.set_sharp_from_angle(angle=radians(35))
+        merge_materials(mesh, finishes)
+    export(sharp, finished=True)
+    gltf_transform("meshopt", "--quantize-color", "16", sharp, out)
