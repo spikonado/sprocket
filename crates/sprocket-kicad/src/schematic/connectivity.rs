@@ -246,8 +246,8 @@ impl Connectivity {
         }
         // Searching a wire's shorter side leaves only its own row or column for most wires.
         let is_wide = |wire: &Wire| (wire.a.x - wire.b.x).abs() > (wire.a.y - wire.b.y).abs();
-        let axes: [(bool, fn(Point) -> f64); 2] = [(false, |p| p.x), (true, |p| p.y)];
-        for (wide, along) in axes {
+        for wide in [false, true] {
+            let along = |p: Point| if wide { p.y } else { p.x };
             points.sort_by(|a, b| a.0.cmp(&b.0).then(along(a.1).total_cmp(&along(b.1))));
             for (index, wire) in self.wires.iter().enumerate() {
                 if is_wide(wire) != wide {
