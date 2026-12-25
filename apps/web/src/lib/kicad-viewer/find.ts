@@ -81,7 +81,12 @@ export function probeFor({ pick, net }: Selection, frame: boolean): Probe {
 const naturalOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
 /** Symbols or footprints by reference or value and nets by name, exact matches first. */
-export function search(scene: Scene, nets: NetIndex | null, query: string): SearchResult[] {
+export function search(
+	scene: Scene,
+	version: string | null,
+	nets: NetIndex | null,
+	query: string
+): SearchResult[] {
 	const needle = query.trim().toLowerCase();
 
 	if (!needle) return [];
@@ -99,7 +104,7 @@ export function search(scene: Scene, nets: NetIndex | null, query: string): Sear
 			consider([item.reference, item.value ?? ''], {
 				label: item.reference,
 				detail: item.value ?? '',
-				target: { item: index }
+				target: { item: index, version }
 			});
 		} else if (item.kind === 'symbol' && scene.kind === 'schematic' && !isVirtual(item.reference)) {
 			const label = item.reference + (item.unit ?? '');
@@ -107,7 +112,7 @@ export function search(scene: Scene, nets: NetIndex | null, query: string): Sear
 			consider([item.reference, label, item.value], {
 				label,
 				detail: `${item.value} · ${scene.meta.pages[item.page].name}`,
-				target: { item: index }
+				target: { item: index, version }
 			});
 		}
 	});

@@ -45,7 +45,8 @@ export type Probe = {
 	frame: boolean;
 };
 
-export type SearchTarget = { item: number } | { net: string };
+/** An item's index means nothing outside the scene of `version`. */
+export type SearchTarget = { item: number; version: string | null } | { net: string };
 
 export type SearchResult = { label: string; detail: string; target: SearchTarget };
 

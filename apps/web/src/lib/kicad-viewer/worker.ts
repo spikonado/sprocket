@@ -92,8 +92,6 @@ let scene: Scene | null = null;
 /** The file version of `scene`, which a failed newer load leaves unchanged. */
 let sceneVersion: string | null = null;
 
-/** The scene of the last search, whose results mean nothing in another one. */
-let searched: Scene | null = null;
 let renderer: SceneRenderer | null = null;
 
 /** By page, and page 0 for a board. */
@@ -223,12 +221,10 @@ function handle(message: ToWorker) {
 		case 'nets':
 			return setNets(message.version, message.nets);
 		case 'search':
-			searched = scene;
-
 			return post({
 				type: 'searchResults',
 				id: message.id,
-				results: scene ? search(scene, nets, message.query) : []
+				results: scene ? search(scene, sceneVersion, nets, message.query) : []
 			});
 		case 'measure':
 			measuring = message.active;
@@ -713,10 +709,8 @@ function describe(current: Scene, item: number | null) {
 }
 
 function find(target: SearchTarget) {
-	if (scene !== searched) return;
-
-	if ('item' in target) select(target.item, { frame: true });
-	else select(null, { net: target.net, frame: true });
+	if ('net' in target) select(null, { net: target.net, frame: true });
+	else if (target.version === sceneVersion) select(target.item, { frame: true });
 }
 
 /** Waits for the scene, or a schematic's nets when the probe names only a net. */
