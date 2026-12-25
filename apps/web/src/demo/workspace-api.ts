@@ -1,6 +1,7 @@
 import type { FileEditorApi } from '$lib/components/home/file-editor';
 import type { FilesApi } from '$lib/components/home/files-view';
 import { kicadSchematicPath } from '$lib/kicad';
+import { schematicNets } from '$lib/kicad-viewer/scene';
 import type { LocalApi, WorkspaceFilesResult, WorkspaceFileTarget } from '$lib/types/sprocket';
 
 export type WorkspaceFiles = Record<string, () => Promise<string>>;
@@ -12,8 +13,8 @@ export type DemoWorkspace = {
 	 * They end in `.gzip` because static servers send `.gz` files with `Content-Encoding: gzip`.
 	 */
 	boards: Record<string, { scene: string; models: string }>;
-	/** Gzipped URLs of each root schematic's precomputed scene. */
-	schematics: Record<string, string>;
+	/** URLs of each root schematic's precomputed scene, gzipped, and its nets. */
+	schematics: Record<string, { scene: string; nets: string }>;
 	/** Bundled URLs of 3D model files, which the viewer fetches from the local server's model route. */
 	models: Record<string, string>;
 	gitStatus: WorkspaceFilesResult['gitStatus'];
@@ -136,11 +137,20 @@ export function workspaceApi({
 			return { scene: await gunzip(board.scene, signal), version: VERSION };
 		},
 		kicadSchematic: async ({ path }, signal) => {
-			const scene = schematics[kicadSchematicPath(path) ?? ''];
+			const schematic = schematics[kicadSchematicPath(path) ?? ''];
 
-			if (!scene) throw new Error(`${path} has no schematic scene.`);
+			if (!schematic) throw new Error(`${path} has no schematic scene.`);
 
-			return { scene: await gunzip(scene, signal), version: VERSION };
+			return { scene: await gunzip(schematic.scene, signal), version: VERSION };
+		},
+		kicadSchematicNets: async ({ path }, signal) => {
+			const schematic = schematics[kicadSchematicPath(path) ?? ''];
+
+			if (!schematic) throw new Error(`${path} has no schematic scene.`);
+
+			const response = await fetch(schematic.nets, { signal });
+
+			return { nets: schematicNets.parse(await response.json()), version: VERSION };
 		},
 		watchKicadSchematic: async ({ path }, { onEvent, signal }) => {
 			onEvent(

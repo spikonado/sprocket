@@ -26,8 +26,15 @@ export type Frame = {
 	images: { before: number; images: DrawImage[] } | null;
 	/** Drawn after the selection, so holes stay open and labels readable in selected pads. */
 	overlays: DrawLayer[];
+	/** Draws `SELECTED` items over everything in `selectionColor`. */
 	selection: boolean;
+	/** Covers the drawing in this color, then redraws `ON_NET` items in their own colors. */
+	dim: Rgba | null;
 };
+
+/** Item flags, one byte per item. */
+export const SELECTED = 1;
+export const ON_NET = 2;
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -38,12 +45,13 @@ uniform float u_pxPerMm;
 uniform float u_minWidthPx;
 uniform highp sampler2D u_flags;
 uniform uint u_flagsWidth;
-uniform bool u_selectedOnly;
+// 0 draws every item, otherwise only items with this flag.
+uniform uint u_only;
 
 bool culled(uint item) {
-	if (!u_selectedOnly) return false;
+	if (u_only == 0u) return false;
 	ivec2 texel = ivec2(int(item % u_flagsWidth), int(item / u_flagsWidth));
-	return texelFetch(u_flags, texel, 0).r == 0.0;
+	return uint(texelFetch(u_flags, texel, 0).r * 255.0 + 0.5) != u_only;
 }
 
 vec4 clip(vec2 board) {
@@ -171,6 +179,22 @@ void main() {
 }
 `;
 
+const DIM_VERTEX = `#version 300 es
+void main() {
+	gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+const DIM_FRAGMENT = `#version 300 es
+precision highp float;
+uniform vec3 u_color;
+out vec4 color;
+
+void main() {
+	color = vec4(u_color, 1.0);
+}
+`;
+
 type Program = {
 	program: WebGLProgram;
 	vao: WebGLVertexArrayObject;
@@ -185,7 +209,7 @@ const UNIFORMS = [
 	'u_minWidthPx',
 	'u_flags',
 	'u_flagsWidth',
-	'u_selectedOnly',
+	'u_only',
 	'u_color',
 	'u_rect',
 	'u_image'
@@ -197,6 +221,7 @@ export class SceneRenderer {
 	private readonly circles: Program;
 	private readonly triangles: Program;
 	private readonly image: Program;
+	private readonly dim: Program;
 	private readonly geometry: WebGLBuffer;
 	private readonly flags: WebGLTexture;
 	private readonly flagsWidth: number;
@@ -218,6 +243,7 @@ export class SceneRenderer {
 			'a_item'
 		]);
 		this.image = createProgram(gl, IMAGE_VERTEX, IMAGE_FRAGMENT, []);
+		this.dim = createProgram(gl, DIM_VERTEX, DIM_FRAGMENT, []);
 
 		this.geometry = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.geometry);
@@ -240,7 +266,7 @@ export class SceneRenderer {
 		this.setFlags(new Uint8Array(scene.meta.items.length));
 	}
 
-	/** One byte per item. Nonzero items draw in the selection overlay. */
+	/** One byte per item of `SELECTED`, `ON_NET` or 0. */
 	setFlags(flags: Uint8Array) {
 		const { gl } = this;
 		const texels = new Uint8Array(this.flagsWidth * this.flagsHeight);
@@ -279,7 +305,7 @@ export class SceneRenderer {
 		let stencil = 0;
 
 		// Each pass tags the samples it covers, so overlapping primitives blend only once.
-		const pass = (layers: DrawLayer[], color: Rgba, selectedOnly: boolean) => {
+		const pass = (layers: DrawLayer[], color: Rgba, only: number) => {
 			if (stencil === 255) {
 				gl.clear(gl.STENCIL_BUFFER_BIT);
 				stencil = 0;
@@ -289,27 +315,39 @@ export class SceneRenderer {
 			gl.stencilFunc(gl.NOTEQUAL, stencil, 0xff);
 			gl.blendColor(0, 0, 0, color[3]);
 
-			for (const layer of layers) this.drawLayer(frame, layer, color, selectedOnly);
+			for (const layer of layers) this.drawLayer(frame, layer, color, only);
 		};
 
 		frame.layers.forEach((layer, index) => {
 			if (frame.images?.before === index) this.drawImages(frame, frame.images.images);
-			pass([layer], layer.color, false);
+			pass([layer], layer.color, 0);
 		});
 
 		if (frame.images && frame.images.before >= frame.layers.length) {
 			this.drawImages(frame, frame.images.images);
 		}
 
-		if (frame.selection) pass(frame.layers, frame.selectionColor, true);
+		if (frame.dim) {
+			this.cover(frame.dim);
 
-		for (const layer of frame.overlays) pass([layer], layer.color, false);
+			for (const layer of frame.layers) pass([layer], layer.color, ON_NET);
+		}
+
+		if (frame.selection) pass(frame.layers, frame.selectionColor, SELECTED);
+
+		for (const layer of frame.overlays) pass([layer], layer.color, 0);
 	}
 
 	dispose() {
 		const { gl } = this;
 
-		for (const { program, vao } of [this.segments, this.circles, this.triangles, this.image]) {
+		for (const { program, vao } of [
+			this.segments,
+			this.circles,
+			this.triangles,
+			this.image,
+			this.dim
+		]) {
 			gl.deleteProgram(program);
 			gl.deleteVertexArray(vao);
 		}
@@ -318,6 +356,18 @@ export class SceneRenderer {
 		gl.deleteTexture(this.flags);
 
 		for (const texture of this.textures.values()) gl.deleteTexture(texture);
+	}
+
+	private cover(color: Rgba) {
+		const { gl } = this;
+
+		gl.disable(gl.STENCIL_TEST);
+		gl.useProgram(this.dim.program);
+		gl.bindVertexArray(this.dim.vao);
+		gl.uniform3f(this.dim.uniforms.u_color, color[0] / 255, color[1] / 255, color[2] / 255);
+		gl.blendColor(0, 0, 0, color[3]);
+		gl.drawArrays(gl.TRIANGLES, 0, 3);
+		gl.enable(gl.STENCIL_TEST);
 	}
 
 	/** Images carry their own alpha, so they skip the per-layer stencil and coverage tricks. */
@@ -368,13 +418,13 @@ export class SceneRenderer {
 		return texture;
 	}
 
-	private drawLayer(frame: Frame, drawn: DrawLayer, color: Rgba, selectedOnly: boolean) {
+	private drawLayer(frame: Frame, drawn: DrawLayer, color: Rgba, only: number) {
 		const { gl, scene } = this;
 		const layer = scene.layers[drawn.index];
 		const base = scene.geometryOffset;
 
 		if (layer.segments > 0) {
-			const { attributes: a, uniforms: u } = this.use(this.segments, frame, color, selectedOnly);
+			const { attributes: a, uniforms: u } = this.use(this.segments, frame, color, only);
 			gl.uniform1f(u.u_minWidthPx, drawn.minWidthPx);
 			const offset = layer.segmentOffset - base;
 			floatAttribute(gl, a.a_line, 4, SEGMENT_BYTES, offset, 1);
@@ -384,7 +434,7 @@ export class SceneRenderer {
 		}
 
 		if (layer.circles > 0) {
-			const { attributes: a } = this.use(this.circles, frame, color, selectedOnly);
+			const { attributes: a } = this.use(this.circles, frame, color, only);
 			const offset = layer.circleOffset - base;
 			floatAttribute(gl, a.a_circle, 4, CIRCLE_BYTES, offset, 1);
 			itemAttribute(gl, a.a_item, CIRCLE_BYTES, offset + 16, 1);
@@ -392,7 +442,7 @@ export class SceneRenderer {
 		}
 
 		if (layer.triangleVertices > 0) {
-			const { attributes: a } = this.use(this.triangles, frame, color, selectedOnly);
+			const { attributes: a } = this.use(this.triangles, frame, color, only);
 			const offset = layer.triangleOffset - base;
 			floatAttribute(gl, a.a_position, 2, VERTEX_BYTES, offset, 0);
 			itemAttribute(gl, a.a_item, VERTEX_BYTES, offset + 8, 0);
@@ -400,7 +450,7 @@ export class SceneRenderer {
 		}
 	}
 
-	private use(program: Program, frame: Frame, color: Rgba, selectedOnly: boolean) {
+	private use(program: Program, frame: Frame, color: Rgba, only: number) {
 		const { gl } = this;
 		const { uniforms: u } = program;
 
@@ -412,7 +462,7 @@ export class SceneRenderer {
 		gl.uniform1f(u.u_pxPerMm, frame.pxPerMm);
 		gl.uniform1i(u.u_flags, 0);
 		gl.uniform1ui(u.u_flagsWidth, this.flagsWidth);
-		gl.uniform1i(u.u_selectedOnly, selectedOnly ? 1 : 0);
+		gl.uniform1ui(u.u_only, only);
 		gl.uniform3f(u.u_color, color[0] / 255, color[1] / 255, color[2] / 255);
 
 		return program;

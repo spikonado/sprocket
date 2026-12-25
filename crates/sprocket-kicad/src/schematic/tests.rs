@@ -15,6 +15,12 @@ fn lib_symbols() -> String {
             (symbol "Device:G"
               (symbol "G_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
               (symbol "G_1_2" (rectangle (start -5 -1) (end 5 1) (stroke (width 0) (type default)) (fill (type none)))))
+            (symbol "Device:H"
+              (symbol "H_1_1"
+                (pin power_in line (at 3.81 0 180) (length 2.81) (hide yes) (name "A" {FONT}) (number "1" {FONT}))
+                (pin power_in line (at -3.81 0 0) (length 2.81) (hide yes) (name "B" {FONT}) (number "2" {FONT}))))
+            (symbol "power:F" (power)
+              (symbol "F_1_1" (pin power_out line (at 0 0 90) (length 0) (name "~" {FONT}) (number "1" {FONT}))))
             (symbol "Device:U"
               (symbol "U_1_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))
               (symbol "U_2_1" (rectangle (start -1 -1) (end 1 1) (stroke (width 0) (type default)) (fill (type none))))))"#
@@ -40,8 +46,12 @@ fn sheet(uuid: &str, name: &str, file: &str, page: &str) -> String {
 }
 
 fn draw(files: &[(&str, String)]) -> Value {
+    drawing(files).0
+}
+
+fn drawing(files: &[(&str, String)]) -> (Value, super::Connectivity) {
     let files: HashMap<&str, &String> = files.iter().map(|(path, text)| (*path, text)).collect();
-    let bytes = super::scene("dir/root.kicad_sch", &mut |path| {
+    let (bytes, connectivity) = super::scene("dir/root.kicad_sch", &mut |path| {
         let name = path.strip_prefix("dir/").unwrap_or(path);
         files
             .get(name)
@@ -50,7 +60,10 @@ fn draw(files: &[(&str, String)]) -> Value {
     })
     .unwrap();
     let len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
-    serde_json::from_slice(&bytes[12..12 + len]).unwrap()
+    (
+        serde_json::from_slice(&bytes[12..12 + len]).unwrap(),
+        connectivity,
+    )
 }
 
 fn symbols(meta: &Value, page: u64) -> Vec<&Value> {
@@ -98,7 +111,7 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
     );
     let leaf = r#"(kicad_sch (version 20231120) (uuid "leaf"))"#.to_owned();
     let root = format!(
-        r#"(kicad_sch (version 20231120) (uuid "root") (paper "A4") {} {} {} {} {})"#,
+        r#"(kicad_sch (version 20231120) (uuid "root") (paper "A4") {} {} {} {} {} {})"#,
         lib_symbols(),
         placed(
             "Device:P",
@@ -110,6 +123,7 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         sheet("a", "First", "sub/child.kicad_sch", "2"),
         sheet("b", "Second", "sub\\\\child.kicad_sch", "3"),
         sheet("c", "Gone", "../../sub/leaf.kicad_sch", "4"),
+        sheet("d", "Absolute", "/sub/leaf.kicad_sch", "5"),
     );
     let meta = draw(&[
         ("root.kicad_sch", root),
@@ -138,8 +152,10 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
             ("Second", "/b", "3", &Value::from(0)),
             ("Leaf", "/b/g", "", &Value::from(3)),
             ("Gone", "/c", "4", &Value::from(0)),
+            ("Absolute", "/d", "5", &Value::from(0)),
         ]
     );
+    assert_eq!(pages[6]["file"], "/sub/leaf.kicad_sch");
     assert_eq!(pages[1]["paper"], serde_json::json!([420.0, 297.0]));
     assert_eq!(pages[2]["file"], "dir/sub/leaf.kicad_sch");
     assert_eq!(pages[2]["error"], Value::Null);
@@ -152,6 +168,10 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
     assert_eq!(symbols(&meta, 0)[0]["reference"], "R1");
     assert_eq!(symbols(&meta, 1)[0]["reference"], "R10");
     assert_eq!(symbols(&meta, 3)[0]["reference"], "R20");
+    // The paths a footprint's `path` holds for each instance.
+    assert_eq!(symbols(&meta, 0)[0]["path"], "/sym-R?");
+    assert_eq!(symbols(&meta, 1)[0]["path"], "/a/sym-R?");
+    assert_eq!(symbols(&meta, 3)[0]["path"], "/b/sym-R?");
     let targets: Vec<&Value> = meta["items"]
         .as_array()
         .unwrap()
@@ -161,7 +181,10 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         .collect();
     assert_eq!(
         targets,
-        [1, 3, 5, 2, 4].map(Value::from).iter().collect::<Vec<_>>()
+        [1, 3, 5, 6, 2, 4]
+            .map(Value::from)
+            .iter()
+            .collect::<Vec<_>>()
     );
 }
 
@@ -175,14 +198,15 @@ fn refuses_hierarchies_that_reuse_sheets_into_too_many_pages() {
             sheet("b", "B", &next, "")
         )
     };
-    let error = super::scene("l0.kicad_sch", &mut |path| {
+    let Err(error) = super::scene("l0.kicad_sch", &mut |path| {
         let n: usize = path
             .trim_start_matches('l')
             .trim_end_matches(".kicad_sch")
             .parse()?;
         Ok(level(n).into_bytes())
-    })
-    .unwrap_err();
+    }) else {
+        panic!("drew a hierarchy with too many pages");
+    };
     assert!(error.to_string().contains("pages"), "{error}");
 }
 
@@ -252,4 +276,179 @@ fn draws_only_the_placed_body_style_and_unit() {
     let layers = meta["layers"].as_array().unwrap();
     let body = layers.iter().find(|layer| layer["kind"] == "body").unwrap();
     assert_eq!(body["segments"], 4);
+}
+
+fn wire(from: (f64, f64), to: (f64, f64)) -> String {
+    format!(
+        "(wire (pts (xy {} {}) (xy {} {})) (stroke (width 0) (type default)) (uuid \"w\"))",
+        from.0, from.1, to.0, to.1
+    )
+}
+
+fn label(kind: &str, text: &str, at: (f64, f64)) -> String {
+    format!(
+        r#"({kind} "{text}" (shape input) (at {} {} 0) {FONT} (uuid "l"))"#,
+        at.0, at.1
+    )
+}
+
+fn netlist(nets: &[(&str, &str)]) -> String {
+    let nets: String = nets
+        .iter()
+        .enumerate()
+        .map(|(code, (name, reference))| {
+            format!(
+                r#"(net (code "{code}") (name "{name}") (class "Default")
+                    (node (ref "{reference}") (pin "1") (pintype "passive")))"#
+            )
+        })
+        .collect();
+    format!(r#"(export (version "E") (design (source "root.kicad_sch")) (nets {nets}))"#)
+}
+
+/// The net name of each item of `kind` on `page`, in file order.
+fn nets_of(meta: &Value, nets: &super::SchematicNets, kind: &str, page: u64) -> Vec<String> {
+    meta["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item["kind"] == kind && item["page"] == page)
+        .map(|(index, _)| nets.nets[nets.items[index] as usize].clone())
+        .collect()
+}
+
+#[test]
+fn joins_wires_at_pins_junctions_and_shared_label_names() {
+    let root = format!(
+        r#"(kicad_sch (version 20231120) (uuid "root") {} {} {} {})"#,
+        lib_symbols(),
+        placed("Device:P", "100 50 0", "", "R1", ""),
+        placed("Device:P", "100 100 0", "", "R2", ""),
+        [
+            wire((103.81, 50.0), (120.0, 50.0)),
+            // Crosses the first wire without a junction.
+            wire((110.0, 40.0), (110.0, 60.0)),
+            wire((115.0, 40.0), (115.0, 60.0)),
+            r#"(junction (at 115 50) (diameter 0) (color 0 0 0 0) (uuid "j"))"#.to_owned(),
+            wire((103.81, 100.0), (120.0, 100.0)),
+            label("global_label", "VBUS", (120.0, 100.0)),
+            wire((130.0, 100.0), (140.0, 100.0)),
+            label("global_label", "VBUS", (140.0, 100.0)),
+            wire((130.0, 80.0), (140.0, 80.0)),
+            label("label", "LONE", (135.0, 80.0)),
+            wire((150.0, 80.0), (160.0, 80.0)),
+            label("label", "LONE", (160.0, 80.0)),
+        ]
+        .concat(),
+    );
+    let (meta, connectivity) = drawing(&[("root.kicad_sch", root)]);
+    let nets = connectivity
+        .nets(&netlist(&[("/SIG{slash}A", "R1"), ("VBUS", "R2")]))
+        .unwrap();
+
+    assert_eq!(
+        nets_of(&meta, &nets, "wire", 0),
+        ["/SIG/A", "", "/SIG/A", "VBUS", "VBUS", "/LONE", "/LONE"]
+    );
+    assert_eq!(nets_of(&meta, &nets, "junction", 0), ["/SIG/A"]);
+    assert_eq!(nets_of(&meta, &nets, "pin", 0), ["/SIG/A", "VBUS"]);
+}
+
+/// Each case matches the netlist `kicad-cli` exports for the same connections.
+#[test]
+fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins() {
+    let root = format!(
+        r#"(kicad_sch (version 20231120) (uuid "root") {} {} {})"#,
+        lib_symbols(),
+        [
+            placed("Device:P", "100 20 0", "", "R1", ""),
+            placed("Device:P", "100 47.46 0", "", "R2", ""),
+            placed("Device:P", "100 52.54 0", "", "R3", ""),
+            placed("Device:H", "100 120 0", "", "U1", ""),
+            placed("power:F", "120 120 0", "", "#FLG1", ""),
+        ]
+        .concat(),
+        [
+            wire((103.81, 20.0), (120.0, 20.0)),
+            label("global_label", "GND", (120.0, 20.0)),
+            wire((130.0, 20.0), (140.0, 20.0)),
+            label("label", "GND", (140.0, 20.0)),
+            // Two entries, one reversed, meet at one point of a bus drawn after them.
+            wire((103.81, 47.46), (197.46, 47.46)),
+            r#"(bus_entry (at 197.46 47.46) (size 2.54 2.54) (uuid "e1"))"#.to_owned(),
+            wire((103.81, 52.54), (197.46, 52.54)),
+            r#"(bus_entry (at 200 50) (size -2.54 2.54) (uuid "e2"))"#.to_owned(),
+            r#"(bus (pts (xy 200 10) (xy 200 90)) (uuid "b"))"#.to_owned(),
+            wire((130.0, 80.0), (140.0, 80.0)),
+            label("label", "~{RESET}", (140.0, 80.0)),
+            wire((103.81, 120.0), (120.0, 120.0)),
+            wire((96.19, 120.0), (80.0, 120.0)),
+            // The flag's value is also this label's name, which doesn't join them.
+            wire((130.0, 140.0), (140.0, 140.0)),
+            label("label", "V", (140.0, 140.0)),
+            wire((130.0, 160.0), (140.0, 160.0)),
+            label("label", "A", (140.0, 160.0)),
+        ]
+        .concat(),
+    );
+    let (meta, connectivity) = drawing(&[("root.kicad_sch", root)]);
+    let nets = connectivity
+        .nets(&netlist(&[
+            ("GND", "R1"),
+            ("/D0", "R2"),
+            ("/D1", "R3"),
+            ("A", "U1"),
+        ]))
+        .unwrap();
+
+    assert_eq!(
+        nets_of(&meta, &nets, "wire", 0),
+        ["GND", "GND", "/D0", "/D1", "/~{RESET}", "A", "B", "/V", "A"]
+    );
+    assert_eq!(nets_of(&meta, &nets, "busEntry", 0), ["/D0", "/D1"]);
+}
+
+#[test]
+fn gives_each_sheet_instance_its_own_nets_through_sheet_pins() {
+    let child = format!(
+        r#"(kicad_sch (version 20231120) (uuid "child") {} {} {} {})"#,
+        lib_symbols(),
+        placed(
+            "Device:P",
+            "50 50 0",
+            "",
+            "R?",
+            r#"(instances (project "p" (path "/root/a" (reference "R10")) (path "/root/b" (reference "R20"))))"#,
+        ),
+        wire((53.81, 50.0), (60.0, 50.0)),
+        label("hierarchical_label", "OUT", (60.0, 50.0)),
+    );
+    let sheet = |uuid: &str, name: &str, y: f64| {
+        format!(
+            r#"(sheet (at 20 {y}) (size 30 20) (uuid "{uuid}")
+                (property "Sheetname" "{name}" (at 20 {y} 0) {FONT})
+                (property "Sheetfile" "child.kicad_sch" (at 20 {y} 0) {FONT})
+                (pin "OUT" output (at 50 {pin} 0) {FONT} (uuid "p{uuid}")))"#,
+            pin = y + 10.0
+        )
+    };
+    let root = format!(
+        r#"(kicad_sch (version 20231120) (uuid "root") {} {} {} {})"#,
+        sheet("a", "First", 20.0),
+        sheet("b", "Second", 60.0),
+        wire((50.0, 30.0), (70.0, 30.0)),
+        wire((50.0, 70.0), (70.0, 70.0)),
+    );
+    let (meta, connectivity) = drawing(&[("root.kicad_sch", root), ("child.kicad_sch", child)]);
+    let nets = connectivity
+        .nets(&netlist(&[("/First/OUT", "R10"), ("/Second/OUT", "R20")]))
+        .unwrap();
+
+    assert_eq!(nets_of(&meta, &nets, "wire", 1), ["/First/OUT"]);
+    assert_eq!(nets_of(&meta, &nets, "wire", 2), ["/Second/OUT"]);
+    assert_eq!(
+        nets_of(&meta, &nets, "wire", 0),
+        ["/First/OUT", "/Second/OUT"]
+    );
 }

@@ -114,6 +114,7 @@ function createLocalApi(overrides: Partial<LocalApi> = {}): LocalApi {
 		kicadModels: unused,
 		kicadScene: unused,
 		kicadSchematic: unused,
+		kicadSchematicNets: unused,
 		watchKicadSchematic: unused,
 		writeWorkspaceFile: unused,
 		createWorkspaceFile: unused,

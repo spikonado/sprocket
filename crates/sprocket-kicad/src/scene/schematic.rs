@@ -69,7 +69,8 @@ pub struct Symbol {
     pub footprint: String,
     pub lib_id: String,
     pub unit: Option<String>,
-    pub uuid: String,
+    /// Sheet UUIDs from the root and then the symbol's, as its footprint's `path` holds them.
+    pub path: String,
     pub dnp: bool,
     pub fields: Vec<(String, String)>,
 }
@@ -86,6 +87,8 @@ pub enum SchematicItem {
         number: String,
         name: String,
         electrical: String,
+        /// Where the pin connects.
+        position: [f64; 2],
     },
     Label {
         text: String,

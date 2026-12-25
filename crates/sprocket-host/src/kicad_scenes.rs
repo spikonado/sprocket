@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -19,12 +19,18 @@ pub struct KiCadScenes {
 }
 
 pub struct SchematicScene {
-    workspace: PathBuf,
+    pub workspace: PathBuf,
     /// Every path the scene read or tried to read, sorted, with its version or `None` when it
     /// couldn't be read. A missing sheet that appears later changes the version too.
     sources: Vec<(String, Option<String>)>,
+    /// The project and sheets the scene was drawn from, by path inside the workspace.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// A path that isn't plainly inside the workspace. `files` can't recreate it elsewhere.
+    pub outside: Option<String>,
+    pub root: String,
     pub version: String,
     pub bytes: Arc<[u8]>,
+    pub connectivity: sprocket_kicad::Connectivity,
 }
 
 impl SchematicScene {
@@ -43,7 +49,17 @@ fn source_version(workspace: &Path, path: &str) -> Option<String> {
 
 fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicScene> {
     let mut sources = Vec::new();
-    let bytes = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
+    let mut files = Vec::new();
+    let mut outside = None;
+    let (bytes, connectivity) = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
+        // KiCad expands `${NAME}` in sheet paths from the project and the environment.
+        if path.contains("${")
+            || !Path::new(path)
+                .components()
+                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+        {
+            outside = Some(path.to_owned());
+        }
         let file = read_workspace_bytes(workspace, path);
         // A file too large to read still has the version `is_current` checks. Any other failure
         // records `None`, so a sheet that appears right after the failed read invalidates the scene.
@@ -55,7 +71,9 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
                 .map(|file| file.version),
         };
         sources.push((path.to_owned(), version));
-        Ok(file?.bytes)
+        let bytes = file?.bytes;
+        files.push((path.to_owned(), bytes.clone()));
+        Ok(bytes)
     })?;
     sources.sort();
     sources.dedup();
@@ -66,8 +84,12 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     Ok(SchematicScene {
         workspace: workspace.to_owned(),
         sources,
+        files,
+        outside,
+        root: root.to_owned(),
         version: hex::encode(hasher.finalize()),
         bytes: bytes.into(),
+        connectivity,
     })
 }
 
@@ -152,3 +174,6 @@ impl KiCadScenes {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;

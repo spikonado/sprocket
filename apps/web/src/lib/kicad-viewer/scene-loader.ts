@@ -57,7 +57,7 @@ export class SceneLoader {
 
 			if (signal.aborted) return;
 			this.loadedVersion = version;
-			await this.client.load('scene', scene);
+			await this.client.load('scene', scene, version);
 			this.state = 'loaded';
 		} catch (error) {
 			if (signal.aborted) return;
