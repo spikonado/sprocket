@@ -392,7 +392,7 @@ export async function createStorm(
 
 		if (!drag) canvas.style.cursor = touched ? 'pointer' : 'grab';
 
-		if (touched?.landed === 0) caught ??= touched;
+		if (playing && touched?.landed === 0) caught ??= touched;
 	}
 
 	function pullCaught(elapsed: number) {
@@ -614,6 +614,8 @@ export async function createStorm(
 		},
 		setPlaying(next) {
 			playing = next;
+
+			if (!playing) caught = undefined;
 			schedule();
 		},
 		dispose() {
