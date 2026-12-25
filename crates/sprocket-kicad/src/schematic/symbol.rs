@@ -7,6 +7,7 @@ use super::pin::PinText;
 use super::worksheet::increment;
 use super::{Effects, Frame, MIL, Orientation, Painter, Scope, at};
 use crate::geometry::{Bounds, Point, point};
+use crate::read::unescape;
 use crate::scene::{Pen, SchematicItem, SchematicLayer, Symbol};
 use crate::sexpr::Expr;
 use crate::text::{HAlign, VAlign, text_width};
@@ -116,7 +117,7 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let body = self.scene.bounds(id);
         let mut with_pins = body;
         if let Some(lib) = lib {
-            // A power symbol's input pin, usually hidden, joins the global net named by its value.
+            // A power symbol's input pin joins the net named by its value.
             let power =
                 lib.child("power")
                     .map(|power| match power.arg(0).and_then(|scope| scope.atom()) {
@@ -140,10 +141,20 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     .unwrap_or_default();
                 // A flag such as PWR_FLAG has an output pin, which names nothing.
                 let is_input = pin.arg(0).and_then(|kind| kind.atom()) == Some("power_in");
-                let name = power
-                    .clone()
-                    .filter(|_| is_input)
-                    .map(|scope| (scope, value.as_str()));
+                let pin_name = pin
+                    .child("name")
+                    .and_then(|name| name.text_arg(0))
+                    .map(|name| unescape(&name))
+                    .unwrap_or_default();
+                let name = match &power {
+                    _ if !is_input => None,
+                    Some(scope) => Some((scope.clone(), value.as_str())),
+                    // KiCad's legacy power pins: hidden ones join the global net they name.
+                    None => pin
+                        .flag("hide")
+                        .then_some((Scope::Global, pin_name.as_str()))
+                        .filter(|(_, name)| !matches!(*name, "" | "~")),
+                };
                 match self.pin(pin, id, &frame, text) {
                     Some((pin_id, tip)) => {
                         self.scene.merge_bounds(id, pin_id);

@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn keeps_the_drawn_files_and_refuses_paths_that_leave_the_workspace() {
+async fn keeps_the_drawn_files_and_reports_paths_that_leave_the_workspace() {
     let parent = tempfile::tempdir().unwrap();
     let workspace = parent.path().join("work");
     std::fs::create_dir(&workspace).unwrap();
@@ -21,9 +21,17 @@ async fn keeps_the_drawn_files_and_refuses_paths_that_leave_the_workspace() {
             ("root.kicad_sch".to_owned(), sheet.as_bytes().to_vec()),
         ]
     );
+    assert_eq!(scene.outside, None);
 
-    let escaping = scenes
-        .schematic(workspace, "../work/root.kicad_sch".to_owned())
-        .await;
-    assert!(escaping.is_err());
+    for file in ["/host/sheet.kicad_sch", "../sheet.kicad_sch"] {
+        let sheet = format!(
+            r#"(kicad_sch (version 20231120) (uuid "root") (sheet (uuid "a") (property "Sheetfile" "{file}")))"#
+        );
+        std::fs::write(workspace.join("root.kicad_sch"), sheet).unwrap();
+        let scene = scenes
+            .schematic(workspace.clone(), "root.kicad_sch".to_owned())
+            .await
+            .unwrap();
+        assert_eq!(scene.outside.as_deref(), Some(file));
+    }
 }

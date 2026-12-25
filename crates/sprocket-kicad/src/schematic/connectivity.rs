@@ -13,8 +13,6 @@ use crate::sexpr::for_each_item;
 
 /// Files write schematic coordinates in mm to 4 decimals, so points within this match.
 const SAME_POINT: f64 = 5e-5;
-/// Cell size of the grid that finds the wires under a point, in mm.
-const CELL: f64 = 5.08;
 
 /// Where a label's name connects.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -221,18 +219,10 @@ impl Connectivity {
         let wires = self.wires.len();
         let mut by_item: HashMap<u32, usize> = HashMap::new();
         let mut by_point: HashMap<(u32, i64, i64), usize> = HashMap::new();
-        let mut grid: HashMap<(u32, i64, i64), Vec<usize>> = HashMap::new();
         let mut points: Vec<(u32, Point, usize)> = Vec::new();
         for (index, wire) in self.wires.iter().enumerate() {
             points.push((wire.page, wire.a, index));
             points.push((wire.page, wire.b, index));
-            let (c0, r0) = cell(wire.a);
-            let (c1, r1) = cell(wire.b);
-            for col in c0.min(c1)..=c0.max(c1) {
-                for row in r0.min(r1)..=r0.max(r1) {
-                    grid.entry((wire.page, col, row)).or_default().push(index);
-                }
-            }
         }
         for (index, node) in self.nodes.iter().enumerate() {
             points.push((node.page, node.at, wires + index));
@@ -253,11 +243,18 @@ impl Connectivity {
             let key = (page, quantize(at.x), quantize(at.y));
             let first = *by_point.entry(key).or_insert(element);
             groups.union(first, element);
-            let (col, row) = cell(at);
-            for &wire in grid.get(&(page, col, row)).into_iter().flatten() {
-                let segment = &self.wires[wire];
-                if on_segment(at, segment.a, segment.b) {
-                    groups.union(wire, element);
+        }
+        points.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.x.total_cmp(&b.1.x)));
+        for (index, wire) in self.wires.iter().enumerate() {
+            let left = wire.a.x.min(wire.b.x) - SAME_POINT;
+            let right = wire.a.x.max(wire.b.x) + SAME_POINT;
+            let first = points.partition_point(|(page, at, _)| (*page, at.x) < (wire.page, left));
+            for &(_, at, element) in points[first..]
+                .iter()
+                .take_while(|(page, at, _)| *page == wire.page && at.x <= right)
+            {
+                if on_segment(at, wire.a, wire.b) {
+                    groups.union(index, element);
                 }
             }
         }
@@ -284,10 +281,6 @@ fn is_bus(name: &str) -> bool {
         .match_indices('{')
         .any(|(at, _)| !name[..at].ends_with(['~', '_', '^']));
     group || (name.contains('[') && name.contains(".."))
-}
-
-fn cell(p: Point) -> (i64, i64) {
-    ((p.x / CELL).floor() as i64, (p.y / CELL).floor() as i64)
 }
 
 fn on_segment(p: Point, a: Point, b: Point) -> bool {

@@ -111,7 +111,7 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
     );
     let leaf = r#"(kicad_sch (version 20231120) (uuid "leaf"))"#.to_owned();
     let root = format!(
-        r#"(kicad_sch (version 20231120) (uuid "root") (paper "A4") {} {} {} {} {})"#,
+        r#"(kicad_sch (version 20231120) (uuid "root") (paper "A4") {} {} {} {} {} {})"#,
         lib_symbols(),
         placed(
             "Device:P",
@@ -123,6 +123,7 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         sheet("a", "First", "sub/child.kicad_sch", "2"),
         sheet("b", "Second", "sub\\\\child.kicad_sch", "3"),
         sheet("c", "Gone", "../../sub/leaf.kicad_sch", "4"),
+        sheet("d", "Absolute", "/sub/leaf.kicad_sch", "5"),
     );
     let meta = draw(&[
         ("root.kicad_sch", root),
@@ -151,8 +152,10 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
             ("Second", "/b", "3", &Value::from(0)),
             ("Leaf", "/b/g", "", &Value::from(3)),
             ("Gone", "/c", "4", &Value::from(0)),
+            ("Absolute", "/d", "5", &Value::from(0)),
         ]
     );
+    assert_eq!(pages[6]["file"], "/sub/leaf.kicad_sch");
     assert_eq!(pages[1]["paper"], serde_json::json!([420.0, 297.0]));
     assert_eq!(pages[2]["file"], "dir/sub/leaf.kicad_sch");
     assert_eq!(pages[2]["error"], Value::Null);
@@ -178,7 +181,10 @@ fn draws_each_sheet_instance_as_a_page_with_its_own_references() {
         .collect();
     assert_eq!(
         targets,
-        [1, 3, 5, 2, 4].map(Value::from).iter().collect::<Vec<_>>()
+        [1, 3, 5, 6, 2, 4]
+            .map(Value::from)
+            .iter()
+            .collect::<Vec<_>>()
     );
 }
 
@@ -381,6 +387,8 @@ fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins(
             // The flag's value is also this label's name, which doesn't join them.
             wire((130.0, 140.0), (140.0, 140.0)),
             label("label", "V", (140.0, 140.0)),
+            wire((130.0, 160.0), (140.0, 160.0)),
+            label("label", "A", (140.0, 160.0)),
         ]
         .concat(),
     );
@@ -390,13 +398,13 @@ fn names_nets_as_kicad_does_for_mixed_labels_bus_entries_markup_and_hidden_pins(
             ("GND", "R1"),
             ("/D0", "R2"),
             ("/D1", "R3"),
-            ("VDD", "U1"),
+            ("A", "U1"),
         ]))
         .unwrap();
 
     assert_eq!(
         nets_of(&meta, &nets, "wire", 0),
-        ["GND", "GND", "/D0", "/D1", "/~{RESET}", "VDD", "", "/V"]
+        ["GND", "GND", "/D0", "/D1", "/~{RESET}", "A", "B", "/V", "A"]
     );
     assert_eq!(nets_of(&meta, &nets, "busEntry", 0), ["/D0", "/D1"]);
 }

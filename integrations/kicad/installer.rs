@@ -204,6 +204,10 @@ impl KiCadIntegration {
     /// Names the scene's nets from KiCad's netlist, which takes seconds on large schematics, as
     /// JSON with the scene version they name.
     pub async fn schematic_nets(&self, scene: Arc<SchematicScene>) -> anyhow::Result<Arc<[u8]>> {
+        // kicad-cli would follow this path from the copy below to any file on the machine.
+        if let Some(path) = &scene.outside {
+            anyhow::bail!("{path} is outside the workspace");
+        }
         let key = scene.workspace.join(&scene.root);
         if let Some(nets) = self.nets.get(&key, &scene.version) {
             return Ok(nets);

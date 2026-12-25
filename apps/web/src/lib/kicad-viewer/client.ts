@@ -15,7 +15,7 @@ import type { SchematicNets } from '$lib/kicad-viewer/scene';
 import type { CameraQuaternion, Projection, ViewPreset } from '$lib/viewer-3d/viewport';
 
 type ViewerEvents = {
-	onLoaded: (scene: LoadedScene) => void;
+	onLoaded: (scene: LoadedScene, version: string | null) => void;
 	onSelection: (selection: Selection) => void;
 	onError: (view: View, message: string) => void;
 	onCamera?: (quaternion: CameraQuaternion) => void;
@@ -46,7 +46,7 @@ export class SceneViewerClient {
 		events: ViewerEvents
 	) {
 		this.worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
-			if (data.type === 'loaded') events.onLoaded(data.scene);
+			if (data.type === 'loaded') events.onLoaded(data.scene, data.version);
 			else if (data.type === 'selection') events.onSelection(data.selection);
 			else if (data.type === 'searchResults') this.resolveSearch(data.id, data.results);
 			else if (data.type === 'measurement') events.onMeasurement?.(data.measurement);
@@ -84,9 +84,13 @@ export class SceneViewerClient {
 	/**
 	 * Moves each chunk of `stream` to the worker without copying, so the page never holds the
 	 * whole file. Transferring the stream itself makes Firefox copy every chunk on this thread.
-	 * A `null` stream sends an empty file. Resolves to the load's ID.
+	 * A `null` stream sends an empty file.
 	 */
-	async load(kind: Stream, stream: ReadableStream<Uint8Array<ArrayBuffer>> | null) {
+	async load(
+		kind: Stream,
+		stream: ReadableStream<Uint8Array<ArrayBuffer>> | null,
+		version: string | null = null
+	) {
 		const load = ++this.loads[kind];
 		const reader = stream?.getReader();
 
@@ -99,16 +103,14 @@ export class SceneViewerClient {
 				if (load !== this.loads[kind]) {
 					await reader.cancel();
 
-					return load;
+					return;
 				}
 
 				this.post({ type: 'chunk', stream: kind, load, bytes: chunk.value }, [chunk.value.buffer]);
 			}
 		}
 
-		if (load === this.loads[kind]) this.post({ type: 'end', stream: kind, load });
-
-		return load;
+		if (load === this.loads[kind]) this.post({ type: 'end', stream: kind, load, version });
 	}
 
 	setLayerVisible(name: string, visible: boolean) {
@@ -153,9 +155,9 @@ export class SceneViewerClient {
 		this.post({ type: 'probe', probe });
 	}
 
-	/** Names the nets of the scene that `load` brought. */
-	setNets(load: number, nets: SchematicNets) {
-		this.post({ type: 'nets', load, nets });
+	/** Names the nets of the scene of `version`. */
+	setNets(version: string, nets: SchematicNets) {
+		this.post({ type: 'nets', version, nets });
 	}
 
 	/** Only the latest search resolves. Older ones resolve empty. */

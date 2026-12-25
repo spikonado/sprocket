@@ -52,7 +52,7 @@ export type SearchResult = { label: string; detail: string; target: SearchTarget
 export type ToWorker =
 	| ({ type: 'init'; view: View; canvas: OffscreenCanvas } & ViewportSize)
 	| { type: 'chunk'; stream: Stream; load: number; bytes: Uint8Array<ArrayBuffer> }
-	| { type: 'end'; stream: Stream; load: number }
+	| { type: 'end'; stream: Stream; load: number; version: string | null }
 	| ({ type: 'resize'; view: View } & ViewportSize)
 	| ({ type: 'pointer'; view: View } & PointerInput)
 	| ({ type: 'wheel'; view: View } & WheelInput)
@@ -66,7 +66,7 @@ export type ToWorker =
 	| { type: 'clearSelection' }
 	| { type: 'find'; target: SearchTarget }
 	| { type: 'probe'; probe: Probe }
-	| { type: 'nets'; load: number; nets: SchematicNets }
+	| { type: 'nets'; version: string; nets: SchematicNets }
 	| { type: 'search'; id: number; query: string }
 	| { type: 'measure'; active: boolean }
 	| { type: 'page'; path: string }
@@ -103,7 +103,7 @@ export type LoadedScene =
 	| { kind: 'schematic'; pages: SchematicPage[]; page: number };
 
 export type FromWorker =
-	| { type: 'loaded'; scene: LoadedScene }
+	| { type: 'loaded'; version: string | null; scene: LoadedScene }
 	| { type: 'selection'; selection: Selection }
 	| { type: 'searchResults'; id: number; results: SearchResult[] }
 	| { type: 'measurement'; measurement: Measurement | null }

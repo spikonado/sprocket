@@ -172,7 +172,9 @@ const schematicItem = z.discriminatedUnion('kind', [
 		kind: z.literal('pin'),
 		number: z.string(),
 		name: z.string(),
-		electrical: z.string()
+		electrical: z.string(),
+		/** Where the pin connects, in mm. */
+		position: z.tuple([z.number(), z.number()])
 	}),
 	schematicItemBase.extend({
 		kind: z.literal('label'),

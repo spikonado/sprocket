@@ -87,6 +87,8 @@ pub enum SchematicItem {
         number: String,
         name: String,
         electrical: String,
+        /// Where the pin connects.
+        position: [f64; 2],
     },
     Label {
         text: String,

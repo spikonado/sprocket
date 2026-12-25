@@ -1,7 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, ensure};
+use anyhow::Context;
 use sha2::{Digest, Sha256};
 use sprocket_workspace::{
     UnsupportedFile, WorkspaceBytes, read_workspace_bytes, read_workspace_file,
@@ -25,6 +25,8 @@ pub struct SchematicScene {
     sources: Vec<(String, Option<String>)>,
     /// The project and sheets the scene was drawn from, by path inside the workspace.
     pub files: Vec<(String, Vec<u8>)>,
+    /// A path that isn't plainly inside the workspace. `files` can't recreate it elsewhere.
+    pub outside: Option<String>,
     pub root: String,
     pub version: String,
     pub bytes: Arc<[u8]>,
@@ -48,15 +50,14 @@ fn source_version(workspace: &Path, path: &str) -> Option<String> {
 fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicScene> {
     let mut sources = Vec::new();
     let mut files = Vec::new();
+    let mut outside = None;
     let (bytes, connectivity) = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
-        // The netlist export recreates these paths in another directory, where a `..` that
-        // leaves the workspace and comes back would lead anywhere.
-        ensure!(
-            Path::new(path)
-                .components()
-                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir)),
-            "{path} leaves the workspace"
-        );
+        if !Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+        {
+            outside = Some(path.to_owned());
+        }
         let file = read_workspace_bytes(workspace, path);
         // A file too large to read still has the version `is_current` checks. Any other failure
         // records `None`, so a sheet that appears right after the failed read invalidates the scene.
@@ -82,6 +83,7 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
         workspace: workspace.to_owned(),
         sources,
         files,
+        outside,
         root: root.to_owned(),
         version: hex::encode(hasher.finalize()),
         bytes: bytes.into(),

@@ -63,6 +63,9 @@ const PICK_TOLERANCE_PX = 3;
 const LABEL_MIN_STROKE_PX = 0.5;
 const SNAP_PX = 10;
 
+/** Geometry is stored as f32 and item positions as f64. */
+const SAME_POINT_MM = 1e-3;
+
 /** The light schematic background needs a stronger cover than the dark board to make a net stand out. */
 const DIM_ALPHA = { pcb: 0.65, schematic: 0.85 };
 
@@ -75,7 +78,6 @@ const SCHEMATIC_ANCHORS = new Set<SchematicLayerKind>([
 	'wire',
 	'bus',
 	'junction',
-	'noConnect',
 	'body',
 	'sheet'
 ]);
@@ -87,8 +89,8 @@ let gl: WebGL2RenderingContext | null = null;
 let size: ViewportSize = { width: 0, height: 0, dpr: 1 };
 let scene: Scene | null = null;
 
-/** The load `scene` came from, which a failed newer load leaves unchanged. */
-let sceneLoad = 0;
+/** The file version of `scene`, which a failed newer load leaves unchanged. */
+let sceneVersion: string | null = null;
 
 /** The scene of the last search, whose results mean nothing in another one. */
 let searched: Scene | null = null;
@@ -162,7 +164,7 @@ function handle(message: ToWorker) {
 			if (message.stream === 'models') return with3d((board) => board.setModels(bytes));
 
 			// Without a context, init already reported why the board can't be drawn.
-			if (gl) load(gl, bytes, message.load);
+			if (gl) load(gl, bytes, message.version);
 
 			return;
 		}
@@ -219,7 +221,7 @@ function handle(message: ToWorker) {
 		case 'probe':
 			return probe(message.probe);
 		case 'nets':
-			return setNets(message.load, message.nets);
+			return setNets(message.version, message.nets);
 		case 'search':
 			searched = scene;
 
@@ -334,7 +336,7 @@ function concat(chunks: Uint8Array[]) {
  * Keeps each board layer's visibility by name and each schematic page's camera by instance path,
  * so a reload keeps the user's view.
  */
-function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) {
+function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, version: string | null) {
 	const next = decodeScene(buffer);
 	// Built before anything is torn down, so a failure keeps the previous drawing.
 	const nextRenderer = new SceneRenderer(context, next);
@@ -342,7 +344,7 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) 
 
 	renderer?.dispose();
 	renderer = nextRenderer;
-	sceneLoad = id;
+	sceneVersion = version;
 	indexes.clear();
 
 	for (const bitmap of bitmaps.values()) bitmap?.close();
@@ -359,6 +361,7 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) 
 		nets = boardNets(next);
 		post({
 			type: 'loaded',
+			version,
 			scene: { kind: 'pcb', layers: boardLayers(next), models: next.meta.models }
 		});
 		with3d((board) => board.setScene(next));
@@ -367,7 +370,7 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) 
 		visible = next.layers.map(() => true);
 		nets = null;
 		showPage(next, pageByPath(next.meta.pages, shownPath));
-		post({ type: 'loaded', scene: { kind: 'schematic', pages: next.meta.pages, page } });
+		post({ type: 'loaded', version, scene: { kind: 'schematic', pages: next.meta.pages, page } });
 	}
 
 	measure = null;
@@ -384,8 +387,8 @@ function load(context: WebGL2RenderingContext, buffer: ArrayBuffer, id: number) 
 }
 
 /** Only nets for the shown scene apply. A newer scene fetches its own. */
-function setNets(id: number, next: SchematicNets) {
-	if (scene?.kind !== 'schematic' || id !== sceneLoad) return;
+function setNets(version: string, next: SchematicNets) {
+	if (scene?.kind !== 'schematic' || version !== sceneVersion) return;
 
 	nets = new NetIndex(next.nets, next.items);
 
@@ -799,7 +802,10 @@ function followMeasure(x: number, y: number) {
 	requestFrame();
 }
 
-/** The pad under the pointer's center, else the nearest segment end or circle center. */
+/**
+ * The pad under the pointer's center, else the nearest segment end or circle center. A schematic
+ * pin snaps only where it connects.
+ */
 function snap(x: number, y: number): Point | null {
 	const current = currentCamera();
 
@@ -818,10 +824,19 @@ function snap(x: number, y: number): Point | null {
 		if (pad) return [items[pad.item].position![0], items[pad.item].position![1]];
 	}
 
-	const accept = (layer: number, item: number) => {
+	const accept = (layer: number, item: number, px: number, py: number) => {
 		if (!visible[layer]) return false;
 
-		if (scene!.kind === 'schematic') return SCHEMATIC_ANCHORS.has(scene!.layers[layer].kind);
+		if (scene!.kind === 'schematic') {
+			if (!SCHEMATIC_ANCHORS.has(scene!.layers[layer].kind)) return false;
+
+			const anchored = scene!.meta.items[item];
+
+			return (
+				anchored.kind !== 'pin' ||
+				Math.hypot(anchored.position[0] - px, anchored.position[1] - py) < SAME_POINT_MM
+			);
+		}
 
 		const kind = scene!.meta.items[item].kind;
 

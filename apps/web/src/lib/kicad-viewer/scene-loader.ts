@@ -22,8 +22,7 @@ export class SceneLoader {
 		private readonly client: SceneViewerClient,
 		private readonly source: SceneSource,
 		private readonly onStatus: (status: ViewerStatus) => void,
-		private readonly failure: string,
-		private readonly onLoad?: (version: string, load: number) => void
+		private readonly failure: string
 	) {
 		void this.load();
 	}
@@ -58,9 +57,8 @@ export class SceneLoader {
 
 			if (signal.aborted) return;
 			this.loadedVersion = version;
-			const load = await this.client.load('scene', scene);
+			await this.client.load('scene', scene, version);
 			this.state = 'loaded';
-			this.onLoad?.(version, load);
 		} catch (error) {
 			if (signal.aborted) return;
 			this.state = 'failed';

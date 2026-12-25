@@ -71,12 +71,14 @@ export default function SchematicViewer({
 		let netsRequest: AbortController | null = null;
 
 		const client = new SceneViewerClient(container, {
-			onLoaded: (scene) => {
+			onLoaded: (scene, version) => {
 				if (scene.kind !== 'schematic') return;
 				setPages(scene.pages);
 				setNets(null);
 				setPage(scene.page);
 				setStatus({ kind: 'ready' });
+
+				if (version !== null) void loadNets(version);
 			},
 			onSelection,
 			onPage: setPage,
@@ -84,7 +86,7 @@ export default function SchematicViewer({
 			onError: (_, message) => setStatus({ kind: 'error', message })
 		});
 
-		const loadNets = async (version: string, load: number) => {
+		const loadNets = async (version: string) => {
 			netsRequest?.abort();
 			netsRequest = new AbortController();
 			const { signal } = netsRequest;
@@ -94,13 +96,13 @@ export default function SchematicViewer({
 				const loaded = await api.kicadSchematicNets({ workspacePath, path }, signal);
 
 				if (signal.aborted || loaded.version !== version) return;
-				client.setNets(load, loaded.nets);
+				client.setNets(version, loaded.nets);
 				setNets(loaded.nets);
 			} catch (error) {
 				if (signal.aborted) return;
 				setNetsError({
 					message: error instanceof Error ? error.message : 'Could not load the nets.',
-					retry: () => void loadNets(version, load)
+					retry: () => void loadNets(version)
 				});
 			}
 		};
@@ -110,8 +112,7 @@ export default function SchematicViewer({
 			client,
 			(signal) => api.kicadSchematic({ workspacePath, path }, signal),
 			setStatus,
-			'Could not open the schematic.',
-			(version, load) => void loadNets(version, load)
+			'Could not open the schematic.'
 		);
 
 		return () => {

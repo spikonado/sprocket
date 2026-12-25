@@ -45,20 +45,21 @@ impl Painter<'_, '_, '_> {
         };
         let (name, name_effects) = label("name");
         let (number, number_effects) = label("number");
-        let id = self.add(
-            Some(parent),
-            SchematicItem::Pin {
-                number: number.clone(),
-                name: name.clone(),
-                electrical: electrical.clone(),
-            },
-        );
         let (position, degrees) = at(pin);
         let length = pin.number_value("length").unwrap_or(100.0 * MIL);
         let (sin, cos) = degrees.to_radians().sin_cos();
         let direction = frame.direction(point(cos.round(), sin.round()));
         let start = frame.place(position);
         let end = start + direction * length;
+        let id = self.add(
+            Some(parent),
+            SchematicItem::Pin {
+                number: number.clone(),
+                name: name.clone(),
+                electrical: electrical.clone(),
+                position: [start.x, start.y],
+            },
+        );
         let line = self.settings.line_width;
         let pen = self.pen(id, SchematicLayer::Pin, None);
 
