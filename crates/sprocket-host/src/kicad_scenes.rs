@@ -49,6 +49,14 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     let mut sources = Vec::new();
     let mut files = Vec::new();
     let (bytes, connectivity) = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
+        // The netlist export recreates these paths in another directory, where a `..` that
+        // leaves the workspace and comes back would lead anywhere.
+        ensure!(
+            Path::new(path)
+                .components()
+                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir)),
+            "{path} leaves the workspace"
+        );
         let file = read_workspace_bytes(workspace, path);
         // A file too large to read still has the version `is_current` checks. Any other failure
         // records `None`, so a sheet that appears right after the failed read invalidates the scene.
@@ -61,14 +69,6 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
         };
         sources.push((path.to_owned(), version));
         let bytes = file?.bytes;
-        // The netlist export recreates these paths in another directory, where a `..` that
-        // leaves the workspace and comes back would lead anywhere.
-        ensure!(
-            Path::new(path)
-                .components()
-                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir)),
-            "{path} leaves the workspace"
-        );
         files.push((path.to_owned(), bytes.clone()));
         Ok(bytes)
     })?;

@@ -227,7 +227,7 @@ impl KiCadIntegration {
             }
             tokio::fs::write(&copy, bytes)
                 .await
-                .with_context(|| format!("copying {path}"))?;
+                .with_context(|| format!("writing a copy of {path}"))?;
         }
         let output = temporary.path().join("netlist.net");
         run_checked(

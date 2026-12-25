@@ -93,7 +93,8 @@ impl Connectivity {
     }
 
     pub(super) fn bus_entry(&mut self, page: u32, item: u32, ends: [Point; 2]) {
-        self.bus_entries.extend(segments(page, item, &ends));
+        let [a, b] = ends;
+        self.bus_entries.push(Wire { page, item, a, b });
     }
 
     /// A point where `item` connects, such as a pin tip, a label's anchor or a junction, with
