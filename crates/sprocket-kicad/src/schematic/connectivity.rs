@@ -244,17 +244,27 @@ impl Connectivity {
             let first = *by_point.entry(key).or_insert(element);
             groups.union(first, element);
         }
-        points.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.x.total_cmp(&b.1.x)));
-        for (index, wire) in self.wires.iter().enumerate() {
-            let left = wire.a.x.min(wire.b.x) - SAME_POINT;
-            let right = wire.a.x.max(wire.b.x) + SAME_POINT;
-            let first = points.partition_point(|(page, at, _)| (*page, at.x) < (wire.page, left));
-            for &(_, at, element) in points[first..]
-                .iter()
-                .take_while(|(page, at, _)| *page == wire.page && at.x <= right)
-            {
-                if on_segment(at, wire.a, wire.b) {
-                    groups.union(index, element);
+        // Searching a wire's shorter side leaves only its own row or column for most wires.
+        let is_wide = |wire: &Wire| (wire.a.x - wire.b.x).abs() > (wire.a.y - wire.b.y).abs();
+        let axes: [(bool, fn(Point) -> f64); 2] = [(false, |p| p.x), (true, |p| p.y)];
+        for (wide, along) in axes {
+            points.sort_by(|a, b| a.0.cmp(&b.0).then(along(a.1).total_cmp(&along(b.1))));
+            for (index, wire) in self.wires.iter().enumerate() {
+                if is_wide(wire) != wide {
+                    continue;
+                }
+                let (a, b) = (along(wire.a), along(wire.b));
+                let low = a.min(b) - SAME_POINT;
+                let high = a.max(b) + SAME_POINT;
+                let first =
+                    points.partition_point(|(page, at, _)| (*page, along(*at)) < (wire.page, low));
+                for &(_, at, element) in points[first..]
+                    .iter()
+                    .take_while(|(page, at, _)| *page == wire.page && along(*at) <= high)
+                {
+                    if on_segment(at, wire.a, wire.b) {
+                        groups.union(index, element);
+                    }
                 }
             }
         }

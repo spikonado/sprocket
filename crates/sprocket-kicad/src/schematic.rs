@@ -341,9 +341,11 @@ impl Hierarchy {
 }
 
 /// Joins a sheet file name to its containing sheet's directory, accepting Windows separators.
-/// An absolute name and a `..` past the start stay, so the workspace reader sees the escape.
+/// An absolute name, a `..` past the start and a `${NAME}`, which KiCad expands to any path,
+/// stay, so the workspace reader sees the escape.
 fn join(directory: &str, file: &str) -> String {
-    if file.starts_with(['/', '\\']) || file.as_bytes().get(1) == Some(&b':') {
+    if file.starts_with(['/', '\\']) || file.as_bytes().get(1) == Some(&b':') || file.contains("${")
+    {
         return file.replace('\\', "/");
     }
     let mut parts: Vec<&str> = directory

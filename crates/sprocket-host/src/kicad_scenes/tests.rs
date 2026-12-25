@@ -23,7 +23,11 @@ async fn keeps_the_drawn_files_and_reports_paths_that_leave_the_workspace() {
     );
     assert_eq!(scene.outside, None);
 
-    for file in ["/host/sheet.kicad_sch", "../sheet.kicad_sch"] {
+    for file in [
+        "/host/sheet.kicad_sch",
+        "../sheet.kicad_sch",
+        "${EXT}/../sheet.kicad_sch",
+    ] {
         let sheet = format!(
             r#"(kicad_sch (version 20231120) (uuid "root") (sheet (uuid "a") (property "Sheetfile" "{file}")))"#
         );

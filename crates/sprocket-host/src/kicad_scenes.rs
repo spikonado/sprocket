@@ -52,9 +52,11 @@ fn encode_schematic(workspace: &Path, root: &str) -> anyhow::Result<SchematicSce
     let mut files = Vec::new();
     let mut outside = None;
     let (bytes, connectivity) = sprocket_kicad::schematic_scene(root, &mut |path: &str| {
-        if !Path::new(path)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+        // KiCad expands `${NAME}` in sheet paths from the project and the environment.
+        if path.contains("${")
+            || !Path::new(path)
+                .components()
+                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
         {
             outside = Some(path.to_owned());
         }
