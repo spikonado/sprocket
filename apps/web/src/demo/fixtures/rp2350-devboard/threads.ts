@@ -110,10 +110,10 @@ const powerReview: DemoThread = {
 	]
 };
 
-const design: DemoTurn = {
+const specToOrder: DemoTurn = {
 	steps: [
 		prompt(
-			"Design an RP2350 dev board with QSPI flash and PSRAM, USB-C, LiPo charging with power path, Wi-Fi and BLE, microSD, Qwiic and an RGB LED. Lay it out for PCBWay turnkey assembly with every part on top. Nobody's around to answer questions, so decide and write down why."
+			"Design an RP2350 dev board with QSPI flash and PSRAM, USB-C, LiPo charging with power path, Wi-Fi and BLE, microSD, Qwiic and an RGB LED. Lay it out for PCBWay turnkey assembly with every part on top. Nobody's around to answer questions, so decide and write down why.\n\nThen write bring-up firmware with pico-sdk that blinks the RGB LED, starts the radio and prints the battery voltage over USB. When it builds, order 5 assembled boards from PCBWay with the cheapest shipping to my saved address. Go ahead if the total is under $450."
 		),
 		work(
 			think(
@@ -219,15 +219,7 @@ A power review subagent found 3 issues, and they're handled like this:
 - **890 mA input limit.** Kept, so a USB-C charger can run the board and charge at full speed. A USB 2.0 host port only promises 500 mA, and the README says so.
 - **0.15 mm VBAT neck.** Widening it means moving Q1, so it is a known issue for rev B. Don't draw high current from the cell on rev A.
 
-No board has been built. Everything above is ERC, DRC, the 3D model and datasheet review.`)
-	]
-};
-
-const firmware: DemoTurn = {
-	steps: [
-		prompt(
-			'Write bring-up firmware for rev A with pico-sdk. Blink the RGB LED, start the RM2 and print the battery voltage over USB.'
-		),
+No board has been built. Everything above is ERC, DRC, the 3D model and datasheet review. Next is the firmware.`),
 		work(
 			think(
 				'Planning the firmware',
@@ -262,15 +254,7 @@ const firmware: DemoTurn = {
 
 To flash a board, hold BOOTSEL while you plug it in and copy the .uf2 to the drive that appears. If the RM2 doesn't start, the serial console prints \`RM2 did not start\` and the LED stays off.
 
-No board exists yet, so this has only been compiled.`)
-	]
-};
-
-const order: DemoTurn = {
-	steps: [
-		prompt(
-			'Order 5 assembled boards from PCBWay with the fab package. Cheapest shipping to my saved address. Go ahead if the total is under $450.'
-		),
+No board exists yet, so this has only been compiled. Now I'm placing the order.`),
 		work(
 			tool('read_skill', '$paying-at-checkout'),
 			tool('read_skill', '$using-the-signed-in-browser'),
@@ -325,7 +309,7 @@ const devboard: DemoThread = {
 	effort: 'medium',
 	minutesAgo: 8,
 	result: { file: BOARD },
-	turns: [design, firmware, order]
+	turns: [specToOrder]
 };
 
 export const threads: DemoThread[] = [devboard, radio, powerReview];

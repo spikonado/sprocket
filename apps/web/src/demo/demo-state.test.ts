@@ -23,18 +23,18 @@ const project = demoProject({
 
 it('plays the first turn, then the next one when its prompt is sent', async () => {
 	const state = new DemoState([project], { threadId: 'arm', start: Promise.resolve() });
-	const finished = () => vi.waitFor(() => expect(state.run('arm').status).toBe('idle'));
+
+	const settled = () =>
+		vi.waitFor(() => expect(state.run('arm').status).toBe('idle'), { timeout: 4000 });
 
 	state.open('arm');
 	await vi.waitFor(() => expect(state.run('arm').status).toBe('running'));
-	state.skip('arm');
-	await finished();
+	await settled();
 	expect(state.nextPrompt('arm')).toBe('Cover the back');
 
 	const id = state.record('arm')!._id;
 	state.submitPrompt(id, project.project.repositoryKey, 'Cover the back', 'model', 'medium');
-	state.skip('arm');
-	await finished();
+	await settled();
 	expect(state.nextPrompt('arm')).toBeUndefined();
 });
 

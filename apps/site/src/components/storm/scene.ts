@@ -56,6 +56,10 @@ interface Part {
 	/** How many of the arm's joints move it. */
 	joints: number;
 	storm: { height: number; angle: number; scale: number; tumble: Vector3 };
+	/** Whether it circles the storm even while another product is shown. */
+	drifts: boolean;
+	/** 0 out of sight, 1 full size in the storm. */
+	presence: number;
 	/** 0 in the storm, 1 in the finished product. */
 	landed: number;
 	move?: { from: number; to: number; start: number; landAgain?: number };
@@ -70,6 +74,8 @@ const POSES: Record<Product, { scale: number; y: number; tilt: Euler; yaw: numbe
 };
 
 const MOVE_MS = 850;
+const APPEAR_SECONDS = 0.35;
+const VANISH_SECONDS = 0.6;
 const LIFT_STAGGER_MS = 22;
 const LAND_STAGGER_MS = 60;
 const LAND_DELAY_MS = 380;
@@ -85,7 +91,7 @@ const LET_GO_REACH = 1.1;
 const TOUCH_REACH = 0.35;
 const VIEW_HEIGHT = 6;
 const CAMERA_DISTANCE = 13;
-const RIBBONS = 13;
+const RIBBONS = 10;
 const SPIN_UP_SECONDS = 1.6;
 
 /** The arm's joints that sway while it stands finished, each turning every part past it. */
@@ -118,6 +124,22 @@ const OTHELLO_CELL = 0.36;
 
 /** Below the 30 fps that browsers cap pages at to save power, where drawing less wouldn't help. */
 const SLOW_FRAME_SECONDS = 1 / 27;
+
+/** The few parts that keep the storm alive. The rest appear when their product is built. */
+const DRIFTING = [
+	'robot_0_wheel1',
+	'arm_2_shell',
+	'game_8',
+	'board_part0',
+	'robot_3_lidar',
+	'app_5',
+	'game_12',
+	'arm_7_tool',
+	'robot_0_wheel2'
+];
+
+/** Keeps drifting parts above the finished products. */
+const DRIFT_FLOOR = 0.42;
 
 /** Holds VarioBot's layers apart so the parts inside its opaque walls stay visible. */
 const LAYER_GAP = 0.24;
@@ -343,10 +365,12 @@ export async function createStorm(
 	const random = seededRandom(11);
 	const parts: Part[] = [];
 
-	const addPart = (object: Object3D, product: Product, home: Vector3, joints = 0) => {
+	const addPart = (object: Object3D, name: string, product: Product, home: Vector3, joints = 0) => {
 		const box = new Box3().setFromObject(object);
 		const extent = box.getSize(new Vector3());
 		const size = 0.4 + random() * 0.3;
+		const drift = DRIFTING.indexOf(name);
+		const drifts = drift >= 0;
 		parts.push({
 			object,
 			product,
@@ -355,9 +379,13 @@ export async function createStorm(
 			bounds: box.getBoundingSphere(new Sphere()),
 			pull: new Vector3(),
 			landed: 0,
+			drifts,
+			presence: Number(drifts),
 			storm: {
-				height: 0.08 + 0.92 * random(),
-				angle: random() * Math.PI * 2,
+				height: drifts
+					? MathUtils.lerp(DRIFT_FLOOR, 1, drift / DRIFTING.length)
+					: 0.3 + 0.7 * random(),
+				angle: drifts ? drift * 2.4 : random() * FULL_TURN,
 				scale: Math.min(size / Math.max(...extent), 2.4),
 				tumble: new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2.4)
 			}
@@ -387,18 +415,19 @@ export async function createStorm(
 		}
 
 		if (product === 'robot') home.y += Number(layer) * LAYER_GAP;
-		addPart(holder, product, home, product === 'arm' ? Number(layer) : 0);
+		addPart(holder, node.name, product, home, product === 'arm' ? Number(layer) : 0);
 	}
 
 	addPart(
 		texturedBox([0.728, 0.04, 2.041], TOP, devboard, '#2f6b4a'),
+		'board_substrate',
 		'board',
 		new Vector3(0, 0.02, 0)
 	);
 
-	for (const { object, home } of othelloParts()) addPart(object, 'game', home);
+	othelloParts().forEach(({ object, home }, i) => addPart(object, `game_${i}`, 'game', home));
 
-	for (const { object, home } of panels) addPart(object, 'app', home);
+	panels.forEach(({ object, home }, i) => addPart(object, `app_${i}`, 'app', home));
 
 	const wind = new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, toneMapped: false });
 
@@ -501,7 +530,8 @@ export async function createStorm(
 		object.quaternion
 			.copy(stormRotation.setFromEuler(spin))
 			.slerp(poseRotation.multiply(swayed), across);
-		object.scale.setScalar(MathUtils.lerp(storm.scale, pose.scale, across));
+		object.scale.setScalar(MathUtils.lerp(storm.scale * ease(part.presence), pose.scale, across));
+		object.visible = part.presence > 0 || landed > 0;
 	}
 
 	function partUnderPointer() {
@@ -511,6 +541,8 @@ export async function createStorm(
 
 		for (const part of parts) {
 			const { object, bounds, landed } = part;
+
+			if (!object.visible) continue;
 			const reach = bounds.radius * object.scale.x;
 			object.localToWorld(center.copy(bounds.center));
 			ray.closestPointToPoint(center, nearest);
@@ -619,6 +651,16 @@ export async function createStorm(
 				}
 
 				if (part.move) moving = true;
+			}
+
+			const needed = part.drifts || part.product === current || part.landed > 0;
+
+			if (part.presence !== Number(needed)) {
+				const step = needed ? elapsed / APPEAR_SECONDS : -elapsed / VANISH_SECONDS;
+				part.presence = reducedMotion
+					? Number(needed)
+					: MathUtils.clamp(part.presence + step, 0, 1);
+				moving = true;
 			}
 
 			place(part);

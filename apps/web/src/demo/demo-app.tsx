@@ -38,9 +38,9 @@ import { useLatest } from '$lib/use-latest';
 import { useStore } from '$lib/store';
 import { applyTheme, type SprocketTheme } from '$lib/theme';
 import { cn } from '$lib/utils';
-import DemoGuide from './demo-guide';
 import { isWorking, type DemoState } from './demo-state';
 import { projects } from './fixtures/projects';
+import type { DemoResult } from './fixtures/types';
 import { workspaceApi } from './workspace-api';
 import './demo.css';
 
@@ -221,10 +221,10 @@ export default function DemoApp({
 		);
 	}, [artifactPanel, state, currentThreadId, project]);
 
-	const showResult = useEffectEvent((threadId: Id<'threadRecords'>) => {
-		const result = state.result(threadId);
+	const result = currentThreadId ? state.result(currentThreadId) : undefined;
 
-		if (!result || artifactPanel.tabs.length > 1) return;
+	const showResult = useEffectEvent((result: DemoResult) => {
+		if (artifactPanel.tabs.length > 1) return;
 
 		const { activePane, activeTab } = artifactPanel;
 
@@ -237,8 +237,8 @@ export default function DemoApp({
 	});
 
 	useEffect(() => {
-		if (currentThreadId) showResult(currentThreadId);
-	}, [currentThreadId]);
+		if (result) showResult(result);
+	}, [currentThreadId, result]);
 
 	const markdownFileLinks = useMemo<MarkdownFileLinks>(() => {
 		const workspace = workspaceFor(repositoryKey);
@@ -427,14 +427,6 @@ export default function DemoApp({
 													<>
 														{run?.status === 'running' && run.approval && (
 															<PurchaseApprovalCard {...run.approval} />
-														)}
-														{currentThreadId && (
-															<DemoGuide
-																playing={working}
-																promptsLeft={state.promptsLeft(currentThreadId)}
-																onSkip={() => state.skip(currentThreadId)}
-																onSend={submit}
-															/>
 														)}
 														<ConversationNotices
 															key={currentThreadId}

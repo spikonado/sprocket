@@ -38,8 +38,18 @@ window.fetch = async (url, { body }) => {
 const withoutModules = (source: string) =>
 	source.replace(/^import .*$/gm, '').replace(/^export /gm, '');
 
+/** The preview pane is shorter than a browser window, so the board shrinks to stay in view. */
+const FIT = `<style>
+h1 { display: none; }
+main { width: min(94vw, 560px); padding: 12px 0; }
+#board { width: min(100%, 100vh - 190px); margin: 0 auto; }
+</style>`;
+
 /** The game's own page and rules in one file, playable without its server. */
-export const playable = page.replace(
-	'<script type="module" src="/client.js"></script>',
-	() => `<script type="module">${withoutModules(rules)}${SERVER}${withoutModules(client)}</script>`
-);
+export const playable = page
+	.replace('</head>', `${FIT}</head>`)
+	.replace(
+		'<script type="module" src="/client.js"></script>',
+		() =>
+			`<script type="module">${withoutModules(rules)}${SERVER}${withoutModules(client)}</script>`
+	);

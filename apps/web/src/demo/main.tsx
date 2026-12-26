@@ -17,7 +17,7 @@ if (!container) throw new Error('Missing application root.');
 
 const params = new URLSearchParams(window.location.search);
 const themeParam = params.get('theme');
-const theme = isSprocketTheme(themeParam) ? themeParam : 'dark';
+const theme = isSprocketTheme(themeParam) ? themeParam : 'light';
 const threadParam = params.get('thread');
 
 const threads = projects.flatMap((demo) => demo.threads);

@@ -6,34 +6,22 @@ const WORDS_PER_CHUNK = 3;
 
 export type ReplayApproval = { title: string; onApprove: () => void };
 
-type Playback = {
-	/** Stops the run where it is. */
-	stop: AbortSignal;
-	/** Plays the rest of the run at once. */
-	skip: AbortSignal;
-};
-
-/**
- * Resolves after `ms`, or rejects when the run is stopped. A skipped run still yields to the event
- * loop, because React rejects a long chain of updates without one.
- */
-function wait(ms: number, { stop, skip }: Playback, onStart?: (finish: () => void) => void) {
+/** Resolves after `ms` or when `finish` is called, and rejects when the run is stopped. */
+function wait(ms: number, stop: AbortSignal, onStart?: (finish: () => void) => void) {
 	return new Promise<void>((resolve, reject) => {
 		stop.throwIfAborted();
 
-		const timer = setTimeout(finish, skip.aborted ? 0 : ms);
+		const timer = setTimeout(finish, ms);
 
 		function finish() {
 			clearTimeout(timer);
 			stop.removeEventListener('abort', finish);
-			skip.removeEventListener('abort', finish);
 
 			if (stop.aborted) reject(stop.reason);
 			else resolve();
 		}
 
 		stop.addEventListener('abort', finish);
-		skip.addEventListener('abort', finish);
 		onStart?.(finish);
 	});
 }
@@ -57,7 +45,7 @@ export async function playRun(
 	transcripts: DemoTranscripts,
 	threadId: string,
 	run: TranscriptFixture,
-	playback: Playback,
+	stop: AbortSignal,
 	setApproval: (approval?: ReplayApproval) => void
 ): Promise<void> {
 	try {
@@ -70,12 +58,9 @@ export async function playRun(
 					const words = row.text.match(/\S+\s*/g) ?? [];
 
 					while (words.length > 0) {
-						await wait(30, playback);
+						await wait(30, stop);
 
-						const chunk = words
-							.splice(0, playback.skip.aborted ? words.length : WORDS_PER_CHUNK)
-							.join('');
-
+						const chunk = words.splice(0, WORDS_PER_CHUNK).join('');
 						text += chunk;
 						transcripts.appendText(threadId, row.id, chunk);
 					}
@@ -93,12 +78,12 @@ export async function playRun(
 
 					try {
 						if (item.kind === 'tool' && item.name === 'card_checkout') {
-							await wait(9000, playback, (onApprove) =>
+							await wait(9000, stop, (onApprove) =>
 								setApproval({ title: `Demo: Approve ${item.summary}`, onApprove })
 							);
 							setApproval();
 						} else {
-							await wait(450 + Math.random() * 250, playback);
+							await wait(300 + Math.random() * 200, stop);
 						}
 					} catch (error) {
 						if (detail) transcripts.putDetail(threadId, cancelledItem(detail));
@@ -118,9 +103,9 @@ export async function playRun(
 			}
 
 			transcripts.putRow(threadId, row);
-			await wait(row.kind === 'prompt' ? 500 : 150, playback);
+			await wait(row.kind === 'prompt' ? 500 : 150, stop);
 		}
 	} catch (error) {
-		if (!playback.stop.aborted) throw error;
+		if (!stop.aborted) throw error;
 	}
 }

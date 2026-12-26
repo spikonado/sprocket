@@ -17,16 +17,11 @@ const projects = [
 ---
 
 <section class="mx-auto w-[95%] max-w-[1680px] rounded-t-[2rem] bg-surface px-4 pt-8 pb-12 md:px-8 md:pt-10 md:pb-16" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
-	<div class="text-center">
-		<h2 class="section-title" id="demo-heading">Try Sprocket in your browser</h2>
-		<p class="mx-auto mt-3 max-w-2xl text-lg text-muted-foreground">
-			Pick a project to replay how Sprocket built it, then look around the result.
-		</p>
-	</div>
+	<h2 class="section-title text-center" id="demo-heading">Try Sprocket in your browser</h2>
 	<nav
 		id="demo"
 		aria-label="Sample projects"
-		class="-mx-4 mt-6 scroll-mt-20 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0 xl:grid xl:grid-cols-5"
+		class="-mx-4 mt-6 flex scroll-mt-32 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:scroll-mt-20 md:px-0 xl:grid xl:grid-cols-5"
 	>
 		{projects.map(({ thread, image, name, detail }, index) => (
 			<a
@@ -43,42 +38,21 @@ const projects = [
 			</a>
 		))}
 	</nav>
-	<div class="mt-3 overflow-hidden rounded-2xl bg-[#0b1118] shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.7)] max-md:-mx-2">
+	<div class="mt-3 overflow-hidden rounded-2xl border bg-[oklch(0.955_0.014_130)] shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.5)] max-md:-mx-2">
 		<iframe
 			data-live-preview
 			title="Interactive preview of the Sprocket app"
 			allowfullscreen
 			class="block h-[clamp(520px,calc(100svh-256px),1100px)] w-full"></iframe>
 	</div>
-	<div class="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted-foreground">
-		<p>
-			These are real threads, condensed to replay in seconds. We built this demo with Sprocket using the same React components as the desktop app.{' '}
-			<a href="https://github.com/spikonado/sprocket/pull/1501" class="underline decoration-foreground/25 underline-offset-4 hover:text-foreground">
-				Read the pull request <span aria-hidden="true">↗</span>
-			</a>
-		</p>
-		<div class="flex items-center gap-5 font-medium">
-			<button type="button" data-expand-demo hidden class="cursor-pointer hover:text-foreground">Fullscreen</button>
-			<a data-full-demo class="hover:text-foreground" href={DEMO_PATH}>Open full demo <span aria-hidden="true">↗</span></a>
-		</div>
-	</div>
+	<p class="mt-5 text-right text-sm font-medium text-muted-foreground">
+		<a data-full-demo class="hover:text-foreground" href={DEMO_PATH} target="_blank" rel="noopener">Open full demo <span aria-hidden="true">↗</span></a>
+	</p>
 </section>
 
 <script>
 	const frame = document.querySelector<HTMLIFrameElement>('[data-live-preview]');
 	const fullDemo = document.querySelector<HTMLAnchorElement>('[data-full-demo]');
-	const expand = document.querySelector<HTMLButtonElement>('[data-expand-demo]');
-
-	if (frame && expand && document.fullscreenEnabled) {
-		expand.hidden = false;
-		expand.addEventListener('click', async () => {
-			try {
-				await frame.requestFullscreen();
-			} catch {
-				expand.hidden = true;
-			}
-		});
-	}
 
 	if (frame && fullDemo) {
 		const observer = new IntersectionObserver(

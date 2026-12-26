@@ -37,7 +37,7 @@ const thread: DemoThread = {
 		{
 			steps: [
 				prompt(
-					'Create a custom robot arm that has swappable end-effectors and can be used with the LeRobot framework'
+					'Create a custom robot arm that has swappable end-effectors and can be used with the LeRobot framework. I am fine with going over the budget. Complete the robot arm design and only then come back to me, you can skip the firmware.'
 				),
 				work(
 					tool(
@@ -54,18 +54,11 @@ const thread: DemoThread = {
 					tool('exec_cmd', 'python cad/build.py'),
 					tool('exec_cmd', "solidcraft-cli exec --in cad/arm.json inspect.interference '{}'")
 				),
-				say(`Here is the first concept: seven joints, a gripper with two fingers that move together, and one wrist interface for every tool.
+				say(`The concept has seven joints, a gripper with two fingers that move together, and one wrist interface for every tool.
 
 ${image('First concept of the arm, with simple blocks for each joint', concept)}
 
-These are placeholder shapes. Next I'd choose the motors and turn them into parts you can print.`)
-			]
-		},
-		{
-			steps: [
-				prompt(
-					'go ahead, if needed, I am fine with going over the budget. Complete the robot arm design and only then come back to me, you can skip the firmware.'
-				),
+These are placeholder shapes. Next I'm choosing the motors and turning them into parts you can print.`),
 				work(
 					tool('read_skill', '$selecting-hardware-parts'),
 					tool('spawn_subagent', 'Design the self-centering gripper around one servo'),
@@ -80,9 +73,32 @@ These are placeholder shapes. Next I'd choose the motors and turn them into part
 					tool('bind_artifact', 'wiring.wiring.json'),
 					tool('bind_artifact', 'BOM.md')
 				),
-				say(`The full design is done, with real servo geometry, fasteners and printable parts.
+				say(`The mechanism works, with real servo geometry and fasteners. The brackets are still exposed, so I'm designing proper housings.
 
-${image('Working prototype design with exposed brackets and servos', prototype)}
+${image('Working prototype design with exposed brackets and servos', prototype)}`),
+				work(
+					think(
+						'Reworking the housings',
+						'This model leaves the servo brackets, cable clearances and rough link shapes exposed. I will rebuild the printed parts with rounded housings, a lower base and one light and charcoal finish, then check them against the moving assembly.'
+					),
+					tool('apply_patch', 'cad/links.py\ncad/wrist.py\ncad/parallel.py'),
+					tool('exec_cmd', 'python cad/build.py && python cad/poses.py'),
+					tool('exec_cmd', 'blender -b -P studio_vla.py -- cad/preview.glb cad/arm.png 1600 22'),
+					tool('parse_file', 'cad/arm.png'),
+					think(
+						'Looking at the back',
+						'The clearance around the moving servo horns leaves far too much of that side exposed. It needs matching covers that turn with the joints.'
+					),
+					tool('apply_patch', 'cad/links.py\ncad/wrist.py\ncad/parallel.py'),
+					tool('exec_cmd', 'python cad/build.py && python cad/wrist.py && python cad/poses.py'),
+					tool('exec_cmd', 'blender -b -P studio_vla.py -- cad/preview.glb rear.png 840 5 rear'),
+					tool('parse_file', 'rear.png')
+				),
+				say(`The arm is done: seven axes, swappable tools and printable housings on every side.
+
+${image('Finished arm with warm white housings and orange joint accents', front)}
+
+${image('Rear of the arm with matching white covers and charcoal hub caps', rear)}
 
 | | |
 | --- | --- |
@@ -91,52 +107,6 @@ ${image('Working prototype design with exposed brackets and servos', prototype)}
 | Reach | 415 mm to the tool mount |
 | Gripper | Opens 0–60 mm, both fingers together |
 | Camera | On the wrist, and it stays put when you swap tools |
-
-artifact:wiring
-
-artifact:bom`)
-			]
-		},
-		{
-			steps: [
-				prompt(
-					"The arm doesn't look ready or visually appealing, fix that, finish the CAD design properly"
-				),
-				work(
-					think(
-						'Reworking the housings',
-						'The last model left the servo brackets, cable clearances and rough link shapes exposed. I will rebuild the printed parts with rounded housings, a lower base and one light and charcoal finish, then check them against the moving assembly.'
-					),
-					tool('apply_patch', 'cad/links.py\ncad/wrist.py\ncad/parallel.py'),
-					tool('exec_cmd', 'python cad/build.py && python cad/poses.py'),
-					tool('exec_cmd', 'blender -b -P studio_vla.py -- cad/preview.glb cad/arm.png 1600 22'),
-					tool('parse_file', 'cad/arm.png')
-				),
-				say(`I redesigned the housings, joints and gripper. The new shapes are part of the printable CAD.
-
-${image('Redesigned arm with warm white housings and orange joint accents', front)}
-
-- Rounded servo housings with recessed screws and vents
-- A round base that hides the mounting hardware
-- A slimmer gripper with rounded fingers`)
-			]
-		},
-		{
-			steps: [
-				prompt('Did you accidentally cover only one side of the arm or is it intentional?'),
-				work(
-					think(
-						'Looking at the back',
-						'I left clearance around the moving servo horns on purpose, but far too much of that side is exposed. It needs matching covers that turn with the joints.'
-					),
-					tool('apply_patch', 'cad/links.py\ncad/wrist.py\ncad/parallel.py'),
-					tool('exec_cmd', 'python cad/build.py && python cad/wrist.py && python cad/poses.py'),
-					tool('exec_cmd', 'blender -b -P studio_vla.py -- cad/preview.glb rear.png 840 5 rear'),
-					tool('parse_file', 'rear.png')
-				),
-				say(`The clearance was intentional, but I left too much of that side exposed. It now has housings on both sides.
-
-${image('Rear of the arm with matching white covers and charcoal hub caps', rear)}
 
 | Check | Result |
 | --- | --- |
@@ -147,6 +117,10 @@ ${image('Rear of the arm with matching white covers and charcoal hub caps', rear
 | Estimated cost | $923.72 |
 
 ![Finished seven-axis arm](${MODEL})
+
+artifact:wiring
+
+artifact:bom
 
 Nothing has been printed yet. The fit and the movement still need testing on hardware.`)
 			]

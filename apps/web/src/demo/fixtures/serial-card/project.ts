@@ -83,20 +83,6 @@ Before you post:
 					tool('exec_cmd', 'blender -b -P promo/kit.py'),
 					tool('parse_file', 'promo/build/pal.png'),
 					tool('apply_patch', 'promo/studio.py\npromo/laptop.py\npromo/finish.py\npromo/sound.py'),
-					tool('exec_cmd', 'bash promo/make.sh')
-				),
-				say(`The 30-second version is ready, with a purple board in a mint-green case.
-
-I filled the extra time with new scenes: a close-up of light running through the bare traces, a flip that shows the pinout on the back, a sensor plugging in, and a closing shot with the title. The soundtrack is rebuilt for the new length.`)
-			]
-		},
-		{
-			steps: [
-				prompt(`This is really good. You just need to do two things:
-
-1. Change the colour combinations again (for the enclosure and pcb), this colour combination isn't good, use a better one.
-2. When the expansion card comes towards the laptop, it comes from the above and hits/intersects with the laptop`),
-				work(
 					tool('parse_file', 'promo/build/dock.png'),
 					think(
 						'Finding the collision',
@@ -106,14 +92,13 @@ I filled the extra time with new scenes: a close-up of light running through the
 					tool('exec_cmd', 'blender -b -P promo/studio.py'),
 					tool('exec_cmd', 'bash promo/make.sh')
 				),
-				say(`Both fixes are in, and the 30-second video is re-rendered.
+				say(`The 30-second version is ready, with a navy board in a sky blue case. The light in the traces and cable is blue to match.
 
 ${image('Serial card promo', film)}
 
-1. **Colours:** the board is now navy and the case sky blue. The light in the traces and cable is blue to match.
-2. **Card hitting the laptop:** you were right. The card now comes in from the side at slot height, then slides straight in.
+I filled the extra time with new scenes: a close-up of light running through the bare traces, a flip that shows the pinout on the back, a sensor plugging in, and a closing shot with the title. The soundtrack is rebuilt for the new length.
 
-I checked the new path against the laptop model frame by frame. Nothing touches until the card is seated.`)
+The card now comes in from the side at slot height, because its old path cut into the laptop. I checked the new one frame by frame, and nothing touches until the card is seated.`)
 			]
 		}
 	]

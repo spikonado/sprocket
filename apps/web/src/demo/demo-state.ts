@@ -28,7 +28,6 @@ export type RunState =
 			status: 'running';
 			runId: string;
 			stop: AbortController;
-			skip: AbortController;
 			approval?: ReplayApproval;
 	  };
 
@@ -145,16 +144,17 @@ export class DemoState implements Store<number> {
 		return this.#threads.get(threadId)?.run ?? { status: 'idle' };
 	}
 
+	/** The finished work, once no turn that changes it is left to play. */
 	result(threadId: string) {
-		return this.#threads.get(threadId)?.result;
+		const thread = this.#threads.get(threadId);
+
+		if (!thread || thread.run.status === 'unopened' || thread.upcoming.length > 0) return;
+
+		return thread.result;
 	}
 
 	nextPrompt(threadId: string) {
 		return promptOf(this.#threads.get(threadId)?.upcoming[0]);
-	}
-
-	promptsLeft(threadId: string) {
-		return this.#threads.get(threadId)?.upcoming.length ?? 0;
 	}
 
 	sections(search: string, repositoryKeys: string[]): InboxSectionData[] {
@@ -302,12 +302,6 @@ export class DemoState implements Store<number> {
 		if (run.status === 'running') run.stop.abort();
 	}
 
-	skip(threadId: string) {
-		const run = this.run(threadId);
-
-		if (run.status === 'running') run.skip.abort();
-	}
-
 	#load(threadId: string, steps: Step[]) {
 		this.transcripts.load(threadId, recordRun(`run-${threadId}-${this.#runCount++}`, steps));
 	}
@@ -327,16 +321,14 @@ export class DemoState implements Store<number> {
 		const runId = `run-${threadId}-${this.#runCount++}`;
 		const fixture = recordRun(runId, steps);
 		const stop = new AbortController();
-		const skip = new AbortController();
-		const run = { status: 'running', runId, stop, skip } as const;
-		const playback = { stop: stop.signal, skip: skip.signal };
+		const run = { status: 'running', runId, stop } as const;
 
 		this.#set(threadId, {
 			run,
 			record: { ...thread.record, status: 'running' }
 		});
 
-		await playRun(this.transcripts, threadId, fixture, playback, (approval) => {
+		await playRun(this.transcripts, threadId, fixture, stop.signal, (approval) => {
 			this.#set(threadId, { run: { ...run, approval } });
 		});
 
