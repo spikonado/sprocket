@@ -5,31 +5,54 @@ fn seed_input(recovery: &StreamRecovery) {
 }
 
 #[test]
-fn chatgpt_retries_use_bounded_backoff_and_reset_after_success() {
-    let error = PromptError::Provider(ProviderError::from_http_response(
+fn rate_limit_retries_use_bounded_backoff_and_reset_after_success() {
+    let http_error = ProviderError::from_http_response(
         http::StatusCode::TOO_MANY_REQUESTS,
         r#"{"error":{"code":"rate_limit_exceeded"}}"#,
-    ));
-    let mut recovery = StreamRecovery::default();
-    for _ in 0..2 {
-        for delay in [1, 2, 4] {
+    );
+    let stream_error = ProviderError::from_provider_body(
+        r#"{"type":"error","code":"rate_limit_exceeded","message":"Provider rate limit exceeded.","param":null,"sequence_number":0}"#,
+    );
+    for (error, provider) in [
+        (http_error.clone(), CompletionProvider::Chatgpt),
+        (http_error, CompletionProvider::Spikonado),
+        (stream_error, CompletionProvider::Spikonado),
+    ] {
+        let error = PromptError::Provider(error);
+        let mut recovery = StreamRecovery::default();
+        for _ in 0..2 {
+            for delay in [1, 2, 4] {
+                seed_input(&recovery);
+                assert_eq!(
+                    recovery.resume(&error, provider).unwrap().2,
+                    Duration::from_secs(delay),
+                );
+            }
             seed_input(&recovery);
-            assert_eq!(
-                recovery
-                    .resume(&error, CompletionProvider::Chatgpt)
-                    .unwrap()
-                    .2,
-                Duration::from_secs(delay),
-            );
+            assert!(recovery.resume(&error, provider).is_none());
+            assert!(recovery.take_input().is_some());
+            recovery.reset();
         }
+    }
+}
+
+#[test]
+fn exhausted_sprocket_plans_fail_without_a_retry() {
+    for body in [
+        r#"{"error":{"type":"rate_limit_error","code":"insufficient_quota","message":"Model usage limit reached."}}"#,
+        r#"{"error":{"type":"rate_limit_error","code":null,"message":"Your Sprocket usage limit has been reached. It resets in 1h."}}"#,
+    ] {
+        let error = PromptError::Provider(ProviderError::from_http_response(
+            http::StatusCode::TOO_MANY_REQUESTS,
+            body,
+        ));
+        let mut recovery = StreamRecovery::default();
         seed_input(&recovery);
         assert!(
             recovery
-                .resume(&error, CompletionProvider::Chatgpt)
+                .resume(&error, CompletionProvider::Spikonado)
                 .is_none()
         );
-        assert!(recovery.take_input().is_some());
-        recovery.reset();
     }
 }
 

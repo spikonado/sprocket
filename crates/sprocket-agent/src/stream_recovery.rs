@@ -11,6 +11,7 @@ use rig::{ErrorReport, ProviderError};
 use crate::types::CompletionProvider;
 
 const GATEWAY_STREAM_TIMEOUT_CODE: &str = "gateway_stream_timeout";
+const GATEWAY_RATE_LIMIT_CODE: &str = "rate_limit_exceeded";
 
 type HistoryAndPrompt = (Vec<Message>, Message);
 
@@ -61,22 +62,32 @@ fn is_transient_server_failure(error: &PromptError) -> bool {
     crate::provider_error::is_transient_server_failure(response)
 }
 
+fn is_temporary_rate_limit(error: &PromptError, provider: CompletionProvider) -> bool {
+    match provider {
+        // The gateway also reports an exhausted Sprocket plan as a 429, under other codes.
+        CompletionProvider::Spikonado => {
+            provider_error_code(error).as_deref() == Some(GATEWAY_RATE_LIMIT_CODE)
+        }
+        CompletionProvider::Chatgpt => provider_response(error)
+            .and_then(crate::provider_error::classify_response)
+            .is_some_and(|classified| {
+                classified.kind == crate::provider_error::ProviderErrorKind::RateLimit
+                    && classified.should_retry != Some(false)
+                    && !classified
+                        .code
+                        .as_deref()
+                        .is_some_and(|code| crate::chatgpt::usage_limit_message(code).is_some())
+            }),
+        _ => false,
+    }
+}
+
 pub(crate) fn is_retryable_failure(error: &PromptError, provider: CompletionProvider) -> bool {
     is_stream_timeout(error)
         || is_truncation(error)
         || is_retryable_kind(error, ErrorKind::Http)
         || is_transient_server_failure(error)
-        || (provider == CompletionProvider::Chatgpt
-            && provider_response(error)
-                .and_then(crate::provider_error::classify_response)
-                .is_some_and(|classified| {
-                    classified.kind == crate::provider_error::ProviderErrorKind::RateLimit
-                        && classified.should_retry != Some(false)
-                        && !classified
-                            .code
-                            .as_deref()
-                            .is_some_and(|code| crate::chatgpt::usage_limit_message(code).is_some())
-                }))
+        || is_temporary_rate_limit(error, provider)
 }
 
 pub(crate) fn provider_error_code(error: &(dyn std::error::Error + 'static)) -> Option<String> {
@@ -141,7 +152,9 @@ impl StreamRecovery {
         error: &PromptError,
         provider: CompletionProvider,
     ) -> Option<(Vec<Message>, Message, Duration)> {
-        let max_retries = if provider == CompletionProvider::Chatgpt {
+        let max_retries = if provider == CompletionProvider::Chatgpt
+            || is_temporary_rate_limit(error, provider)
+        {
             3
         } else {
             1
