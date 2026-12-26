@@ -13,11 +13,15 @@ use crate::sexpr::{Expr, Tree};
 use crate::stroke::Stroke;
 use crate::text::{HAlign, TextStyle, VAlign, stroke_text};
 
+mod connectivity;
 mod items;
 mod label;
 mod pin;
 mod symbol;
 mod worksheet;
+
+use connectivity::Scope;
+pub use connectivity::{Connectivity, SchematicNets};
 
 /// Schematic files store lengths in mm; KiCad's schematic defaults are in mils.
 const MIL: f64 = 0.0254;
@@ -29,7 +33,7 @@ pub type Read<'r> = dyn FnMut(&str) -> Result<Vec<u8>> + 'r;
 
 /// Draws the hierarchy under `root`, a `.kicad_sch` path that `read` accepts. Sheet files
 /// resolve against their containing sheet's directory, as KiCad's loader does.
-pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
+pub fn scene(root: &str, read: &mut Read) -> Result<(Vec<u8>, Connectivity)> {
     let project = root
         .strip_suffix(".kicad_sch")
         .map(|stem| format!("{stem}.kicad_pro"))
@@ -59,6 +63,11 @@ pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
         });
     }
     let page_count = hierarchy.pages.len();
+    let mut connectivity = Connectivity::new(
+        (0..page_count as u32)
+            .map(|page| sheet_path(&hierarchy, page))
+            .collect(),
+    );
     for (file_index, file) in hierarchy.files.iter().enumerate() {
         let tree = match &file.text {
             Ok(text) => Some(Tree::file(text, "kicad_sch")?),
@@ -74,6 +83,7 @@ pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
                 .map(Tree::root);
             let mut painter = Painter::new(
                 &mut scene,
+                &mut connectivity,
                 &settings,
                 &hierarchy,
                 index as u32,
@@ -83,7 +93,8 @@ pub fn scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
             painter.draw();
         }
     }
-    Ok(scene.encode())
+    connectivity.finish(scene.item_count());
+    Ok((scene.encode(), connectivity))
 }
 
 fn utf8(bytes: Vec<u8>, path: &str) -> Result<String> {
@@ -330,8 +341,13 @@ impl Hierarchy {
 }
 
 /// Joins a sheet file name to its containing sheet's directory, accepting Windows separators.
-/// A `..` past the start stays, so the workspace reader rejects the escape.
+/// An absolute name, a `..` past the start and a `${NAME}`, which KiCad expands to any path,
+/// stay, so the workspace reader sees the escape.
 fn join(directory: &str, file: &str) -> String {
+    if file.starts_with(['/', '\\']) || file.as_bytes().get(1) == Some(&b':') || file.contains("${")
+    {
+        return file.replace('\\', "/");
+    }
     let mut parts: Vec<&str> = directory
         .split('/')
         .filter(|part| !part.is_empty())
@@ -677,6 +693,7 @@ impl Frame {
 
 struct Painter<'p, 't, 'a> {
     scene: &'p mut Scene<Schematic>,
+    connectivity: &'p mut Connectivity,
     settings: &'p Settings,
     hierarchy: &'p Hierarchy,
     page: u32,
@@ -690,6 +707,7 @@ struct Painter<'p, 't, 'a> {
 impl<'p, 't, 'a> Painter<'p, 't, 'a> {
     fn new(
         scene: &'p mut Scene<Schematic>,
+        connectivity: &'p mut Connectivity,
         settings: &'p Settings,
         hierarchy: &'p Hierarchy,
         page: u32,
@@ -721,6 +739,7 @@ impl<'p, 't, 'a> Painter<'p, 't, 'a> {
         let instance = hierarchy.instance_path(info);
         let mut painter = Painter {
             scene,
+            connectivity,
             settings,
             hierarchy,
             page,
@@ -815,6 +834,18 @@ impl<'p, 't, 'a> Painter<'p, 't, 'a> {
 
     fn add(&mut self, parent: Option<u32>, item: SchematicItem) -> u32 {
         self.scene.add(self.page, parent, item)
+    }
+
+    /// Records where `item` connects, with a pin's `(reference, number)` or a label's name.
+    fn connect(
+        &mut self,
+        item: impl Into<Option<u32>>,
+        at: Point,
+        pin: Option<(&str, &str)>,
+        name: Option<(Scope, &str)>,
+    ) {
+        self.connectivity
+            .node(self.page, item.into(), at, pin, name);
     }
 
     fn pen(&mut self, item: u32, kind: SchematicLayer, color: Option<Rgba>) -> Pen {

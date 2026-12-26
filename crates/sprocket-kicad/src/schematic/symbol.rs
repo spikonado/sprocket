@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use super::items::ShapeLayers;
 use super::pin::PinText;
 use super::worksheet::increment;
-use super::{Effects, Frame, MIL, Orientation, Painter, at};
+use super::{Effects, Frame, MIL, Orientation, Painter, Scope, at};
 use crate::geometry::{Bounds, Point, point};
+use crate::read::unescape;
 use crate::scene::{Pen, SchematicItem, SchematicLayer, Symbol};
 use crate::sexpr::Expr;
 use crate::text::{HAlign, VAlign, text_width};
@@ -67,6 +68,8 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let value = self.expand(&property("Value"), Some(&lookup)).into_owned();
         lookup.insert("VALUE".to_owned(), value.clone());
         let dnp = item.flag("dnp");
+        let page_path = &self.hierarchy.pages[self.page as usize].path;
+        let path = format!("{}/{uuid}", page_path.trim_end_matches('/'));
         let id = self.add(
             None,
             SchematicItem::Symbol(Symbol {
@@ -75,7 +78,7 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                 footprint: property("Footprint"),
                 lib_id,
                 unit: suffix,
-                uuid,
+                path,
                 dnp,
                 fields: properties.clone(),
             }),
@@ -114,6 +117,13 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
         let body = self.scene.bounds(id);
         let mut with_pins = body;
         if let Some(lib) = lib {
+            // A power symbol's input pin joins the net named by its value.
+            let power =
+                lib.child("power")
+                    .map(|power| match power.arg(0).and_then(|scope| scope.atom()) {
+                        Some("local") => Scope::Page(self.page),
+                        _ => Scope::Global,
+                    });
             let names = lib.child("pin_names");
             let text = PinText {
                 names_inside: names
@@ -125,9 +135,39 @@ impl<'t, 'a> Painter<'_, 't, 'a> {
                     .is_some_and(|numbers| numbers.flag("hide")),
             };
             for pin in pins {
-                if let Some((pin_id, tip)) = self.pin(pin, id, &frame, text) {
-                    self.scene.merge_bounds(id, pin_id);
-                    with_pins.include(tip, 0.0);
+                let number = pin
+                    .child("number")
+                    .and_then(|number| number.text_arg(0))
+                    .unwrap_or_default();
+                // A flag such as PWR_FLAG has an output pin, which names nothing.
+                let is_input = pin.arg(0).and_then(|kind| kind.atom()) == Some("power_in");
+                let pin_name = pin
+                    .child("name")
+                    .and_then(|name| name.text_arg(0))
+                    .map(|name| unescape(&name))
+                    .unwrap_or_default();
+                let name = match &power {
+                    _ if !is_input => None,
+                    Some(scope) => Some((scope.clone(), value.as_str())),
+                    // KiCad's legacy power pins: hidden ones join the global net they name.
+                    None => pin
+                        .flag("hide")
+                        .then_some((Scope::Global, pin_name.as_str()))
+                        .filter(|(_, name)| !matches!(*name, "" | "~")),
+                };
+                match self.pin(pin, id, &frame, text) {
+                    Some((pin_id, tip)) => {
+                        self.scene.merge_bounds(id, pin_id);
+                        with_pins.include(tip, 0.0);
+                        self.connect(pin_id, tip, Some((&reference, &number)), name);
+                    }
+                    // A power symbol stands in for its hidden pin. Another symbol's hidden pins
+                    // can be on different nets, so they connect without an item.
+                    None => {
+                        let item = power.is_some().then_some(id);
+                        let tip = frame.place(at(pin).0);
+                        self.connect(item, tip, Some((&reference, &number)), name);
+                    }
                 }
             }
         }

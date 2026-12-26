@@ -14,7 +14,7 @@ mod stroke;
 mod text;
 
 pub use models::ModelsBoard;
-pub use schematic::Read;
+pub use schematic::{Connectivity, Read, SchematicNets};
 
 /// Parses a `.kicad_pcb` file and encodes its drawable geometry as an `SPKS` scene.
 pub fn pcb_scene(bytes: &[u8]) -> Result<Vec<u8>> {
@@ -22,8 +22,9 @@ pub fn pcb_scene(bytes: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Draws the schematic hierarchy under the root sheet `root`, reading every sheet file
-/// through `read` by project-relative path, and encodes it as an `SPKS` scene.
-pub fn schematic_scene(root: &str, read: &mut Read) -> Result<Vec<u8>> {
+/// through `read` by project-relative path, and encodes it as an `SPKS` scene. The returned
+/// connectivity names the scene's nets once KiCad's netlist is ready.
+pub fn schematic_scene(root: &str, read: &mut Read) -> Result<(Vec<u8>, Connectivity)> {
     schematic::scene(root, read)
 }
 

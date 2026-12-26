@@ -1,4 +1,5 @@
 import { convexId } from '$lib/convex-id';
+import { schematicNets } from '$lib/kicad-viewer/scene';
 import type {
 	LocalApi,
 	ProjectAttachment,
@@ -631,6 +632,15 @@ export function createLocalClient(baseUrl: string): LocalApi {
 		kicadScene: (input, signal) => kicadScene('/api/workspace/file/kicad-scene', input, signal),
 		kicadSchematic: (input, signal) =>
 			kicadScene('/api/workspace/file/kicad-schematic', input, signal),
+		kicadSchematicNets: async (input, signal) => {
+			const { version, ...nets } = await request(
+				'/api/workspace/file/kicad-schematic-nets',
+				schematicNets.extend({ version: z.string() }),
+				{ method: 'POST', body: JSON.stringify(input), signal }
+			);
+
+			return { nets, version };
+		},
 		watchKicadSchematic: (input, handlers) =>
 			socket.subscribeOnce(
 				{ kind: 'kicadSchematic', params: input },

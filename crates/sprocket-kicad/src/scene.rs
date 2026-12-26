@@ -159,6 +159,10 @@ impl<K: Kind> Scene<K> {
         self.items[item as usize].bounds
     }
 
+    pub fn item_count(&self) -> usize {
+        self.items.len()
+    }
+
     fn touch(&mut self, pen: Pen, p: Point, margin: f64) {
         let layer = &mut self.layers[pen.layer];
         layer.bounds.include(p, margin);

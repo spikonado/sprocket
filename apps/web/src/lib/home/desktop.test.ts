@@ -48,6 +48,7 @@ function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
 		kicadModels: unusedDesktopCall,
 		kicadScene: unusedDesktopCall,
 		kicadSchematic: unusedDesktopCall,
+		kicadSchematicNets: unusedDesktopCall,
 		watchKicadSchematic: unusedDesktopCall,
 		writeWorkspaceFile: unusedDesktopCall,
 		createWorkspaceFile: unusedDesktopCall,

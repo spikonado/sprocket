@@ -1,6 +1,6 @@
 //! Net labels and sheet pins after `sch_label.cpp` and `sch_sheet_pin.cpp`.
 
-use super::{Effects, MIL, Painter, at};
+use super::{Effects, MIL, Painter, Scope, at};
 use crate::geometry::{Point, point};
 use crate::read::unescape;
 use crate::scene::{LabelKind, SchematicItem, SchematicLayer};
@@ -181,13 +181,19 @@ impl Painter<'_, '_, '_> {
     pub(super) fn local_label(&mut self, item: Expr) {
         let label = self.read_label(item, Spin::from_degrees);
         let id = self.label_item(&label, LabelKind::Local, None);
+        self.connect_label(id, &label, Scope::Page(self.page));
         self.label_text_above(id, SchematicLayer::Label, &label);
         self.label_fields(item, id);
+    }
+
+    fn connect_label(&mut self, id: u32, label: &Label, scope: Scope) {
+        self.connect(id, label.anchor, None, Some((scope, &label.text)));
     }
 
     pub(super) fn global_label(&mut self, item: Expr) {
         let label = self.read_label(item, Spin::from_degrees);
         let id = self.label_item(&label, LabelKind::Global, None);
+        self.connect_label(id, &label, Scope::Global);
         let size = label.effects.size.y;
         let margin = self.settings.label_size_ratio * size;
         let half = size / 2.0 + margin;
@@ -253,17 +259,23 @@ impl Painter<'_, '_, '_> {
     pub(super) fn hierarchical_label(&mut self, item: Expr) {
         let label = self.read_label(item, Spin::from_degrees);
         let id = self.label_item(&label, LabelKind::Hierarchical, None);
+        self.connect_label(id, &label, Scope::Page(self.page));
         let row = template_row(&label.shape);
         self.hier_shape(id, SchematicLayer::HierLabel, &label, row);
         self.label_fields(item, id);
     }
 
-    pub(super) fn sheet_pin(&mut self, pin: Expr, sheet: u32) {
+    /// A sheet pin joins the hierarchical labels of the page its sheet opens.
+    pub(super) fn sheet_pin(&mut self, pin: Expr, sheet: u32, target: Option<u32>) {
         let label = Label {
             shape: pin.text_arg(1).unwrap_or_default().into_owned(),
             ..self.read_label(pin, Spin::of_sheet_side)
         };
         let id = self.label_item(&label, LabelKind::Hierarchical, Some(sheet));
+        match target {
+            Some(target) => self.connect_label(id, &label, Scope::Page(target)),
+            None => self.connect(id, label.anchor, None, None),
+        }
         // Sheet pins point the other way from the labels they connect to.
         let row = match template_row(&label.shape) {
             0 => 1,
@@ -296,6 +308,7 @@ impl Painter<'_, '_, '_> {
     pub(super) fn directive_label(&mut self, item: Expr) {
         let label = self.read_label(item, Spin::from_degrees);
         let id = self.label_item(&label, LabelKind::Directive, None);
+        self.connect(id, label.anchor, None, None);
         let length = item.number_value("length").unwrap_or(100.0 * MIL);
         let symbol = 20.0 * MIL;
         let raw: Vec<Point> = match label.shape.as_str() {

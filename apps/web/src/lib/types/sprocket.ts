@@ -1,4 +1,5 @@
 import type { Id } from '@convex/_generated/dataModel';
+import type { SchematicNets } from '$lib/kicad-viewer/scene';
 import type { IntegrationPackage } from '../../../../../integrations/catalog';
 import type { Infer } from 'convex/values';
 import {
@@ -449,6 +450,14 @@ export type LocalApi = {
 		input: WorkspaceFileTarget,
 		signal?: AbortSignal
 	) => Promise<{ scene: ReadableStream<Uint8Array<ArrayBuffer>>; version: string }>;
+	/**
+	 * The schematic's nets from KiCad's netlist, which takes seconds on large schematics. `version`
+	 * is the scene version they name.
+	 */
+	kicadSchematicNets: (
+		input: WorkspaceFileTarget,
+		signal?: AbortSignal
+	) => Promise<{ nets: SchematicNets; version: string }>;
 	/** Sends the combined version of the schematic's sources whenever any of them changes. */
 	watchKicadSchematic: (
 		input: WorkspaceFileTarget,

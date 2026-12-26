@@ -114,6 +114,58 @@ export class PickIndex {
 		return hits;
 	}
 
+	/**
+	 * The segment end or circle center nearest a point within `radius` mm that `accept` takes.
+	 */
+	nearestAnchor(
+		x: number,
+		y: number,
+		radius: number,
+		accept: (layer: number, item: number, x: number, y: number) => boolean
+	): [number, number] | null {
+		const { f32, u32 } = this;
+		let best: [number, number] | null = null;
+		let bestDistance = radius;
+
+		const consider = (layer: number, item: number, px: number, py: number) => {
+			const distance = Math.hypot(px - x, py - y);
+
+			if (distance > bestDistance || !accept(layer, item, px, py)) return;
+			bestDistance = distance;
+			best = [px, py];
+		};
+
+		for (let row = this.row(y - radius); row <= this.row(y + radius); row++) {
+			for (let col = this.col(x - radius); col <= this.col(x + radius); col++) {
+				const cell = row * this.cols + col;
+
+				for (let entry = this.cellStarts[cell]; entry < this.cellStarts[cell + 1]; entry++) {
+					const range = this.rangeOf(this.entries[entry]);
+					const kind = range % 3;
+
+					if (kind === TRIANGLE) continue;
+
+					const layer = this.layers[Math.floor(range / 3)];
+					const source = this.scene.layers[layer];
+					const index = this.entries[entry] - this.starts[range];
+
+					if (kind === SEGMENT) {
+						const base = (source.segmentOffset + index * SEGMENT_BYTES) >> 2;
+
+						consider(layer, u32[base + 5], f32[base], f32[base + 1]);
+						consider(layer, u32[base + 5], f32[base + 2], f32[base + 3]);
+					} else {
+						const base = (source.circleOffset + index * CIRCLE_BYTES) >> 2;
+
+						consider(layer, u32[base + 4], f32[base], f32[base + 1]);
+					}
+				}
+			}
+		}
+
+		return best;
+	}
+
 	/** The `starts` slot whose range holds `id`. */
 	private rangeOf(id: number) {
 		let low = 0;

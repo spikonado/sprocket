@@ -3,12 +3,18 @@ import PcbViewer from '$lib/components/home/pcb-viewer';
 import SchematicViewer from '$lib/components/home/schematic-viewer';
 import ViewerStatusNotice from '$lib/components/home/viewer-status';
 import { kicadBoardPath } from '$lib/kicad';
+import type { Probe } from '$lib/kicad-viewer/protocol';
 import { usePageVisible } from '$lib/page-visibility';
 import type { DiskEvent, LocalApi, WatchHandlers, WorkspaceFileTarget } from '$lib/types/sprocket';
 
 export type KicadViewerApi = Pick<
 	LocalApi,
-	'kicadModels' | 'kicadScene' | 'kicadSchematic' | 'watchKicadSchematic' | 'watchWorkspaceFile'
+	| 'kicadModels'
+	| 'kicadScene'
+	| 'kicadSchematic'
+	| 'kicadSchematicNets'
+	| 'watchKicadSchematic'
+	| 'watchWorkspaceFile'
 >;
 
 type View = 'Schematic' | 'PCB' | '2D' | '3D';
@@ -23,7 +29,10 @@ type Watch = (
 
 const RECONNECT_MS = 1_000;
 
-/** Keep opened viewers mounted so switching views preserves their cameras. */
+/**
+ * Keep opened viewers mounted so switching views preserves their cameras. A project's schematic
+ * and board select each other's parts and nets.
+ */
 export default function KicadViewer({
 	api,
 	file,
@@ -59,10 +68,22 @@ export default function KicadViewer({
 	const view = views.includes(chosen) ? chosen : first;
 	const [boardOpened, setBoardOpened] = useState(isBoard);
 
+	const [probes, setProbes] = useState<{ schematic: Probe | null; pcb: Probe | null }>({
+		schematic: null,
+		pcb: null
+	});
+
 	function choose(next: View) {
 		setChosen(next);
 
 		if (next !== 'Schematic') setBoardOpened(true);
+	}
+
+	const project = !isBoard && boardVersion !== null;
+
+	function show(target: 'schematic' | 'pcb', probe: Probe) {
+		setProbes((current) => ({ ...current, [target]: probe }));
+		choose(target === 'pcb' ? 'PCB' : 'Schematic');
 	}
 
 	return (
@@ -76,6 +97,11 @@ export default function KicadViewer({
 					missing={schematic.kind === 'missing' ? schematic.message : null}
 					shown={active && view === 'Schematic'}
 					belowToggle={views.length > 1}
+					probe={probes.schematic}
+					onProbe={
+						project ? (probe) => setProbes((current) => ({ ...current, pcb: probe })) : undefined
+					}
+					onShowInPcb={project ? (probe) => show('pcb', probe) : undefined}
 				/>
 			)}
 			{api && boardPath && boardOpened && board.kind !== 'missing' && (
@@ -85,6 +111,13 @@ export default function KicadViewer({
 					path={boardPath}
 					snapshot={board.kind === 'found' ? board : null}
 					view={view === pcbView ? '2d' : view === '3D' ? '3d' : null}
+					probe={probes.pcb}
+					onProbe={
+						project
+							? (probe) => setProbes((current) => ({ ...current, schematic: probe }))
+							: undefined
+					}
+					onShowInSchematic={project ? (probe) => show('schematic', probe) : undefined}
 				/>
 			)}
 			{isBoard && board.kind === 'missing' && (

@@ -42,6 +42,16 @@ export function toBoard(camera: Camera, size: Size, x: number, y: number): [numb
 	];
 }
 
+/** The inverse of `toBoard`. */
+export function toScreen(camera: Camera, size: Size, x: number, y: number): [number, number] {
+	const sign = camera.flipped ? -1 : 1;
+
+	return [
+		sign * (x - camera.cx) * camera.zoom + size.width / 2,
+		(y - camera.cy) * camera.zoom + size.height / 2
+	];
+}
+
 export function panCamera(camera: Camera, dx: number, dy: number): Camera {
 	const sign = camera.flipped ? -1 : 1;
 
