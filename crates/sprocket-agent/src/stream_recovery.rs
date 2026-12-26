@@ -1,17 +1,19 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use rig::agent::{
     AgentHook, CompletionCallAction, CompletionCallEvent, HookContext, StepEventKind,
 };
 use rig::completion::{Message, PromptError};
-use rig::error::ErrorKind;
+use rig::error::{ErrorKind, RateLimits};
 use rig::{ErrorReport, ProviderError};
 
 use crate::types::CompletionProvider;
 
 const GATEWAY_STREAM_TIMEOUT_CODE: &str = "gateway_stream_timeout";
 const GATEWAY_RATE_LIMIT_CODE: &str = "rate_limit_exceeded";
+/// Long enough for a per-minute limit to reset.
+const LONGEST_RATE_LIMIT_WAIT: Duration = Duration::from_secs(60);
 
 type HistoryAndPrompt = (Vec<Message>, Message);
 
@@ -63,23 +65,31 @@ fn is_transient_server_failure(error: &PromptError) -> bool {
 }
 
 fn is_temporary_rate_limit(error: &PromptError, provider: CompletionProvider) -> bool {
-    match provider {
-        // The gateway also reports an exhausted Sprocket plan as a 429, under other codes.
-        CompletionProvider::Spikonado => {
-            provider_error_code(error).as_deref() == Some(GATEWAY_RATE_LIMIT_CODE)
-        }
-        CompletionProvider::Chatgpt => provider_response(error)
-            .and_then(crate::provider_error::classify_response)
-            .is_some_and(|classified| {
-                classified.kind == crate::provider_error::ProviderErrorKind::RateLimit
-                    && classified.should_retry != Some(false)
-                    && !classified
-                        .code
-                        .as_deref()
-                        .is_some_and(|code| crate::chatgpt::usage_limit_message(code).is_some())
-            }),
-        _ => false,
+    // The gateway also reports an exhausted Sprocket plan as a 429, under other codes.
+    if provider == CompletionProvider::Spikonado
+        && provider_error_code(error).as_deref() != Some(GATEWAY_RATE_LIMIT_CODE)
+    {
+        return false;
     }
+    provider_response(error).is_some_and(crate::provider_error::is_temporary_rate_limit)
+}
+
+fn rate_limit_wait(error: &PromptError) -> Option<Duration> {
+    let now = SystemTime::now();
+    let asked = match error {
+        PromptError::Provider(error) => error.report().retry_after(now),
+        PromptError::Report(report) => report.retry_after(now),
+        _ => None,
+    };
+    asked.or_else(|| {
+        let limits = RateLimits::from_headers(provider_response(error)?.headers.as_ref()?, now);
+        [limits.requests, limits.tokens]
+            .into_iter()
+            .flatten()
+            .filter(|allowance| allowance.remaining == 0)
+            .filter_map(|allowance| allowance.resets_in)
+            .max()
+    })
 }
 
 pub(crate) fn is_retryable_failure(error: &PromptError, provider: CompletionProvider) -> bool {
@@ -152,9 +162,8 @@ impl StreamRecovery {
         error: &PromptError,
         provider: CompletionProvider,
     ) -> Option<(Vec<Message>, Message, Duration)> {
-        let max_retries = if provider == CompletionProvider::Chatgpt
-            || is_temporary_rate_limit(error, provider)
-        {
+        let rate_limited = is_temporary_rate_limit(error, provider);
+        let max_retries = if provider == CompletionProvider::Chatgpt || rate_limited {
             3
         } else {
             1
@@ -162,8 +171,16 @@ impl StreamRecovery {
         if !is_retryable_failure(error, provider) || self.retries >= max_retries {
             return None;
         }
+        let wait = if rate_limited {
+            rate_limit_wait(error).unwrap_or_default()
+        } else {
+            Duration::ZERO
+        };
+        if wait > LONGEST_RATE_LIMIT_WAIT {
+            return None;
+        }
         let (history, prompt) = self.input.take()?;
-        let delay = Duration::from_secs(1 << self.retries);
+        let delay = wait.max(Duration::from_secs(1 << self.retries));
         self.retries += 1;
         Some((history, prompt, delay))
     }
