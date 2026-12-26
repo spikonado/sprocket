@@ -9,7 +9,7 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-export async function readUsage(ctx: QueryCtx, userId: string, plan: Plan, now: number) {
+async function readUsage(ctx: QueryCtx, userId: string, plan: Plan, now: number) {
 	const window = billingWindow(plan.subscription, now);
 
 	const row = await ctx.db
@@ -22,6 +22,33 @@ export async function readUsage(ctx: QueryCtx, userId: string, plan: Plan, now: 
 	const used = row?.used ?? 0;
 
 	return { window, row, used };
+}
+
+/** Debt is overflow no allowance or credit covered; every later charge pays it first. */
+export async function readQuota(ctx: QueryCtx, userId: string, now: number) {
+	const plan = await resolvePlan(ctx, userId, now);
+	const usage = await readUsage(ctx, userId, plan, now);
+	const grants = await spendableGrants(ctx, userId, now);
+
+	const debtRow = await ctx.db
+		.query('usageDebts')
+		.withIndex('by_userId', (q) => q.eq('userId', userId))
+		.unique();
+
+	const allowance = Math.max(0, plan.limits.modelUsage - usage.used);
+	const credits = remainingCredits(grants);
+	const debt = debtRow?.units ?? 0;
+
+	return {
+		plan,
+		...usage,
+		grants,
+		debtRow,
+		allowance,
+		credits,
+		debt,
+		available: allowance + credits - debt
+	};
 }
 
 function formatRetryAfter(milliseconds: number): string {
@@ -47,20 +74,17 @@ function formatRetryAfter(milliseconds: number): string {
 }
 
 export async function gatewayQuotaStatus(
-	ctx: MutationCtx,
+	ctx: QueryCtx,
 	userId: string
 ): Promise<
 	| { tier: SubscriptionTier; exhausted: false }
 	| { tier: SubscriptionTier; exhausted: true; message: string }
 > {
 	const now = Date.now();
-	const plan = await resolvePlan(ctx, userId, now);
+	const { plan, window, available } = await readQuota(ctx, userId, now);
 	const { tier } = plan;
-	const { used, window } = await readUsage(ctx, userId, plan, now);
 
-	if (used < plan.limits.modelUsage || (await spendableGrants(ctx, userId, now)).length > 0) {
-		return { tier, exhausted: false };
-	}
+	if (available > 0) return { tier, exhausted: false };
 
 	return {
 		tier,
@@ -73,32 +97,33 @@ export async function gatewayQuotaStatus(
 }
 
 export async function chargeUsage(ctx: MutationCtx, userId: string, units: number): Promise<void> {
-	if (units <= 0) return;
-	const now = Date.now();
-	const plan = await resolvePlan(ctx, userId, now);
-	const limit = plan.limits.modelUsage;
-	const { window, row, used } = await readUsage(ctx, userId, plan, now);
-	const grants = await spendableGrants(ctx, userId, now);
-	const credits = remainingCredits(grants);
-	const fromAllowance = Math.min(units, Math.max(0, limit - used));
-	const fromCredits = Math.min(units - fromAllowance, credits);
-	const windowUsed = used + units - fromCredits;
+	const quota = await readQuota(ctx, userId, Date.now());
+	const { row, debtRow } = quota;
+	const owed = units + quota.debt;
+	const fromAllowance = Math.min(owed, quota.allowance);
+	const fromCredits = Math.min(owed - fromAllowance, quota.credits);
+	const debt = owed - fromAllowance - fromCredits;
 
-	await drawCredits(ctx, grants, fromCredits);
+	await drawCredits(ctx, quota.grants, fromCredits);
 
-	if (windowUsed !== used) {
-		if (row) await ctx.db.patch('usage', row._id, { used: windowUsed });
-		else await ctx.db.insert('usage', { userId, windowStart: window.start, used: windowUsed });
+	if (fromAllowance > 0) {
+		const used = quota.used + fromAllowance;
+
+		if (row) await ctx.db.patch('usage', row._id, { used });
+		else await ctx.db.insert('usage', { userId, windowStart: quota.window.start, used });
 	}
 
-	const wasExhausted = used >= limit && credits === 0;
-	const isExhausted = windowUsed >= limit && fromCredits === credits;
+	if (debt !== quota.debt) {
+		if (!debtRow) await ctx.db.insert('usageDebts', { userId, units: debt });
+		else if (debt === 0) await ctx.db.delete('usageDebts', debtRow._id);
+		else await ctx.db.patch('usageDebts', debtRow._id, { units: debt });
+	}
 
-	if (!wasExhausted && isExhausted) {
+	if (quota.available > 0 && quota.available - units <= 0) {
 		await posthog.capture(ctx, {
 			distinctId: userId,
 			event: 'quota_exhausted',
-			properties: { tier: plan.tier }
+			properties: { tier: quota.plan.tier }
 		});
 	}
 }

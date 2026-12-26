@@ -165,7 +165,7 @@ describe('credit pack grants', () => {
 });
 
 describe('credit pack draw', () => {
-	it('draws the allowance, then grants soonest expiry first, and is exhausted only when both are gone', async () => {
+	it('draws the allowance, then grants soonest expiry first, and carries the overflow as debt into later purchases', async () => {
 		const t = await setup();
 		const now = Date.now();
 		const late = await insertGrant(t, 'pay_late', { units: 5 * DOLLAR, expiresAt: now + 60 * DAY });
@@ -202,6 +202,25 @@ describe('credit pack draw', () => {
 		});
 		expect(await t.run((ctx) => gatewayQuotaStatus(ctx, 'owner'))).toMatchObject({
 			exhausted: true
+		});
+
+		const small = await insertGrant(t, 'pay_small', { units: DOLLAR, expiresAt: now + 5 * DAY });
+		expect(await usage()).toMatchObject({ exhausted: true });
+		expect(await t.run((ctx) => gatewayQuotaStatus(ctx, 'owner'))).toMatchObject({
+			exhausted: true
+		});
+
+		const large = await insertGrant(t, 'pay_large', { units: 2 * DOLLAR });
+		expect(await t.run((ctx) => gatewayQuotaStatus(ctx, 'owner'))).toMatchObject({
+			exhausted: false
+		});
+		await t.run((ctx) => chargeUsage(ctx, 'owner', DOLLAR));
+
+		expect([await used(small), await used(large)]).toEqual([DOLLAR, DOLLAR]);
+		expect(await usage()).toMatchObject({
+			exhausted: false,
+			meters: [{ used: 15 * DOLLAR }],
+			credits: { remaining: DOLLAR }
 		});
 	});
 });

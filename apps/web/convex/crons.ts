@@ -28,10 +28,17 @@ crons.daily(
 	{}
 );
 
-crons.cron(
-	'delete hourly token usage older than seven days',
-	'50 3 * * *',
+crons.hourly(
+	'delete expired token usage and gateway debit records',
+	{ minuteUTC: 50 },
 	internal.usageRetention.sweep,
+	{}
+);
+
+crons.daily(
+	'pay usage debts from the current allowance and credits',
+	{ hourUTC: 0, minuteUTC: 10 },
+	internal.usage.settleDebts,
 	{}
 );
 
