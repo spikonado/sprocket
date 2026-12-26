@@ -92,7 +92,7 @@ Floorplan the whole board before placing any block in detail, because routing an
 4. Place the main ICs. Compare all four rotations of each, and pick the one whose pins face the parts they connect to.
 5. Give each remaining block an area next to the pins it serves, and render the result.
 
-Write the outline, the area of each block, and the reasons to the `STATE.md` described in [Routing](#routing), so a fresh context continues this floorplan instead of starting a new one.
+Keep the current outline, the area of each block, and the reasons in the `STATE.md` described in [Routing](#routing), so a fresh context continues this floorplan instead of starting a new one.
 
 Keep the outline and all placement with one agent. Subagents can research parts or draw the schematic in parallel, but blocks they place separately end up far apart with long tracks between them.
 
@@ -124,7 +124,7 @@ Keep the outline and all placement with one agent. Subagents can research parts 
 - Give each GND pad its own via.
 - Render each edge connector up close from outside the board edge and confirm its opening faces out. Library footprints are often turned 180° from the part's drawing.
 - Render the placement with `kicad-view` and fix every part that looks scattered or misaligned.
-- Before routing, move blocks together and shrink the outline until every empty area left has a purpose, like an antenna keepout or heat spreading.
+- Before routing, move blocks together and shrink the outline until every empty area left has a purpose, like an antenna keepout or heat spreading. Keep any size or position the user or an enclosure sets.
 
 ## Copper pours
 
