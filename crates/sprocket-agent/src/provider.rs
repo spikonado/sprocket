@@ -573,31 +573,40 @@ impl AgentProvider {
         Ok(true)
     }
 
+    async fn next_chatgpt_subscription(
+        &mut self,
+        label: &str,
+        error: &(dyn std::fmt::Display + Sync),
+    ) -> bool {
+        let Some(client) = &self.chatgpt_client else {
+            return false;
+        };
+        match client.fall_back().await {
+            Ok(Some(next)) => {
+                tracing::warn!(
+                    "ChatGPT failed for {label} ({error:#}); trying another connected subscription"
+                );
+                self.chatgpt_client = Some(next);
+                true
+            }
+            Ok(None) => false,
+            // The original failure is the one to report; this only means no other account.
+            Err(fallback_error) => {
+                tracing::warn!(
+                    "ChatGPT subscription fallback unavailable for {label}: {fallback_error:#}"
+                );
+                false
+            }
+        }
+    }
+
     /// Moves to another connected ChatGPT subscription, then to the next enabled provider.
     async fn next_provider(&mut self, label: &str, error: anyhow::Error) -> bool {
         let failed = self.completion_provider;
-        let next_chatgpt = if failed == CompletionProvider::Chatgpt
-            && let Some(client) = &self.chatgpt_client
+        if failed == CompletionProvider::Chatgpt
+            && self.next_chatgpt_subscription(label, &error).await
         {
-            match client.fall_back().await {
-                Ok(next) => next,
-                // The original failure is the one to report; this only means no other account.
-                Err(fallback_error) => {
-                    tracing::warn!(
-                        "ChatGPT subscription fallback unavailable for {label}: {fallback_error:#}"
-                    );
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        if let Some(next) = next_chatgpt {
-            tracing::warn!(
-                "ChatGPT failed for {label} ({error:#}); trying another connected subscription"
-            );
             self.failures.push((failed, error));
-            self.chatgpt_client = Some(next);
             return true;
         }
         let next = self.fallback_providers.pop_front();
@@ -1161,6 +1170,10 @@ async fn run_with_completion_model(
             drop($stream);
             let pending = provider_switch.take().expect("provider-switch handoff");
             let reason: &str = &$reason;
+            // The new model may still work on subscriptions that failed the old one.
+            if let Some(client) = target.chatgpt_client.as_mut() {
+                client.reset_attempts();
+            }
             tracing::warn!(
                 "provider switch context handoff failed ({}); continuing on the selected provider without it",
                 reason
@@ -1537,6 +1550,28 @@ async fn run_with_completion_model(
                                     } else {
                                         without_reasoning_traces(next_history)
                                     };
+                                    prompt = next_prompt;
+                                    stream_recovery.reset();
+                                    if let Err(error) = transcript.retry_attempt().await {
+                                        break 'agent_run transcript_error(error);
+                                    }
+                                    continue 'generations;
+                                }
+                                if let Some(pending) = &provider_switch
+                                    && source.provider == CompletionProvider::Chatgpt
+                                    && warrants_fallback(&error)
+                                    && target.next_chatgpt_subscription(&format!("the handoff in run {}", request.run_id), &error).await
+                                    && let Some((next_history, next_prompt)) = stream_recovery.take_input()
+                                {
+                                    match target.handoff_model(
+                                        &runtime, &request.run_id, &request.claim_id,
+                                        &request.base_instructions, &pending.switch,
+                                    ).await {
+                                        Ok(model) => agent.set_model(model),
+                                        Err(error) => continue_without_handoff!(stream, 'generations, 'agent_run, format!("{error:#}")),
+                                    }
+                                    drop(stream);
+                                    history = next_history;
                                     prompt = next_prompt;
                                     stream_recovery.reset();
                                     if let Err(error) = transcript.retry_attempt().await {

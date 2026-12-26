@@ -5,31 +5,124 @@ fn seed_input(recovery: &StreamRecovery) {
 }
 
 #[test]
-fn chatgpt_retries_use_bounded_backoff_and_reset_after_success() {
-    let error = PromptError::Provider(ProviderError::from_http_response(
+fn rate_limit_retries_use_bounded_backoff_and_reset_after_success() {
+    let http_error = ProviderError::from_http_response(
         http::StatusCode::TOO_MANY_REQUESTS,
         r#"{"error":{"code":"rate_limit_exceeded"}}"#,
-    ));
-    let mut recovery = StreamRecovery::default();
-    for _ in 0..2 {
-        for delay in [1, 2, 4] {
+    );
+    let stream_error = ProviderError::from_provider_body(
+        r#"{"type":"error","code":"rate_limit_exceeded","message":"Provider rate limit exceeded.","param":null,"sequence_number":0}"#,
+    );
+    for (error, provider) in [
+        (http_error.clone(), CompletionProvider::Chatgpt),
+        (http_error, CompletionProvider::Spikonado),
+        (stream_error, CompletionProvider::Spikonado),
+        (
+            ProviderError::from_provider_body(
+                r#"{"type":"error","error":{"type":"rate_limit_error","message":"Slow down"}}"#,
+            ),
+            CompletionProvider::Anthropic,
+        ),
+    ] {
+        let error = PromptError::Provider(error);
+        let mut recovery = StreamRecovery::default();
+        for _ in 0..2 {
+            for delay in [1, 2, 4] {
+                seed_input(&recovery);
+                assert_eq!(
+                    recovery.resume(&error, provider).unwrap().2,
+                    Duration::from_secs(delay),
+                );
+            }
+            seed_input(&recovery);
+            assert!(recovery.resume(&error, provider).is_none());
+            assert!(recovery.take_input().is_some());
+            recovery.reset();
+        }
+    }
+}
+
+#[test]
+fn exhausted_plans_fail_without_a_retry() {
+    for (provider, body) in [
+        (
+            CompletionProvider::Spikonado,
+            r#"{"error":{"type":"rate_limit_error","code":"insufficient_quota","message":"Model usage limit reached."}}"#,
+        ),
+        (
+            CompletionProvider::Spikonado,
+            r#"{"error":{"type":"rate_limit_error","code":null,"message":"Your Sprocket usage limit has been reached. It resets in 1h."}}"#,
+        ),
+        (
+            CompletionProvider::Openai,
+            r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"You exceeded your current quota."}}"#,
+        ),
+        (
+            CompletionProvider::Opencode,
+            r#"{"type":"error","error":{"type":"FreeUsageLimitError","message":"Rate limit exceeded. Please try again later."}}"#,
+        ),
+        (
+            CompletionProvider::Google,
+            r#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota.","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},{"retryDelay":"14s"}]}}"#,
+        ),
+    ] {
+        let error = PromptError::Provider(ProviderError::from_http_response(
+            http::StatusCode::TOO_MANY_REQUESTS,
+            body,
+        ));
+        let mut recovery = StreamRecovery::default();
+        seed_input(&recovery);
+        assert!(recovery.resume(&error, provider).is_none(), "{body}");
+    }
+}
+
+#[test]
+fn rate_limit_retries_wait_as_long_as_the_provider_asks_up_to_a_minute() {
+    const GEMINI: &str = r#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Quota exceeded.","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel"}]},{"retryDelay":"41s"}]}}"#;
+    const LIMITED: &str = r#"{"error":{"code":"rate_limit_exceeded","message":"Slow down"}}"#;
+    type Headers = &'static [(&'static str, &'static str)];
+    let cases: [(&str, Headers, Option<u64>); 5] = [
+        (GEMINI, &[], Some(41)),
+        (LIMITED, &[("retry-after", "30")], Some(30)),
+        (LIMITED, &[("retry-after", "0")], Some(1)),
+        (LIMITED, &[("retry-after", "3600")], None),
+        (
+            LIMITED,
+            &[
+                ("x-ratelimit-limit", "50"),
+                ("x-ratelimit-remaining", "0"),
+                ("x-ratelimit-reset", "3600"),
+            ],
+            None,
+        ),
+    ];
+    for (body, headers, delay) in cases {
+        let headers = headers
+            .iter()
+            .map(|(name, value)| {
+                (
+                    http::HeaderName::from_static(name),
+                    http::HeaderValue::from_static(value),
+                )
+            })
+            .collect();
+        let error = ProviderError::ProviderResponse(
+            rig::ProviderResponseError::new(http::StatusCode::TOO_MANY_REQUESTS, body)
+                .with_headers(Some(headers)),
+        );
+        for error in [
+            PromptError::Report(error.report()),
+            PromptError::Provider(error),
+        ] {
+            let mut recovery = StreamRecovery::default();
             seed_input(&recovery);
             assert_eq!(
                 recovery
-                    .resume(&error, CompletionProvider::Chatgpt)
-                    .unwrap()
-                    .2,
-                Duration::from_secs(delay),
+                    .resume(&error, CompletionProvider::Openrouter)
+                    .map(|(_, _, delay)| delay),
+                delay.map(Duration::from_secs),
             );
         }
-        seed_input(&recovery);
-        assert!(
-            recovery
-                .resume(&error, CompletionProvider::Chatgpt)
-                .is_none()
-        );
-        assert!(recovery.take_input().is_some());
-        recovery.reset();
     }
 }
 
@@ -171,7 +264,7 @@ fn retries_server_failures_and_empty_error_events() {
     fn status(status: http::StatusCode, body: &str) -> ProviderError {
         ProviderError::ProviderResponse(rig::ProviderResponseError::new(status, body))
     }
-    let cases: [(fn() -> ProviderError, bool); 9] = [
+    let cases: [(fn() -> ProviderError, bool); 7] = [
         (|| ProviderError::from_provider_body(OVERLOADED), true),
         (
             || status(http::StatusCode::SERVICE_UNAVAILABLE, "busy"),
@@ -181,18 +274,6 @@ fn retries_server_failures_and_empty_error_events() {
         (|| status(http::StatusCode::OK, EMPTY_ERROR), true),
         (|| ProviderError::from_provider_body(TRANSPORT_ERROR), true),
         (|| status(http::StatusCode::OK, TRANSPORT_ERROR), true),
-        (
-            || status(http::StatusCode::TOO_MANY_REQUESTS, OVERLOADED),
-            false,
-        ),
-        (
-            || {
-                ProviderError::from_provider_body(
-                    r#"{"error":{"type":"rate_limit_error","message":"Slow down"}}"#,
-                )
-            },
-            false,
-        ),
         (
             || ProviderError::from_provider_body(r#"{"type":"error","message":"Invalid request"}"#),
             false,
