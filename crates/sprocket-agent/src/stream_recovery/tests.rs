@@ -80,7 +80,8 @@ fn exhausted_plans_fail_without_a_retry() {
 fn rate_limit_retries_wait_as_long_as_the_provider_asks_up_to_a_minute() {
     const GEMINI: &str = r#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Quota exceeded.","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel"}]},{"retryDelay":"41s"}]}}"#;
     const LIMITED: &str = r#"{"error":{"code":"rate_limit_exceeded","message":"Slow down"}}"#;
-    let cases: [(&str, &[(&'static str, &'static str)], Option<u64>); 5] = [
+    type Headers = &'static [(&'static str, &'static str)];
+    let cases: [(&str, Headers, Option<u64>); 5] = [
         (GEMINI, &[], Some(41)),
         (LIMITED, &[("retry-after", "30")], Some(30)),
         (LIMITED, &[("retry-after", "0")], Some(1)),
