@@ -111,7 +111,6 @@ const powerReview: DemoThread = {
 };
 
 const design: DemoTurn = {
-	chapter: 'pcb',
 	steps: [
 		prompt(
 			"Design an RP2350 dev board with QSPI flash and PSRAM, USB-C, LiPo charging with power path, Wi-Fi and BLE, microSD, Qwiic and an RGB LED. Lay it out for PCBWay turnkey assembly with every part on top. Nobody's around to answer questions, so decide and write down why."
@@ -225,7 +224,6 @@ No board has been built. Everything above is ERC, DRC, the 3D model and datashee
 };
 
 const firmware: DemoTurn = {
-	chapter: 'firmware',
 	steps: [
 		prompt(
 			'Write bring-up firmware for rev A with pico-sdk. Blink the RGB LED, start the RM2 and print the battery voltage over USB.'
@@ -269,7 +267,6 @@ No board exists yet, so this has only been compiled.`)
 };
 
 const order: DemoTurn = {
-	chapter: 'order',
 	steps: [
 		prompt(
 			'Order 5 assembled boards from PCBWay with the fab package. Cheapest shipping to my saved address. Go ahead if the total is under $450.'
@@ -327,6 +324,7 @@ const devboard: DemoThread = {
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
 	minutesAgo: 8,
+	result: { file: BOARD },
 	turns: [design, firmware, order]
 };
 

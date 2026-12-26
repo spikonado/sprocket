@@ -1,4 +1,4 @@
-import type { Product } from '@/components/storm/scene';
+import type { Product } from '@/components/storm/protocol';
 import type { BillingInterval } from '@/lib/pricing/convex-types';
 import type { SprocketDesktopPlatform, SprocketOsFamily } from '@/lib/sprocket-releases';
 

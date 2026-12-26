@@ -26,7 +26,8 @@ const TOOL_LABELS = new Map([
 	['parse_file', 'Parsed File'],
 	['lookup_parts', 'Checked Parts'],
 	['set_cwd', 'Changed Directory'],
-	['link_prs', 'Linked PRs']
+	['link_prs', 'Linked PRs'],
+	['ask_question', 'Asked Question']
 ]);
 
 export const prompt = (text: string): Step => ({ kind: 'prompt', text });
@@ -34,7 +35,7 @@ export const prompt = (text: string): Step => ({ kind: 'prompt', text });
 export const say = (text: string): Step => ({ kind: 'text', text });
 
 /**
- * Markdown for a bundled image. The app sends relative image paths to the local server, so
+ * Markdown for a bundled image or video. The app sends relative paths to the local server, so
  * the demo links the bundled file by its absolute URL.
  */
 export const image = (alt: string, url: string) =>

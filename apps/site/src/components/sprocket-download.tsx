@@ -42,7 +42,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 
 		const style =
 			variant === 'primary'
-				? cn(marketingButtonPrimaryClass, 'gap-3', className)
+				? cn(marketingButtonPrimaryClass, 'min-w-70 gap-3', className)
 				: cn(marketingTextLinkClass, 'text-xs');
 
 		function onClick(event: MouseEvent<HTMLElement>) {

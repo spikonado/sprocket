@@ -59,9 +59,8 @@ export async function renderOgImagePng() {
 			</div>
 			<img
 				src={`data:image/png;base64,${storm.toString('base64')}`}
-				width={600}
-				height={530}
-				style={{ position: 'absolute', right: 24, top: 50 }}
+				height={560}
+				style={{ position: 'absolute', right: -20, top: 35 }}
 			/>
 		</div>,
 		{

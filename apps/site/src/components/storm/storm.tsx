@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import poster from '@/assets/storm/poster.webp';
-import type { Product, Storm } from '@/components/storm/scene';
+import type { PointerPhase, Product, StormEvent, StormView } from '@/components/storm/protocol';
 import { captureException, track } from '@/lib/analytics/client';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 
@@ -13,11 +13,25 @@ const products: { id: Product; label: string; credit: string; by: string; href: 
 		href: 'https://github.com/spikonado/variobot'
 	},
 	{
+		id: 'arm',
+		label: 'Arm',
+		credit: 'Seven-axis robot arm',
+		by: 'designed by Sprocket',
+		href: '#demo'
+	},
+	{
 		id: 'board',
-		label: 'Circuit board',
+		label: 'PCB',
 		credit: 'RP2350 dev board',
 		by: 'designed by Sprocket',
 		href: 'https://pcb-bench.vercel.app/runs/rp2350-devboard/sprocket--opus-5.5'
+	},
+	{
+		id: 'game',
+		label: 'Game',
+		credit: 'Othello',
+		by: 'built with Sprocket',
+		href: 'https://github.com/Amronos/othello'
 	},
 	{
 		id: 'app',
@@ -29,12 +43,105 @@ const products: { id: Product; label: string; credit: string; by: string; href: 
 ];
 
 const NEXT_PRODUCT_MS = 6000;
+const MAX_PIXEL_RATIO = 1.5;
+
+const POINTER_EVENTS = [
+	['pointerdown', 'down'],
+	['pointermove', 'move'],
+	['pointerup', 'up'],
+	['pointercancel', 'cancel'],
+	['pointerleave', 'leave']
+] as const satisfies [keyof HTMLElementEventMap, PointerPhase][];
+
+function viewOf(canvas: HTMLCanvasElement): StormView {
+	return {
+		width: canvas.clientWidth,
+		height: canvas.clientHeight,
+		pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
+		centerOffset:
+			parseFloat(getComputedStyle(canvas).getPropertyValue('--storm-offset')) * canvas.clientWidth
+	};
+}
+
+type StormClient = typeof import('@/components/storm/client');
+
+/** Hands the canvas to the worker and passes on what happens to it. */
+function connect(
+	{ stormWorker, tellStorm }: StormClient,
+	canvas: HTMLCanvasElement,
+	onEvent: (event: StormEvent) => void
+) {
+	const offscreen = canvas.transferControlToOffscreen();
+	const listening = new AbortController();
+	const { signal } = listening;
+
+	stormWorker.addEventListener('message', ({ data }) => onEvent(data), { signal });
+
+	stormWorker.addEventListener('error', ({ message }) => onEvent({ type: 'failed', message }), {
+		signal
+	});
+
+	tellStorm(
+		{
+			type: 'start',
+			canvas: offscreen,
+			view: viewOf(canvas),
+			product: products[0].id,
+			reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+		},
+		[offscreen]
+	);
+
+	const resizing = new ResizeObserver(() => {
+		if (canvas.clientWidth) tellStorm({ type: 'resize', view: viewOf(canvas) });
+	});
+
+	resizing.observe(canvas);
+
+	const seeing = new IntersectionObserver(([entry]) =>
+		tellStorm({ type: 'visible', visible: entry.isIntersecting })
+	);
+
+	seeing.observe(canvas);
+
+	for (const [name, phase] of POINTER_EVENTS) {
+		canvas.addEventListener(
+			name,
+			(event) => {
+				if (phase === 'down') {
+					if (event.button !== 0 || !event.isPrimary) return;
+					canvas.setPointerCapture(event.pointerId);
+				}
+
+				tellStorm({
+					type: 'pointer',
+					phase,
+					pointer: {
+						id: event.pointerId,
+						x: event.offsetX,
+						y: event.offsetY,
+						time: event.timeStamp,
+						mouse: event.pointerType === 'mouse'
+					}
+				});
+			},
+			{ signal }
+		);
+	}
+
+	return () => {
+		listening.abort();
+		resizing.disconnect();
+		seeing.disconnect();
+		stormWorker.terminate();
+	};
+}
 
 export default function StormHero() {
 	const canvas = useRef<HTMLCanvasElement>(null);
-	const storm = useRef<Storm>(undefined);
+	const client = useRef<StormClient>(undefined);
 	const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-	const [product, setProduct] = useState<Product>('robot');
+	const [product, setProduct] = useState<Product>(products[0].id);
 	const [playing, setPlaying] = useState(true);
 	const [held, setHeld] = useState(false);
 
@@ -46,43 +153,44 @@ export default function StormHero() {
 	const shown = products.find(({ id }) => id === product)!;
 
 	useEffect(() => {
+		let disconnect: (() => void) | undefined;
 		let cancelled = false;
-		const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-		void import('@/components/storm/scene')
-			.then(({ createStorm }) =>
-				createStorm(canvas.current!, {
-					reducedMotion,
-					onPick: pick,
-					onHold: setHeld,
-					onDrawable: (drawable) => setStatus(drawable ? 'ready' : 'loading')
-				})
-			)
-			.then((created) => {
-				if (cancelled) return created.dispose();
-				storm.current = created;
+		const fail = (cause: unknown) => {
+			setStatus('failed');
+			captureException(cause, 'storm_scene');
+		};
 
-				if (reducedMotion) setPlaying(false);
-				setStatus('ready');
-			})
-			.catch((cause: unknown) => {
+		const onEvent = (event: StormEvent) => {
+			if (event.type === 'drawable') setStatus(event.drawable ? 'ready' : 'loading');
+			else if (event.type === 'pick') pick(event.product);
+			else if (event.type === 'hold') setHeld(event.held);
+			else if (event.type === 'cursor') canvas.current!.style.cursor = event.cursor;
+			else fail(new Error(event.message));
+		};
+
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
+
+		void import('@/components/storm/client')
+			.then((loaded) => {
 				if (cancelled) return;
-				setStatus('failed');
-				captureException(cause, 'storm_scene');
-			});
+				disconnect = connect(loaded, canvas.current!, onEvent);
+				client.current = loaded;
+			})
+			.catch(fail);
 
 		return () => {
 			cancelled = true;
-			storm.current?.dispose();
+			disconnect?.();
 		};
 	}, []);
 
 	useEffect(() => {
-		if (status === 'ready') storm.current?.show(product);
+		if (status === 'ready') client.current?.tellStorm({ type: 'show', product });
 	}, [status, product]);
 
 	useEffect(() => {
-		if (status === 'ready') storm.current?.setPlaying(playing);
+		if (status === 'ready') client.current?.tellStorm({ type: 'play', playing });
 	}, [status, playing]);
 
 	useEffect(() => {
@@ -104,6 +212,7 @@ export default function StormHero() {
 				height={poster.height}
 				alt=""
 				fetchPriority="high"
+				decoding="sync"
 			/>
 			{status !== 'failed' && (
 				<>

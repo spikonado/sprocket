@@ -70,7 +70,6 @@ The early mesh omits the microphone and predates the populated boards, display a
 `;
 
 const caseTurn: DemoTurn = {
-	chapter: 'case',
 	steps: [
 		prompt(
 			"I want to make a new kind of consumer device. It should look like a traditional watch, but the band is a neural band like Meta's, built into the strap. It needs a camera on the front facing along the fingers, a microphone and a speaker, and a display that switches between an analog face and a smartwatch face. Focus on the hardware: model the case with real parts and check that everything fits. The crown has to turn freely around the camera barrel."
@@ -163,7 +162,7 @@ const fitboard: DemoThread = {
 	title: 'First fit check with a passive board',
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
-	minutesAgo: 4,
+	minutesAgo: 40,
 	turns: [
 		{
 			steps: [
@@ -231,7 +230,7 @@ const render: DemoThread = {
 	title: 'Studio render in Blender',
 	model: 'claude-opus-5-5',
 	effort: 'medium',
-	minutesAgo: 3,
+	minutesAgo: 30,
 	turns: [
 		{
 			steps: [
@@ -255,7 +254,6 @@ Run \`${STUDIO} -- preview\` for an eight-sample preview or omit \`-- preview\` 
 };
 
 const bandTurn: DemoTurn = {
-	chapter: 'band',
 	steps: [
 		prompt('Why is the band uneven? It looks like a strap folded over itself, not a band.'),
 		work(
@@ -291,7 +289,6 @@ All 17 contacts face inward in CAD. Seven elastic sections share the stretch. We
 };
 
 const electronicsTurn: DemoTurn = {
-	chapter: 'electronics',
 	steps: [
 		prompt(
 			'Replace the fit board with the real electronics. Can you fit the mainboard and the eight-channel band electronics inside the watch and show me how they connect?'
@@ -331,7 +328,6 @@ artifact:fit-report`)
 };
 
 const renderTurn: DemoTurn = {
-	chapter: 'render',
 	steps: [
 		prompt('Render a studio shot of it I can share.'),
 		work(
@@ -350,11 +346,10 @@ const watch: DemoThread = {
 	title: 'Meridian One watch with the Field face',
 	model: 'gpt-6.3-astra',
 	effort: 'high',
-	minutesAgo: 2,
+	minutesAgo: 25,
+	result: { file: MODEL },
 	turns: [caseTurn, bandTurn, electronicsTurn, renderTurn]
 };
-
-export const DEFAULT_THREAD_ID = watch.id;
 
 export const fieldWatch = demoProject({
 	name: 'field-watch',

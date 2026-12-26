@@ -1,78 +1,67 @@
 ---
-import poster from '@/assets/live-preview.webp';
-import LineIcon from '@/components/line-icon.astro';
+import othello from '@/assets/demo/othello.webp';
+import robotArm from '@/assets/demo/robot-arm.webp';
+import rp2350 from '@/assets/demo/rp2350.webp';
+import serialCard from '@/assets/demo/serial-card.webp';
+import watch from '@/assets/demo/watch.webp';
 
 const DEMO_PATH = '/demo/demo.html';
 
-const demoHref = (thread: string, chapter: string) =>
-	`${DEMO_PATH}?thread=${thread}&chapter=${chapter}`;
-
-const examples = [
-	{ thread: 'watch', chapter: 'case', icon: 'cube', label: 'Model a watch case' },
-	{ thread: 'watch', chapter: 'electronics', icon: 'layers', label: 'Route the watch board' },
-	{ thread: 'watch', chapter: 'render', icon: 'image', label: 'Render it' },
-	{ thread: 'rp2350', chapter: 'pcb', icon: 'chip', label: 'Design a PCB' },
-	{ thread: 'rp2350', chapter: 'firmware', icon: 'code', label: 'Write firmware' },
-	{ thread: 'rp2350', chapter: 'order', icon: 'card', label: 'Order boards' }
-] as const;
+const projects = [
+	{ thread: 'robot-arm', image: robotArm, name: 'Robot arm', detail: 'CAD, wiring and parts list' },
+	{ thread: 'rp2350', image: rp2350, name: 'Circuit board', detail: 'Layout and firmware' },
+	{ thread: 'othello', image: othello, name: 'Web game', detail: 'Code you can play' },
+	{ thread: 'serial-card', image: serialCard, name: 'Product film', detail: '3D animation and sound' },
+	{ thread: 'watch', image: watch, name: 'Smartwatch', detail: 'Case and electronics' }
+];
 ---
 
-<section id="demo" class="mx-auto w-[95%] max-w-[1680px] scroll-mt-4 rounded-t-[2rem] bg-surface px-4 pt-10 pb-16 md:px-8 md:pt-14 md:pb-20" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
+<section class="mx-auto w-[95%] max-w-[1680px] rounded-t-[2rem] bg-surface px-4 pt-8 pb-12 md:px-8 md:pt-10 md:pb-16" aria-labelledby="demo-heading" data-ph-capture-attribute-section="sprocket_demo">
 	<div class="text-center">
 		<h2 class="section-title" id="demo-heading">Try Sprocket in your browser</h2>
-		<p class="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">
-			Pick a step to replay how Sprocket did it, then look around the finished project.
+		<p class="mx-auto mt-3 max-w-2xl text-lg text-muted-foreground">
+			Pick a project to replay how Sprocket built it, then look around the result.
 		</p>
 	</div>
-	<div class="mt-7 mb-4 flex flex-wrap items-center justify-between gap-4">
-		<nav aria-label="Sample threads" class="flex flex-wrap gap-2">
-			{examples.map(({ thread, chapter, icon, label }) => (
-				<a
-					data-example
-					href={demoHref(thread, chapter)}
-					class="inline-flex items-center gap-2 rounded-full bg-foreground/6 px-3.5 py-2 text-sm font-medium transition-colors hover:bg-foreground/10 aria-[current]:bg-foreground aria-[current]:text-background"
-				>
-					<LineIcon name={icon} class="size-4" />{label}
-				</a>
-			))}
-		</nav>
-		<div class="hidden items-center gap-4 text-sm font-medium md:flex">
-			<button type="button" data-expand-demo hidden class="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-background">
-				<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4" /></svg>
-				Fullscreen
-			</button>
-			<a data-full-demo class="text-muted-foreground hover:text-foreground" href={DEMO_PATH}>Open full demo <span aria-hidden="true">↗</span></a>
-		</div>
-	</div>
-	<div class="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.7)]">
+	<nav
+		id="demo"
+		aria-label="Sample projects"
+		class="-mx-4 mt-6 scroll-mt-20 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0 xl:grid xl:grid-cols-5"
+	>
+		{projects.map(({ thread, image, name, detail }, index) => (
+			<a
+				data-project
+				href={`${DEMO_PATH}?thread=${thread}`}
+				aria-current={index === 0 ? 'true' : undefined}
+				class="flex shrink-0 snap-center items-center gap-3 rounded-2xl bg-foreground/5 p-2 pr-4 transition-colors hover:bg-foreground/10 aria-[current]:bg-foreground aria-[current]:text-background"
+			>
+				<img src={image.src} width={image.width} height={image.height} alt="" loading="lazy" decoding="async" class="h-14 w-[5.6rem] shrink-0 rounded-lg object-cover" />
+				<span class="leading-tight">
+					<span class="block text-[0.9375rem] font-medium">{name}</span>
+					<span class="mt-1 block text-[0.8125rem] opacity-70">{detail}</span>
+				</span>
+			</a>
+		))}
+	</nav>
+	<div class="mt-3 overflow-hidden rounded-2xl bg-[#0b1118] shadow-[0_30px_80px_-40px_oklch(0.2_0.02_260/0.7)] max-md:-mx-2">
 		<iframe
 			data-live-preview
 			title="Interactive preview of the Sprocket app"
 			allowfullscreen
-			class="hidden h-[clamp(640px,calc(100dvh-148px),1100px)] w-full md:block"></iframe>
-		<a href={DEMO_PATH} class="relative block md:hidden">
-			<img
-				src={poster.src}
-				width={poster.width}
-				height={poster.height}
-				alt="The completed Meridian One demo thread with the studio render of the watch"
-				class="h-auto w-full"
-				loading="lazy"
-				decoding="async"
-			/>
-			<span
-				class="absolute inset-x-0 bottom-4 mx-auto w-fit rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background"
-			>
-				Open the live preview
-			</span>
-		</a>
+			class="block h-[clamp(520px,calc(100svh-256px),1100px)] w-full"></iframe>
 	</div>
-	<p class="mt-5 text-sm text-muted-foreground">
-		We built this demo with Sprocket using the same React components as the desktop app.{' '}
-		<a href="https://github.com/spikonado/sprocket/pull/1501" class="underline decoration-foreground/25 underline-offset-4 hover:text-foreground">
-			Read the pull request <span aria-hidden="true">↗</span>
-		</a>
-	</p>
+	<div class="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted-foreground">
+		<p>
+			These are real threads, condensed to replay in seconds. We built this demo with Sprocket using the same React components as the desktop app.{' '}
+			<a href="https://github.com/spikonado/sprocket/pull/1501" class="underline decoration-foreground/25 underline-offset-4 hover:text-foreground">
+				Read the pull request <span aria-hidden="true">↗</span>
+			</a>
+		</p>
+		<div class="flex items-center gap-5 font-medium">
+			<button type="button" data-expand-demo hidden class="cursor-pointer hover:text-foreground">Fullscreen</button>
+			<a data-full-demo class="hover:text-foreground" href={DEMO_PATH}>Open full demo <span aria-hidden="true">↗</span></a>
+		</div>
+	</div>
 </section>
 
 <script>
@@ -91,7 +80,6 @@ const examples = [
 		});
 	}
 
-	// The frame is display: none on phones, so it never intersects there.
 	if (frame && fullDemo) {
 		const observer = new IntersectionObserver(
 			([entry]) => {
@@ -100,22 +88,22 @@ const examples = [
 				frame.src = fullDemo.href;
 				observer.disconnect();
 			},
-			{ rootMargin: '100px' }
+			{ rootMargin: '200px' }
 		);
 
 		observer.observe(frame);
 
-		const examples = document.querySelectorAll<HTMLAnchorElement>('[data-example]');
+		const projects = document.querySelectorAll<HTMLAnchorElement>('[data-project]');
 
-		for (const link of examples) {
+		for (const link of projects) {
 			link.addEventListener('click', (event) => {
-				if (!frame.clientWidth || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+				if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 				event.preventDefault();
 				observer.disconnect();
 				fullDemo.href = link.href;
 				frame.contentWindow?.location.replace(link.href);
 
-				for (const other of examples) other.removeAttribute('aria-current');
+				for (const other of projects) other.removeAttribute('aria-current');
 				link.setAttribute('aria-current', 'true');
 			});
 		}

@@ -1,6 +1,5 @@
 ---
 import githubLogo from '@/assets/github_logo.svg';
-import stormPartsUrl from '@/assets/storm/parts.glb?url';
 import CopyCommand from '@/components/copy-command';
 import Faq from '@/components/faq.astro';
 import Footer from '@/components/footer.astro';
@@ -22,9 +21,6 @@ import {
 	marketingSectionBodyClass,
 	marketingTextLinkClass
 } from '@/styles/marketing';
-
-// The hero's 3D model decoder is WebAssembly.
-Astro.csp?.insertScriptResource("'wasm-unsafe-eval'");
 
 const release = await fetchLatestSprocketRelease();
 
@@ -134,10 +130,9 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 ---
 
 <BaseLayout jsonLd={[softwareLd, faqSchema(faqs)]}>
-	<link rel="preload" as="fetch" href={stormPartsUrl} crossorigin fetchpriority="low" />
 	<script>
-		// Starts the hero's largest script before React asks for it.
-		import('@/components/storm/scene').catch(() => {});
+		// Starts loading the hero's storm before React asks for it.
+		import('@/components/storm/client').catch(() => {});
 	</script>
 	<main id="main">
 		<div class="sky hero-sky isolate overflow-x-clip">
@@ -283,30 +278,34 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 	.hero :global(.storm canvas),
 	.hero :global(.storm img) {
 		position: absolute;
-		inset: 0;
-		width: 100%;
+		top: 0;
 		height: calc(100% - 6rem);
-		object-fit: contain;
 	}
 
 	.hero :global(.storm canvas) {
+		--storm-offset: 0;
+		left: 0;
+		width: 100%;
 		cursor: grab;
 		opacity: 0;
 		touch-action: pan-y;
-		transition: opacity 500ms;
+	}
+
+	/* The poster is the storm's first frame, drawn by the same camera, so only its height matters. */
+	.hero :global(.storm img) {
+		left: 50%;
+		width: auto;
+		max-width: none;
+		translate: -50%;
+		pointer-events: none;
 	}
 
 	.hero :global(.storm[data-status='ready'] canvas) {
 		opacity: 1;
 	}
 
-	.hero :global(.storm img) {
-		pointer-events: none;
-		transition: opacity 500ms;
-	}
-
 	.hero :global(.storm[data-status='ready'] img) {
-		opacity: 0;
+		visibility: hidden;
 	}
 
 	.hero :global(.storm-controls) {
@@ -344,9 +343,12 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 			height: calc(100% - 2.5rem);
 		}
 
+		.hero :global(.storm canvas) {
+			--storm-offset: 0.215;
+		}
+
 		.hero :global(.storm img) {
-			left: 43%;
-			width: 57%;
+			left: 71.5%;
 		}
 
 		.hero :global(.storm-controls) {

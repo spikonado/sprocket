@@ -2,7 +2,9 @@ import {
 	Box3,
 	BoxGeometry,
 	BufferGeometry,
+	CanvasTexture,
 	Color,
+	CylinderGeometry,
 	DirectionalLight,
 	DoubleSide,
 	Euler,
@@ -32,18 +34,17 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import controllerTop from '@/assets/storm/controller-top.webp';
-import devboardTop from '@/assets/storm/devboard-top.webp';
-import partsUrl from '@/assets/storm/parts.glb?url';
-import sprocketApp from '@/assets/storm/sprocket-dark.webp';
-
-export type Product = 'robot' | 'board' | 'app';
-
-export interface Storm {
-	show: (product: Product) => void;
-	setPlaying: (playing: boolean) => void;
-	dispose: () => void;
-}
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+	PRODUCTS,
+	type Product,
+	type StormAssets,
+	type StormCommand,
+	type StormEvent,
+	type StormPointer,
+	type StormStart,
+	type StormView
+} from '@/components/storm/protocol';
 
 interface Part {
 	object: Object3D;
@@ -52,6 +53,8 @@ interface Part {
 	bounds: Sphere;
 	/** How far the pointer has pulled it out of its path. */
 	pull: Vector3;
+	/** How many of the arm's joints move it. */
+	joints: number;
 	storm: { height: number; angle: number; scale: number; tumble: Vector3 };
 	/** 0 in the storm, 1 in the finished product. */
 	landed: number;
@@ -60,7 +63,9 @@ interface Part {
 
 const POSES: Record<Product, { scale: number; y: number; tilt: Euler; yaw: number }> = {
 	robot: { scale: 0.82, y: 0.2, tilt: new Euler(), yaw: 0.55 },
+	arm: { scale: 0.8, y: 0.12, tilt: new Euler(), yaw: -0.3 },
 	board: { scale: 1.06, y: 1.08, tilt: new Euler(1.02, 0, -0.42, 'ZXY'), yaw: -0.2 },
+	game: { scale: 1, y: 1.05, tilt: new Euler(0.92, 0, 0), yaw: 0.3 },
 	app: { scale: 0.76, y: 1.05, tilt: new Euler(), yaw: -0.42 }
 };
 
@@ -78,11 +83,38 @@ const FULL_TURN = Math.PI * 2;
 const NO_PULL = new Vector3();
 const LET_GO_REACH = 1.1;
 const TOUCH_REACH = 0.35;
-const WIDE_SCREEN = 1024;
 const VIEW_HEIGHT = 6;
 const CAMERA_DISTANCE = 13;
 const RIBBONS = 13;
-const MAX_PIXEL_RATIO = 1.5;
+const SPIN_UP_SECONDS = 1.6;
+
+/** The arm's joints that sway while it stands finished, each turning every part past it. */
+const ARM_SWAY = [
+	{ joint: 1, axis: new Vector3(0, 1, 0), at: new Vector3(-1.2, 0.48, 0), reach: 0.42, pace: 0.62 },
+	{ joint: 2, axis: new Vector3(0, 0, 1), at: new Vector3(-1.2, 1.25, 0), reach: 0.09, pace: 0.9 },
+	{
+		joint: 4,
+		axis: new Vector3(0, 0, 1),
+		at: new Vector3(-1.52, 2.77, 0),
+		reach: 0.17,
+		pace: 1.13
+	},
+	{ joint: 6, axis: new Vector3(0, 0, 1), at: new Vector3(0.11, 2.3, 0), reach: 0.34, pace: 1.7 }
+];
+
+/** A position from a real game, so the discs stand where play would leave them. */
+const OTHELLO = [
+	'........',
+	'.wwwb...',
+	'.wwbbbb.',
+	'.w.bb.b.',
+	'..bbbbw.',
+	'..w.b...',
+	'....b...',
+	'........'
+];
+
+const OTHELLO_CELL = 0.36;
 
 /** Below the 30 fps that browsers cap pages at to save power, where drawing less wouldn't help. */
 const SLOW_FRAME_SECONDS = 1 / 27;
@@ -115,10 +147,68 @@ function texturedBox(size: [number, number, number], face: number, map: Texture,
 	return new Mesh(new BoxGeometry(...size), materials);
 }
 
+/** An Othello board in four quarters, with its discs. */
+function othelloParts(): { object: Mesh; home: Vector3 }[] {
+	const cell = 64;
+	const canvas = new OffscreenCanvas(cell * 4, cell * 4);
+	const context = canvas.getContext('2d')!;
+	context.fillStyle = '#154d31';
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.fillStyle = '#1f7a4d';
+
+	for (let i = 0; i < 16; i++)
+		context.fillRect((i % 4) * cell + 2, Math.floor(i / 4) * cell + 2, cell - 4, cell - 4);
+
+	const felt = new CanvasTexture(canvas);
+	felt.colorSpace = SRGBColorSpace;
+	felt.anisotropy = 8;
+	const quarter = OTHELLO_CELL * 4;
+
+	const quarters = [-1, 1].flatMap((x) =>
+		[-1, 1].map((z) => ({
+			object: texturedBox([quarter, 0.12, quarter], TOP, felt, '#3b2a1e'),
+			home: new Vector3((x * quarter) / 2, 0, (z * quarter) / 2)
+		}))
+	);
+
+	const disc = (top: string, bottom: string) => {
+		const halves = [top, bottom].map((color, i) => {
+			const half = new CylinderGeometry(0.145, 0.145, 0.03, 28);
+			half.translate(0, i ? -0.015 : 0.015, 0);
+			const { count } = half.getAttribute('position');
+			const { r, g, b } = new Color(color);
+			const colors = Array.from({ length: count }, () => [r, g, b]).flat();
+
+			return half.setAttribute('color', new Float32BufferAttribute(colors, 3));
+		});
+
+		return mergeGeometries(halves);
+	};
+
+	const enamel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+	const discs = { b: disc('#14171c', '#f6f3ec'), w: disc('#f6f3ec', '#14171c') };
+
+	return [
+		...quarters,
+		...OTHELLO.flatMap((row, z) =>
+			[...row].flatMap((color, x) =>
+				color === 'b' || color === 'w'
+					? {
+							object: new Mesh(discs[color], enamel),
+							home: new Vector3((x - 3.5) * OTHELLO_CELL, 0.09, (z - 3.5) * OTHELLO_CELL)
+						}
+					: []
+			)
+		)
+	];
+}
+
 /** The Sprocket screenshot, cut into the panels its interface is made of. */
-function appPanels(screenshot: Texture): { object: Mesh; home: Vector3 }[] {
-	const scale = 3.6 / sprocketApp.width;
-	const { width, height } = sprocketApp;
+function appPanels(
+	screenshot: Texture,
+	{ width, height }: StormAssets['app']
+): { object: Mesh; home: Vector3 }[] {
+	const scale = 3.6 / width;
 
 	const crop = (left: number, top: number, right: number, bottom: number, z: number) => {
 		const map = screenshot.clone();
@@ -181,53 +271,45 @@ function windRibbon(height: number, start: number, sweep: number, width: number)
 	return geometry;
 }
 
+async function loadTexture(url: string) {
+	const image = await new ImageBitmapLoader()
+		.setOptions({ imageOrientation: 'flipY' })
+		.loadAsync(url);
+
+	const texture = new Texture(image);
+	texture.needsUpdate = true;
+	texture.colorSpace = SRGBColorSpace;
+	texture.anisotropy = 8;
+
+	return texture;
+}
+
+export async function loadStorm({ parts, controllerTop, devboardTop, app }: StormAssets) {
+	const [model, controller, devboard, screenshot] = await Promise.all([
+		new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(parts),
+		loadTexture(controllerTop),
+		loadTexture(devboardTop),
+		loadTexture(app.src)
+	]);
+
+	return { model, controller, devboard, panels: appPanels(screenshot, app) };
+}
+
 export async function createStorm(
-	canvas: HTMLCanvasElement,
-	{
-		reducedMotion,
-		onPick,
-		onHold,
-		onDrawable
-	}: {
-		reducedMotion: boolean;
-		onPick: (product: Product) => void;
-		onHold: (held: boolean) => void;
-		onDrawable: (drawable: boolean) => void;
-	}
-): Promise<Storm> {
+	canvas: OffscreenCanvas,
+	loading: ReturnType<typeof loadStorm>,
+	{ view, product, reducedMotion }: StormStart,
+	emit: (event: StormEvent) => void
+) {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.toneMapping = NeutralToneMapping;
 	renderer.toneMappingExposure = 1.05;
 	renderer.shadowMap.enabled = true;
-	// Resizing waits for the GPU, so do it before there is work to wait for.
-	renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
-	renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
-
-	// Checking for shader errors blocks the page until each shader has compiled.
+	renderer.setPixelRatio(view.pixelRatio);
+	renderer.setSize(view.width, view.height, false);
 	renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
-	const loadTexture = async (url: string) => {
-		const image = await new ImageBitmapLoader()
-			.setOptions({ imageOrientation: 'flipY' })
-			.loadAsync(url);
-
-		const texture = new Texture(image);
-		texture.needsUpdate = true;
-		texture.colorSpace = SRGBColorSpace;
-		texture.anisotropy = 8;
-
-		return texture;
-	};
-
-	const [model, controllerMap, devboardMap, appMap] = await Promise.all([
-		new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(partsUrl),
-		loadTexture(controllerTop.src),
-		loadTexture(devboardTop.src),
-		loadTexture(sprocketApp.src)
-	]).catch((cause: unknown) => {
-		renderer.dispose();
-		throw cause;
-	});
+	const { model, controller, devboard, panels } = await loading;
 
 	const scene = new Scene();
 	scene.environmentIntensity = 0.62;
@@ -261,7 +343,7 @@ export async function createStorm(
 	const random = seededRandom(11);
 	const parts: Part[] = [];
 
-	const addPart = (object: Object3D, product: Product, home: Vector3) => {
+	const addPart = (object: Object3D, product: Product, home: Vector3, joints = 0) => {
 		const box = new Box3().setFromObject(object);
 		const extent = box.getSize(new Vector3());
 		const size = 0.4 + random() * 0.3;
@@ -269,6 +351,7 @@ export async function createStorm(
 			object,
 			product,
 			home,
+			joints,
 			bounds: box.getBoundingSphere(new Sphere()),
 			pull: new Vector3(),
 			landed: 0,
@@ -286,7 +369,11 @@ export async function createStorm(
 	};
 
 	for (const node of model.scene.children.slice()) {
-		const [product, layer] = node.name.split('_');
+		const [name, layer] = node.name.split('_');
+		const product = PRODUCTS.find((id) => id === name);
+
+		if (!product) throw new Error(`Unknown storm product in ${node.name}.`);
+
 		// Meshopt quantization leaves its dequantizing scale on the node, so wrap it.
 		const holder = new Group();
 		const home = node.position.clone();
@@ -294,22 +381,24 @@ export async function createStorm(
 		holder.add(node);
 
 		if (node.name === 'robot_1_urc') {
-			const substrate = texturedBox([1.1, 0.016, 0.9], TOP, controllerMap, '#b3201a');
+			const substrate = texturedBox([1.1, 0.016, 0.9], TOP, controller, '#b3201a');
 			substrate.position.set(-0.15, 0.488, 0).sub(home);
 			holder.add(substrate);
 		}
 
 		if (product === 'robot') home.y += Number(layer) * LAYER_GAP;
-		addPart(holder, product === 'robot' ? 'robot' : 'board', home);
+		addPart(holder, product, home, product === 'arm' ? Number(layer) : 0);
 	}
 
 	addPart(
-		texturedBox([0.728, 0.04, 2.041], TOP, devboardMap, '#2f6b4a'),
+		texturedBox([0.728, 0.04, 2.041], TOP, devboard, '#2f6b4a'),
 		'board',
 		new Vector3(0, 0.02, 0)
 	);
 
-	for (const { object, home } of appPanels(appMap)) addPart(object, 'app', home);
+	for (const { object, home } of othelloParts()) addPart(object, 'game', home);
+
+	for (const { object, home } of panels) addPart(object, 'app', home);
 
 	const wind = new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, toneMapped: false });
 
@@ -346,11 +435,14 @@ export async function createStorm(
 	let lastFrame = 0;
 	let frameSeconds = 0;
 	let stormTime = 0;
+	/** Rises from 0 to 1, so the storm starts from the poster's still frame. */
+	let spinUp = 0;
 	let gust = 0;
 	let turn = 0;
 	let turnSpeed = 0;
 	/** The turn the storm springs to, which shows the product from the front. */
 	let turnHome = 0;
+	let announced = false;
 	let drag: { id: number; startX: number; x: number; time: number; moved: boolean } | undefined;
 	let hovering = false;
 	/** The loose part that sticks to the pointer until its path leads too far away. */
@@ -365,14 +457,30 @@ export async function createStorm(
 	const stormRotation = new Quaternion();
 	const upright = new Vector3(0, 1, 0);
 	const landing = new Vector3();
+	const swayed = new Quaternion();
+	const swing = new Quaternion();
 	const spin = new Euler();
+
+	/** Turns an arm part's place around each joint before it, starting from the farthest. */
+	function sway(part: Part) {
+		swayed.identity();
+
+		for (const { joint, axis, at, reach, pace } of ARM_SWAY.toReversed()) {
+			if (part.joints < joint) continue;
+			swing.setFromAxisAngle(axis, Math.sin(stormTime * pace) * reach);
+			landing.sub(at).applyQuaternion(swing).add(at);
+			swayed.premultiply(swing);
+		}
+	}
 
 	function place(part: Part) {
 		const { object, storm, landed, product, home } = part;
 		const pose = POSES[product];
 		const yaw = pose.yaw + Math.sin(stormTime * 0.45) * 0.22 + turn;
 		poseRotation.setFromAxisAngle(upright, yaw).multiply(tiltRotation.setFromEuler(pose.tilt));
-		landing.copy(home).multiplyScalar(pose.scale).applyQuaternion(poseRotation);
+		landing.copy(home);
+		sway(part);
+		landing.multiplyScalar(pose.scale).applyQuaternion(poseRotation);
 		landing.y += pose.y;
 
 		const angle = storm.angle + stormTime * funnelSpeed(storm.height) - turn;
@@ -390,7 +498,9 @@ export async function createStorm(
 			storm.tumble.y * stormTime,
 			storm.angle * 2 + storm.tumble.z * stormTime
 		);
-		object.quaternion.copy(stormRotation.setFromEuler(spin)).slerp(poseRotation, across);
+		object.quaternion
+			.copy(stormRotation.setFromEuler(spin))
+			.slerp(poseRotation.multiply(swayed), across);
 		object.scale.setScalar(MathUtils.lerp(storm.scale, pose.scale, across));
 	}
 
@@ -414,10 +524,18 @@ export async function createStorm(
 		return found?.part;
 	}
 
+	let cursor = 'grab';
+
+	function point(next: string) {
+		if (next === cursor) return;
+		cursor = next;
+		emit({ type: 'cursor', cursor });
+	}
+
 	function touchParts() {
 		const touched = hovering && !drag ? partUnderPointer() : undefined;
 
-		if (!drag) canvas.style.cursor = touched ? 'pointer' : 'grab';
+		if (!drag) point(touched ? 'pointer' : 'grab');
 
 		if (playing && touched?.landed === 0) caught ??= touched;
 	}
@@ -457,7 +575,7 @@ export async function createStorm(
 	const landingOrder = (product: Product | undefined) =>
 		parts
 			.filter((part) => part.product === product)
-			.sort((a, b) => a.home.y - b.home.y || a.home.z - b.home.z);
+			.sort((a, b) => a.joints - b.joints || a.home.y - b.home.y || a.home.z - b.home.z);
 
 	function draw(now: number) {
 		frame = 0;
@@ -466,7 +584,8 @@ export async function createStorm(
 
 		if (playing) {
 			keepUp(elapsed);
-			stormTime += elapsed * (1 + gust * 3);
+			spinUp = Math.min(1, spinUp + elapsed / SPIN_UP_SECONDS);
+			stormTime += elapsed * (spinUp ** 2 + gust * 3);
 		}
 
 		gust *= Math.exp(-1.6 * elapsed);
@@ -508,6 +627,11 @@ export async function createStorm(
 		for (const { ribbon, speed } of ribbons) ribbon.rotation.y = turn - stormTime * speed;
 		renderer.render(scene, camera);
 
+		if (!announced) {
+			announced = true;
+			emit({ type: 'drawable', drawable: true });
+		}
+
 		if (playing || moving) schedule();
 	}
 
@@ -526,150 +650,135 @@ export async function createStorm(
 		frame = requestAnimationFrame(draw);
 	}
 
-	function resize() {
-		const { clientWidth: width, clientHeight: height } = canvas;
-
-		if (!width || !height) return;
+	function resize(next: StormView) {
+		view = next;
+		const { width, height, centerOffset } = view;
 		const size = renderer.getSize(new Vector2());
 
 		if (size.x !== width || size.y !== height) renderer.setSize(width, height, false);
 		camera.aspect = width / height;
-		const shift = window.innerWidth >= WIDE_SCREEN ? width * 0.215 : 0;
-		camera.setViewOffset(width, height, -shift, 0, width, height);
+		camera.setViewOffset(width, height, -centerOffset, 0, width, height);
 		schedule();
 	}
 
-	const resizing = new ResizeObserver(resize);
-	resizing.observe(canvas);
-
-	const seeing = new IntersectionObserver(([entry]) => {
-		visible = entry.isIntersecting;
-		schedule();
-	});
-
-	seeing.observe(canvas);
-
-	const aim = (event: PointerEvent) => {
-		const { left, top, width, height } = canvas.getBoundingClientRect();
-		pointer.set(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2);
+	const aim = ({ x, y }: StormPointer) => {
+		pointer.set((x / view.width) * 2 - 1, 1 - (y / view.height) * 2);
 		caster.setFromCamera(pointer, camera);
 	};
 
-	canvas.addEventListener('pointerdown', (event) => {
-		if (event.button !== 0 || !event.isPrimary) return;
-		aim(event);
-		const { pointerId: id, clientX: x, timeStamp: time } = event;
-		drag = { id, startX: x, x, time, moved: false };
-		onHold(true);
-		turnSpeed = 0;
-		canvas.setPointerCapture(id);
-	});
+	const hold = (held: boolean) => emit({ type: 'hold', held });
 
-	canvas.addEventListener('pointermove', (event) => {
-		aim(event);
-		hovering = event.pointerType === 'mouse';
+	const pointers = {
+		down(event: StormPointer) {
+			aim(event);
+			const { id, x, time } = event;
+			drag = { id, startX: x, x, time, moved: false };
+			hold(true);
+			turnSpeed = 0;
+		},
+		move(event: StormPointer) {
+			aim(event);
+			hovering = event.mouse;
 
-		if (!drag) {
-			touchParts();
+			if (!drag) return touchParts();
 
-			return;
-		}
+			if (event.id !== drag.id) return;
 
-		if (event.pointerId !== drag.id) return;
+			if (!drag.moved) {
+				if (Math.abs(event.x - drag.startX) < DRAG_THRESHOLD) return;
+				drag.moved = true;
+				drag.x = event.x;
+				point('grabbing');
+			}
 
-		if (!drag.moved) {
-			if (Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD) return;
-			drag.moved = true;
-			drag.x = event.clientX;
-			canvas.style.cursor = 'grabbing';
-		}
-
-		const turned = (event.clientX - drag.x) * DRAG_RADIANS_PER_PIXEL;
-		const seconds = Math.max(event.timeStamp - drag.time, 1) / 1000;
-		turn += turned;
-		turnSpeed = turnSpeed * 0.6 + (turned / seconds) * 0.4;
-		drag.x = event.clientX;
-		drag.time = event.timeStamp;
-		schedule();
-	});
-
-	canvas.addEventListener('pointerup', (event) => {
-		if (event.pointerId !== drag?.id) return;
-		const { moved, time } = drag;
-		drag = undefined;
-		onHold(false);
-		canvas.style.cursor = 'grab';
-
-		if (moved) {
-			const held = event.timeStamp - time > 80;
-			turnSpeed =
-				held || reducedMotion ? 0 : MathUtils.clamp(turnSpeed, -MAX_TURN_SPEED, MAX_TURN_SPEED);
-			turnHome = reducedMotion ? turn : nearestFront(turn + (turnSpeed * 2) / TURN_SPRING);
+			const turned = (event.x - drag.x) * DRAG_RADIANS_PER_PIXEL;
+			const seconds = Math.max(event.time - drag.time, 1) / 1000;
+			turn += turned;
+			turnSpeed = turnSpeed * 0.6 + (turned / seconds) * 0.4;
+			drag.x = event.x;
+			drag.time = event.time;
 			schedule();
+		},
+		up(event: StormPointer) {
+			if (event.id !== drag?.id) return;
+			const { moved, time } = drag;
+			drag = undefined;
+			hold(false);
+			point('grab');
 
-			return;
+			if (moved) {
+				const held = event.time - time > 80;
+				turnSpeed =
+					held || reducedMotion ? 0 : MathUtils.clamp(turnSpeed, -MAX_TURN_SPEED, MAX_TURN_SPEED);
+				turnHome = reducedMotion ? turn : nearestFront(turn + (turnSpeed * 2) / TURN_SPRING);
+				schedule();
+
+				return;
+			}
+
+			const part = caught ?? partUnderPointer();
+
+			if (!part) return;
+
+			if (part.product === current) burst();
+			else emit({ type: 'pick', product: part.product });
+		},
+		cancel() {
+			drag = undefined;
+			hold(false);
+			point('grab');
+		},
+		leave() {
+			hovering = false;
 		}
+	};
 
-		const part = caught ?? partUnderPointer();
-
-		if (!part) return;
-
-		if (part.product === current) burst();
-		else onPick(part.product);
-	});
-
-	canvas.addEventListener('pointercancel', () => {
-		drag = undefined;
-		onHold(false);
-		canvas.style.cursor = 'grab';
-	});
-
-	canvas.addEventListener('webglcontextlost', () => onDrawable(false));
+	canvas.addEventListener('webglcontextlost', () => emit({ type: 'drawable', drawable: false }));
 
 	canvas.addEventListener('webglcontextrestored', () => {
 		// Three.js restores everything except what was rendered to a texture.
 		lightRoom();
-		onDrawable(true);
+		announced = false;
+		schedule();
 	});
 
-	canvas.addEventListener('pointerleave', () => {
-		hovering = false;
-	});
+	function show(product: Product) {
+		if (product === current) return;
+		const now = performance.now();
+		const leaving = landingOrder(current);
+		const arriving = landingOrder(product);
 
-	return {
-		show(product) {
-			if (product === current) return;
-			const now = performance.now();
-			const leaving = landingOrder(current);
-			const arriving = landingOrder(product);
+		for (const [group, to, delay, stagger] of [
+			[leaving.reverse(), 0, 0, LIFT_STAGGER_MS],
+			[arriving, 1, current ? LAND_DELAY_MS : 0, LAND_STAGGER_MS]
+		] as const) {
+			group.forEach((part, index) => {
+				if (reducedMotion || !current) part.landed = to;
+				else part.move = { from: part.landed, to, start: now + delay + index * stagger };
+			});
+		}
 
-			for (const [group, to, delay, stagger] of [
-				[leaving.reverse(), 0, 0, LIFT_STAGGER_MS],
-				[arriving, 1, current ? LAND_DELAY_MS : 0, LAND_STAGGER_MS]
-			] as const) {
-				group.forEach((part, index) => {
-					if (reducedMotion || !current) part.landed = to;
-					else part.move = { from: part.landed, to, start: now + delay + index * stagger };
-				});
-			}
+		turnHome = nearestFront(turn);
 
-			turnHome = nearestFront(turn);
+		if (reducedMotion) turn = turnHome;
+		current = product;
+		schedule();
+	}
 
-			if (reducedMotion) turn = turnHome;
-			current = product;
-			schedule();
-		},
-		setPlaying(next) {
-			playing = next;
+	show(product);
+	resize(view);
+
+	return (command: StormCommand) => {
+		if (command.type === 'show') show(command.product);
+		else if (command.type === 'play') {
+			playing = command.playing;
 
 			if (!playing) caught = undefined;
 			schedule();
-		},
-		dispose() {
-			cancelAnimationFrame(frame);
-			resizing.disconnect();
-			seeing.disconnect();
-			renderer.dispose();
-		}
+		} else if (command.type === 'resize') resize(command.view);
+		else if (command.type === 'visible') {
+			visible = command.visible;
+			schedule();
+		} else pointers[command.phase](command.pointer);
 	};
 }

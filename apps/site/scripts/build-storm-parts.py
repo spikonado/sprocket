@@ -1,13 +1,14 @@
 """Builds src/assets/storm/parts.glb, the 3D parts of the home page hero.
 
 First run the "Renders and simulation meshes" steps of github.com/spikonado/variobot's cad/README.md
-up to `stack.py --hardware`. Then, with PCBBench's rp2350-devboard:
+up to `stack.py --hardware`. Then, with PCBBench's rp2350-devboard and the robot arm's cad/preview.glb:
   kicad-cli pcb export glb -f --subst-models --no-dnp -o <devboard.glb> <rp2350-devboard.kicad_pcb>
   blender -b --factory-startup --python-exit-code 1 -P scripts/build-storm-parts.py -- \
-    <variobot checkout> <devboard.glb> src/assets/storm/parts.glb
+    <variobot checkout> <devboard.glb> <arm preview.glb> src/assets/storm/parts.glb
 
-Nodes are named robot_<layer>_<part> or board_<part>, and each translation is the part's place in the
-finished product. The page adds the board substrates, which are textured boxes.
+Nodes are named robot_<layer>_<part>, arm_<joints before it>_<part> or board_<part>, and each
+translation is the part's place in the finished product. The page adds the board substrates, which are
+textured boxes.
 """
 
 import subprocess
@@ -19,7 +20,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 
-variobot, devboard, out = map(Path, sys.argv[sys.argv.index("--") + 1 :])
+variobot, devboard, arm, out = map(Path, sys.argv[sys.argv.index("--") + 1 :])
 sys.path.insert(0, str(variobot / "cad"))
 import views  # noqa: E402
 
@@ -38,6 +39,18 @@ ROBOT_PARTS = {
 DEVBOARD_ORIGIN = (-114, 89.25, 0)
 DEVBOARD_SCALE = 2.6
 DEVBOARD_LARGE_PARTS = 13
+ARM_FOOT = (140, 0, 280)
+ARM_LINKS = {
+    "Pedestal": 0,
+    "Base skirt": 0,
+    "Pan cradle": 1,
+    "Lift link": 2,
+    "Roll link": 3,
+    "Forearm": 4,
+    "J5 shoe": 4,
+    "J5-6 elbow": 5,
+    "J6-7 camera carrier": 6,
+}
 
 
 def meshes():
@@ -73,6 +86,23 @@ def finish(name, objects, scale=1.0):
 def is_substrate(obj):
     """The laminate, copper, mask and silkscreen span the board, and the page draws them as a texture."""
     return obj.dimensions.z < 2 and max(obj.dimensions) > 45
+
+
+def arm_part(name):
+    """The number of joints that move an arm part, and the group it flies with."""
+    if name.startswith(("ELP", "UVC")):
+        return 6, "camera"
+    for side in ("Left", "Right"):
+        if name in {f"{side} {part}" for part in ("jaw", "yoke", "bearing keeper", "Lower LM6UU", "Upper LM6UU")}:
+            return 7, side.lower()
+    if name in ARM_LINKS:
+        return ARM_LINKS[name], "shell"
+    if name[0] == "J" and name[1].isdigit():
+        joint = int(name[1])
+        if name[3:].startswith("STS3215"):
+            return joint - 1, "servo"
+        return (joint if name[3:].startswith(("drive horn", "M3x6", "hub")) else joint - 1), "shell"
+    return 7, "tool"
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -130,6 +160,23 @@ bpy.data.objects.remove(substrate)
 for i, obj in enumerate(board[:DEVBOARD_LARGE_PARTS]):
     finish(f"board_part{i}", [obj], DEVBOARD_SCALE)
 finish("board_passives", board[DEVBOARD_LARGE_PARTS:], DEVBOARD_SCALE)
+
+before = set(bpy.data.objects)
+other_materials = set(bpy.data.materials)
+bpy.ops.import_scene.gltf(filepath=str(arm))
+bpy.context.view_layer.update()
+for i, material in enumerate(set(bpy.data.materials) - other_materials):
+    material.name = f"arm {i}"
+links = {}
+for obj in [o for o in meshes() if o not in before]:
+    world = obj.matrix_world.copy()
+    link, group = arm_part(obj.name)
+    obj.parent = None
+    obj.matrix_world = Matrix.Translation(ARM_FOOT) @ Matrix.Scale(1000, 4) @ world
+    links.setdefault(f"arm_{link}_{group}", []).append(obj)
+bpy.context.view_layer.update()
+for name, objects in links.items():
+    finish(name, objects)
 
 for obj in [o for o in bpy.data.objects if o.type != "MESH"]:
     bpy.data.objects.remove(obj)
