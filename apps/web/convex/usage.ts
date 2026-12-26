@@ -1,9 +1,29 @@
-import { query } from '@convex/_generated/server';
+import { internal } from '@convex/_generated/api';
+import { internalMutation, query } from '@convex/_generated/server';
 import { v, type Infer } from 'convex/values';
 import { getUserId } from '@convex/lib/auth';
 import { vMyUsage } from '@convex/lib/docs';
-import { readQuota } from '@convex/lib/quota';
+import { chargeUsage, readQuota } from '@convex/lib/quota';
 import { usageMeters } from '@convex/lib/usageMeters';
+
+/** Blocked users never charge, so without this a debt above one window's allowance never shrinks. */
+export const settleDebts = internalMutation({
+	args: { cursor: v.optional(v.string()) },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const { page, isDone, continueCursor } = await ctx.db
+			.query('usageDebts')
+			.paginate({ cursor: args.cursor ?? null, numItems: 50 });
+
+		for (const debt of page) await chargeUsage(ctx, debt.userId, 0);
+
+		if (!isDone) {
+			await ctx.scheduler.runAfter(0, internal.usage.settleDebts, { cursor: continueCursor });
+		}
+
+		return null;
+	}
+});
 
 export const getMyUsage = query({
 	args: { now: v.number() },

@@ -35,4 +35,11 @@ crons.hourly(
 	{}
 );
 
+crons.daily(
+	'pay usage debts from the current allowance and credits',
+	{ hourUTC: 0, minuteUTC: 10 },
+	internal.usage.settleDebts,
+	{}
+);
+
 export default crons;

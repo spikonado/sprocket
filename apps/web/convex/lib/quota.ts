@@ -97,7 +97,6 @@ export async function gatewayQuotaStatus(
 }
 
 export async function chargeUsage(ctx: MutationCtx, userId: string, units: number): Promise<void> {
-	if (units <= 0) return;
 	const quota = await readQuota(ctx, userId, Date.now());
 	const { row, debtRow } = quota;
 	const owed = units + quota.debt;
