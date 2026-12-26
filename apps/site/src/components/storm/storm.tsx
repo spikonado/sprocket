@@ -54,7 +54,8 @@ export default function StormHero() {
 				createStorm(canvas.current!, {
 					reducedMotion,
 					onPick: pick,
-					onHold: setHeld
+					onHold: setHeld,
+					onDrawable: (drawable) => setStatus(drawable ? 'ready' : 'loading')
 				})
 			)
 			.then((created) => {

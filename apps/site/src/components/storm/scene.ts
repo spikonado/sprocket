@@ -186,11 +186,13 @@ export async function createStorm(
 	{
 		reducedMotion,
 		onPick,
-		onHold
+		onHold,
+		onDrawable
 	}: {
 		reducedMotion: boolean;
 		onPick: (product: Product) => void;
 		onHold: (held: boolean) => void;
+		onDrawable: (drawable: boolean) => void;
 	}
 ): Promise<Storm> {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -382,7 +384,7 @@ export async function createStorm(
 			MathUtils.lerp(funnelY(storm.height), landing.y, down),
 			MathUtils.lerp(Math.sin(angle) * radius, landing.z, across)
 		);
-		object.position.add(part.pull);
+		object.position.addScaledVector(part.pull, 1 - across);
 		spin.set(
 			storm.angle + storm.tumble.x * stormTime,
 			storm.tumble.y * stormTime,
@@ -622,10 +624,12 @@ export async function createStorm(
 		canvas.style.cursor = 'grab';
 	});
 
-	// Three.js can't restore the room light, and a paused storm has no next frame to redraw it.
+	canvas.addEventListener('webglcontextlost', () => onDrawable(false));
+
 	canvas.addEventListener('webglcontextrestored', () => {
+		// Three.js restores everything except what was rendered to a texture.
 		lightRoom();
-		schedule();
+		onDrawable(true);
 	});
 
 	canvas.addEventListener('pointerleave', () => {
