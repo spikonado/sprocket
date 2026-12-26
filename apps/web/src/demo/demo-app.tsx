@@ -18,7 +18,6 @@ import InboxSidebar, { type SidebarChildrenResolver } from '$lib/components/home
 import { CLOSED_INBOX_SECTIONS } from '$lib/project/inbox';
 import PromptComposer from '$lib/components/home/prompt-composer';
 import { PurchaseApprovalCard } from '$lib/components/home/purchase-approvals';
-import RunUsageFooter from '$lib/components/home/run-usage-footer';
 import SidePanel from '$lib/components/home/side-panel';
 import ThreadTranscript from '$lib/components/home/thread-transcript';
 import '$lib/components/home/create-thread.css';
@@ -28,7 +27,6 @@ import {
 	openMarkdownLink,
 	type MarkdownFileLinks
 } from '$lib/chat/markdown-file-links';
-import { convexId } from '$lib/convex-id';
 import { useArtifactPanel } from '$lib/home/artifact-panel';
 import { useTranscriptStore } from '$lib/home/transcript-store';
 import {
@@ -42,6 +40,7 @@ import { applyTheme, type SprocketTheme } from '$lib/theme';
 import { cn } from '$lib/utils';
 import { isWorking, type DemoState } from './demo-state';
 import { projects } from './fixtures/projects';
+import type { DemoResult } from './fixtures/types';
 import { workspaceApi } from './workspace-api';
 import './demo.css';
 
@@ -50,6 +49,7 @@ type Thread = Doc<'threadRecords'>;
 const workspaces = projects.map((demo) => ({ ...demo, filesApi: workspaceApi(demo.workspace) }));
 const projectList = projects.map((demo) => demo.project);
 const NARROW = '(max-width: 767px)';
+const EMBEDDED = window.parent !== window;
 
 function workspaceFor(repositoryKey: string) {
 	return workspaces.find((demo) => demo.project.repositoryKey === repositoryKey) ?? workspaces[0];
@@ -151,8 +151,8 @@ export default function DemoApp({
 	const [openSections, setOpenSections] = useState(CLOSED_INBOX_SECTIONS);
 	const [search, setSearch] = useState('');
 	const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
-	const [sidebarOpen, setSidebarOpen] = useState(!narrow);
-	const [prompt, setPrompt] = useState('');
+	const [sidebarOpen, setSidebarOpen] = useState(!narrow && !EMBEDDED);
+	const [draft, setDraft] = useState({ suggestion: '', prompt: '' });
 	const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
 	const [newThreadProject, setNewThreadProject] = useState(projectList[0].repositoryKey);
 
@@ -165,6 +165,15 @@ export default function DemoApp({
 
 	const run = currentThreadId ? state.run(currentThreadId) : null;
 	const working = run !== null && isWorking(run);
+	const nextPrompt = currentThreadId ? state.nextPrompt(currentThreadId) : undefined;
+	const suggestedPrompt = working ? '' : (nextPrompt ?? '');
+	const suggestion = `${currentThreadId}:${suggestedPrompt}`;
+
+	if (draft.suggestion !== suggestion) setDraft({ suggestion, prompt: suggestedPrompt });
+
+	const prompt = draft.prompt;
+	const setPrompt = (text: string) => setDraft((current) => ({ ...current, prompt: text }));
+
 	const catalog = state.catalog;
 	const modelCatalog = catalog.status === 'ready' ? catalog.catalog : undefined;
 
@@ -212,6 +221,25 @@ export default function DemoApp({
 		);
 	}, [artifactPanel, state, currentThreadId, project]);
 
+	const result = currentThreadId ? state.result(currentThreadId) : undefined;
+
+	const showResult = useEffectEvent((result: DemoResult) => {
+		if (artifactPanel.tabs.length > 1) return;
+
+		const { activePane, activeTab } = artifactPanel;
+
+		if ('file' in result) {
+			artifactPanel.openFile({ workspacePath: project.workspacePath, path: result.file });
+		} else artifactPanel.openArtifact(result.artifact);
+
+		if (narrow) artifactPanel.activateTab(activeTab.id);
+		else artifactPanel.splitWithTab(artifactPanel.activeTab.id, activePane.id, 'right');
+	});
+
+	useEffect(() => {
+		if (result) showResult(result);
+	}, [currentThreadId, result]);
+
 	const markdownFileLinks = useMemo<MarkdownFileLinks>(() => {
 		const workspace = workspaceFor(repositoryKey);
 		const roots = [workspace.project.workspacePath];
@@ -232,7 +260,6 @@ export default function DemoApp({
 
 	function selectThread(threadId: Id<'threadRecords'> | null) {
 		setCurrentThreadId(threadId);
-		setPrompt('');
 
 		if (narrow) setSidebarOpen(false);
 	}
@@ -255,6 +282,10 @@ export default function DemoApp({
 			)
 		);
 		setPrompt('');
+		requestAnimationFrame(() => {
+			const history = document.querySelector('[aria-label="Conversation history"]');
+			history?.scrollTo({ top: history.scrollHeight });
+		});
 	}
 
 	return (
@@ -368,12 +399,6 @@ export default function DemoApp({
 											artifacts={artifacts}
 											onOpenArtifact={(artifactId) => artifactPanel.openArtifact(artifactId)}
 											emptyStateMessage=""
-											renderRunFooter={(runId) => (
-												<RunUsageFooter
-													runId={convexId<'runs'>().parse(runId)}
-													modelCatalog={modelCatalog}
-												/>
-											)}
 										/>
 									)}
 
@@ -430,7 +455,6 @@ export default function DemoApp({
 												onSelectedReasoningEffortChange={(effort) =>
 													setSelection((current) => ({ ...current, effort }))
 												}
-												usageThreadId={currentThreadId}
 												canSend={!working}
 												submitting={null}
 												isRunning={working}

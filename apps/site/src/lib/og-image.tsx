@@ -7,36 +7,25 @@ import { SITE_URL, TAGLINE } from '@/lib/seo';
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
-const TILE = 243;
-const GAP = 16;
-
-const PHOTOS = [
-	{ name: 'watch-studio', width: TILE, height: TILE * 2 + GAP },
-	{ name: 'robot-assembled', width: TILE, height: TILE },
-	{ name: 'board-hero', width: TILE, height: TILE }
-];
+const INK = '#0b1d30';
 
 export async function renderOgImagePng() {
 	const assets = join(process.cwd(), 'src/assets');
 
-	const [font, lockup, ...photos] = await Promise.all([
+	const [font, lockup, storm] = await Promise.all([
 		readFile(
-			join(process.cwd(), 'node_modules/@fontsource/geist/files/geist-latin-600-normal.woff')
+			join(
+				process.cwd(),
+				'node_modules/@fontsource/geist-serif/files/geist-serif-latin-400-normal.woff'
+			)
 		),
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
-		...PHOTOS.map(({ name, width, height }) =>
-			sharp(join(assets, `${name}.webp`))
-				.resize(width * 2, height * 2, {
-					fit: name === 'watch-studio' ? 'cover' : 'contain',
-					background: '#e3e8dd'
-				})
-				.png()
-				.toBuffer()
-		)
+		sharp(join(assets, 'storm/poster.webp')).png().toBuffer()
 	]);
 
-	const ink = '#171b26';
-	const logo = Buffer.from(lockup.replace('currentColor', ink)).toString('base64');
+	const logo = Buffer.from(lockup.replace('currentColor', INK).replace('#8cc0e7', '#fff')).toString(
+		'base64'
+	);
 
 	const svg = await satori(
 		<div
@@ -45,13 +34,10 @@ export async function renderOgImagePng() {
 				width: '100%',
 				height: '100%',
 				boxSizing: 'border-box',
-				alignItems: 'center',
-				justifyContent: 'space-between',
 				padding: 64,
-				backgroundColor: '#f0f4eb',
-				color: ink,
-				fontFamily: 'Geist',
-				fontWeight: 600
+				backgroundImage: 'linear-gradient(#7db7e3, #cfe5f5)',
+				color: INK,
+				fontFamily: 'Geist Serif'
 			}}
 		>
 			<div
@@ -68,34 +54,19 @@ export async function renderOgImagePng() {
 					height={52}
 					style={{ alignSelf: 'flex-start' }}
 				/>
-				<div style={{ fontSize: 64, letterSpacing: '-0.045em', lineHeight: 1.05 }}>{TAGLINE}.</div>
-				<div style={{ fontSize: 26, color: '#2f5fc0' }}>{new URL(SITE_URL).host}</div>
+				<div style={{ fontSize: 80, letterSpacing: '-0.03em', lineHeight: 1 }}>{TAGLINE}.</div>
+				<div style={{ fontSize: 28 }}>{new URL(SITE_URL).host}</div>
 			</div>
-			<div
-				style={{
-					display: 'flex',
-					flexDirection: 'column',
-					flexWrap: 'wrap',
-					width: TILE * 2 + GAP,
-					height: TILE * 2 + GAP,
-					gap: GAP
-				}}
-			>
-				{photos.map((photo, index) => (
-					<img
-						key={PHOTOS[index].name}
-						src={`data:image/png;base64,${photo.toString('base64')}`}
-						width={PHOTOS[index].width}
-						height={PHOTOS[index].height}
-						style={{ borderRadius: 14, backgroundColor: '#e3e8dd' }}
-					/>
-				))}
-			</div>
+			<img
+				src={`data:image/png;base64,${storm.toString('base64')}`}
+				height={560}
+				style={{ position: 'absolute', right: -20, top: 35 }}
+			/>
 		</div>,
 		{
 			width: OG_IMAGE_WIDTH,
 			height: OG_IMAGE_HEIGHT,
-			fonts: [{ name: 'Geist', data: font, weight: 600 }]
+			fonts: [{ name: 'Geist Serif', data: font, weight: 400 }]
 		}
 	);
 

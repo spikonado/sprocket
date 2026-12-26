@@ -51,7 +51,7 @@ const socialIcons = {
 ---
 
 <footer
-	class="border-t pt-16 pb-8"
+	class="bg-foreground pt-16 pb-8 text-background [&_:focus-visible]:outline-background"
 	data-ph-capture-attribute-section="footer"
 >
 	<div
@@ -61,7 +61,7 @@ const socialIcons = {
 			<a href="/" aria-label="Sprocket">
 				<SprocketLockup class="h-9 w-auto" aria-hidden="true" />
 			</a>
-			<p class="max-w-60 text-muted-foreground">{TAGLINE}.</p>
+			<p class="max-w-60 text-background/70">{TAGLINE}.</p>
 		</div>
 
 		{
@@ -71,7 +71,7 @@ const socialIcons = {
 					<ul class="space-y-3">
 						{links.map(({ href, label }) => (
 							<li>
-								<a {href} class="text-muted-foreground hover:text-accent-strong">{label}</a>
+								<a {href} class="text-background/70 transition-colors hover:text-background">{label}</a>
 							</li>
 						))}
 					</ul>
@@ -81,7 +81,7 @@ const socialIcons = {
 	</div>
 
 	<div
-		class="wrap-site mt-12 flex flex-wrap items-center justify-between gap-6 border-t pt-8 text-sm text-muted-foreground"
+		class="wrap-site mt-12 flex flex-wrap items-center justify-between gap-6 pt-8 text-sm text-background/70"
 	>
 		<p>&copy; {new Date().getFullYear()} {ORGANIZATION_NAME}</p>
 		<div class="flex items-center gap-6">
@@ -93,7 +93,7 @@ const socialIcons = {
 						rel="noopener noreferrer"
 						class="transition-transform duration-150 hover:scale-105"
 					>
-						<img loading="lazy" src={socialIcons[label].src} alt={label} class="size-5" />
+						<img loading="lazy" src={socialIcons[label].src} alt={label} class:list={['size-5', (label === 'GitHub' || label === 'X') && 'invert']} />
 					</a>
 				))
 			}

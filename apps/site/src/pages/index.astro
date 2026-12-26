@@ -11,6 +11,7 @@ import LivePreview from '@/components/sprocket/live-preview.astro';
 import ProductHuntBadge from '@/components/sprocket/product-hunt-badge.astro';
 import ProjectGallery from '@/components/sprocket/project-gallery';
 import Suppliers from '@/components/sprocket/suppliers.astro';
+import StormHero from '@/components/storm/storm';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
 import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
@@ -125,96 +126,103 @@ const softwareLd = {
 	offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', url: `${SITE_URL}/pricing` }
 };
 
-const chipClass =
-	'inline-flex items-center justify-center gap-2 rounded-full bg-foreground/6 font-medium text-foreground transition-colors hover:bg-foreground/10';
-
-const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:text-foreground hover:decoration-foreground';
+const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:decoration-foreground';
 ---
 
 <BaseLayout jsonLd={[softwareLd, faqSchema(faqs)]}>
-	<main id="main" class="atmosphere pt-[72px]">
-		<section class="relative isolate" data-ph-capture-attribute-section="sprocket_hero">
-			<div class="hero-mesh pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
-			<div class="wrap-site grid items-center gap-y-8 pt-8 pb-10 sm:pt-14 min-[900px]:grid-cols-[.97fr_1.03fr] min-[900px]:py-16">
-				<div class="text-center min-[900px]:text-left">
-					<ProductHuntBadge />
-					<h1 class="mt-5 sm:mt-6">The best<br /> AI agent for<br /> building real<br /> products.</h1>
-					<p class="mt-4 max-w-[29rem] text-[17px] leading-[1.5] text-pretty text-muted-foreground max-[899px]:mx-auto sm:mt-6 sm:text-lg xl:text-xl">
+	<script>
+		// Starts loading the hero's storm before React asks for it.
+		import('@/components/storm/client').catch(() => {});
+	</script>
+	<main id="main">
+		<div class="sky hero-sky isolate overflow-x-clip">
+			<section class="hero" data-ph-capture-attribute-section="sprocket_hero">
+				<div class="hero-copy wrap-site">
+					<div><ProductHuntBadge /></div>
+					<h1 class="mt-5 max-w-[8.5em] font-display text-balance">The best AI agent for building real products.</h1>
+					<p class="mt-5 max-w-[30rem] text-[17px] leading-[1.5] text-pretty sm:text-lg xl:text-xl">
 						Design circuit boards and enclosures, write firmware, build apps, websites and games, and animate 3D models.
 					</p>
-					<div class="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8 min-[900px]:justify-start">
+					<div class="mt-6 flex flex-wrap items-center gap-3 sm:mt-7">
 						<SprocketDownload client:load {release} className="h-12 px-6 text-[15px] max-sm:hidden" />
-						<a class:list={[chipClass, 'h-12 px-6 text-[15px]']} href="#demo">
+						<a class="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface px-6 text-[15px] font-medium transition-colors hover:bg-accent-soft" href="#demo">
 							<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linejoin="round" d="M5 3 17 10 5 17Z" /></svg>
 							Try live demo
 						</a>
 					</div>
-					<p class="mt-4 text-sm text-muted-foreground">
+					<p class="mt-4 text-sm">
 						<a href={SPROCKET_GITHUB_URL} class={linkClass}>Source on GitHub</a>
 						<span class="mx-2" aria-hidden="true">/</span>
 						<a href="#download" class={linkClass}><span class="sm:hidden">Desktop app</span><span class="hidden sm:inline">Other platforms</span> and CLI</a>
 					</p>
 				</div>
-				<FieldWatch />
+				<StormHero client:load />
+			</section>
+			<LivePreview />
+		</div>
+
+		<Integrations />
+
+		<section id="features" class="bg-accent-soft py-16 md:py-28" aria-labelledby="features-heading" data-ph-capture-attribute-section="sprocket_capabilities">
+			<div class="wrap-site">
+				<div class="grid items-center gap-10 min-[900px]:grid-cols-2">
+					<h2 id="features-heading" class="section-title">What will you build?</h2>
+					<FieldWatch />
+				</div>
+				<dl class="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 md:mt-16 lg:grid-cols-3">
+					{capabilities.map(({ icon, name, body }) => (
+						<div class="flex gap-4">
+							<LineIcon name={icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground/80" />
+							<div>
+								<dt class="text-[1.0625rem] font-medium">{name}</dt>
+								<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
+							</div>
+						</div>
+					))}
+				</dl>
 			</div>
 		</section>
 
-		<Integrations />
-		<LivePreview />
-
-		<section id="features" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="features-heading" data-ph-capture-attribute-section="sprocket_capabilities">
-			<h2 id="features-heading" class="section-title">What will you build?</h2>
-			<dl class="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
-				{capabilities.map(({ icon, name, body }) => (
-					<div class="flex gap-4">
-						<LineIcon name={icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground/80" />
-						<div>
-							<dt class="text-[1.0625rem] font-medium">{name}</dt>
-							<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
-						</div>
-					</div>
-				))}
-			</dl>
-		</section>
-
-		<section id="projects" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="projects-heading" data-ph-capture-attribute-section="sprocket_projects">
+		<section id="projects" class="wrap-site py-16 md:py-28" aria-labelledby="projects-heading" data-ph-capture-attribute-section="sprocket_projects">
 			<ProjectGallery client:visible />
 		</section>
 
 		<Suppliers />
 
-		<section id="open-source" class="wrap-site border-t border-border/70 py-16 md:py-24" aria-labelledby="open-source-heading" data-ph-capture-attribute-section="sprocket_open_source">
-			<div class="flex flex-wrap items-end justify-between gap-6">
-				<div>
-					<h2 id="open-source-heading" class="section-title">Free and open source</h2>
-					<p class:list={[marketingSectionBodyClass, 'mt-4']}>Read how Sprocket works, change it and build it yourself.</p>
-				</div>
-				<a href={SPROCKET_GITHUB_URL} class:list={[marketingButtonPrimaryClass, 'gap-2 px-6 py-3 text-[15px]']}>
-					<img src={githubLogo.src} alt="" class="size-5 invert" />
-					spikonado/sprocket
-				</a>
-			</div>
-			<dl class="mt-12 grid gap-x-10 gap-y-9 md:grid-cols-3">
-				{openSource.map(({ name, body }) => (
+		<section id="open-source" class="bg-accent-soft py-16 md:py-28" aria-labelledby="open-source-heading" data-ph-capture-attribute-section="sprocket_open_source">
+			<div class="wrap-site">
+				<div class="flex flex-wrap items-end justify-between gap-6">
 					<div>
-						<dt class="text-[1.0625rem] font-medium">{name}</dt>
-						<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
+						<h2 id="open-source-heading" class="section-title">Free and open source</h2>
+						<p class:list={[marketingSectionBodyClass, 'mt-4']}>Read how Sprocket works, change it and build it yourself.</p>
 					</div>
-				))}
-			</dl>
+					<a href={SPROCKET_GITHUB_URL} class:list={[marketingButtonPrimaryClass, 'gap-2 px-6 py-3 text-[15px]']}>
+						<img src={githubLogo.src} alt="" class="size-5 invert" />
+						spikonado/sprocket
+					</a>
+				</div>
+				<dl class="mt-12 grid gap-x-10 gap-y-9 md:grid-cols-3">
+					{openSource.map(({ name, body }) => (
+						<div>
+							<dt class="text-[1.0625rem] font-medium">{name}</dt>
+							<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
+						</div>
+					))}
+				</dl>
+			</div>
 		</section>
 
 		<div class="wrap-site" data-ph-capture-attribute-section="sprocket_faq"><Faq entries={faqs} /></div>
 
-		<section id="download" class="border-t border-border/70 px-5 py-16 text-center md:py-24" aria-labelledby="download-heading" data-ph-capture-attribute-section="sprocket_install">
+		<section id="download" class="bg-accent px-5 py-20 text-center md:py-32" aria-labelledby="download-heading" data-ph-capture-attribute-section="sprocket_install">
 			<h2 id="download-heading" class="section-title">Start building with Sprocket</h2>
-			<p class:list={[marketingSectionBodyClass, 'mx-auto mt-5']}>
+			<p class="mx-auto mt-5 max-w-2xl text-lg leading-relaxed md:text-xl">
 				Use the desktop app, browser or terminal. Bring your own AI API keys and subscriptions, or use a <a class={marketingTextLinkClass} href="/pricing">Sprocket plan</a>.
 			</p>
 			<div class="mx-auto mt-8 flex max-w-xl flex-col items-center gap-3">
 				<SprocketDownload client:idle {release} showInstallOptions className="h-12 w-full sm:w-auto" />
 			</div>
-			<p class="mt-6 text-sm text-muted-foreground">
+			<p class="mt-6 text-sm">
 				<a href="/docs/install" class={linkClass}>Installation guide</a>
 				<span class="mx-2" aria-hidden="true">/</span>
 				<a href={release.htmlUrl} class={linkClass}>Release notes</a>
@@ -236,16 +244,117 @@ const linkClass = 'underline decoration-foreground/25 underline-offset-4 hover:t
 </BaseLayout>
 
 <style>
-	h1 {
-		font-size: clamp(2.5rem, 5.45vw, 4.65rem);
-		font-weight: 570;
-		line-height: 1.035;
-		letter-spacing: -0.063em;
+	/* The storm is white, so the sky stays blue until the demo below it. */
+	.hero-sky {
+		background: linear-gradient(var(--sky), var(--accent) 20rem, #a9d0ee 60rem, var(--background) 100%);
 	}
 
-	@media (max-width: 899px) {
-		h1 {
-			font-size: clamp(2.2rem, 11.5vw, 4.4rem);
+	.hero {
+		position: relative;
+	}
+
+	.hero-copy {
+		position: relative;
+		z-index: 1;
+		padding-top: 6.5rem;
+		pointer-events: none;
+	}
+
+	.hero-copy > * {
+		pointer-events: auto;
+	}
+
+	h1 {
+		font-size: clamp(2.9rem, 5.3vw, 5.25rem);
+		line-height: 0.96;
+		letter-spacing: -0.03em;
+	}
+
+	.hero :global(.storm) {
+		position: relative;
+		height: 37rem;
+	}
+
+	.hero :global(.storm canvas),
+	.hero :global(.storm img) {
+		position: absolute;
+		top: 0;
+		height: calc(100% - 6rem);
+	}
+
+	.hero :global(.storm canvas) {
+		--storm-offset: 0;
+		left: 0;
+		width: 100%;
+		cursor: grab;
+		opacity: 0;
+		touch-action: pan-y;
+	}
+
+	/* The poster is the storm's first frame, drawn by the same camera, so only its height matters. */
+	.hero :global(.storm img) {
+		left: 50%;
+		width: auto;
+		max-width: none;
+		translate: -50%;
+		pointer-events: none;
+	}
+
+	.hero :global(.storm[data-status='ready'] canvas) {
+		opacity: 1;
+	}
+
+	.hero :global(.storm[data-status='ready'] img) {
+		visibility: hidden;
+	}
+
+	.hero :global(.storm-controls) {
+		position: absolute;
+		inset: auto 1rem 1.5rem;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	@media (width >= 64rem) {
+		.hero {
+			height: clamp(42rem, 100svh - 2rem, 60rem);
+		}
+
+		.hero-copy {
+			display: flex;
+			height: 100%;
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: center;
+			padding-top: 4.5rem;
+		}
+
+		.hero :global(.storm) {
+			position: absolute;
+			inset: 0;
+			height: auto;
+		}
+
+		.hero :global(.storm canvas),
+		.hero :global(.storm img) {
+			height: calc(100% - 2.5rem);
+		}
+
+		.hero :global(.storm canvas) {
+			--storm-offset: 0.215;
+		}
+
+		.hero :global(.storm img) {
+			left: 71.5%;
+		}
+
+		.hero :global(.storm-controls) {
+			left: 43%;
+			right: 0;
+			bottom: 2rem;
 		}
 	}
 </style>

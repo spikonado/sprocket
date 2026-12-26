@@ -23,34 +23,34 @@ const designTools = tools
 const otherTools = tools.filter(({ id }) => !featured.includes(id));
 ---
 
-<div class="border-y border-border/70">
-	<div class="wrap-site grid items-center gap-6 py-9 lg:grid-cols-[auto_1fr] lg:gap-x-14">
-		<a href="/docs/use/integrations" class="text-center text-base font-medium hover:text-accent-strong lg:row-span-2 lg:text-left">
-			Works with your tools <span aria-hidden="true">↗</span>
+<section class="overflow-hidden py-16 md:py-24" aria-labelledby="integrations-heading">
+	<h2 id="integrations-heading" class="section-title wrap-site text-center">
+		<a href="/docs/use/integrations" class="hover:text-accent-strong">
+			Works with your tools <span aria-hidden="true" class="text-[0.6em]">↗</span>
 		</a>
-		<ul class="grid grid-cols-2 justify-items-center gap-x-3 gap-y-5 sm:grid-cols-4" aria-label="Design tools">
-			{designTools.map(({ name, logo }) => (
-				<li class="flex items-center gap-2 text-base font-semibold tracking-tight sm:text-lg xl:text-xl">
-					<img src={logo.src} alt="" width="28" height="28" class="size-6 object-contain sm:size-7" />{name}
-				</li>
+	</h2>
+	<ul class="wrap-site mt-10 grid grid-cols-2 gap-3 md:mt-12 md:grid-cols-4 md:gap-4" aria-label="Design tools">
+		{designTools.map(({ name, logo }) => (
+			<li class="flex flex-col items-center gap-4 rounded-2xl bg-accent-soft px-4 py-7 text-xl font-medium tracking-tight md:py-9 md:text-2xl">
+				<img src={logo.src} alt="" width="64" height="64" loading="lazy" class="size-14 object-contain md:size-16" />{name}
+			</li>
+		))}
+	</ul>
+	<div class="marquee mt-4 overflow-hidden md:mt-5">
+		<div class="track flex w-max">
+			{[false, true].map((copy) => (
+				<ul data-integrations class="flex shrink-0 items-center gap-3 pr-3" aria-label={copy ? undefined : 'Integrations'} aria-hidden={copy ? 'true' : undefined}>
+					{otherTools.map(({ name, logo }) => (
+						<li class="flex shrink-0 items-center gap-2.5 rounded-full border px-5 py-3 text-lg font-medium tracking-tight">
+							<img src={logo.src} alt="" width="28" height="28" loading="lazy" class="size-7 object-contain" />
+							{name}
+						</li>
+					))}
+				</ul>
 			))}
-		</ul>
-		<div class="marquee w-full min-w-0 overflow-hidden lg:col-start-2">
-			<div class="track flex w-max">
-				{[false, true].map((copy) => (
-					<ul data-integrations class="flex shrink-0 items-center gap-10 pr-10" aria-label={copy ? undefined : 'Integrations'} aria-hidden={copy ? 'true' : undefined}>
-						{otherTools.map(({ name, logo }) => (
-							<li class="flex shrink-0 items-center gap-1.5 text-base font-medium tracking-tight text-muted-foreground sm:text-lg">
-								<img src={logo.src} alt="" width="28" height="28" loading="lazy" class="size-7 object-contain" />
-								{name}
-							</li>
-						))}
-					</ul>
-				))}
-			</div>
 		</div>
 	</div>
-</div>
+</section>
 
 <style>
 	.marquee {

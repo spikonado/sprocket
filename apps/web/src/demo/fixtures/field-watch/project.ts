@@ -1,5 +1,5 @@
 import { demoProject } from '../demo-project';
-import { image, prompt, say, think, tool, work } from '../rows';
+import { image, prompt, say, think, tool, work, type Step } from '../rows';
 import type { DemoThread, DemoTurn } from '../types';
 import band from './assets/field-band.webp?url';
 import exploded from './assets/field-exploded.webp?url';
@@ -69,65 +69,60 @@ The 0.07 mm and 0.08 mm gaps are measured at one crown position. Together they a
 The early mesh omits the microphone and predates the populated boards, display and battery tray.
 `;
 
-const caseTurn: DemoTurn = {
-	chapter: 'case',
-	steps: [
-		prompt(
-			"I want to make a new kind of consumer device. It should look like a traditional watch, but the band is a neural band like Meta's, built into the strap. It needs a camera on the front facing along the fingers, a microphone and a speaker, and a display that switches between an analog face and a smartwatch face. Focus on the hardware: model the case with real parts and check that everything fits. The crown has to turn freely around the camera barrel."
+const caseSteps: Step[] = [
+	work(
+		think(
+			'Planning the watch',
+			"A 44 mm case with the camera in the crown at 3 o'clock, so the lens looks along the fingers. The neural band is sEMG pads knitted into one endless band. The case is a SolidCraft model built by `mechanical/fit.py`, and the board outline comes from KiCad so the case and a fit board agree on it. The fit board can run beside the case work, so it goes to a subagent."
 		),
-		work(
-			think(
-				'Planning the watch',
-				"A 44 mm case with the camera in the crown at 3 o'clock, so the lens looks along the fingers. The neural band is sEMG pads knitted into one endless band. The case is a SolidCraft model built by `mechanical/fit.py`, and the board outline comes from KiCad so the case and a fit board agree on it. The fit board can run beside the case work, so it goes to a subagent."
-			),
-			tool('read_skill', '$designing-cad'),
-			tool('lookup_parts', 'FH12-24S-0.5SH(55), B3U-3000P, ICS-43434, ADS1298IPAG'),
-			tool('apply_patch', 'electronics/outline/build.py'),
-			tool('exec_cmd', 'kicad-python electronics/outline/build.py'),
-			tool('spawn_subagent', FITBOARD_TASK),
-			tool('parse_file', 'https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf'),
-			tool('scrape_url', 'https://www.hirose.com/en/product/series/FH12'),
-			tool('apply_patch', 'mechanical/fit.py'),
-			tool('exec_cmd', BUILD),
-			tool('exec_cmd', INTERFERENCE),
-			think(
-				'Reading the interference report',
-				"123 bodies, 1 clash, 0 pairs skipped. The real camera head is 8 mm across, so at the first lens height it reaches 0.25 mm into the bezel's space above z = 12.1 mm. Separately, the barrel has nothing to stop it, so its depth depends on whoever presses it in. Lower the lens axis to z = 6.75 mm and add a shoulder at x = 22 mm."
-			),
-			tool('apply_patch', 'mechanical/fit.py'),
-			tool('exec_cmd', BUILD),
-			tool('exec_cmd', INTERFERENCE),
-			tool(
-				'exec_cmd',
-				`solidcraft-cli exec --in ${CASE} inspect.clearance '{"bodies":["Crown"],"against":["Guard 1","Guard -1","Camera guard","Hull","Window","Optical trim"],"nearest":6}'`
-			),
-			think(
-				'Checking the crown',
-				'No interference now. The crown clears each guard by 0.30 mm, the barrel flange by 0.07 mm and the hull by 0.08 mm. The last two are at one crown position, so together they are its axial float, not two running gaps. With worst-case tolerances, 0.145 mm is left per guard side. It turns at nominal size, but only if the barrel is concentric within about 0.07 mm.'
-			),
-			tool(
-				'exec_cmd',
-				`solidcraft-cli exec --in ${CASE} inspect.hole_stacks '{"bodies":["Hull","outline_PCB","Back"],"axis_tolerance":0.001}'`
-			)
+		tool('read_skill', '$designing-cad'),
+		tool('lookup_parts', 'FH12-24S-0.5SH(55), B3U-3000P, ICS-43434, ADS1298IPAG'),
+		tool('apply_patch', 'electronics/outline/build.py'),
+		tool('exec_cmd', 'kicad-python electronics/outline/build.py'),
+		tool('spawn_subagent', FITBOARD_TASK),
+		tool('parse_file', 'https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf'),
+		tool('scrape_url', 'https://www.hirose.com/en/product/series/FH12'),
+		tool('apply_patch', 'mechanical/fit.py'),
+		tool('exec_cmd', BUILD),
+		tool('exec_cmd', INTERFERENCE),
+		think(
+			'Reading the interference report',
+			"123 bodies, 1 clash, 0 pairs skipped. The real camera head is 8 mm across, so at the first lens height it reaches 0.25 mm into the bezel's space above z = 12.1 mm. Separately, the barrel has nothing to stop it, so its depth depends on whoever presses it in. Lower the lens axis to z = 6.75 mm and add a shoulder at x = 22 mm."
 		),
-		say(
-			'The case builds with the real part models and has no interference. The crown clears its guards by 0.30 mm. Waiting on the fit board before I check it inside the case.'
+		tool('apply_patch', 'mechanical/fit.py'),
+		tool('exec_cmd', BUILD),
+		tool('exec_cmd', INTERFERENCE),
+		tool(
+			'exec_cmd',
+			`solidcraft-cli exec --in ${CASE} inspect.clearance '{"bodies":["Crown"],"against":["Guard 1","Guard -1","Camera guard","Hull","Window","Optical trim"],"nearest":6}'`
 		),
-		work(
-			tool('poll_subagent', 'watch-fitboard'),
-			tool(
-				'exec_cmd',
-				'solidcraft-cli run mechanical/checks/board_in_case.py --in electronics/fitboard/fitboard.step --results'
-			),
-			think(
-				'Checking the board in the case',
-				"The fit board's outline overlaps the case's outline body by 2175.79 mm², which is the full area of both, so the two outlines are identical. With the latch closed, the FH12 clears its notch in the hull by 0.15 mm. The B3U actuator sits only 0.009 mm past the board's curved edge. That fits, but it leaves no margin for the switch's own placement tolerance."
-			),
-			tool('exec_cmd', `solidcraft-cli run mechanical/Meridian.step --out ${MODEL} --chord 0.15`),
-			tool('apply_patch', REPORT),
-			tool('bind_artifact', REPORT)
+		think(
+			'Checking the crown',
+			'No interference now. The crown clears each guard by 0.30 mm, the barrel flange by 0.07 mm and the hull by 0.08 mm. The last two are at one crown position, so together they are its axial float, not two running gaps. With worst-case tolerances, 0.145 mm is left per guard side. It turns at nominal size, but only if the barrel is concentric within about 0.07 mm.'
 		),
-		say(`The first fit study has 123 bodies, including the passive board. They clear one another at nominal dimensions.
+		tool(
+			'exec_cmd',
+			`solidcraft-cli exec --in ${CASE} inspect.hole_stacks '{"bodies":["Hull","outline_PCB","Back"],"axis_tolerance":0.001}'`
+		)
+	),
+	say(
+		'The case builds with the real part models and has no interference. The crown clears its guards by 0.30 mm. Waiting on the fit board before I check it inside the case.'
+	),
+	work(
+		tool('poll_subagent', 'watch-fitboard'),
+		tool(
+			'exec_cmd',
+			'solidcraft-cli run mechanical/checks/board_in_case.py --in electronics/fitboard/fitboard.step --results'
+		),
+		think(
+			'Checking the board in the case',
+			"The fit board's outline overlaps the case's outline body by 2175.79 mm², which is the full area of both, so the two outlines are identical. With the latch closed, the FH12 clears its notch in the hull by 0.15 mm. The B3U actuator sits only 0.009 mm past the board's curved edge. That fits, but it leaves no margin for the switch's own placement tolerance."
+		),
+		tool('exec_cmd', `solidcraft-cli run mechanical/Meridian.step --out ${MODEL} --chord 0.15`),
+		tool('apply_patch', REPORT),
+		tool('bind_artifact', REPORT)
+	),
+	say(`The first fit study has 123 bodies, including the passive board. They clear one another at nominal dimensions.
 
 | Check | Result |
 | --- | --- |
@@ -142,20 +137,13 @@ Two changes got it there:
 - **Camera height.** The real camera head sat 0.25 mm inside the bezel's space, so the lens axis moved down to z = 6.75 mm.
 - **Barrel stop.** The barrel had no stop, so its depth depended on assembly. It now seats on a 0.22 mm shoulder at x = 22 mm.
 
-You can turn the case here:
-
-![Early case study with the passive fit board](${MODEL})
-
-artifact:fit-report
-
 This is a fit model, not a product. It has no tolerances, wear or sealing, and nothing has been built. Two open risks:
 
 - The crown only turns freely if the barrel is concentric within about 0.07 mm. Check that first on a real case.
 - The B3U actuator clears the board edge by 0.009 mm. Moving the switch outward would give it margin, but the pusher's plunger would need rechecking.
 
 The ICS-43434 microphone model uses a rational spline that SolidCraft couldn't mesh, so it is in the STEP but missing from \`field.3mf\`.`)
-	]
-};
+];
 
 const fitboard: DemoThread = {
 	id: 'watch-fitboard',
@@ -163,7 +151,7 @@ const fitboard: DemoThread = {
 	title: 'First fit check with a passive board',
 	model: 'gpt-6.1-sol',
 	effort: 'medium',
-	minutesAgo: 4,
+	minutesAgo: 40,
 	turns: [
 		{
 			steps: [
@@ -231,7 +219,7 @@ const render: DemoThread = {
 	title: 'Studio render in Blender',
 	model: 'claude-opus-5-5',
 	effort: 'medium',
-	minutesAgo: 3,
+	minutesAgo: 30,
 	turns: [
 		{
 			steps: [
@@ -254,10 +242,12 @@ Run \`${STUDIO} -- preview\` for an eight-sample preview or omit \`-- preview\` 
 	]
 };
 
-const bandTurn: DemoTurn = {
-	chapter: 'band',
+const caseToRender: DemoTurn = {
 	steps: [
-		prompt('Why is the band uneven? It looks like a strap folded over itself, not a band.'),
+		prompt(
+			"I want to make a new kind of consumer device. It should look like a traditional watch, but the band is a neural band like Meta's, built into the strap. It needs a camera on the front facing along the fingers, a microphone and a speaker, and a display that switches between an analog face and a smartwatch face. Focus on the hardware: model the case with real parts and check that everything fits. The crown has to turn freely around the camera barrel.\n\nThen fit the real mainboard and the eight-channel band electronics inside, show me how they connect, and render a studio shot I can share."
+		),
+		...caseSteps,
 		work(
 			tool('exec_cmd', 'sed -n 1,120p mechanical/fit.py'),
 			tool(
@@ -280,22 +270,11 @@ const bandTurn: DemoTurn = {
 			),
 			tool('exec_cmd', INTERFERENCE)
 		),
-		say(`It was uneven because it wasn't a band. The model was one strap folded back 40 mm over itself at 6 o'clock, so one side had two layers and the other had one.
-
-I replaced the overlap with a continuous knit loop. On the relaxed 180 mm band, eight pairs of contacts sit 22.5 mm apart around the whole wrist, including the palm side. A separate reference makes 17 leads.
+		say(`The band was one strap folded back 40 mm over itself, so I replaced it with a continuous knit loop. On the relaxed 180 mm band, eight pairs of contacts sit 22.5 mm apart around the whole wrist, including the palm side. A separate reference makes 17 leads.
 
 ${image('Meridian Band flat pattern with eight contact pairs, a reference and seven elastic sections', band)}
 
-All 17 contacts face inward in CAD. Seven elastic sections share the stretch. We still need a knit sample to check whether the leads have enough slack.`)
-	]
-};
-
-const electronicsTurn: DemoTurn = {
-	chapter: 'electronics',
-	steps: [
-		prompt(
-			'Replace the fit board with the real electronics. Can you fit the mainboard and the eight-channel band electronics inside the watch and show me how they connect?'
-		),
+All 17 contacts face inward in CAD. Seven elastic sections share the stretch. We still need a knit sample to check whether the leads have enough slack.`),
 		work(
 			tool('read_skill', '$designing-pcbs'),
 			tool('apply_patch', 'electronics/meridian/meridian.kicad_pcb'),
@@ -326,14 +305,7 @@ ${image('Meridian One layers from the bezel and display to the mainboard, batter
 
 The stack fits in **16.60 mm** from case back to bezel in CAD. The exploded view hides the band and wiring. The battery is a fit reference only. No suitable cell has been qualified, and the electronics have not been built or tested on a person.
 
-artifact:fit-report`)
-	]
-};
-
-const renderTurn: DemoTurn = {
-	chapter: 'render',
-	steps: [
-		prompt('Render a studio shot of it I can share.'),
+artifact:fit-report`),
 		work(
 			tool('spawn_subagent', RENDER_TASK),
 			tool('poll_subagent', 'watch-render'),
@@ -350,11 +322,10 @@ const watch: DemoThread = {
 	title: 'Meridian One watch with the Field face',
 	model: 'gpt-6.3-astra',
 	effort: 'high',
-	minutesAgo: 2,
-	turns: [caseTurn, bandTurn, electronicsTurn, renderTurn]
+	minutesAgo: 25,
+	result: { file: MODEL },
+	turns: [caseToRender]
 };
-
-export const DEFAULT_THREAD_ID = watch.id;
 
 export const fieldWatch = demoProject({
 	name: 'field-watch',

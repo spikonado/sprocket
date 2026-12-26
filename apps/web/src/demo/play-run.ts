@@ -6,21 +6,22 @@ const WORDS_PER_CHUNK = 3;
 
 export type ReplayApproval = { title: string; onApprove: () => void };
 
-/** Resolves after `ms`, or rejects when the signal aborts. */
-function wait(ms: number, signal: AbortSignal, onStart?: (finish: () => void) => void) {
+/** Resolves after `ms` or when `finish` is called, and rejects when the run is stopped. */
+function wait(ms: number, stop: AbortSignal, onStart?: (finish: () => void) => void) {
 	return new Promise<void>((resolve, reject) => {
-		signal.throwIfAborted();
+		stop.throwIfAborted();
+
 		const timer = setTimeout(finish, ms);
 
 		function finish() {
 			clearTimeout(timer);
-			signal.removeEventListener('abort', finish);
+			stop.removeEventListener('abort', finish);
 
-			if (signal.aborted) reject(signal.reason);
+			if (stop.aborted) reject(stop.reason);
 			else resolve();
 		}
 
-		signal.addEventListener('abort', finish);
+		stop.addEventListener('abort', finish);
 		onStart?.(finish);
 	});
 }
@@ -39,19 +40,14 @@ function cancelledItem(row: TranscriptRow): TranscriptRow {
 	return row;
 }
 
-/**
- * Streams a recorded run into the transcript the way the local server would while the agent works.
- * Resolves with the rows that played, which is fewer than the recording when the signal aborts.
- */
+/** Streams a recorded run into the transcript the way the local server would while the agent works. */
 export async function playRun(
 	transcripts: DemoTranscripts,
 	threadId: string,
 	run: TranscriptFixture,
-	signal: AbortSignal,
+	stop: AbortSignal,
 	setApproval: (approval?: ReplayApproval) => void
-): Promise<TranscriptFixture> {
-	const played: TranscriptFixture = { rows: [], work: {}, items: {} };
-
+): Promise<void> {
 	try {
 		for (const row of run.rows) {
 			if (row.kind === 'text') {
@@ -61,23 +57,19 @@ export async function playRun(
 				try {
 					const words = row.text.match(/\S+\s*/g) ?? [];
 
-					for (let index = 0; index < words.length; index += WORDS_PER_CHUNK) {
-						await wait(30, signal);
-						const chunk = words.slice(index, index + WORDS_PER_CHUNK).join('');
+					while (words.length > 0) {
+						await wait(30, stop);
+
+						const chunk = words.splice(0, WORDS_PER_CHUNK).join('');
 						text += chunk;
 						transcripts.appendText(threadId, row.id, chunk);
 					}
 				} catch (error) {
-					played.rows.push({ ...row, text });
 					transcripts.putRow(threadId, { ...row, text, running: false });
 					throw error;
 				}
-
-				played.rows.push(row);
 			} else if (row.kind === 'work') {
 				const toolCounts: Record<string, number> = {};
-				const items: TranscriptRow[] = (played.work[row.id] = []);
-				played.rows.push({ ...row, toolCounts });
 				transcripts.putRow(threadId, { ...row, toolCounts: {}, running: true });
 
 				for (const item of run.work[row.id] ?? []) {
@@ -86,12 +78,12 @@ export async function playRun(
 
 					try {
 						if (item.kind === 'tool' && item.name === 'card_checkout') {
-							await wait(9000, signal, (onApprove) =>
+							await wait(9000, stop, (onApprove) =>
 								setApproval({ title: `Demo: Approve ${item.summary}`, onApprove })
 							);
 							setApproval();
 						} else {
-							await wait(450 + Math.random() * 250, signal);
+							await wait(300 + Math.random() * 200, stop);
 						}
 					} catch (error) {
 						if (detail) transcripts.putDetail(threadId, cancelledItem(detail));
@@ -102,23 +94,18 @@ export async function playRun(
 
 					if (detail) transcripts.putDetail(threadId, detail);
 					transcripts.putWorkItem(threadId, row.id, item);
-					items.push(item);
 
 					if (item.kind === 'tool') {
 						toolCounts[item.name] = (toolCounts[item.name] ?? 0) + 1;
 						transcripts.putRow(threadId, { ...row, toolCounts: { ...toolCounts }, running: true });
 					}
 				}
-			} else {
-				played.rows.push(row);
 			}
 
 			transcripts.putRow(threadId, row);
-			await wait(row.kind === 'prompt' ? 500 : 150, signal);
+			await wait(row.kind === 'prompt' ? 500 : 150, stop);
 		}
 	} catch (error) {
-		if (!signal.aborted) throw error;
+		if (!stop.aborted) throw error;
 	}
-
-	return played;
 }

@@ -13,7 +13,7 @@ import {
 	type SprocketOsFamily,
 	type SprocketRelease
 } from '@/lib/sprocket-releases';
-import { marketingButtonSecondaryClass, marketingTextLinkClass } from '@/styles/marketing';
+import { marketingButtonPrimaryClass, marketingTextLinkClass } from '@/styles/marketing';
 import { cn } from '@/utils';
 
 interface Props {
@@ -42,7 +42,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 
 		const style =
 			variant === 'primary'
-				? cn(marketingButtonSecondaryClass, 'gap-3', className)
+				? cn(marketingButtonPrimaryClass, 'min-w-70 gap-3', className)
 				: cn(marketingTextLinkClass, 'text-xs');
 
 		function onClick(event: MouseEvent<HTMLElement>) {
@@ -99,7 +99,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 			)}
 
 			{showInstallOptions && target && alternateAssets.length > 0 && (
-				<p className="text-muted-foreground mt-1 text-center font-sans text-xs leading-relaxed">
+				<p className="mt-1 text-center font-sans text-xs leading-relaxed">
 					<span className="sr-only">Other platforms: </span>
 					Also{' '}
 					{alternateAssets.map((asset, index) => (
@@ -116,7 +116,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 			)}
 			{showInstallOptions && (
 				<div className="mt-3 w-full sm:w-auto">
-					<p className="text-muted-foreground mb-2 text-sm">
+					<p className="mb-2 text-sm">
 						{target?.osFamily === 'windows'
 							? 'Install the CLI in PowerShell'
 							: 'Install the CLI on macOS or Linux'}

@@ -93,6 +93,21 @@ export default defineConfig({
 		},
 		{
 			provider: fontProviders.local(),
+			name: 'Geist Serif',
+			cssVariable: '--font-geist-serif',
+			fallbacks: ['serif'],
+			options: {
+				variants: [
+					{
+						src: ['@fontsource/geist-serif/files/geist-serif-latin-400-normal.woff2'],
+						weight: 400,
+						style: 'normal'
+					}
+				]
+			}
+		},
+		{
+			provider: fontProviders.local(),
 			name: 'Geist Mono',
 			cssVariable: '--font-geist-mono',
 			fallbacks: ['monospace'],

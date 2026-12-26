@@ -1,3 +1,4 @@
+import type { Product } from '@/components/storm/protocol';
 import type { BillingInterval } from '@/lib/pricing/convex-types';
 import type { SprocketDesktopPlatform, SprocketOsFamily } from '@/lib/sprocket-releases';
 
@@ -6,6 +7,7 @@ type Checkout = { plan: string; interval: BillingInterval } | { pack: string };
 /** Autocapture covers plain clicks. */
 export type AnalyticsEvents = {
 	section_viewed: { section: string };
+	storm_product_picked: { product: Product };
 	sprocket_download_clicked: {
 		variant: 'primary' | 'alternate';
 		os: SprocketOsFamily | 'unknown';

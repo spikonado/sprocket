@@ -4,9 +4,9 @@
 	"name": "Sprocket",
 	"description": "Install Sprocket, the AI agent for hardware and software, run tasks, and connect models and tools.",
 	"colors": {
-		"primary": "#006AC0",
+		"primary": "#0A5EA8",
 		"light": "#8CC0E7",
-		"dark": "#006AC0"
+		"dark": "#0A5EA8"
 	},
 	"logo": {
 		"light": "/logo/light.svg",
@@ -111,19 +111,19 @@
 	},
 	"x-margin": {
 		"tokens": {
-			"background": { "light": "#F0F4EB", "dark": "#0D1420" },
-			"foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
-			"card": { "light": "#FAFCF8", "dark": "#131C2A" },
-			"card-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
-			"popover": { "light": "#FAFCF8", "dark": "#131C2A" },
-			"popover-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
-			"muted": { "light": "#E3E9DE", "dark": "#1A2534" },
-			"muted-foreground": { "light": "#555D68", "dark": "#9AA7B4" },
-			"secondary": { "light": "#E6ECE1", "dark": "#182231" },
-			"secondary-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
-			"accent": { "light": "#DDE8E6", "dark": "#1D2A3B" },
-			"accent-foreground": { "light": "#0B1119", "dark": "#E8EEE6" },
-			"border": { "light": "#D3D8CE", "dark": "#273447" }
+			"background": { "light": "#FFFFFF", "dark": "#0D1420" },
+			"foreground": { "light": "#0B1D30", "dark": "#E3F0FA" },
+			"card": { "light": "#FFFFFF", "dark": "#131C2A" },
+			"card-foreground": { "light": "#0B1D30", "dark": "#E3F0FA" },
+			"popover": { "light": "#FFFFFF", "dark": "#131C2A" },
+			"popover-foreground": { "light": "#0B1D30", "dark": "#E3F0FA" },
+			"muted": { "light": "#EEF5FB", "dark": "#1A2534" },
+			"muted-foreground": { "light": "#46596C", "dark": "#9AA7B4" },
+			"secondary": { "light": "#E3F0FA", "dark": "#182231" },
+			"secondary-foreground": { "light": "#0B1D30", "dark": "#E3F0FA" },
+			"accent": { "light": "#E3F0FA", "dark": "#1D2A3B" },
+			"accent-foreground": { "light": "#0B1D30", "dark": "#E3F0FA" },
+			"border": { "light": "#CDDFED", "dark": "#273447" }
 		},
 		"search": { "mode": "static" }
 	}
