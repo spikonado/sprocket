@@ -117,9 +117,16 @@ const BILLING_CODES: &[&str] = &[
     "userlimiterror",
 ];
 
-const RATE_LIMIT_CODES: &[&str] = &[
+/// A plan's allowance is used up, so a retry fails until it resets.
+const USAGE_LIMIT_CODES: &[&str] = &[
     crate::claude_code::USAGE_LIMIT_CODE,
     crate::muse::USAGE_LIMIT_CODE,
+    "freeusagelimiterror",
+    "gousagelimiterror",
+    "blackusagelimiterror",
+];
+
+const RATE_LIMIT_CODES: &[&str] = &[
     "rate_limit_exceeded",
     "rate_limit_error",
     "resource_exhausted",
@@ -127,9 +134,6 @@ const RATE_LIMIT_CODES: &[&str] = &[
     "too_many_requests",
     "slow_down",
     "ratelimiterror",
-    "freeusagelimiterror",
-    "gousagelimiterror",
-    "blackusagelimiterror",
 ];
 
 const CONTEXT_LENGTH_CODES: &[&str] = &[
@@ -320,11 +324,15 @@ fn is_empty_error_event(doc: Option<&Value>) -> bool {
     doc.is_some_and(|event| event["type"] == "error" && event["message"] == "{}")
 }
 
+fn is_usage_limit(code: &str) -> bool {
+    code_in(code, USAGE_LIMIT_CODES) || crate::chatgpt::usage_limit_message(code).is_some()
+}
+
 fn classify_by_specific_code(code: &str) -> Option<ProviderErrorKind> {
     if code.eq_ignore_ascii_case("no_capacity") {
         return Some(ProviderErrorKind::Unavailable);
     }
-    if crate::chatgpt::usage_limit_message(code).is_some() {
+    if is_usage_limit(code) {
         return Some(ProviderErrorKind::RateLimit);
     }
     if code_in(code, AUTH_CODES) {
@@ -540,6 +548,16 @@ pub(crate) fn is_transient_server_failure(response: &rig::ProviderResponseError)
         return false;
     }
     classified.kind.is_transient_server_failure()
+}
+
+pub(crate) fn is_temporary_rate_limit(response: &rig::ProviderResponseError) -> bool {
+    // Gemini names the daily quota it ran out of, but still suggests a delay of seconds.
+    !response.body.contains("PerDay")
+        && classify_response(response).is_some_and(|classified| {
+            classified.kind == ProviderErrorKind::RateLimit
+                && classified.should_retry != Some(false)
+                && !classified.code.as_deref().is_some_and(is_usage_limit)
+        })
 }
 
 /// Classifies a failure anywhere in Rig's error shapes. Rig's reports drop typed sources, so
