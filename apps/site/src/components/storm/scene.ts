@@ -298,14 +298,14 @@ export async function loadStorm({ parts, controllerTop, devboardTop, app }: Stor
 export async function createStorm(
 	canvas: OffscreenCanvas,
 	loading: ReturnType<typeof loadStorm>,
-	{ view, product, reducedMotion }: StormStart,
+	{ view, pixelRatio, product, reducedMotion }: StormStart,
 	emit: (event: StormEvent) => void
 ) {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.toneMapping = NeutralToneMapping;
 	renderer.toneMappingExposure = 1.05;
 	renderer.shadowMap.enabled = true;
-	renderer.setPixelRatio(view.pixelRatio);
+	renderer.setPixelRatio(pixelRatio);
 	renderer.setSize(view.width, view.height, false);
 	renderer.debug.checkShaderErrors = import.meta.env.DEV;
 

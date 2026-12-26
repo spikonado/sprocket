@@ -12,12 +12,16 @@ export type StormAssets = {
 export type StormView = {
 	width: number;
 	height: number;
-	pixelRatio: number;
 	/** How far right of the canvas's middle the storm stands, in pixels. */
 	centerOffset: number;
 };
 
-export type StormStart = { view: StormView; product: Product; reducedMotion: boolean };
+export type StormStart = {
+	view: StormView;
+	pixelRatio: number;
+	product: Product;
+	reducedMotion: boolean;
+};
 
 export type StormPointer = { id: number; x: number; y: number; time: number; mouse: boolean };
 

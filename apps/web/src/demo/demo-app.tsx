@@ -226,27 +226,14 @@ export default function DemoApp({
 
 		if (!result || artifactPanel.tabs.length > 1) return;
 
-		if (narrow) {
-			const threadTab = artifactPanel.activeTab.id;
+		const { activePane, activeTab } = artifactPanel;
 
-			if ('file' in result) {
-				artifactPanel.openFile({ workspacePath: project.workspacePath, path: result.file });
-			} else artifactPanel.openArtifact(result.artifact);
-			artifactPanel.activateTab(threadTab);
+		if ('file' in result) {
+			artifactPanel.openFile({ workspacePath: project.workspacePath, path: result.file });
+		} else artifactPanel.openArtifact(result.artifact);
 
-			return;
-		}
-
-		artifactPanel.splitPane(
-			artifactPanel.activePane.id,
-			'row',
-			'file' in result
-				? {
-						view: 'file',
-						file: { workspacePath: project.workspacePath, path: result.file }
-					}
-				: { view: 'artifacts', selectedKey: result.artifact }
-		);
+		if (narrow) artifactPanel.activateTab(activeTab.id);
+		else artifactPanel.splitWithTab(artifactPanel.activeTab.id, activePane.id, 'right');
 	});
 
 	useEffect(() => {

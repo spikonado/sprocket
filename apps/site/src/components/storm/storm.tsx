@@ -57,7 +57,6 @@ function viewOf(canvas: HTMLCanvasElement): StormView {
 	return {
 		width: canvas.clientWidth,
 		height: canvas.clientHeight,
-		pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
 		centerOffset:
 			parseFloat(getComputedStyle(canvas).getPropertyValue('--storm-offset')) * canvas.clientWidth
 	};
@@ -69,6 +68,7 @@ type StormClient = typeof import('@/components/storm/client');
 function connect(
 	{ stormWorker, tellStorm }: StormClient,
 	canvas: HTMLCanvasElement,
+	reducedMotion: boolean,
 	onEvent: (event: StormEvent) => void
 ) {
 	const offscreen = canvas.transferControlToOffscreen();
@@ -86,8 +86,9 @@ function connect(
 			type: 'start',
 			canvas: offscreen,
 			view: viewOf(canvas),
+			pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
 			product: products[0].id,
-			reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+			reducedMotion
 		},
 		[offscreen]
 	);
@@ -169,12 +170,14 @@ export default function StormHero() {
 			else fail(new Error(event.message));
 		};
 
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
+		const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		if (reducedMotion) setPlaying(false);
 
 		void import('@/components/storm/client')
 			.then((loaded) => {
 				if (cancelled) return;
-				disconnect = connect(loaded, canvas.current!, onEvent);
+				disconnect = connect(loaded, canvas.current!, reducedMotion, onEvent);
 				client.current = loaded;
 			})
 			.catch(fail);

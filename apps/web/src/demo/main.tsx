@@ -23,18 +23,20 @@ const threadParam = params.get('thread');
 const threads = projects.flatMap((demo) => demo.threads);
 
 const initialThreadId = fixtureId<'threadRecords'>(
-	threads.some(({ id }) => id === threadParam) && threadParam ? threadParam : DEFAULT_THREAD_ID
+	threads.find(({ id }) => id === threadParam)?.id ?? DEFAULT_THREAD_ID
 );
+
+const VISIBLE_SHARE = 0.35;
 
 /** The page around the preview loads it early, so the replay waits until someone can see it. */
 const seen = new Promise<void>((resolve) => {
 	const observer = new IntersectionObserver(
 		([entry]) => {
-			if (!entry.isIntersecting) return;
+			if (entry.intersectionRatio < VISIBLE_SHARE) return;
 			observer.disconnect();
 			resolve();
 		},
-		{ threshold: 0.35 }
+		{ threshold: VISIBLE_SHARE }
 	);
 
 	observer.observe(document.documentElement);

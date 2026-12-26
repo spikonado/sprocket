@@ -52,7 +52,7 @@ You play black in this preview, and the page plays white.
 
 Run \`npm start\` to host the real one. It prints the address your friend opens on the same network.
 
-- The server checks every move, so a browser can't make an illegal one or move for the other player.
+- The server checks every move, so a browser can't make an illegal one.
 - Small dots mark your legal moves, and the last move is outlined.
 - Passes are automatic, and the game ends when neither player can move.
 - It uses only Node.js, with no packages to install. 4 tests cover the rules.`)
@@ -67,6 +67,16 @@ export const othello = demoProject({
 		'README.md':
 			'# Othello\n\nTwo-player Othello you host on your own computer. No dependencies, just Node.js.\n\n```sh\nnpm start\n```\n\nThe code is on [GitHub](https://github.com/Amronos/othello).\n',
 		'othello.js': rules,
+		'package.json': `{
+  "name": "othello",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
+`,
 		'othello.test.js': tests,
 		'server.js': server,
 		'public/client.js': client,

@@ -265,7 +265,12 @@ export class DemoState implements Store<number> {
 
 		if (threadId === this.#replay.threadId) {
 			this.#set(threadId, { run: { status: 'idle' }, upcoming: run.turns });
-			void this.#replay.start.then(() => this.#playNext(threadId));
+			void this.#replay.start.then(() => {
+				const thread = this.#threads.get(threadId);
+				const untouched = thread?.run.status === 'idle' && thread.upcoming === run.turns;
+
+				if (untouched) this.#playNext(threadId);
+			});
 
 			return;
 		}
