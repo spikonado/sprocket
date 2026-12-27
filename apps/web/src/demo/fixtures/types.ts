@@ -11,10 +11,11 @@ export type TranscriptFixture = {
 
 /** One run, from the user's prompt to the agent's reply. */
 export type DemoTurn = {
-	/** Names the turn so `?chapter=` can replay the thread from it. */
-	chapter?: string;
 	steps: Step[];
 };
+
+/** What a thread made, shown beside it. */
+export type DemoResult = { file: string } | { artifact: string };
 
 export type DemoThread = {
 	id: string;
@@ -23,5 +24,6 @@ export type DemoThread = {
 	effort: SupportedReasoningEffort;
 	minutesAgo: number;
 	parentId?: string;
+	result?: DemoResult;
 	turns: DemoTurn[];
 };

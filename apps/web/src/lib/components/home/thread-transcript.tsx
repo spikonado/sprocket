@@ -263,9 +263,9 @@ export default function ThreadTranscript({
 		historyPrefetchPagesRef.current = HISTORY_PREFETCH_PAGES;
 
 		if (!clampedToBottom) {
-			stickToBottomRef.current = !movingUp && bottom - root.scrollTop <= SCROLL_EPSILON_PX;
-
 			if (movingUp) stopFollowing();
+			// Browser scroll anchoring can move down short of the bottom while following.
+			else if (bottom - root.scrollTop <= SCROLL_EPSILON_PX) stickToBottomRef.current = true;
 		}
 
 		prefetchOlderHistory();
