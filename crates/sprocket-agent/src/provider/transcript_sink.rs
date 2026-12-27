@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rig::message::{AssistantContent, SourceLocation};
+use rig::message::AssistantContent;
 use sprocket_convex::RunStatus;
 use sprocket_transcript::{
     LiveAssistantPart, LiveAssistantParts, LiveCompletionHub, LiveCompletionOverlay,
@@ -229,26 +229,8 @@ impl TranscriptSink {
         self.search_reasoning.record_search(&self.stream_id, part);
     }
 
-    pub(super) fn record_completion(&mut self, completed: super::CompletedTurn) {
-        apply_completion_origin(
-            &self.parts.parts,
-            &mut self.provider_metadata,
-            &completed.origin,
-        );
-        if !completed.sources.is_empty()
-            && let Some(LiveAssistantPart::Text { id, text, .. }) = self
-                .parts
-                .parts
-                .iter_mut()
-                .rev()
-                .find(|p| matches!(p, LiveAssistantPart::Text { .. }))
-        {
-            if let Some(metadata) = self.provider_metadata.get_mut(&format!("text:{id}")) {
-                metadata["originalTextBytes"] = text.len().into();
-            }
-            text.push_str(&completed.sources);
-            self.unpublished += 1;
-        }
+    pub(super) fn record_origin(&mut self, origin: &rig::message::Origin) {
+        apply_completion_origin(&self.parts.parts, &mut self.provider_metadata, origin);
     }
 
     pub(super) fn publish_delay(&self) -> Duration {
@@ -378,55 +360,6 @@ pub(super) fn apply_completion_origin(
             .or_insert_with(|| serde_json::json!({}));
         metadata["origin"] = serde_json::to_value(origin).expect("origin always serializes");
     }
-}
-
-fn contains_source_url(text: &str, url: &str) -> bool {
-    text.match_indices(url).any(|(start, _)| {
-        let before = text[..start].chars().next_back();
-        let after = &text[start + url.len()..];
-        before.is_none_or(|c| c.is_whitespace() || "(<[\"'`".contains(c))
-            && after
-                .trim_start_matches(['.', ',', ';', ':', '!'])
-                .chars()
-                .next()
-                .is_none_or(|c| c.is_whitespace() || ")>]\"'`".contains(c))
-    })
-}
-
-pub(super) fn cited_sources(blocks: &[AssistantContent]) -> String {
-    let mut seen = std::collections::HashSet::new();
-    let mut sources = String::new();
-    for source in blocks
-        .iter()
-        .filter_map(|block| match block {
-            AssistantContent::Text(text) => Some(text.citations()),
-            _ => None,
-        })
-        .flatten()
-        .flat_map(|citation| &citation.sources)
-    {
-        if let SourceLocation::Url { url } = &source.location
-            && seen.insert(url)
-            && !blocks
-                .iter()
-                .filter_map(|block| block.as_text())
-                .any(|text| contains_source_url(text, url))
-            && let Ok(link) = url::Url::parse(url)
-            && matches!(link.scheme(), "https" | "http")
-        {
-            if sources.is_empty() {
-                sources.push_str("\n\nSources:");
-            }
-            let label = source
-                .title
-                .as_deref()
-                .filter(|title| !title.trim().is_empty())
-                .unwrap_or(url)
-                .replace(['[', ']', '\\', '\n', '\r'], " ");
-            sources.push_str(&format!("\n- [{label}](<{link}>)"));
-        }
-    }
-    sources
 }
 
 pub(super) fn apply_completed_text(
