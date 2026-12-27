@@ -432,7 +432,7 @@ fn saved_tool_actions_are_display_only() {
         json!({"path": "/tmp/shot.png"}),
         Some(json!({
             "outputType": "image",
-            "path": "/cache/copy.png",
+            "path": r"\\?\C:\cache\copy.png",
             "source": {"path": "/tmp/shot.png"}
         })),
     );
@@ -440,7 +440,7 @@ fn saved_tool_actions_are_display_only() {
         image.action.as_deref(),
         Some(&ToolDisplayAction::OpenFile {
             name: "shot.png".into(),
-            path: "/cache/copy.png".into(),
+            path: r"C:\cache\copy.png".into(),
             fallback_path: Some("/tmp/shot.png".into())
         })
     );

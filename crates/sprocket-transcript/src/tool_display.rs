@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
+use sprocket_workspace::simplified_path;
 
 const ROW_SUMMARY_CHARS: usize = 300;
 const MAX_MCP_INLINE_STRING_CHARS: usize = 60;
@@ -722,7 +723,10 @@ fn parsed_file_action(output: &Value) -> Option<ToolDisplayAction> {
         .get("source")
         .and_then(|source| string(source, "path"));
     let copy = string(output, "path");
-    let name = source.or(copy)?.rsplit(['/', '\\']).next()?.to_owned();
+    let name = Path::new(source.or(copy)?)
+        .file_name()?
+        .to_str()?
+        .to_owned();
     let paths = if string(output, "outputType") == Some("image") {
         [copy, source]
     } else {
@@ -732,7 +736,7 @@ fn parsed_file_action(output: &Value) -> Option<ToolDisplayAction> {
         .into_iter()
         .flatten()
         .filter(|path| !path.is_empty())
-        .map(str::to_owned);
+        .map(|path| simplified_path(path).to_string_lossy().into_owned());
     Some(ToolDisplayAction::OpenFile {
         name,
         path: paths.next()?,
