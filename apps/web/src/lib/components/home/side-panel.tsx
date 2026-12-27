@@ -259,7 +259,7 @@ function tabHeading(tab: SidePanelTab, artifacts: ArtifactEntry[]) {
 		const mediaKind = detectMediaKind(tab.file.path);
 
 		return {
-			label: leafName(tab.file.path),
+			label: tab.file.name ?? leafName(tab.file.path),
 			title: tab.file.path,
 			icon: mediaKind ? MEDIA_ICONS[mediaKind] : MODEL_FILE.test(tab.file.path) ? Box : FileCode
 		};

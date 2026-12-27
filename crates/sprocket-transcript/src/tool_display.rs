@@ -32,8 +32,15 @@ impl ToolStatus {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ToolDisplayAction {
-    OpenFile { path: String },
-    OpenUrl { url: String },
+    #[serde(rename_all = "camelCase")]
+    OpenFile {
+        path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fallback_path: Option<String>,
+    },
+    OpenUrl {
+        url: String,
+    },
     SaveCard,
 }
 
@@ -180,14 +187,7 @@ impl<'a> ToolDisplayInput<'a> {
         .filter(|command| !command.is_empty());
         let (status, error) = self.failure();
         let action = match self.name {
-            "parse_file" => self
-                .output
-                .and_then(|output| output.get("source"))
-                .and_then(|source| string(source, "path"))
-                .filter(|path| !path.is_empty())
-                .map(|path| ToolDisplayAction::OpenFile {
-                    path: path.to_owned(),
-                }),
+            "parse_file" => self.output.and_then(parsed_file_action),
             "scrape_url" | "screenshot_url" => string(self.input, "url")
                 .map(str::trim)
                 .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
@@ -712,6 +712,29 @@ fn decode_maybe_json(value: &Value) -> Cow<'_, Value> {
         return Cow::Owned(parsed);
     }
     Cow::Borrowed(value)
+}
+
+/// Agents often reuse one screenshot path, so images prefer the copy saved when they were parsed.
+/// Documents prefer the source because their copy is only the extracted text.
+fn parsed_file_action(output: &Value) -> Option<ToolDisplayAction> {
+    let source = output
+        .get("source")
+        .and_then(|source| string(source, "path"));
+    let copy = string(output, "path");
+    let paths = if string(output, "outputType") == Some("image") {
+        [copy, source]
+    } else {
+        [source, copy]
+    };
+    let mut paths = paths
+        .into_iter()
+        .flatten()
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned);
+    Some(ToolDisplayAction::OpenFile {
+        path: paths.next()?,
+        fallback_path: paths.next(),
+    })
 }
 
 fn mcp_call_arguments(input: &Value) -> Option<Value> {

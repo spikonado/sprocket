@@ -2,8 +2,12 @@ import { createContext } from 'react';
 import type { WorkspaceFileTarget } from '$lib/types/sprocket';
 import { isAbsoluteImagePath, isWindowsImagePath } from './markdown-image-path';
 import { decodeImagePath, type MarkdownImageScope } from './markdown-images';
+import type { OpenFile } from './side-panel';
 
-export type MarkdownLinkTarget = WorkspaceFileTarget & { knownDirectory: boolean };
+export type MarkdownLinkTarget = OpenFile & {
+	knownDirectory: boolean;
+	fallback?: MarkdownLinkTarget;
+};
 
 export type MarkdownFileLinks = {
 	roots: readonly string[];
@@ -116,28 +120,26 @@ export function fileLinkTarget(
 
 export async function openMarkdownLink(
 	target: MarkdownLinkTarget,
-	{
-		roots,
-		entryKind,
-		openFile,
-		openDirectory
-	}: {
+	options: {
 		roots: readonly string[];
 		entryKind: (entry: WorkspaceFileTarget) => Promise<'file' | 'directory'>;
-		openFile: (file: WorkspaceFileTarget) => void;
+		openFile: (file: OpenFile) => void;
 		openDirectory: (directory: WorkspaceFileTarget) => void;
 	}
-) {
-	const { workspacePath, path } = target;
+): Promise<void> {
+	const { roots, entryKind, openFile, openDirectory } = options;
+	const { workspacePath, path, name } = target;
 	let directory = target.knownDirectory;
 
 	if (!directory) {
 		try {
 			directory = (await entryKind({ workspacePath, path })) === 'directory';
-		} catch {}
+		} catch {
+			if (target.fallback) return openMarkdownLink({ name, ...target.fallback }, options);
+		}
 	}
 
-	if (!directory) openFile({ workspacePath, path });
+	if (!directory) openFile({ workspacePath, path, name });
 	else if (roots.includes(workspacePath)) openDirectory({ workspacePath, path });
 	else openDirectory({ workspacePath: joinPath(workspacePath, path), path: '' });
 }

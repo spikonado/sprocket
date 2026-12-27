@@ -3,6 +3,7 @@ import { createElement, memo, use, useEffect, useLayoutEffect, useState } from '
 import { isCommandToolKind } from '@convex/lib/commandToolKinds';
 import { fileLinkTarget, MarkdownFileLinksContext } from '$lib/chat/markdown-file-links';
 import { resolveMcpServer } from '$lib/chat/mcp-display';
+import { leafName } from '$lib/chat/side-panel';
 import { toolKindIcon } from '$lib/chat/tool-icons';
 import { useTranscriptExpanded, type TranscriptStore } from '$lib/home/transcript-store';
 import { useTranscriptRunRow } from '$lib/home/transcript-run';
@@ -117,9 +118,13 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 				? 'text-amber-800 dark:text-amber-200'
 				: '';
 
-	const fileTarget =
-		row.action?.kind === 'openFile' && fileLinks
-			? fileLinkTarget(row.action.path, fileLinks.roots)
+	const openFile = row.action?.kind === 'openFile' ? row.action : null;
+
+	const fileTarget = openFile && fileLinks ? fileLinkTarget(openFile.path, fileLinks.roots) : null;
+
+	const fallback =
+		openFile?.fallbackPath && fileLinks
+			? fileLinkTarget(openFile.fallbackPath, fileLinks.roots)
 			: null;
 
 	const mcp = row.mcp;
@@ -153,7 +158,12 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 	if (expandable) {
 		if (hasDetail) onClick = () => setExpanded(!expanded);
 	} else if (fileTarget && fileLinks) {
-		onClick = () => fileLinks.open(fileTarget);
+		onClick = () =>
+			fileLinks.open({
+				...fileTarget,
+				name: leafName(summary.replaceAll('\\', '/')),
+				fallback: fallback ?? undefined
+			});
 	}
 
 	const title =

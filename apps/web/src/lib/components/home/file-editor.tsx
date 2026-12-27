@@ -133,10 +133,26 @@ export default function FileEditor(props: Props) {
 
 function ImagePreview({ file }: { file: WorkspaceFileTarget }) {
 	const src = workspaceFileUrl('image', file);
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+	if (src && failedSrc === src) {
+		return (
+			<p role="alert" className="text-muted-foreground p-3 text-sm">
+				Could not load this image. It may have been moved or deleted.
+			</p>
+		);
+	}
 
 	return (
 		<div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
-			{src ? <img src={src} alt={leafName(file.path)} className="max-h-full max-w-full" /> : null}
+			{src ? (
+				<img
+					src={src}
+					alt={leafName(file.path)}
+					className="max-h-full max-w-full"
+					onError={() => setFailedSrc(src)}
+				/>
+			) : null}
 		</div>
 	);
 }
