@@ -359,7 +359,7 @@ async fn finish_job(
     args.insert("runId".to_string(), context.run_id.clone().into());
     args.insert("claimId".to_string(), context.claim_id.clone().into());
     args.insert("returnParts".to_string(), true.into());
-    let (function, original, outcome) = match outcome {
+    let (function, outcome) = match outcome {
         Ok((output, stored, result)) => {
             tracing::info!("completed tool {} for run {}", kind, context.run_id);
             let uploaded = context
@@ -373,7 +373,7 @@ async fn finish_job(
                 args.insert("resultBlob".to_string(), blob_arg(uploaded));
             }
             args.insert("result".to_string(), result);
-            ("executor:complete", output.clone(), Ok(output))
+            ("executor:complete", Ok(output))
         }
         Err(error) if error.kind() == ToolErrorKind::Cancelled => {
             tracing::info!("cancelled tool {} for run {}", kind, context.run_id);
@@ -381,10 +381,11 @@ async fn finish_job(
         }
         Err(error) => {
             tracing::info!("failed tool {} for run {}: {}", kind, context.run_id, error);
-            let message = error.to_string();
-            args.insert("error".to_string(), redact_secrets(&message).into());
-            let original = serde_json::json!({ "error": message, "status": "failed" });
-            ("executor:fail", original, Err(error))
+            args.insert(
+                "error".to_string(),
+                redact_secrets(&error.to_string()).into(),
+            );
+            ("executor:fail", Err(error))
         }
     };
     let PartsMutationResponse {
@@ -399,7 +400,10 @@ async fn finish_job(
         && let Some(stored) = parts.first_mut()
         && let Some(tool) = &mut stored.part.tool
     {
-        tool.output = Some(original);
+        tool.output = Some(match &outcome {
+            Ok(output) => output.clone(),
+            Err(error) => serde_json::json!({ "error": error.to_string(), "status": "failed" }),
+        });
         stored.blob = None;
     }
     context.runtime.record_parts(parts).await;

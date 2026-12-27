@@ -682,12 +682,8 @@ async fn load_prior_history(
         }
         None => pending_prompt_part(&state, &parts, run_id).and_then(|part| part.prompt.clone()),
     };
-    // Convex holds the prompt with secrets redacted, so the turn that submitted it reads the
-    // text this process still has. Recovered runs have none and read the redacted copy.
-    if let Some(prompt) = &mut current_prompt
-        && !runtime.submitted_prompt.is_empty()
-    {
-        prompt.text = runtime.submitted_prompt.to_string();
+    if let Some(prompt) = &mut current_prompt {
+        runtime.restore_submitted_prompt(prompt);
     }
     let mut history = agent_history_from_parts(
         &state,

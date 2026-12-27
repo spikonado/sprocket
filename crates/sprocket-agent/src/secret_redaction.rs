@@ -139,7 +139,7 @@ pub(crate) fn redact_completion_item(item: &mut Value) {
     // Claude can reject a signature whose thinking text changed. The issuer keeps replay from
     // rebuilding the item as OpenAI's.
     if kind == "reasoning"
-        && let Some(metadata) = item["providerMetadata"].as_object_mut()
+        && let Some(Value::Object(metadata)) = item.get_mut("providerMetadata")
         && metadata.remove("rigNative").is_some()
     {
         metadata.insert("reasoningIssuer".into(), "redacted".into());

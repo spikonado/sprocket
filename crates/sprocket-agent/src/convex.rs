@@ -5,7 +5,8 @@ use serde::de::DeserializeOwned;
 use sprocket_convex::{Client as ConvexRpcClient, RunStatus, Subscription, decode_function_result};
 use sprocket_transcript::blobs::{self, StoredPart, TranscriptBlob};
 use sprocket_transcript::{
-    RemoteTranscriptState, TranscriptCompletionBody, TranscriptPart, parse_remote_page,
+    RemoteTranscriptState, TranscriptCompletionBody, TranscriptPart, TranscriptPromptBody,
+    parse_remote_page,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -63,8 +64,7 @@ pub(crate) struct RuntimeClient {
     pub(crate) output: Option<std::sync::Arc<crate::RunOutput>>,
     client: ConvexRpcClient,
     execution_secret: String,
-    /// Empty for recovered runs, which only have the redacted prompt.
-    pub(crate) submitted_prompt: std::sync::Arc<str>,
+    submitted_prompt: std::sync::Arc<str>,
 }
 
 /// Authenticates calls for one thread title request from `threadTitles`.
@@ -237,6 +237,14 @@ impl From<bool> for ClaimStatus {
 }
 
 impl RuntimeClient {
+    /// Convex holds the prompt with secrets redacted, so the run that submitted it puts back the
+    /// text this process still has. Recovered runs have none and keep the redacted copy.
+    pub(crate) fn restore_submitted_prompt(&self, prompt: &mut TranscriptPromptBody) {
+        if !self.submitted_prompt.is_empty() {
+            prompt.text = self.submitted_prompt.to_string();
+        }
+    }
+
     /// Skips parts whose body is only in R2. Those were recorded when written, and the host's
     /// transcript sync downloads any that are missing.
     pub(crate) async fn record_parts(&self, parts: impl IntoIterator<Item = StoredPart>) {
@@ -746,15 +754,11 @@ impl RuntimeClient {
         } = self
             .idempotent_mutation("agentRuntime:beginRun", args)
             .await?;
-        if !self.submitted_prompt.is_empty() {
-            for prompt in parts
-                .iter_mut()
-                .filter_map(|stored| stored.part.prompt.as_mut())
-                .filter(|prompt| prompt.hidden.is_none())
-            {
-                prompt.text = self.submitted_prompt.to_string();
-            }
-        }
+        parts
+            .iter_mut()
+            .filter_map(|stored| stored.part.prompt.as_mut())
+            .filter(|prompt| prompt.hidden.is_none())
+            .for_each(|prompt| self.restore_submitted_prompt(prompt));
         self.record_parts(parts).await;
         Ok(accepted.into())
     }
