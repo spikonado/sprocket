@@ -21,7 +21,7 @@ const projects = [
 	<nav
 		id="demo"
 		aria-label="Sample projects"
-		class="-mx-4 mt-6 flex scroll-mt-32 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:scroll-mt-20 md:px-0 xl:grid xl:grid-cols-5"
+		class="-mx-4 mt-6 flex scroll-mt-32 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:scroll-mt-26 md:px-0 xl:grid xl:grid-cols-5"
 	>
 		{projects.map(({ thread, image, name, detail }, index) => (
 			<a
@@ -43,7 +43,7 @@ const projects = [
 			data-live-preview
 			title="Interactive preview of the Sprocket app"
 			allowfullscreen
-			class="block h-[clamp(520px,calc(100svh-256px),1100px)] w-full"></iframe>
+			class="block h-[clamp(520px,calc(100svh-280px),1100px)] w-full"></iframe>
 	</div>
 	<p class="mt-5 text-right text-sm font-medium text-muted-foreground">
 		<a data-full-demo class="hover:text-foreground" href={DEMO_PATH} target="_blank" rel="noopener">Open full demo <span aria-hidden="true">↗</span></a>
