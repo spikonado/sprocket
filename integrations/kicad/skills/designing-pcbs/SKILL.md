@@ -95,7 +95,7 @@ Write its stackup into the board, as in [Known traps](#known-traps), before any 
 
 ## Placing parts
 
-- Think through the whole board's layout before placing parts, and aim for the smallest board that fits them, because an oversized board also passes routing and DRC.
+- On a new board, think through the whole layout before placing parts. Unless the user sets a size, aim for the smallest board that fits them, because an oversized board also passes routing and DRC.
   Put each connector on the edge where its cable arrives, facing out, turn each IC toward the parts it connects to, and close up empty areas before routing.
 - Start placement-sensitive blocks, like ESD protection, crystals, and switching regulator passives, from the datasheet's layout.
   Match its parts to this board's by net and pin function, because the reference designators often name different parts. Check from the pin numbering whether the drawing is a bottom view.
