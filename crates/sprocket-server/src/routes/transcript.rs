@@ -196,6 +196,12 @@ async fn attachment_response(
     if !response.status().is_success() {
         return response;
     }
+    // Browsers download framed documents marked `attachment` instead of showing them.
+    let disposition = if media_type.eq_ignore_ascii_case("application/pdf") {
+        "inline"
+    } else {
+        "attachment"
+    };
     for (name, value) in [
         (
             header::CONTENT_TYPE,
@@ -208,7 +214,7 @@ async fn attachment_response(
         ),
         (
             header::CONTENT_DISPOSITION,
-            header::HeaderValue::from_static("attachment"),
+            header::HeaderValue::from_static(disposition),
         ),
         (
             header::X_CONTENT_TYPE_OPTIONS,
