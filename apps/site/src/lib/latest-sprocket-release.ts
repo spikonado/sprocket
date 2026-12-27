@@ -1,3 +1,4 @@
+import { GITHUB_TOKEN } from 'astro:env/server';
 import * as z from 'zod/mini';
 import {
 	GITHUB_API_HEADERS,
@@ -17,7 +18,9 @@ const gitHubReleaseSchema = z.object({
 // The newest release has no installers until Desktop Release uploads them, so it can be skipped.
 export async function fetchLatestSprocketRelease(): Promise<SprocketRelease> {
 	const response = await fetch(`${SPROCKET_GITHUB_API_URL}/releases?per_page=10`, {
-		headers: GITHUB_API_HEADERS
+		headers: GITHUB_TOKEN
+			? { ...GITHUB_API_HEADERS, Authorization: `Bearer ${GITHUB_TOKEN}` }
+			: GITHUB_API_HEADERS
 	});
 
 	if (!response.ok) {
