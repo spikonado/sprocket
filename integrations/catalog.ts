@@ -86,7 +86,6 @@ export type IntegrationPackage = {
 	keywords: string[];
 	components: IntegrationComponent[];
 	installer?: string;
-	preview?: boolean;
 };
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- JSON imports widen component type tags to string.
