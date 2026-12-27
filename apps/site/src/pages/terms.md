@@ -1,7 +1,7 @@
 ---
 layout: ../layouts/policy.astro
 title: Terms of service
-updated: December 20, 2026
+updated: December 27, 2026
 description: Your agreement with Spikonado for using Sprocket, including agent permissions, project ownership, acceptable use and billing.
 ---
 
@@ -56,13 +56,13 @@ Don't use Sprocket to:
 
 ## Plans, credits and other services
 
-> Plans renew until you cancel. Credits expire and don't renew. AI usage counts even if you scrap the design. [Here's how to cancel or request a refund.](/refunds)
+> Plans renew until you cancel. Credits expire and don't renew. AI usage counts even if you scrap the design. We only refund billing errors or where the law requires it. [Here's how to cancel or report a billing error.](/refunds)
 
 The [pricing page](/pricing) and checkout show the price, billing period, limits and applicable taxes for your purchase. You authorize recurring charges for a subscription at the selected monthly or yearly interval until you cancel. Annual plans are billed for the year, with AI usage resetting monthly. We'll notify you of subscription price increases before they apply to a renewal so you can cancel first.
 
 Credit top-ups don't renew. Checkout saves your payment method with Dodo Payments so you can add credits later without going through checkout again. We charge it for credits only when you choose to add them. Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
 
-To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
+To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Payments are non-refundable except for billing errors or where the law requires a refund. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
 
 External services, including model accounts you connect, integrations and stores, have their own terms and fees. You're responsible for following those terms. We don't control their availability, prices or fulfillment of orders.
 
