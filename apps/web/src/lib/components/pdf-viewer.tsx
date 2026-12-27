@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import FileActions from '$lib/components/file-actions';
 import { cn } from '$lib/utils';
 
-/** Phones and tablets frame only the first page of a PDF, or nothing, but can open one in its own tab. */
+// Some mobile browsers show only the first page in an iframe.
 function canFramePdf() {
 	return navigator.pdfViewerEnabled && !window.matchMedia('(pointer: coarse)').matches;
 }
@@ -36,7 +36,7 @@ function PdfFrame({ src, name, inline }: FileProps & { inline?: boolean }) {
 	useEffect(() => {
 		const controller = new AbortController();
 
-		fetch(src, { method: 'HEAD', signal: controller.signal }).then(
+		fetch(src, { method: 'HEAD', credentials: 'include', signal: controller.signal }).then(
 			(response) => setStatus(response.ok ? 'ready' : 'error'),
 			() => {
 				if (!controller.signal.aborted) setStatus('error');
@@ -67,7 +67,7 @@ function PdfFrame({ src, name, inline }: FileProps & { inline?: boolean }) {
 				inline && status === 'error' ? undefined : heightClass
 			)}
 		>
-			{status === 'error' ? `Can’t open ${name}. The file may be missing.` : `Loading ${name}…`}
+			{status === 'error' ? `Can't open ${name}.` : `Loading ${name}…`}
 		</p>
 	);
 }

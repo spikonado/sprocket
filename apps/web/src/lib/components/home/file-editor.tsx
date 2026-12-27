@@ -17,7 +17,7 @@ import { leafName, type FileDraft, type FileSave } from '$lib/chat/side-panel';
 import { useFileVersion, type FileVersionApi } from '$lib/home/use-file-version';
 import { usePageVisible } from '$lib/page-visibility';
 import { KICAD_FILE } from '$lib/kicad';
-import { detectMediaKind, PDF_FILE, type MediaKind } from '$lib/media/formats';
+import { detectMediaKind, type MediaKind } from '$lib/media/formats';
 import { MODEL_FILE } from '$lib/viewer-3d/formats';
 import type { LocalApi, WorkspaceFileContent, WorkspaceFileTarget } from '$lib/types/sprocket';
 
@@ -106,10 +106,6 @@ export default function FileEditor(props: Props) {
 		);
 	}
 
-	if (PDF_FILE.test(props.file.path)) {
-		return <PdfPreview api={props.api} file={props.file} active={props.active} />;
-	}
-
 	if (MODEL_FILE.test(props.file.path)) {
 		return (
 			<ModelViewer
@@ -159,26 +155,17 @@ function MediaPreview({
 	const version = useFileVersion(api, file, active);
 	const src = workspaceFileUrl('media', file, version ?? undefined);
 
-	return src ? (
+	if (!src) return null;
+
+	const name = leafName(file.path);
+
+	if (kind === 'pdf') return <PdfFile src={src} name={name} />;
+
+	return (
 		<Activity mode={active ? 'visible' : 'hidden'}>
-			<MediaPlayer src={src} kind={kind} name={leafName(file.path)} fill />
+			<MediaPlayer src={src} kind={kind} name={name} fill />
 		</Activity>
-	) : null;
-}
-
-function PdfPreview({
-	api,
-	file,
-	active
-}: {
-	api: FileVersionApi | null;
-	file: WorkspaceFileTarget;
-	active: boolean;
-}) {
-	const version = useFileVersion(api, file, active);
-	const src = workspaceFileUrl('media', file, version ?? undefined);
-
-	return src ? <PdfFile src={src} name={leafName(file.path)} /> : null;
+	);
 }
 
 function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange, onSaved }: Props) {

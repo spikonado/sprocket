@@ -28,29 +28,23 @@ fn request_thread_ids_reject_unsafe_paths() {
 }
 
 #[tokio::test]
-async fn attachments_report_only_their_stored_type() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("voice.bin");
-    std::fs::write(&path, b"0123456789").unwrap();
-
-    let response = attachment_response(&path, "audio/mp4", Request::default()).await;
-
-    let types: Vec<_> = response
-        .headers()
-        .get_all(header::CONTENT_TYPE)
-        .iter()
-        .collect();
-    assert_eq!(types, ["audio/mp4"]);
-}
-
-#[tokio::test]
-async fn only_pdf_attachments_open_in_the_browser() {
+async fn attachments_use_the_stored_type_and_only_show_pdfs_inline() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("file.bin");
     std::fs::write(&path, b"0123456789").unwrap();
 
-    for (media_type, disposition) in [("application/pdf", "inline"), ("text/html", "attachment")] {
+    for (media_type, disposition) in [
+        ("audio/mp4", "attachment"),
+        ("application/pdf", "inline"),
+        ("text/html", "attachment"),
+    ] {
         let response = attachment_response(&path, media_type, Request::default()).await;
+        let types: Vec<_> = response
+            .headers()
+            .get_all(header::CONTENT_TYPE)
+            .iter()
+            .collect();
+        assert_eq!(types, [media_type]);
         assert_eq!(
             response.headers()[header::CONTENT_DISPOSITION],
             disposition,

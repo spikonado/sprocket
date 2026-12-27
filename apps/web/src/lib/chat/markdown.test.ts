@@ -391,7 +391,7 @@ describe('streamed Markdown', () => {
 			{ type: 'html', html: '<p><img src="images/photo.png" alt="Photo"></p>\n' },
 			{ type: 'media', kind: 'video', path: 'out/demo%20run.MP4', alt: 'Demo' },
 			{ type: 'media', kind: 'audio', path: 'https://example.com/note.mp3?key=1', alt: '' },
-			{ type: 'pdf', path: 'docs/ne555.PDF', alt: 'Datasheet' }
+			{ type: 'media', kind: 'pdf', path: 'docs/ne555.PDF', alt: 'Datasheet' }
 		]);
 	});
 });

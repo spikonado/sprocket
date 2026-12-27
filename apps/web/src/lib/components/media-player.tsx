@@ -1,7 +1,7 @@
 import { FileWarning, Fullscreen, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import FileActions, { IconButton, isSameOrigin } from '$lib/components/file-actions';
-import type { MediaKind } from '$lib/media/formats';
+import type { PlayableKind } from '$lib/media/formats';
 import { formatTime, usePlayback, type Playback } from '$lib/media/use-playback';
 import { loadWaveform, MAX_WAVEFORM_SECONDS } from '$lib/media/waveform';
 import { cn } from '$lib/utils';
@@ -13,7 +13,7 @@ const WAVEFORM_BARS = 72;
 
 type Props = {
 	src: string;
-	kind: MediaKind;
+	kind: PlayableKind;
 	name: string;
 	title?: string;
 	/** Fills its container, as in the file viewer. */
