@@ -252,7 +252,7 @@ DRC passes on boards whose copper overheats or whose signals radiate. Before cal
 
 - The narrowest copper on every layer it uses, against its current.
 - Planes cut or slit by other tracks.
-- Hot-loop and input capacitors at their pins, as in [Placing parts](#placing-parts).
+- Hot-loop and input capacitors at their pins, as in [Layout](#layout).
 
 Then run `signal_review.py` and `route_review.py` on the whole board, and fix what they flag and what breaks these rules:
 
