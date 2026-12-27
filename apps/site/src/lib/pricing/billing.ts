@@ -129,7 +129,6 @@ export async function startCheckout(purchase: Purchase): Promise<string> {
 	return result.checkout_url;
 }
 
-/** An unresolved charge keeps its attempt ID, so charging again after a lost response can't charge twice. */
 export async function chargeSavedPaymentMethod(creditCents: number): Promise<void> {
 	const { convex, userId } = await signedIn();
 	const previous = readPurchaseAttempt(userId);

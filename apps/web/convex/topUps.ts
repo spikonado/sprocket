@@ -8,29 +8,21 @@ import {
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { resolveCustomerOwner } from '@convex/billingCustomers';
 import { grantForPayment } from '@convex/lib/credits';
-import { vPaymentOutcome, vSubscriptionStatus, type PaymentOutcome } from '@convex/lib/validators';
+import {
+	vPaymentOutcome,
+	vPendingTopUp,
+	vSubscriptionStatus,
+	vTopUpStatus,
+	type PaymentOutcome
+} from '@convex/lib/validators';
 
-const vTopUp = v.object({
-	topUpId: v.id('topUps'),
-	dodoSubscriptionId: v.string(),
-	paymentId: v.union(v.string(), v.null()),
-	status: vPaymentOutcome,
-	createdAt: v.number(),
-	creditsAdded: v.boolean()
-});
-
-async function describeTopUp(ctx: QueryCtx, topUp: Doc<'topUps'> | null) {
-	return (
-		topUp && {
-			topUpId: topUp._id,
-			dodoSubscriptionId: topUp.dodoSubscriptionId,
-			paymentId: topUp.paymentId ?? null,
-			status: topUp.status,
-			createdAt: topUp._creationTime,
-			creditsAdded:
-				topUp.paymentId !== undefined && (await grantForPayment(ctx, topUp.paymentId)) !== null
-		}
-	);
+function paymentLookup(topUp: Doc<'topUps'>) {
+	return {
+		topUpId: topUp._id,
+		dodoSubscriptionId: topUp.dodoSubscriptionId,
+		paymentId: topUp.paymentId ?? null,
+		createdAt: topUp._creationTime
+	};
 }
 
 function topUpForAttempt(ctx: QueryCtx, userId: string, attemptId: string) {
@@ -47,19 +39,14 @@ function pendingTopUp(ctx: QueryCtx, userId: string) {
 		.unique();
 }
 
-/** A mandate on hold or due to be cancelled goes back through checkout, where the user can use another card. */
-export async function usableMandate(ctx: QueryCtx, userId: string) {
-	const mandates = await ctx.db
+export function usableMandate(ctx: QueryCtx, userId: string) {
+	return ctx.db
 		.query('creditMandates')
-		.withIndex('by_userId', (q) => q.eq('userId', userId))
+		.withIndex('by_userId_and_status_and_cancelAtNextBillingDate', (q) =>
+			q.eq('userId', userId).eq('status', 'active').eq('cancelAtNextBillingDate', false)
+		)
 		.order('desc')
-		.collect();
-
-	return (
-		mandates.find(({ status, cancelAtNextBillingDate }) => {
-			return status === 'active' && !cancelAtNextBillingDate;
-		}) ?? null
-	);
+		.first();
 }
 
 export const syncMandate = internalMutation({
@@ -108,23 +95,48 @@ export const syncMandate = internalMutation({
 
 export const getForAttempt = internalQuery({
 	args: { userId: v.string(), attemptId: v.string() },
-	returns: v.union(vTopUp, v.null()),
-	handler: async (ctx, { userId, attemptId }) =>
-		describeTopUp(ctx, await topUpForAttempt(ctx, userId, attemptId))
+	returns: v.union(vTopUpStatus.extend({ pending: v.optional(vPendingTopUp) }), v.null()),
+	handler: async (ctx, { userId, attemptId }) => {
+		const topUp = await topUpForAttempt(ctx, userId, attemptId);
+
+		if (!topUp) return null;
+
+		if (topUp.status === 'pending') {
+			return { status: topUp.status, creditsAdded: false, pending: paymentLookup(topUp) };
+		}
+
+		const grant = topUp.paymentId && (await grantForPayment(ctx, topUp.paymentId));
+
+		return { status: topUp.status, creditsAdded: !!grant && grant.userId === userId };
+	}
 });
 
 export const getPending = internalQuery({
 	args: { userId: v.string() },
-	returns: v.union(vTopUp, v.null()),
-	handler: async (ctx, { userId }) => describeTopUp(ctx, await pendingTopUp(ctx, userId))
+	returns: v.union(vPendingTopUp, v.null()),
+	handler: async (ctx, { userId }) => {
+		const pending = await pendingTopUp(ctx, userId);
+
+		return pending && paymentLookup(pending);
+	}
 });
 
 /** Records the charge before Dodo sees it. Returns null when this attempt was already recorded. */
 export const begin = internalMutation({
-	args: { userId: v.string(), attemptId: v.string() },
+	args: { userId: v.string(), attemptId: v.string(), creditCents: v.number() },
 	returns: v.union(v.object({ topUpId: v.id('topUps'), dodoSubscriptionId: v.string() }), v.null()),
-	handler: async (ctx, { userId, attemptId }) => {
-		if (await topUpForAttempt(ctx, userId, attemptId)) return null;
+	handler: async (ctx, { userId, attemptId, creditCents }) => {
+		const previous = await topUpForAttempt(ctx, userId, attemptId);
+
+		if (previous) {
+			if (previous.creditCents !== creditCents) {
+				throw new ConvexError(
+					'This payment attempt was for a different amount. Check your balance before trying again.'
+				);
+			}
+
+			return null;
+		}
 
 		if (await pendingTopUp(ctx, userId)) {
 			throw new ConvexError(
@@ -145,6 +157,7 @@ export const begin = internalMutation({
 		const topUpId = await ctx.db.insert('topUps', {
 			userId,
 			attemptId,
+			creditCents,
 			dodoSubscriptionId,
 			status: 'pending'
 		});

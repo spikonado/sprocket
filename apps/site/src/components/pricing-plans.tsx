@@ -15,7 +15,13 @@ import {
 	signOutOfPricing,
 	startCheckout
 } from '@/lib/pricing/billing';
-import { buildPlanCards, readPurchase, type PlanCard, type Purchase } from '@/lib/pricing/catalog';
+import {
+	buildPlanCards,
+	readPurchase,
+	usdCents,
+	type PlanCard,
+	type Purchase
+} from '@/lib/pricing/catalog';
 import type {
 	BillingInterval,
 	CheckoutStatus,
@@ -121,7 +127,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				.then(setSubscription)
 				.catch(() => {});
 
-			return 'Your credits were added to your account. They expire one year after payment.';
+			return `We added ${usdCents(purchase.creditCents)} in credits to your account. They expire one year after payment.`;
 		}
 
 		if (!('activated' in status) || !status.activated) return null;
@@ -139,17 +145,13 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		if (!attempt) return false;
 		const { purchase } = attempt;
 
-		const label =
+		const what =
 			'creditCents' in purchase
-				? null
-				: (catalog?.plans.find((plan) => plan.id === purchase.tier)?.label ?? purchase.tier);
+				? `${usdCents(purchase.creditCents)} credit purchase`
+				: `${catalog?.plans.find((plan) => plan.id === purchase.tier)?.label ?? purchase.tier} subscription`;
 
-		const what = label ? `${label} subscription` : 'credits';
 		setPending(true);
-		setBusy({
-			buttonFor: purchaseId(purchase),
-			label: label ? `Confirming ${label}…` : 'Confirming…'
-		});
+		setBusy({ buttonFor: purchaseId(purchase), label: 'Confirming…' });
 		setNotice({ text: `Confirming your ${what}…`, error: false });
 		const deadline = Date.now() + ACTIVATION_TIMEOUT_MS;
 
@@ -158,7 +160,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 			if (status?.status === 'awaiting_payment') {
 				setBusy(null);
-				setNotice({ text: `Your ${what} checkout is not paid yet.`, error: false });
+				setNotice({ text: `You haven't paid for your ${what} yet.`, error: false });
 
 				return true;
 			}
@@ -199,7 +201,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 		setBusy(null);
 		setNotice({
-			text: `We could not confirm your ${what} payment yet. Check again in a moment. No new purchase will be started.`,
+			text: `We couldn't confirm your ${what} yet. Check payment status in a moment. This won't charge you again.`,
 			error: false
 		});
 		track('pricing_activation_timed_out', purchaseProps(purchase));

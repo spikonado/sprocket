@@ -157,6 +157,7 @@ describe('credit grants', () => {
 			ctx.db.insert('topUps', {
 				userId: 'owner',
 				attemptId: 'attempt',
+				creditCents: 2_500,
 				dodoSubscriptionId: 'sub_mandate',
 				status: 'pending'
 			})
@@ -164,6 +165,7 @@ describe('credit grants', () => {
 
 		const charge = dodoPayment({
 			payment_id: 'pay_top_up',
+			created_at: '2026-04-12T12:00:00Z',
 			metadata: {
 				userId: 'owner',
 				creditUnits: String(25 * DOLLAR),
@@ -190,7 +192,7 @@ describe('credit grants', () => {
 			{
 				paymentId: 'pay_top_up',
 				units: 25 * DOLLAR,
-				expiresAt: creditExpiresAt(Date.parse(charge.created_at), { count: 1, unit: 'year' })
+				expiresAt: Date.parse('2027-04-12T12:00:00Z')
 			}
 		]);
 	});

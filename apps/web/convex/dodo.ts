@@ -18,7 +18,7 @@ import {
 } from '@convex/lib/dodoProducts';
 import { vCheckoutPurchase, type Price } from '@convex/lib/pricingValidators';
 import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits } from '@convex/lib/topUps';
-import { vCheckoutAttemptStatus, type PaymentOutcome } from '@convex/lib/validators';
+import { vCheckoutAttemptStatus, vPendingTopUp, type PaymentOutcome } from '@convex/lib/validators';
 
 export const LIVE_SUBSCRIPTION_CHECKOUT_ERROR =
 	'You already have a subscription. Use "Manage billing" to change it.';
@@ -426,12 +426,7 @@ export const chargeTopUp = internalAction({
 });
 
 export const reconcileTopUp = internalAction({
-	args: {
-		topUpId: v.id('topUps'),
-		dodoSubscriptionId: v.string(),
-		paymentId: v.union(v.string(), v.null()),
-		createdAt: v.number()
-	},
+	args: vPendingTopUp.fields,
 	returns: v.null(),
 	handler: async (ctx, { topUpId, dodoSubscriptionId, paymentId, createdAt }) => {
 		const client = createDodoClient();

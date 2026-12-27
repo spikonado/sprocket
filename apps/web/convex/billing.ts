@@ -8,7 +8,7 @@ import {
 	query,
 	type ActionCtx
 } from '@convex/_generated/server';
-import type { FunctionArgs, UserIdentity } from 'convex/server';
+import type { UserIdentity } from 'convex/server';
 import { vSignup } from '@convex/acquisition';
 import { ensureCurrentUser, getUserBySubject, getUserId, requireIdentity } from '@convex/lib/auth';
 import { grantForPayment } from '@convex/lib/credits';
@@ -20,8 +20,8 @@ import {
 	vBillingInterval,
 	vCheckoutAttemptStatus,
 	vDodoMode,
-	vPaymentOutcome,
-	vSubscriptionTier
+	vSubscriptionTier,
+	vTopUpStatus
 } from '@convex/lib/validators';
 import { usableMandate } from '@convex/topUps';
 
@@ -36,8 +36,6 @@ const vCheckoutStart = v.object({
 });
 
 type CheckoutStart = Infer<typeof vCheckoutStart>;
-
-const vTopUpStatus = v.object({ status: vPaymentOutcome, creditsAdded: v.boolean() });
 
 type TopUpStatus = Infer<typeof vTopUpStatus>;
 
@@ -71,23 +69,6 @@ function pricingPageUrls(params: Record<string, string>) {
 		returnUrl: `${origin}/pricing?checkout=return&${query}`,
 		cancelUrl: `${origin}/pricing?checkout=cancel&${query}`
 	};
-}
-
-async function reconcileTopUp(
-	ctx: ActionCtx,
-	{
-		topUpId,
-		dodoSubscriptionId,
-		paymentId,
-		createdAt
-	}: FunctionArgs<typeof internal.dodo.reconcileTopUp>
-): Promise<void> {
-	await ctx.runAction(internal.dodo.reconcileTopUp, {
-		topUpId,
-		dodoSubscriptionId,
-		paymentId,
-		createdAt
-	});
 }
 
 async function startCheckout(
@@ -226,9 +207,9 @@ export const chargeTopUp = action({
 
 		const pending = await ctx.runQuery(internal.topUps.getPending, { userId });
 
-		if (pending) await reconcileTopUp(ctx, pending);
+		if (pending) await ctx.runAction(internal.dodo.reconcileTopUp, pending);
 
-		const topUp = await ctx.runMutation(internal.topUps.begin, { userId, attemptId });
+		const topUp = await ctx.runMutation(internal.topUps.begin, { userId, attemptId, creditCents });
 
 		if (topUp) await ctx.runAction(internal.dodo.chargeTopUp, { userId, creditCents, ...topUp });
 
@@ -244,8 +225,8 @@ export const getTopUpStatus = action({
 		const read = () => ctx.runQuery(internal.topUps.getForAttempt, { userId, attemptId });
 		let topUp = await read();
 
-		if (topUp?.status === 'pending') {
-			await reconcileTopUp(ctx, topUp);
+		if (topUp?.pending) {
+			await ctx.runAction(internal.dodo.reconcileTopUp, topUp.pending);
 			topUp = await read();
 		}
 

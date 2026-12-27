@@ -254,6 +254,7 @@ describe('charging the saved payment method', () => {
 
 		await charge('attempt');
 		await charge('attempt');
+		await expect(charge('attempt', 5_000)).rejects.toThrow('different amount');
 
 		expect(chargeCount(requests)).toBe(1);
 		const [topUp] = await t.run((ctx) => ctx.db.query('topUps').collect());

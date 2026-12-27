@@ -99,15 +99,6 @@ export const vSubscriptionStatus = v.union(
 	v.literal('failed')
 );
 
-export const vCheckoutAttemptStatus = v.union(
-	v.literal('awaiting_payment'),
-	v.literal('pending'),
-	v.literal('succeeded'),
-	v.literal('failed'),
-	v.literal('expired'),
-	v.literal('unknown')
-);
-
 export const vPaymentOutcome = v.union(
 	v.literal('pending'),
 	v.literal('succeeded'),
@@ -115,6 +106,22 @@ export const vPaymentOutcome = v.union(
 );
 
 export type PaymentOutcome = Infer<typeof vPaymentOutcome>;
+
+export const vCheckoutAttemptStatus = v.union(
+	v.literal('awaiting_payment'),
+	vPaymentOutcome,
+	v.literal('expired'),
+	v.literal('unknown')
+);
+
+export const vPendingTopUp = v.object({
+	topUpId: v.id('topUps'),
+	dodoSubscriptionId: v.string(),
+	paymentId: v.union(v.string(), v.null()),
+	createdAt: v.number()
+});
+
+export const vTopUpStatus = v.object({ status: vPaymentOutcome, creditsAdded: v.boolean() });
 
 export const vWorkspaceInstruction = v.object({
 	path: v.string(),

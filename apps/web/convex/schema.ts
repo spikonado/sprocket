@@ -187,12 +187,17 @@ export default defineSchema({
 		cancelAtNextBillingDate: v.boolean(),
 		syncedAt: v.number()
 	})
-		.index('by_userId', ['userId'])
+		.index('by_userId_and_status_and_cancelAtNextBillingDate', [
+			'userId',
+			'status',
+			'cancelAtNextBillingDate'
+		])
 		.index('by_dodoSubscriptionId', ['dodoSubscriptionId']),
 	// Charges to a mandate. A pending row without a `paymentId` has an unknown outcome.
 	topUps: defineTable({
 		userId: v.string(),
 		attemptId: v.string(),
+		creditCents: v.number(),
 		dodoSubscriptionId: v.string(),
 		status: vPaymentOutcome,
 		paymentId: v.optional(v.string())

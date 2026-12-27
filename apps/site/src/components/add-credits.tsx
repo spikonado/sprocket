@@ -25,12 +25,14 @@ export default function AddCredits({
 }) {
 	const creditCents = parseCreditCents(amount);
 	const feeCents = creditCents === null ? null : topUpFeeCents(creditCents);
-	const total = creditCents === null ? null : usdCents(creditCents + topUpFeeCents(creditCents));
+
+	const total =
+		creditCents === null || feeCents === null ? null : `${usdCents(creditCents + feeCents)} + tax`;
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 
-		if (creditCents !== null) onSubmit(creditCents);
+		if (!disabled && creditCents !== null) onSubmit(creditCents);
 	}
 
 	return (
@@ -44,7 +46,7 @@ export default function AddCredits({
 				Add credits
 			</h2>
 			<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-				Buy AI usage without a subscription on Free, or top up Go. Credits expire one year after
+				Use credits on Free or after you use up your Go allowance. Credits expire one year after
 				payment.{' '}
 				<a className={linkClass} href="/refunds">
 					Refund policy
@@ -91,9 +93,7 @@ export default function AddCredits({
 						<dt>Payment processing fee</dt>
 						<dd className="text-right">{feeCents === null ? '-' : usdCents(feeCents)}</dd>
 						<dt className="border-border border-t pt-2 font-medium">Total</dt>
-						<dd className="border-border border-t pt-2 text-right font-medium">
-							{total === null ? '-' : `${total} + tax`}
-						</dd>
+						<dd className="border-border border-t pt-2 text-right font-medium">{total ?? '-'}</dd>
 					</dl>
 					<button
 						type="submit"
@@ -103,7 +103,9 @@ export default function AddCredits({
 					>
 						{busyLabel ??
 							(chargesSavedMethod
-								? `Pay ${total === null ? '' : `${total} + tax `}now`
+								? total
+									? `Pay ${total} now`
+									: 'Pay now'
 								: 'Continue to checkout')}
 					</button>
 					<p id="credit-payment-method" className="text-muted-foreground mt-3 text-sm">
