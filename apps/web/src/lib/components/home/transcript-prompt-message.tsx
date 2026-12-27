@@ -4,7 +4,7 @@ import type { MarkdownImageScope } from '$lib/chat/markdown-images';
 import ChatMarkdown from '$lib/components/chat-markdown';
 import TranscriptAttachment from '$lib/components/home/transcript-attachment';
 import type { ViewerImage } from '$lib/components/image-viewer';
-import { mediaKindOfType } from '$lib/media/formats';
+import { isPdfType, mediaKindOfType } from '$lib/media/formats';
 import type { TranscriptRow } from '$lib/types/sprocket';
 
 type PromptMessage = Extract<TranscriptRow, { kind: 'prompt' }>;
@@ -46,7 +46,9 @@ export default function TranscriptPromptMessage({
 						<li
 							key={attachment.fileId ?? index}
 							className={
-								mediaKindOfType(attachment.mediaType) ? 'flex w-full justify-end' : undefined
+								mediaKindOfType(attachment.mediaType) || isPdfType(attachment.mediaType)
+									? 'flex w-full justify-end'
+									: undefined
 							}
 						>
 							<TranscriptAttachment

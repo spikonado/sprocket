@@ -9,7 +9,7 @@ import {
 	type Placeholders
 } from './markdown-placeholders';
 import { decodeImagePath } from './markdown-images';
-import { detectMediaKind, type MediaKind } from '$lib/media/formats';
+import { detectMediaKind, PDF_FILE, type MediaKind } from '$lib/media/formats';
 import { detectModelFormat } from '$lib/viewer-3d/formats';
 
 DOMPurify.addHook('uponSanitizeAttribute', (node, attribute) => {
@@ -39,6 +39,7 @@ export type MarkdownBlock =
 	| { type: 'html'; html: string }
 	| MarkdownReference
 	| { type: 'model'; path: string; alt: string }
+	| { type: 'pdf'; path: string; alt: string }
 	| { type: 'media'; kind: MediaKind; path: string; alt: string }
 	| { type: 'visual'; kind: VisualKind; source: string }
 	| { type: 'mermaid'; source: string; codeHtml: string }
@@ -65,7 +66,7 @@ function decodeHtml(html: string) {
 
 function standaloneFileBlock(
 	html: string
-): Extract<MarkdownBlock, { type: 'model' | 'media' }> | null {
+): Extract<MarkdownBlock, { type: 'model' | 'media' | 'pdf' }> | null {
 	const match = STANDALONE_IMAGE.exec(html);
 
 	if (!match) return null;
@@ -82,6 +83,8 @@ function standaloneFileBlock(
 	const kind = detectMediaKind(path);
 
 	if (kind) return { type: 'media', kind, path: src, alt };
+
+	if (PDF_FILE.test(path)) return { type: 'pdf', path: src, alt };
 
 	return detectModelFormat(path) ? { type: 'model', path: src, alt } : null;
 }

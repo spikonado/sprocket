@@ -43,6 +43,22 @@ async fn attachments_report_only_their_stored_type() {
     assert_eq!(types, ["audio/mp4"]);
 }
 
+#[tokio::test]
+async fn only_pdf_attachments_open_in_the_browser() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file.bin");
+    std::fs::write(&path, b"0123456789").unwrap();
+
+    for (media_type, disposition) in [("application/pdf", "inline"), ("text/html", "attachment")] {
+        let response = attachment_response(&path, media_type, Request::default()).await;
+        assert_eq!(
+            response.headers()[header::CONTENT_DISPOSITION],
+            disposition,
+            "{media_type}"
+        );
+    }
+}
+
 #[test]
 fn row_ids_are_opaque_and_page_numbers_use_the_part_number_range() {
     assert!(parse::<TranscriptRowScope>(

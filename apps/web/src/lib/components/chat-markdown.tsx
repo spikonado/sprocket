@@ -9,6 +9,7 @@ import MarkdownHtml from '$lib/components/markdown-html';
 import MermaidDiagram from '$lib/components/mermaid-diagram';
 import TranscriptMedia from '$lib/components/transcript-media';
 import TranscriptModelViewer from '$lib/components/transcript-model-viewer';
+import TranscriptPdf from '$lib/components/transcript-pdf';
 import TranscriptVisual from '$lib/components/transcript-visual';
 import type { MarkdownImageScope } from '$lib/chat/markdown-images';
 
@@ -97,6 +98,17 @@ export default function ChatMarkdown({
 						<TranscriptMedia
 							key={`${block.type}-${index}`}
 							kind={block.kind}
+							path={block.path}
+							alt={block.alt}
+							imageScope={imageScope}
+						/>
+					);
+				}
+
+				if (block.type === 'pdf') {
+					return (
+						<TranscriptPdf
+							key={`${block.type}-${index}`}
 							path={block.path}
 							alt={block.alt}
 							imageScope={imageScope}

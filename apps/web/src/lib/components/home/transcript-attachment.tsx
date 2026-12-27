@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { isPreviewableImageMediaType } from '$lib/chat/attachments';
 import type { ViewerImage } from '$lib/components/image-viewer';
 import MediaPlayer from '$lib/components/media-player';
-import { mediaKindOfType } from '$lib/media/formats';
+import PdfCard from '$lib/components/pdf-viewer';
+import { isPdfType, mediaKindOfType } from '$lib/media/formats';
 import type { MessageAttachment } from '$lib/types/sprocket';
 
 const MAX_PRELOAD_BYTES = 32 * 1024 * 1024;
@@ -54,6 +55,8 @@ export default function TranscriptAttachment({ attachment, url, onOpen }: Props)
 			/>
 		);
 	}
+
+	if (isPdfType(mediaType)) return <PdfCard src={url} name={name} className="my-0" />;
 
 	if (isPreviewableImageMediaType(mediaType)) {
 		return (

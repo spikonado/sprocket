@@ -23,7 +23,7 @@ pub(super) async fn local_media(
     let mut response = serve_file(&file.path, request).await;
     if response.status().is_success() && !is_media(response.headers()) {
         return Err(ApiError::bad_request(anyhow::anyhow!(
-            "local file is not a supported video or audio file"
+            "local file is not a supported video, audio or PDF file"
         )));
     }
     let headers = response.headers_mut();
@@ -42,5 +42,7 @@ fn is_media(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("video/") || value.starts_with("audio/"))
+        .is_some_and(|value| {
+            value.starts_with("video/") || value.starts_with("audio/") || value == "application/pdf"
+        })
 }

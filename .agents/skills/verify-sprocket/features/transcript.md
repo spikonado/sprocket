@@ -7,6 +7,7 @@ How a reply renders in `region "Conversation history"`: code blocks with copy an
 - `transcript-code` adds a language icon and copy and line-wrap buttons to fenced code.
 - `transcript-image` shows markdown images and opens one in a preview dialog.
 - `transcript-media` plays video and audio embeds and attachments.
+- `transcript-pdf` shows PDF embeds and attachments in the browser's viewer.
 - `transcript-mermaid` renders a mermaid fence as a diagram.
 - `transcript-visual` renders `html-visual` and `jsx-visual` fences in a sandboxed iframe, and `json-render` fences with the app's components.
 - `transcript-kicad` shows a card for a `kicad:<path>.kicad_pro` line that opens the project in a workspace tab.
@@ -34,5 +35,6 @@ Precondition: an open thread, and the dev `tiers` table has rows, as in [threads
 
 ## Gotchas
 
+- `agent-browser set device "iPhone 14"` and a reload replace every PDF viewer with a link that opens the file in a new tab.
 - The first code block after Vite starts with a cold dependency cache logs `optimized dependencies changed. reloading` and reloads the page, which drops back to the new-thread screen. Reopen the thread from `Unsettled`.
 - `agent-browser clipboard read` fails with `Read permission denied`. Prove a copy with the `Copied` status.
