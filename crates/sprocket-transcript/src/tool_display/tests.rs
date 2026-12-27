@@ -437,8 +437,8 @@ fn saved_tool_actions_are_display_only() {
         })),
     );
     assert_eq!(
-        image.action,
-        Some(ToolDisplayAction::OpenFile {
+        image.action.as_deref(),
+        Some(&ToolDisplayAction::OpenFile {
             name: "shot.png".into(),
             path: "/cache/copy.png".into(),
             fallback_path: Some("/tmp/shot.png".into())
@@ -446,8 +446,10 @@ fn saved_tool_actions_are_display_only() {
     );
 
     assert_eq!(
-        display("scrape_url", json!({"url": " https://react.dev"}), None).action,
-        Some(ToolDisplayAction::OpenUrl {
+        display("scrape_url", json!({"url": " https://react.dev"}), None)
+            .action
+            .as_deref(),
+        Some(&ToolDisplayAction::OpenUrl {
             url: "https://react.dev".into()
         })
     );

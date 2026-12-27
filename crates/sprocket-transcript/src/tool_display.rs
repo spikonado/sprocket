@@ -82,7 +82,7 @@ pub struct ToolDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub action: Option<ToolDisplayAction>,
+    pub action: Option<Box<ToolDisplayAction>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp: Option<Box<McpToolDisplay>>,
 }
@@ -216,7 +216,7 @@ impl<'a> ToolDisplayInput<'a> {
                 .collect(),
             status,
             error,
-            action,
+            action: action.map(Box::new),
             mcp,
         }
     }
