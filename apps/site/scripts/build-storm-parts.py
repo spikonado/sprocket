@@ -107,7 +107,7 @@ def load(path, offset=(0, 0, 0)):
     bpy.ops.import_scene.gltf(filepath=str(path))
     bpy.context.view_layer.update()
     for i, material in enumerate(set(bpy.data.materials) - other_materials):
-        material.name = f"{path.stem} {i}"
+        material.name = f"{len(other_materials)} {i}"
     found = []
     for obj in [o for o in meshes() if o not in before]:
         found.append((obj, obj.parent.name if obj.parent else ""))
