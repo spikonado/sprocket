@@ -41,14 +41,14 @@ const productLd = {
 	description={description}
 	jsonLd={[productLd, faqSchema(pricingFaqs)]}
 >
-	<main id="main" class="atmosphere min-h-svh pt-28 wrap-anywhere sm:pt-32">
+	<main id="main" class="sky min-h-svh pt-28 wrap-anywhere sm:pt-32">
 		<article class="wrap-site max-w-5xl">
 			<h1
-				class="text-center text-5xl leading-none font-[550] tracking-[-0.05em] sm:text-7xl"
+				class="text-center font-display text-6xl leading-none tracking-[-0.03em] sm:text-8xl"
 			>
 				Pricing
 			</h1>
-			<p class="mx-auto mt-4 mb-6 max-w-xl text-center text-lg text-balance text-muted-foreground">
+			<p class="mx-auto mt-4 mb-6 max-w-xl text-center text-lg text-balance">
 				Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.
 			</p>
 			<PricingPlans client:load {catalog} />

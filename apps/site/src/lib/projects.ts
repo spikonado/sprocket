@@ -2,8 +2,6 @@ import sides from '@/assets/board-both-sides.webp';
 import board from '@/assets/board-hero.webp';
 import layers from '@/assets/board-layers.webp';
 import driver from '@/assets/dynamixel.webp';
-import course from '@/assets/rcj.webp';
-import simulation from '@/assets/rcj.mp4';
 import robot from '@/assets/robot-assembled.webp';
 import controller from '@/assets/robot-controller.webp';
 import lidar from '@/assets/robot-lidar.webp';
@@ -12,6 +10,7 @@ import power from '@/assets/robot-power.webp';
 import chassis from '@/assets/soccer-chassis.webp';
 import match from '@/assets/soccer.mp4';
 import soccer from '@/assets/soccer.webp';
+import sprocketApp from '@/assets/sprocket-app.webp';
 import uecg from '@/assets/uecg.webp';
 import inside from '@/assets/watch-inside.webp';
 import mainboard from '@/assets/watch-mainboard.webp';
@@ -74,12 +73,11 @@ export const projects: Project[] = [
 		]
 	},
 	{
-		name: 'RCJ Line Studio',
-		description:
-			'A desktop simulator for testing Python robot controllers on RoboCupJunior Rescue Line courses.',
-		creator: daksh,
-		href: `${daksh.href}/rcj-line-sim`,
-		views: [{ image: course, video: simulation, label: 'Simulated course' }]
+		name: 'Sprocket',
+		description: 'We build the Sprocket desktop app, website and server with Sprocket.',
+		creator: { name: '@spikonado', href: 'https://github.com/spikonado' },
+		href: 'https://github.com/spikonado/sprocket',
+		views: [{ image: sprocketApp, label: 'Desktop app' }]
 	},
 	{
 		name: 'RP2350 dev board',

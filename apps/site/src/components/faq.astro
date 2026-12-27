@@ -8,7 +8,7 @@ interface Props {
 const { entries } = Astro.props;
 ---
 
-<section aria-labelledby="faq-heading" class="grid gap-9 border-t py-16 md:grid-cols-[1fr_2fr] md:py-24">
+<section aria-labelledby="faq-heading" class="grid gap-9 py-16 md:grid-cols-[1fr_1.4fr] md:gap-16 md:py-28">
 	<h2 id="faq-heading" class="section-title">Frequently asked questions</h2>
 	<div class="divide-y">
 		{entries.map(({ question, answer }) => (

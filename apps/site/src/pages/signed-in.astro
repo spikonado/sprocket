@@ -13,12 +13,13 @@ import '@/styles/global.css';
 		<meta name="referrer" content="same-origin" />
 		<title>Signed in | Sprocket</title>
 		<Font cssVariable="--font-geist-sans" />
+		<Font cssVariable="--font-geist-serif" />
 	</head>
 	<body>
-		<main class="atmosphere grid min-h-dvh place-content-center justify-items-center px-6 text-center">
-			<img src={logo.src} width="56" height="56" alt="Sprocket" />
-			<h1 class="mt-5 text-3xl font-semibold tracking-tight">You're signed in</h1>
-			<p class="mt-2 text-muted-foreground">Return to Sprocket. You can close this tab.</p>
+		<main class="sky grid min-h-dvh place-content-center justify-items-center px-6 text-center">
+			<img src={logo.src} width="56" height="56" alt="Sprocket" class="brightness-0 invert" />
+			<h1 class="section-title mt-5">You're signed in</h1>
+			<p class="mt-4">Return to Sprocket. You can close this tab.</p>
 		</main>
 		<script>
 			import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
