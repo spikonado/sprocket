@@ -359,11 +359,10 @@ async fn finish_job(
     args.insert("runId".to_string(), context.run_id.clone().into());
     args.insert("claimId".to_string(), context.claim_id.clone().into());
     args.insert("returnParts".to_string(), true.into());
-    let mut uploaded = None;
     let (function, outcome) = match outcome {
         Ok((output, stored, result)) => {
             tracing::info!("completed tool {} for run {}", kind, context.run_id);
-            uploaded = context
+            let uploaded = context
                 .runtime
                 .upload_body(
                     &context.run_id,
@@ -371,7 +370,7 @@ async fn finish_job(
                 )
                 .await;
             if let Some(uploaded) = &uploaded {
-                args.insert("resultBlob".to_string(), blob_arg(&uploaded.blob));
+                args.insert("resultBlob".to_string(), blob_arg(uploaded));
             }
             args.insert("result".to_string(), result);
             ("executor:complete", Ok(output))
@@ -389,15 +388,25 @@ async fn finish_job(
             ("executor:fail", Err(error))
         }
     };
-    let PartsMutationResponse { accepted, parts } = context
+    let PartsMutationResponse {
+        accepted,
+        mut parts,
+    } = context
         .runtime
         .idempotent_mutation(function, args)
         .await
         .map_err(tool_error)?;
-    context
-        .runtime
-        .record_parts_with(parts, uploaded.as_ref())
-        .await;
+    if accepted
+        && let Some(stored) = parts.first_mut()
+        && let Some(tool) = &mut stored.part.tool
+    {
+        tool.output = Some(match &outcome {
+            Ok(output) => output.clone(),
+            Err(error) => serde_json::json!({ "error": error.to_string(), "status": "failed" }),
+        });
+        stored.blob = None;
+    }
+    context.runtime.record_parts(parts).await;
     if accepted {
         outcome
     } else {
