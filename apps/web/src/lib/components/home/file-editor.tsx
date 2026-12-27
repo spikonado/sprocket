@@ -11,6 +11,7 @@ import KicadViewer, { type KicadViewerApi } from '$lib/components/home/kicad-vie
 import ModelViewer from '$lib/components/home/model-viewer';
 import LazyWiringView from '$lib/components/lazy-wiring-view';
 import MediaPlayer from '$lib/components/media-player';
+import { PdfFile } from '$lib/components/pdf-viewer';
 import { workspaceFileUrl } from '$lib/chat/markdown-images';
 import { leafName, type FileDraft, type FileSave } from '$lib/chat/side-panel';
 import { useFileVersion, type FileVersionApi } from '$lib/home/use-file-version';
@@ -154,11 +155,17 @@ function MediaPreview({
 	const version = useFileVersion(api, file, active);
 	const src = workspaceFileUrl('media', file, version ?? undefined);
 
-	return src ? (
+	if (!src) return null;
+
+	const name = leafName(file.path);
+
+	if (kind === 'pdf') return <PdfFile src={src} name={name} />;
+
+	return (
 		<Activity mode={active ? 'visible' : 'hidden'}>
-			<MediaPlayer src={src} kind={kind} name={leafName(file.path)} fill />
+			<MediaPlayer src={src} kind={kind} name={name} fill />
 		</Activity>
-	) : null;
+	);
 }
 
 function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange, onSaved }: Props) {
