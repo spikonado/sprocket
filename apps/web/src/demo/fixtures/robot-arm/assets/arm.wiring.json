@@ -1,0 +1,253 @@
+{
+	"title": "12 V arm • eight STS3215 C018 servos and one ELP wrist camera",
+	"parts": [
+		{ "id": "AC", "name": "US outlet • unplug for service", "pins": { "right": ["120 VAC"] } },
+		{
+			"id": "PS1",
+			"name": "PS1 • MEAN WELL GSM220B12-R7B",
+			"pins": { "left": ["C8"], "right": ["R7B"] },
+			"link": "https://www.bravoelectro.com/gsm220b12-r7b.html"
+		},
+		{
+			"id": "X1",
+			"name": "X1 • Kycon KPJX-CM-4S",
+			"pins": { "left": ["DIN"], "right": ["1 +", "2 −", "3 −", "4 +"] },
+			"link": "https://www.digikey.com/en/products/detail/kycon-inc/KPJX-CM-4S/9990084"
+		},
+		{
+			"id": "F0",
+			"name": "F0 • inline 15 A ATO",
+			"pins": { "left": ["IN"], "right": ["OUT"] },
+			"link": "https://www.digikey.com/en/products/result?keywords=0287015.PXCN"
+		},
+		{
+			"id": "S1",
+			"name": "S1 • Blue Sea 6006 drive disconnect",
+			"pins": { "left": ["Source"], "right": ["Load"] },
+			"link": "https://powerwerx.com/blue-sea-6006-battery-switch-on-off",
+			"photo": "https://powerwerx.blob.core.windows.net/powerwerxpictures/blue-sea-6006-m-series-mini-battery-switch-single-circuit-on-off-red__8510_580.jpg"
+		},
+		{
+			"id": "B1",
+			"name": "B1 • Blue Sea 5026, F1–F9 each 2 A",
+			"pins": {
+				"left": ["+ stud", "− stud"],
+				"right": [
+					"F1",
+					"F2",
+					"F3",
+					"F4",
+					"F5",
+					"F6",
+					"F7",
+					"F8",
+					"F9",
+					"G1",
+					"G2",
+					"G3",
+					"G4",
+					"G5",
+					"G6",
+					"G7",
+					"G8",
+					"G9",
+					"G10"
+				]
+			},
+			"link": "https://powerwerx.com/blue-sea-5026-12circuit-fuse-block",
+			"photo": "https://dh778tpvmt77t.cloudfront.net/images/products/5026.jpg"
+		},
+		{ "id": "PC", "name": "Linux PC", "pins": { "right": ["USB 1", "USB 2"] } },
+		{
+			"id": "U1",
+			"name": "U1 • Feetech FE-URT-2",
+			"logic": 5,
+			"pins": { "left": ["USB-C", "GND"], "right": ["S"] },
+			"link": "https://shop.babsco.com/products/feetech-fe-urt-2-usb-to-ttl-rs485-servo-bus-programmer-usb-c",
+			"photo": "https://shop.babsco.com/cdn/shop/files/11449_main_default.jpg?v=1795109340&width=600"
+		},
+		{
+			"id": "K1",
+			"name": "K1 • Phoenix 2903369 data relay",
+			"pins": { "left": ["A1+", "A2−", "11 COM"], "right": ["14 NO"] },
+			"link": "https://www.digikey.com/en/products/detail/phoenix-contact/2903369/4755329",
+			"photo": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/1/002/863/2903369_sml%28200x200%29.jpg"
+		},
+		{
+			"id": "J1",
+			"name": "J1 • C018 base yaw",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J2",
+			"name": "J2 • C018 shoulder pitch",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J3",
+			"name": "J3 • C018 upper roll",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J4",
+			"name": "J4 • C018 elbow pitch",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J5",
+			"name": "J5 • C018 wrist yaw",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J6",
+			"name": "J6 • C018 wrist pitch",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J7",
+			"name": "J7 • C018 wrist roll",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"], "right": ["B S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "J8",
+			"name": "J8 • C018 gripper",
+			"logic": 5,
+			"pins": { "left": ["A GND", "A Vcc", "A S"] },
+			"link": "https://shop.babsco.com/products/feetech-sts3215-c018-30kg-high-torque-smart-servo-12v",
+			"photo": "https://shop.babsco.com/cdn/shop/files/10642_media_01_default_bda2ae24-ca7f-4827-8883-3a5b75065231.jpg?v=1795039201&width=600"
+		},
+		{
+			"id": "CAM",
+			"name": "ELP-USB100W07M-MHV100 • wrist UVC",
+			"pins": { "left": ["4P USB"] },
+			"link": "https://www.webcamerausb.com/elp-1mp-webcam-super-mini-m7-lens-100-degree-2626mm-hd-cmos-ov9712-1280x720-pcb-camera-board-usb20-p-138.html"
+		}
+	],
+	"rails": [
+		{ "id": "P", "volts": 12 },
+		{ "id": "N", "volts": 0 }
+	],
+	"steps": [
+		{
+			"title": "Prepare the external supply and socket",
+			"note": "Keep AC and both USB leads unplugged, S1 OFF and fuses out. These are intact cables. The wall plug goes in last, during checkout.",
+			"wires": [
+				{ "from": "AC.120 VAC", "to": "PS1.C8", "why": "US to C7 cord" },
+				{ "from": "PS1.R7B", "to": "X1.DIN", "why": "Locking DC plug" }
+			]
+		},
+		{
+			"title": "Pair the DIN contacts",
+			"note": "P and N are separate WAGO 221-413 connectors. Use four equal 100 mm 18 AWG tails. Verify the mirrored solder side by continuity.",
+			"wires": [
+				{ "from": "X1.1 +", "to": "P" },
+				{ "from": "X1.4 +", "to": "P" },
+				{ "from": "X1.2 −", "to": "N" },
+				{ "from": "X1.3 −", "to": "N" }
+			]
+		},
+		{
+			"title": "Fit the 15 A main holder and DC stop",
+			"note": "14 AWG, F0 beside P. Keep the knob accessible and studs covered. S1 only cuts motor supply. It does not prevent restart after an outage.",
+			"wires": [
+				{ "from": "P", "to": "F0.IN" },
+				{ "from": "F0.OUT", "to": "S1.Source" },
+				{ "from": "S1.Load", "to": "B1.+ stud" },
+				{ "from": "N", "to": "B1.− stud" }
+			]
+		},
+		{
+			"title": "Wire the base, shoulder and upper roll",
+			"note": "F1–F9 each take a 2 A ATO fuse. G1–G10 share B1's negative bus. Use a 20 AWG pair per servo. A is the full plug, black ground, center red positive and white signal. Verify before cutting.",
+			"wires": [
+				{ "from": "B1.F1", "to": "J1.A Vcc", "why": "0.35 m pair" },
+				{ "from": "J1.A GND", "to": "B1.G1" },
+				{ "from": "B1.F2", "to": "J2.A Vcc", "why": "0.55 m pair" },
+				{ "from": "J2.A GND", "to": "B1.G2" },
+				{ "from": "B1.F3", "to": "J3.A Vcc", "why": "0.75 m pair" },
+				{ "from": "J3.A GND", "to": "B1.G3" }
+			]
+		},
+		{
+			"title": "Wire the elbow and first two wrist axes",
+			"note": "Lengths include factory tails and loop allowance. Check travel with string before cutting. Keep splices off moving bends.",
+			"wires": [
+				{ "from": "B1.F4", "to": "J4.A Vcc", "why": "0.90 m pair" },
+				{ "from": "J4.A GND", "to": "B1.G4" },
+				{ "from": "B1.F5", "to": "J5.A Vcc", "why": "1.15 m pair" },
+				{ "from": "J5.A GND", "to": "B1.G5" },
+				{ "from": "B1.F6", "to": "J6.A Vcc", "why": "1.25 m pair" },
+				{ "from": "J6.A GND", "to": "B1.G6" }
+			]
+		},
+		{
+			"title": "Wire wrist roll and gripper",
+			"note": "The J8 A plug is the removable tool connection. Isolate AC and USB before unplugging. Remove F8 and cap the plug for passive tools.",
+			"wires": [
+				{ "from": "B1.F7", "to": "J7.A Vcc", "why": "1.35 m pair" },
+				{ "from": "J7.A GND", "to": "B1.G7" },
+				{ "from": "B1.F8", "to": "J8.A Vcc", "why": "1.55 m pair" },
+				{ "from": "J8.A GND", "to": "B1.G8" }
+			]
+		},
+		{
+			"title": "Connect the adapter reference and data relay",
+			"note": "Remove U1's center positive contact. No motor power through the adapter. K1 opens data when drive power falls. Respect coil polarity and leave terminal 12 empty.",
+			"wires": [
+				{ "from": "B1.F9", "to": "K1.A1+" },
+				{ "from": "K1.A2−", "to": "B1.G9" },
+				{ "from": "U1.GND", "to": "B1.G10" },
+				{ "from": "U1.S", "to": "K1.11 COM" },
+				{ "from": "K1.14 NO", "to": "J1.A S", "why": "0.35 m TTL" }
+			]
+		},
+		{
+			"title": "Chain only the TTL signal to the wrist",
+			"note": "Verify the two sockets share S at each servo. Remove red and black contacts from every B plug. Each link below is one bidirectional white wire, never a three-wire jumper.",
+			"wires": [
+				{ "from": "J1.B S", "to": "J2.A S" },
+				{ "from": "J2.B S", "to": "J3.A S" },
+				{ "from": "J3.B S", "to": "J4.A S" },
+				{ "from": "J4.B S", "to": "J5.A S" }
+			]
+		},
+		{
+			"title": "End the data line at the gripper",
+			"note": "Leave J8's second port capped. No termination resistor. Use the power and signal checks in POWER.md before connecting the full arm.",
+			"wires": [
+				{ "from": "J5.B S", "to": "J6.A S" },
+				{ "from": "J6.B S", "to": "J7.A S" },
+				{ "from": "J7.B S", "to": "J8.A S" }
+			]
+		},
+		{
+			"title": "Connect the two Linux USB devices",
+			"note": "Each line is one complete USB data cable. Use the supplied adapter lead and ELP's 2 m camera lead. Keep the camera before wrist roll, powered only by the PC.",
+			"wires": [
+				{ "from": "PC.USB 1", "to": "U1.USB-C", "why": "USB serial" },
+				{ "from": "PC.USB 2", "to": "CAM.4P USB", "why": "UVC video and 5 V" }
+			]
+		}
+	]
+}

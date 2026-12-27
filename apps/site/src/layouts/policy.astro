@@ -22,16 +22,16 @@ const policies = [
 			<nav aria-label="Policies" class="relative flex gap-1 text-sm font-medium print:hidden">
 				{policies.map(({ href, label }) => (
 					<a {href} aria-current={Astro.url.pathname === href ? 'page' : undefined}
-						class="relative top-px rounded-t-lg border border-slate-300 bg-[#dce9ed] px-3 py-2 hover:bg-surface aria-[current]:border-b-surface aria-[current]:bg-surface sm:px-6">
+						class="relative top-px rounded-t-lg border border-border bg-[#d3e6f5] px-3 py-2 hover:bg-surface aria-[current]:border-b-surface aria-[current]:bg-surface sm:px-6">
 						{label}
 					</a>
 				))}
 				<PolicyBot aria-hidden="true" class="absolute right-0 -bottom-[9px] hidden w-24 min-[375px]:block sm:right-[8%] sm:-bottom-[18px] sm:w-48" />
 			</nav>
-			<div class="rounded-b-xl border border-slate-300 bg-surface px-5 py-8 shadow-sm sm:rounded-tr-xl sm:p-10 lg:p-14 print:border-0 print:p-0 print:shadow-none">
+			<div class="rounded-b-xl border border-border bg-surface px-5 py-8 shadow-sm sm:rounded-tr-xl sm:p-10 lg:p-14 print:border-0 print:p-0 print:shadow-none">
 				<header class="flex flex-wrap items-end justify-between gap-6 border-b pb-7">
 					<div>
-						<h1 class="text-4xl font-[550] tracking-[-0.045em] sm:text-5xl">{title}</h1>
+						<h1 class="font-display text-5xl leading-none tracking-[-0.03em] sm:text-6xl">{title}</h1>
 						<p class="mt-3 text-sm text-muted-foreground">Last updated {updated}</p>
 					</div>
 					<div class="flex flex-wrap items-start gap-5 text-sm font-medium print:hidden">
@@ -70,8 +70,8 @@ const policies = [
 <style>
 	@media screen {
 		main {
-			background-color: #e5eff1;
-			background-image: radial-gradient(#b6cdd5 1px, transparent 1px);
+			background-color: var(--accent-soft);
+			background-image: radial-gradient(#b9d3e8 1px, transparent 1px);
 			background-size: 16px 16px;
 		}
 		main:not(:has(input:checked)) article :global(blockquote) {

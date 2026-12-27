@@ -328,6 +328,17 @@ it('follows output at the bottom and resumes after the reader scrolls back down'
 	expect(view.viewport.scrollTop).toBe(1500);
 });
 
+it('keeps following when scroll anchoring moves down short of growing output', () => {
+	scrollLayout();
+	const view = transcript([1, 2, 3, 4].map(prompt));
+	const growth = document.createElement('div');
+	growth.innerHTML = '<p data-transcript-anchor></p><p data-transcript-anchor></p>';
+	view.viewport.append(growth);
+	scrollTo(view.viewport, 700);
+	act(() => resize());
+	expect(view.viewport.scrollTop).toBe(1200);
+});
+
 it('preserves the visible row offset when older projected rows are prepended', () => {
 	scrollLayout();
 	const view = transcript([3, 4, 5, 6].map(prompt));
