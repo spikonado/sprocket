@@ -101,7 +101,7 @@ def finish(name, objects, scale=1.0):
     return obj
 
 
-def load(path, foot=(0, 0, 0)):
+def load(path, offset=(0, 0, 0)):
     """Import a GLB's meshes in millimetres, each with the name of the assembly it came from."""
     before, other_materials = set(bpy.data.objects), set(bpy.data.materials)
     bpy.ops.import_scene.gltf(filepath=str(path))
@@ -113,7 +113,7 @@ def load(path, foot=(0, 0, 0)):
         found.append((obj, obj.parent.name if obj.parent else ""))
         world = obj.matrix_world.copy()
         obj.parent = None
-        obj.matrix_world = Matrix.Translation(foot) @ Matrix.Scale(1000, 4) @ world
+        obj.matrix_world = Matrix.Translation(offset) @ Matrix.Scale(1000, 4) @ world
     bpy.context.view_layer.update()
     return found
 
@@ -142,13 +142,15 @@ def arm_part(name):
 
 def watch_part(obj, assembly):
     """The node a watch part belongs to, or None when the finished watch hides it."""
-    # The can covers these, and the page's dial covers the glass.
+    # The shield can covers the rest of the ESP32, and the page's dial covers the glass.
     if obj.name.startswith("ESP32") and "ShieldBox" not in obj.name and "uid" not in obj.name:
         return None
     if any(slot.material.surface_render_method == "BLENDED" for slot in obj.material_slots if slot.material):
         return None
-    loose = assembly.startswith("Meridian")
-    groups, name = (WATCH_PARTS, obj.name) if loose else (WATCH_ASSEMBLIES, assembly)
+    if assembly.startswith("Meridian"):
+        groups, name = WATCH_PARTS, obj.name
+    else:
+        groups, name = WATCH_ASSEMBLIES, assembly
     return next((node for node, prefixes in groups.items() if name.startswith(prefixes)), None)
 
 
