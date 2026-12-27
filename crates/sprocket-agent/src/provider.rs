@@ -1249,12 +1249,9 @@ async fn run_with_completion_model(
                 source.pricing.cache_write_ttl.as_deref(),
             ));
             let registry = agent.tool_server_handle();
-            // Provider tools execute before the handoff hook can refuse a dispatch.
-            if context_handoff_hook.is_writing() {
-                registry.remove_tool("web_search");
-            } else if request.free_plan
-                && let Some(search) =
-                    native_web_search_params(source.provider, &target.model_route.vendor)
+            // A handoff keeps these tools: Claude drops its earlier reasoning when they change.
+            if request.free_plan
+                && let Some(search) = native_web_search_params(source.provider, &route.vendor)
             {
                 registry.remove_tool("web_search");
                 params.extend(search);
