@@ -101,20 +101,6 @@ impl RunOutput {
             .store
             .append_parts(&scope.user_id, &scope.thread_id, parts)
             .await;
-        self.note_recorded(scope, parts, saved);
-    }
-
-    /// Records what the model saw, even if a download already saved the redacted copy.
-    pub(crate) async fn record_original(&self, part: &TranscriptPart) {
-        let scope = self.scope.get().expect("run output is initialized");
-        let saved = scope
-            .store
-            .replace_part(&scope.user_id, &scope.thread_id, part)
-            .await;
-        self.note_recorded(scope, std::slice::from_ref(part), saved);
-    }
-
-    fn note_recorded(&self, scope: &Scope, parts: &[TranscriptPart], saved: anyhow::Result<()>) {
         self.update(|state| {
             for part in parts.iter().filter(|part| part.run_id == scope.run_id) {
                 if state.numbers.insert(part.number)

@@ -36,14 +36,11 @@ async fn caches_returned_prompts_completions_and_tool_results_idempotently() {
             "name": "apply_patch", "input": {"patch": "patch"}
         }]}
     });
-    let finalized = serde_json::json!({
-        "completion": completion,
-        "parts": [completion, {
-            "number": 4, "sourceKey": "tool:inv:finished", "kind": "tool", "runId": "run",
-            "tool": {"callId": "call", "name": "apply_patch", "toolInvocationId": "inv",
-                     "status": "completed", "output": {"changes": [{"path": "hello.txt", "operation": "created"}]}}
-        }]
-    });
+    let finalized = serde_json::json!([completion, {
+        "number": 4, "sourceKey": "tool:inv:finished", "kind": "tool", "runId": "run",
+        "tool": {"callId": "call", "name": "apply_patch", "toolInvocationId": "inv",
+                 "status": "completed", "output": {"changes": [{"path": "hello.txt", "operation": "created"}]}}
+    }]);
     let reply = serde_json::json!({
         "number": 5, "sourceKey": "completion:run:reply", "kind": "completion", "runId": "run",
         "completion": {"items": [{"type": "text", "text": "Created hello.txt."}]}
@@ -51,11 +48,9 @@ async fn caches_returned_prompts_completions_and_tool_results_idempotently() {
     for _ in 0..2 {
         let begin: PartsMutationResponse = decode(begin.clone());
         assert!(begin.accepted);
-        let finalized: CompletionMutationResponse = decode(finalized.clone());
-        let reply: CompletionMutationResponse = decode(serde_json::json!({
-            "completion": reply, "parts": [reply]
-        }));
-        for parts in [begin.parts, finalized.parts, reply.parts] {
+        let finalized: Vec<StoredPart> = decode(finalized.clone());
+        let reply: CompletionMutationResponse = decode(serde_json::json!({ "completion": reply }));
+        for parts in [begin.parts, finalized, vec![reply.completion.unwrap()]] {
             let parts: Vec<_> = parts.into_iter().map(|stored| stored.part).collect();
             output.record_parts(&parts).await;
         }
@@ -106,52 +101,4 @@ fn persisted_parts_still_decode_legacy_work_and_tool_fields() {
     let tool = part.tool.unwrap();
     assert_eq!(tool.name, "exec_cmd");
     assert_eq!(tool.call_id, "call");
-}
-
-#[tokio::test]
-async fn local_parts_keep_original_text_even_when_a_redacted_copy_was_saved_first() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = sprocket_transcript::TranscriptStore::new(directory.path().to_owned());
-    let output = crate::RunOutput::default();
-    output.initialize(store.clone(), "user".into(), "thread".into(), "run".into());
-    let redacted: Vec<StoredPart> = decode(serde_json::json!([
-        {"number": 0, "sourceKey": "prompt:run", "kind": "prompt", "runId": "run",
-         "prompt": {"text": "[redacted:github-token]", "imageUploads": []}},
-        {"number": 1, "sourceKey": "completion:run:stream", "kind": "completion", "runId": "run",
-         "completion": {"items": [{"type": "text", "text": "[redacted:github-token]"}]}},
-        {"number": 2, "sourceKey": "tool:inv:finished", "kind": "tool", "runId": "run",
-         "tool": {"callId": "call", "name": "exec_cmd", "toolInvocationId": "inv",
-                  "status": "completed", "output": {"output": "[redacted:github-token]"}}}
-    ]));
-    let mut parts: Vec<_> = redacted.into_iter().map(|stored| stored.part).collect();
-    output.record_parts(&parts).await;
-
-    let tool_result = |status, text| OriginalBody::ToolResult {
-        status,
-        output: serde_json::json!({"output": text}),
-    };
-    let originals = [
-        OriginalBody::Prompt("secret prompt".into()),
-        OriginalBody::Completion(vec![
-            serde_json::json!({"type": "text", "text": "secret answer"}),
-        ]),
-        tool_result("completed", "secret output"),
-    ];
-    for (part, original) in parts.iter_mut().zip(&originals) {
-        assert!(original.restore(part));
-        output.record_original(part).await;
-    }
-    assert!(!tool_result("failed", "late error").restore(&mut parts[2]));
-
-    assert_eq!(
-        store
-            .read_parts("user", "thread", &[0, 1, 2])
-            .await
-            .unwrap(),
-        parts
-    );
-    assert_eq!(
-        parts[2].tool.as_ref().unwrap().output.as_ref().unwrap()["output"],
-        "secret output"
-    );
 }

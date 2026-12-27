@@ -5,11 +5,9 @@ use serde::de::DeserializeOwned;
 use sprocket_convex::{Client as ConvexRpcClient, RunStatus, Subscription, decode_function_result};
 use sprocket_transcript::blobs::{self, StoredPart, TranscriptBlob};
 use sprocket_transcript::{
-    RemoteTranscriptState, TranscriptCompletionBody, TranscriptPart, TranscriptPartKind,
-    parse_remote_page,
+    RemoteTranscriptState, TranscriptCompletionBody, TranscriptPart, parse_remote_page,
 };
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -32,47 +30,7 @@ pub(crate) struct PartsMutationResponse {
 
 #[derive(Deserialize)]
 struct CompletionMutationResponse {
-    parts: Vec<StoredPart>,
-}
-
-/// What the model saw, for a part whose Convex copy is redacted. Local transcripts keep this,
-/// because later runs replay them and changed text loses the provider's cache and reasoning.
-pub(crate) enum OriginalBody {
-    Prompt(Arc<str>),
-    Completion(Vec<serde_json::Value>),
-    ToolResult {
-        status: &'static str,
-        output: serde_json::Value,
-    },
-}
-
-impl OriginalBody {
-    /// Returns `false` when `part` holds something else, such as a cancelled tool's result.
-    fn restore(&self, part: &mut TranscriptPart) -> bool {
-        match self {
-            Self::Prompt(text) => {
-                let Some(prompt) = part.prompt.as_mut().filter(|body| body.hidden.is_none()) else {
-                    return false;
-                };
-                prompt.text = text.to_string();
-            }
-            Self::Completion(items) => {
-                if part.kind != TranscriptPartKind::Completion {
-                    return false;
-                }
-                part.completion = Some(TranscriptCompletionBody {
-                    items: items.clone(),
-                });
-            }
-            Self::ToolResult { status, output } => {
-                let Some(tool) = part.tool.as_mut().filter(|tool| tool.status == *status) else {
-                    return false;
-                };
-                tool.output = Some(output.clone());
-            }
-        }
-        true
-    }
+    completion: Option<StoredPart>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
@@ -84,7 +42,6 @@ pub(crate) enum FailedStartCleanup {
 }
 
 pub(crate) struct ContextHandoffWrite<'a> {
-    /// Already redacted, since the model reads the same text as later runs.
     pub(crate) summary: &'a str,
     pub(crate) completion_attempt_seq: u64,
 }
@@ -103,11 +60,11 @@ impl ContextHandoffWrite<'_> {
 
 #[derive(Clone)]
 pub(crate) struct RuntimeClient {
-    pub(crate) output: Option<Arc<crate::RunOutput>>,
+    pub(crate) output: Option<std::sync::Arc<crate::RunOutput>>,
     client: ConvexRpcClient,
     execution_secret: String,
     /// Empty for recovered runs, which only have the redacted prompt.
-    submitted_prompt: Arc<str>,
+    pub(crate) submitted_prompt: std::sync::Arc<str>,
 }
 
 /// Authenticates calls for one thread title request from `threadTitles`.
@@ -280,30 +237,19 @@ impl From<bool> for ClaimStatus {
 }
 
 impl RuntimeClient {
+    /// Skips parts whose body is only in R2. Those were recorded when written, and the host's
+    /// transcript sync downloads any that are missing.
     pub(crate) async fn record_parts(&self, parts: impl IntoIterator<Item = StoredPart>) {
-        self.record_parts_with(parts, None).await;
-    }
-
-    /// Skips R2 parts that `original` doesn't fill in. Those were recorded when written, and the
-    /// host's transcript sync downloads any that are missing.
-    pub(crate) async fn record_parts_with(
-        &self,
-        parts: impl IntoIterator<Item = StoredPart>,
-        original: Option<&OriginalBody>,
-    ) {
-        let output = self
-            .output
+        let parts: Vec<_> = parts
+            .into_iter()
+            .filter(|stored| stored.blob.is_none())
+            .map(|stored| stored.part)
+            .collect();
+        self.output
             .as_ref()
-            .expect("run transcript writer is initialized");
-        let mut recorded = Vec::new();
-        for StoredPart { mut part, blob } in parts {
-            if original.is_some_and(|original| original.restore(&mut part)) {
-                output.record_original(&part).await;
-            } else if blob.is_none() {
-                recorded.push(part);
-            }
-        }
-        output.record_parts(&recorded).await;
+            .expect("run transcript writer is initialized")
+            .record_parts(&parts)
+            .await;
     }
 
     /// Uploads a part body to R2. Returns `None` for a body that stays inline: a small one, or
@@ -680,14 +626,20 @@ impl RuntimeClient {
                 Value::try_from(serde_json::json!({ "contextTokens": tokens }))?,
             );
         }
-        let CompletionMutationResponse { parts } = self
+        let CompletionMutationResponse { completion } = self
             .idempotent_mutation("agentRuntime:finalizeCompletionCall", args)
             .await?;
         if empty_completion && let Some(output) = &self.output {
             output.empty_completion();
         }
-        self.record_parts_with(parts, Some(&OriginalBody::Completion(original_items)))
-            .await;
+        // Later runs replay the local copy, and changed text loses the provider's cache and reasoning.
+        if let Some(mut stored) = completion {
+            stored.part.completion = Some(TranscriptCompletionBody {
+                items: original_items,
+            });
+            stored.blob = None;
+            self.record_parts([stored]).await;
+        }
         Ok(())
     }
 
@@ -788,12 +740,22 @@ impl RuntimeClient {
             args.insert("handoff".to_string(), Value::Object(handoff.args()));
         }
         args.insert("returnParts".to_string(), true.into());
-        let PartsMutationResponse { accepted, parts } = self
+        let PartsMutationResponse {
+            accepted,
+            mut parts,
+        } = self
             .idempotent_mutation("agentRuntime:beginRun", args)
             .await?;
-        let original = (!self.submitted_prompt.is_empty())
-            .then(|| OriginalBody::Prompt(self.submitted_prompt.clone()));
-        self.record_parts_with(parts, original.as_ref()).await;
+        if !self.submitted_prompt.is_empty() {
+            for prompt in parts
+                .iter_mut()
+                .filter_map(|stored| stored.part.prompt.as_mut())
+                .filter(|prompt| prompt.hidden.is_none())
+            {
+                prompt.text = self.submitted_prompt.to_string();
+            }
+        }
+        self.record_parts(parts).await;
         Ok(accepted.into())
     }
 

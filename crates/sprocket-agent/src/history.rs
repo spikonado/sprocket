@@ -245,16 +245,12 @@ fn tool_result_message(
     tool: &TranscriptToolBody,
 ) -> AgentHistoryMessage {
     let output = tool.output.as_ref().unwrap_or(&serde_json::Value::Null);
-    // Models see a failed tool's bare message, so replaying the wrapper would lose the cache.
-    let error = (tool.status == "failed")
-        .then(|| output.get("error")?.as_str())
-        .flatten();
-    tool_result_text_message(
-        call.history_id(),
-        call.call_id(),
-        error.map_or_else(|| output.to_string(), str::to_owned),
-        error.is_some(),
-    )
+    // The model first saw a failed tool's bare message, so replaying the wrapper loses the cache.
+    let (text, is_error) = match output["error"].as_str() {
+        Some(error) if tool.status == "failed" => (error.to_string(), true),
+        _ => (output.to_string(), false),
+    };
+    tool_result_text_message(call.history_id(), call.call_id(), text, is_error)
 }
 
 fn tool_result_text_message(

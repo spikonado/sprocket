@@ -62,65 +62,42 @@ fn keeps_ids_hashes_and_code_that_look_random() {
 }
 
 #[test]
-fn redacts_reply_text_and_tool_input_but_keeps_reasoning() {
+fn redacts_completion_items_and_their_provider_copies() {
     let text = "use sk-proj-Q3v9xYb2LmN8pR4tW6zA1cD5";
-    let reasoning = json!({
-        "type": "reasoning",
-        "id": "r",
-        "text": text,
-        "providerMetadata": { "rigNative": { "type": "thinking", "signature": "sig" } },
-    });
-    let mut items = [
-        reasoning.clone(),
-        json!({
-            "type": "text",
-            "id": "t",
-            "text": text,
-            "providerMetadata": { "rigNative": { "text": text, "thoughtSignature": "c2ln" } },
-        }),
-        json!({
-            "type": "tool-call",
-            "input": { "cmd": [text] },
-            "providerMetadata": { "rigNative": { "type": "function_call", "arguments": text } },
-        }),
-        json!({
-            "type": "tool-call",
-            "input": { "cmd": [text] },
-            "providerMetadata": {
-                "rigNative": {
-                    "functionCall": { "id": "call_g1", "name": "exec_cmd", "args": { "cmd": [text] } },
-                    "thoughtSignature": "c2ln",
-                }
-            },
-        }),
-    ];
-    items.iter_mut().for_each(redact_completion_item);
     let redacted = "use [redacted:openai-key]";
-    assert_eq!(
-        items,
-        [
-            reasoning,
-            json!({
-                "type": "text",
-                "id": "t",
-                "text": redacted,
-                "providerMetadata": { "rigNative": { "text": redacted, "thoughtSignature": "c2ln" } },
-            }),
-            json!({
-                "type": "tool-call",
-                "input": { "cmd": [redacted] },
-                "providerMetadata": { "rigNative": { "type": "function_call" } },
-            }),
-            json!({
-                "type": "tool-call",
-                "input": { "cmd": [redacted] },
-                "providerMetadata": {
-                    "rigNative": {
-                        "functionCall": { "id": "call_g1", "name": "exec_cmd", "args": { "cmd": [redacted] } },
-                        "thoughtSignature": "c2ln",
-                    }
-                },
-            }),
-        ]
-    );
+    for (kind, content, native, redacted_metadata) in [
+        (
+            "reasoning",
+            "text",
+            json!({ "type": "thinking", "signature": "sig" }),
+            json!({ "reasoningIssuer": "redacted" }),
+        ),
+        (
+            "text",
+            "text",
+            json!({ "text": text, "thoughtSignature": "c2ln" }),
+            json!({ "rigNative": { "thoughtSignature": "c2ln" } }),
+        ),
+        (
+            "tool-call",
+            "input",
+            json!({ "type": "function_call", "id": "fc_1", "arguments": text }),
+            json!({ "rigNative": { "type": "function_call", "id": "fc_1" } }),
+        ),
+        (
+            "tool-call",
+            "input",
+            json!({ "functionCall": { "name": "exec_cmd", "args": { "cmd": text } } }),
+            json!({ "rigNative": { "functionCall": { "name": "exec_cmd" } } }),
+        ),
+    ] {
+        let mut item = json!({
+            "type": kind,
+            content: text,
+            "providerMetadata": { "rigNative": native },
+        });
+        redact_completion_item(&mut item);
+        assert_eq!(item[content], redacted);
+        assert_eq!(item["providerMetadata"], redacted_metadata);
+    }
 }

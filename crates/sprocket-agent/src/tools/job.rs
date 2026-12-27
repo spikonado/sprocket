@@ -9,7 +9,7 @@ use sprocket_workspace::WorkspaceCancellation;
 use super::context::{AgentToolContext, cancelled_error, tool_error, tool_failure};
 use sprocket_transcript::blobs::StoredPart;
 
-use crate::convex::{OriginalBody, PartsMutationResponse, RuntimeClient, blob_arg};
+use crate::convex::{PartsMutationResponse, RuntimeClient, blob_arg};
 use crate::hooks::ToolInvocationAssignment;
 use crate::secret_redaction::{redact_json, redact_secrets};
 
@@ -373,11 +373,7 @@ async fn finish_job(
                 args.insert("resultBlob".to_string(), blob_arg(uploaded));
             }
             args.insert("result".to_string(), result);
-            let original = OriginalBody::ToolResult {
-                status: "completed",
-                output: output.clone(),
-            };
-            ("executor:complete", original, Ok(output))
+            ("executor:complete", output.clone(), Ok(output))
         }
         Err(error) if error.kind() == ToolErrorKind::Cancelled => {
             tracing::info!("cancelled tool {} for run {}", kind, context.run_id);
@@ -387,22 +383,26 @@ async fn finish_job(
             tracing::info!("failed tool {} for run {}: {}", kind, context.run_id, error);
             let message = error.to_string();
             args.insert("error".to_string(), redact_secrets(&message).into());
-            let original = OriginalBody::ToolResult {
-                status: "failed",
-                output: serde_json::json!({ "error": message, "status": "failed" }),
-            };
+            let original = serde_json::json!({ "error": message, "status": "failed" });
             ("executor:fail", original, Err(error))
         }
     };
-    let PartsMutationResponse { accepted, parts } = context
+    let PartsMutationResponse {
+        accepted,
+        mut parts,
+    } = context
         .runtime
         .idempotent_mutation(function, args)
         .await
         .map_err(tool_error)?;
-    context
-        .runtime
-        .record_parts_with(parts, Some(&original))
-        .await;
+    if accepted
+        && let Some(stored) = parts.first_mut()
+        && let Some(tool) = &mut stored.part.tool
+    {
+        tool.output = Some(original);
+        stored.blob = None;
+    }
+    context.runtime.record_parts(parts).await;
     if accepted {
         outcome
     } else {
