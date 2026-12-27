@@ -660,7 +660,6 @@ async fn load_prior_history(
     runtime: &RuntimeClient,
     store: &TranscriptStore,
     context: &RunContextResponse,
-    submitted_prompt: &str,
     run_id: &str,
     supports_images: bool,
 ) -> anyhow::Result<PriorHistory> {
@@ -683,13 +682,8 @@ async fn load_prior_history(
         }
         None => pending_prompt_part(&state, &parts, run_id).and_then(|part| part.prompt.clone()),
     };
-    // Convex holds the prompt with secrets redacted, so the turn that submitted it reads the
-    // text this process still has. Recovered runs have none and read the redacted copy.
-    let submitted_prompt = submitted_prompt.trim();
-    if let Some(prompt) = &mut current_prompt
-        && !submitted_prompt.is_empty()
-    {
-        prompt.text = submitted_prompt.to_string();
+    if let Some(prompt) = &mut current_prompt {
+        runtime.restore_submitted_prompt(prompt);
     }
     let mut history = agent_history_from_parts(
         &state,
@@ -833,14 +827,8 @@ pub async fn run_agent(
 
     let reasoning_effort = context.run.reasoning_effort.clone();
     let service_tier = context.run.service_tier.clone();
-    let prepare_history = load_prior_history(
-        &runtime,
-        &store,
-        &context,
-        &request.prompt,
-        &run_id,
-        history_supports_images,
-    );
+    let prepare_history =
+        load_prior_history(&runtime, &store, &context, &run_id, history_supports_images);
     let prior_history = {
         let mut updates = match runtime.run_finished_subscription(&run_id).await {
             Ok(updates) => updates,

@@ -4,6 +4,10 @@ Clients older than v0.5.0 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
+### Gateway debits
+
+`gateway:consumeQuota` accepts charges without `requestId` from older gateways. Require it once every deployed gateway and rollback target sends a stable ID for each debit.
+
 ### Service tiers
 
 Clients released through v0.5.3 send `fastMode` for runs and `fast` for subagents, and read those booleans from run context, handoffs, and thread settings. The API accepts them and derives them from `serviceTier` in responses. Remove those API shims once the minimum supported release uses `serviceTier`. Remove stored `fastMode` fields and their read fallback after that gate passes and both service tier backfills finish.
@@ -15,6 +19,8 @@ Once tier-aware writes begin, rolling back to the previous backend requires a co
 Released v0.5.x agents send completion `work`, separate `toolInvocations`, and section metadata on `beginToolJob`. Keep accepting those arguments. Current agents put `toolInvocationId` on each completion call item and send no section data. Completion `sections` are ignored, as described in "Retired transcript section summaries".
 
 Released agents expect a boolean from `beginRun`, `saveContextHandoff`, `executor:complete` and `executor:fail`, and a completion document or `null` from `finalizeCompletionCall`. Callers get the created parts only with `returnParts: true`. Once agents that don't send it age out, return parts unconditionally and remove the old response shapes.
+
+Released agents also read `parts` from `finalizeCompletionCall`. Current agents read only `completion`. Once released agents that read `parts` age out, stop returning it.
 
 Released clients download parts through `transcript:getPartsPage`. Their replicas need `work` for grouping, `started` tool parts for running tools, and copied `callId`, `name` and command input on tool parts. Convex keeps writing all of these, deriving `work` and job sections for current agents in `lib/legacyTranscriptWork.ts`. Current readers ignore them: they derive blocks from item order, pair results by `toolInvocationId`, and skip `started` parts.
 

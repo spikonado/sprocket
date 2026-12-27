@@ -1,15 +1,17 @@
 import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
 import { posthog } from '@convex/lib/analytics';
 import { billingWindow } from '@convex/lib/billingWindows';
-import { drawCredits, remainingCredits, spendableGrants } from '@convex/lib/credits';
-import { PRICING_URL, resolvePlan, type Plan, type SubscriptionTier } from '@convex/lib/tiers';
+import { planCreditDraw, spendableGrants } from '@convex/lib/credits';
+import { PRICING_URL, resolvePlan, type SubscriptionTier } from '@convex/lib/tiers';
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-export async function readUsage(ctx: QueryCtx, userId: string, plan: Plan, now: number) {
+/** Preview settlement so the usage page shows spendable credits even before the daily sweep. */
+export async function readQuota(ctx: QueryCtx, userId: string, now: number, units = 0) {
+	const plan = await resolvePlan(ctx, userId, now);
 	const window = billingWindow(plan.subscription, now);
 
 	const row = await ctx.db
@@ -19,9 +21,31 @@ export async function readUsage(ctx: QueryCtx, userId: string, plan: Plan, now: 
 		)
 		.unique();
 
-	const used = row?.used ?? 0;
+	const grants = await spendableGrants(ctx, userId, now);
 
-	return { window, row, used };
+	const debtRow = await ctx.db
+		.query('usageDebts')
+		.withIndex('by_userId', (q) => q.eq('userId', userId))
+		.unique();
+
+	const used = row?.used ?? 0;
+	const allowance = Math.max(0, plan.limits.modelUsage - used);
+	const owed = units + (debtRow?.units ?? 0);
+	const fromAllowance = Math.min(owed, allowance);
+	const { updates, debt, credits } = planCreditDraw(grants, owed - fromAllowance);
+
+	return {
+		plan,
+		window,
+		row,
+		used: used + fromAllowance,
+		debtRow,
+		updates,
+		credits,
+		debt,
+		resetsAt: debt < plan.limits.modelUsage ? window.end : null,
+		available: allowance - fromAllowance + (credits?.remaining ?? 0) - debt
+	};
 }
 
 function formatRetryAfter(milliseconds: number): string {
@@ -47,20 +71,19 @@ function formatRetryAfter(milliseconds: number): string {
 }
 
 export async function gatewayQuotaStatus(
-	ctx: MutationCtx,
+	ctx: QueryCtx,
 	userId: string
 ): Promise<
 	| { tier: SubscriptionTier; exhausted: false }
 	| { tier: SubscriptionTier; exhausted: true; message: string }
 > {
 	const now = Date.now();
-	const plan = await resolvePlan(ctx, userId, now);
+	const { plan, resetsAt, available } = await readQuota(ctx, userId, now);
 	const { tier } = plan;
-	const { used, window } = await readUsage(ctx, userId, plan, now);
 
-	if (used < plan.limits.modelUsage || (await spendableGrants(ctx, userId, now)).length > 0) {
-		return { tier, exhausted: false };
-	}
+	if (available > 0) return { tier, exhausted: false };
+
+	const reset = resetsAt === null ? '' : ` It resets in ${formatRetryAfter(resetsAt - now)}.`;
 
 	return {
 		tier,
@@ -68,37 +91,34 @@ export async function gatewayQuotaStatus(
 		message:
 			plan.limits.modelUsage === 0
 				? `Your ${plan.label} plan doesn't include Sprocket AI usage. Connect your own provider, or upgrade or purchase credits at ${PRICING_URL}.`
-				: `Your Sprocket usage limit has been reached. It resets in ${formatRetryAfter(window.end - now)}. Upgrade your plan, or switch to another provider.`
+				: `Your Sprocket usage limit has been reached.${reset} Upgrade your plan, or switch to another provider.`
 	};
 }
 
 export async function chargeUsage(ctx: MutationCtx, userId: string, units: number): Promise<void> {
-	if (units <= 0) return;
-	const now = Date.now();
-	const plan = await resolvePlan(ctx, userId, now);
-	const limit = plan.limits.modelUsage;
-	const { window, row, used } = await readUsage(ctx, userId, plan, now);
-	const grants = await spendableGrants(ctx, userId, now);
-	const credits = remainingCredits(grants);
-	const fromAllowance = Math.min(units, Math.max(0, limit - used));
-	const fromCredits = Math.min(units - fromAllowance, credits);
-	const windowUsed = used + units - fromCredits;
+	const quota = await readQuota(ctx, userId, Date.now(), units);
+	const { row, used, debtRow, debt } = quota;
 
-	await drawCredits(ctx, grants, fromCredits);
-
-	if (windowUsed !== used) {
-		if (row) await ctx.db.patch('usage', row._id, { used: windowUsed });
-		else await ctx.db.insert('usage', { userId, windowStart: window.start, used: windowUsed });
+	for (const update of quota.updates) {
+		await ctx.db.patch('creditGrants', update.id, { used: update.used });
 	}
 
-	const wasExhausted = used >= limit && credits === 0;
-	const isExhausted = windowUsed >= limit && fromCredits === credits;
+	if (used !== (row?.used ?? 0)) {
+		if (row) await ctx.db.patch('usage', row._id, { used });
+		else await ctx.db.insert('usage', { userId, windowStart: quota.window.start, used });
+	}
 
-	if (!wasExhausted && isExhausted) {
+	if (debt !== (debtRow?.units ?? 0)) {
+		if (!debtRow) await ctx.db.insert('usageDebts', { userId, units: debt });
+		else if (debt === 0) await ctx.db.delete('usageDebts', debtRow._id);
+		else await ctx.db.patch('usageDebts', debtRow._id, { units: debt });
+	}
+
+	if (quota.available + units > 0 && quota.available <= 0) {
 		await posthog.capture(ctx, {
 			distinctId: userId,
 			event: 'quota_exhausted',
-			properties: { tier: plan.tier }
+			properties: { tier: quota.plan.tier }
 		});
 	}
 }

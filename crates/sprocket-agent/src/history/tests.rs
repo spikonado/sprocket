@@ -135,13 +135,13 @@ fn replays_repeated_provider_call_ids_as_distinct_invocations() {
     let history = agent_history_from_parts(&state, &parts, None);
     assert_eq!(
         result_texts(&history),
-        [
-            ("repeated", "\"first\""),
-            ("repeated", "{\"error\":\"second\"}")
-        ]
+        [("repeated", "\"first\""), ("repeated", "second")]
     );
     let messages = deserialize_agent_history(history).unwrap();
-    for (call, result) in [(&messages[0], &messages[1]), (&messages[2], &messages[3])] {
+    for (call, result, failed) in [
+        (&messages[0], &messages[1], false),
+        (&messages[2], &messages[3], true),
+    ] {
         let Message::Assistant(call) = call else {
             panic!("expected call")
         };
@@ -155,6 +155,7 @@ fn replays_repeated_provider_call_ids_as_distinct_invocations() {
             panic!("expected tool result")
         };
         assert_eq!(result.call, call.id);
+        assert_eq!(result.is_error, failed);
     }
 }
 

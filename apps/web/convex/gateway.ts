@@ -46,11 +46,13 @@ export const checkQuota = mutation({
 export const consumeQuota = mutation({
 	args: {
 		token: v.string(),
-		units: v.number()
+		units: v.number(),
+		requestId: v.optional(v.string())
 	},
 	returns: v.null(),
 	handler: async (ctx, args) => {
-		const payload = await userFromGatewayToken(args.token);
+		const { userId } = await userFromGatewayToken(args.token);
+		const { requestId } = args;
 
 		if (!Number.isFinite(args.units) || args.units < 0) {
 			throw new ConvexError('Invalid quota units.');
@@ -60,7 +62,19 @@ export const consumeQuota = mutation({
 			throw new ConvexError('Quota charge exceeds the per-call limit.');
 		}
 
-		await chargeUsage(ctx, payload.userId, Math.ceil(args.units));
+		if (requestId !== undefined) {
+			const charged = await ctx.db
+				.query('gatewayDebits')
+				.withIndex('by_userId_and_requestId', (q) =>
+					q.eq('userId', userId).eq('requestId', requestId)
+				)
+				.unique();
+
+			if (charged) return null;
+			await ctx.db.insert('gatewayDebits', { userId, requestId });
+		}
+
+		await chargeUsage(ctx, userId, Math.ceil(args.units));
 
 		return null;
 	}

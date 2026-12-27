@@ -35,7 +35,6 @@ pub struct StoredPart {
 
 pub struct EncodedBody {
     pub blob: TranscriptBlob,
-    body: Map<String, JsonValue>,
     bytes: Vec<u8>,
 }
 
@@ -55,7 +54,7 @@ pub fn encode(body: Map<String, JsonValue>) -> Option<EncodedBody> {
         sha256: hex::encode(Sha256::digest(&bytes)),
         size: bytes.len() as u64,
     };
-    Some(EncodedBody { blob, body, bytes })
+    Some(EncodedBody { blob, bytes })
 }
 
 fn http() -> &'static reqwest::Client {
@@ -120,21 +119,6 @@ fn merge(part: &mut TranscriptPart, mut body: Map<String, JsonValue>) -> anyhow:
         TranscriptPartKind::Prompt => anyhow::bail!("prompt parts have no R2 body"),
     }
     Ok(())
-}
-
-/// Returns the part with `known` merged in, or `None` when its body is some other blob.
-pub fn with_known_body(
-    StoredPart { mut part, blob }: StoredPart,
-    known: Option<&EncodedBody>,
-) -> anyhow::Result<Option<TranscriptPart>> {
-    match (blob, known) {
-        (None, _) => Ok(Some(part)),
-        (Some(blob), Some(known)) if blob == known.blob => {
-            merge(&mut part, known.body.clone())?;
-            Ok(Some(part))
-        }
-        (Some(_), _) => Ok(None),
-    }
 }
 
 /// Merges R2 bodies into parts. `urls` signs a download for each hash, in order.
