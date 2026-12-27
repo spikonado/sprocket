@@ -45,6 +45,8 @@ function ensurePosthog(): typeof posthog | undefined {
 			capture_exceptions: true,
 			before_send: [dropExceptionsOutsideApp, dropTranslatedPageHydrationErrors],
 			capture_performance: { web_vitals: true, network_timing: true },
+			// Reading the hero's canvas back for replay slows its load and animation.
+			session_recording: { captureCanvas: { recordCanvas: false } },
 			// Links API route events and errors to the browser's person and session replay.
 			tracing_headers: [window.location.hostname]
 		});

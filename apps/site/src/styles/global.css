@@ -1,24 +1,22 @@
 @import 'tailwindcss';
 
 :root {
-	--background: oklch(0.955 0.014 130);
-	--foreground: oklch(0.18 0.02 260);
-	--surface: oklch(0.99 0.004 130);
-	--muted-foreground: oklch(0.48 0.02 260);
-	--border: oklch(0.88 0.012 130);
-	--ring: oklch(0.72 0.08 230);
+	--background: #fff;
+	--foreground: #0b1d30;
+	--surface: #fff;
+	--muted-foreground: #46596c;
+	--border: #cddfed;
+	--ring: #0a5ea8;
 
-	--accent: oklch(0.72 0.1 230);
-	--accent-strong: oklch(0.52 0.16 250);
-	--accent-soft: oklch(0.92 0.04 230);
-
-	--action-soft: oklch(0.955 0.03 185);
-	--action-soft-hover: oklch(0.93 0.035 185);
-	--ink: oklch(0.16 0.015 40);
+	--accent: #8cc0e7;
+	--accent-strong: #0a5ea8;
+	--accent-soft: #e3f0fa;
+	--sky: #7db7e3;
 }
 
 @theme inline {
 	--font-sans: var(--font-geist-sans);
+	--font-display: var(--font-geist-serif);
 	--font-mono: var(--font-geist-mono);
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
@@ -29,9 +27,6 @@
 	--color-accent: var(--accent);
 	--color-accent-strong: var(--accent-strong);
 	--color-accent-soft: var(--accent-soft);
-	--color-action-soft: var(--action-soft);
-	--color-action-soft-hover: var(--action-soft-hover);
-	--color-ink: var(--ink);
 }
 
 @layer base {
@@ -74,20 +69,13 @@
 	}
 }
 
-@utility atmosphere {
-	background-color: var(--background);
-	background-image:
-		radial-gradient(ellipse 70% 55% at 85% 15%, oklch(0.72 0.1 230 / 0.14), transparent 58%),
-		radial-gradient(ellipse 50% 45% at 10% 85%, oklch(0.72 0.1 230 / 0.08), transparent 55%),
-		linear-gradient(180deg, oklch(0.97 0.01 130) 0%, var(--background) 42%, var(--background) 100%);
-}
-
-@utility hero-mesh {
-	background-image:
-		linear-gradient(to right, oklch(0.18 0.02 260 / 0.045) 1px, transparent 1px),
-		linear-gradient(to bottom, oklch(0.18 0.02 260 / 0.045) 1px, transparent 1px);
-	background-size: 56px 56px;
-	mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, black 15%, transparent 70%);
+@utility sky {
+	background: linear-gradient(
+		var(--sky),
+		var(--accent) 14rem,
+		#cfe5f5 34rem,
+		var(--background) 46rem
+	);
 }
 
 @utility wrap-site {
@@ -96,9 +84,9 @@
 }
 
 @utility section-title {
-	font-size: clamp(2rem, 3.6vw, 3.25rem);
-	letter-spacing: -0.05em;
-	font-weight: 550;
-	line-height: 1.1;
+	font-family: var(--font-display);
+	font-size: clamp(2.5rem, 4.8vw, 4.25rem);
+	letter-spacing: -0.03em;
+	line-height: 1;
 	text-wrap: balance;
 }
