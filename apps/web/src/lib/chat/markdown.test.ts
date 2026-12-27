@@ -378,11 +378,11 @@ describe('streamed Markdown', () => {
 		]);
 	});
 
-	it('turns standalone model, video and audio image paragraphs into viewer blocks', () => {
+	it('turns standalone model, video, audio and PDF image paragraphs into viewer blocks', () => {
 		const render = createMarkdownBlockRenderer();
 
 		const blocks = render(
-			'![Enclosure](cad/enclosure.step)\n\n![Photo](images/photo.png)\n\n![Demo](out/demo%20run.MP4)\n\n![](https://example.com/note.mp3?key=1)',
+			'![Enclosure](cad/enclosure.step)\n\n![Photo](images/photo.png)\n\n![Demo](out/demo%20run.MP4)\n\n![](https://example.com/note.mp3?key=1)\n\n![Datasheet](docs/ne555.PDF)',
 			new Set()
 		);
 
@@ -390,7 +390,8 @@ describe('streamed Markdown', () => {
 			{ type: 'model', path: 'cad/enclosure.step', alt: 'Enclosure' },
 			{ type: 'html', html: '<p><img src="images/photo.png" alt="Photo"></p>\n' },
 			{ type: 'media', kind: 'video', path: 'out/demo%20run.MP4', alt: 'Demo' },
-			{ type: 'media', kind: 'audio', path: 'https://example.com/note.mp3?key=1', alt: '' }
+			{ type: 'media', kind: 'audio', path: 'https://example.com/note.mp3?key=1', alt: '' },
+			{ type: 'media', kind: 'pdf', path: 'docs/ne555.PDF', alt: 'Datasheet' }
 		]);
 	});
 });

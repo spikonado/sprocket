@@ -8,6 +8,7 @@ The Files view in the workspace shows the selected project's tree. Opening a fil
 - `files-open` opens a file in its own editor tab.
 - `files-kicad` opens boards in the board viewer, and schematics and projects in the schematic viewer.
 - `files-media` plays video and audio files.
+- `files-pdf` shows PDFs in the browser's viewer.
 - `files-kicad-3d` shows a board in 3D from the scene, and loads its component models from KiCad.
 - `files-kicad-nets` finds parts and nets, highlights a net, cross-probes between schematic and board, and measures.
 - `files-save` writes edits to disk with Control+s.
@@ -33,6 +34,7 @@ Precondition: the workspace shows `tab "Files" [selected]`, as in [side-panel.md
 - **Edit.** Click the textbox, `agent-browser press Control+End`, then `agent-browser keyboard type "verified"`. The tab becomes `tab "README.md Unsaved changes"`.
 - **Media.** Make a clip in the scratch repo with `/run/current-system/sw/bin/ffmpeg -f lavfi -i testsrc2=d=12 -f lavfi -i sine=d=12 -pix_fmt yuv420p demo.mp4` and open it from the tree. The tab shows `group "Video: demo.mp4"`. Click `button "Play demo.mp4"`, then press ArrowRight to skip 5 s and `k` to pause. An audio file shows `group "Audio: <name>"` with a waveform over `slider "Seek"`. Selecting another tab pauses playback, and replacing the file on disk reloads the player.
 - **Save.** `agent-browser press Control+s`. The tab is `tab "README.md"` again, and `/tmp/verify-sprocket-scratch/README.md` ends with `verified`.
+- **PDF.** Make one with `google-chrome --headless=new --user-data-dir=/tmp/pdf-profile --print-to-pdf=/tmp/verify-sprocket-scratch/demo.pdf <html file>` and open it from the tree. The tab holds `Iframe "demo.pdf"` with Chrome's page thumbnails. Replacing the file on disk reloads it.
 - **Conflict.** Type ` again`, then run `echo external >> /tmp/verify-sprocket-scratch/README.md`. Within about 5 s, plain `snapshot` shows an `alert` "This file changed on disk while you were editing." with `button "Reload"` and `button "Overwrite"`. `Overwrite` saves the editor's text, and the file ends with `verified again` and no `external`.
 - **Discard.** Type again and click `button "Close README.md tab"`. `dialog "Discard unsaved changes?"` offers `button "Cancel"` and `button "Discard and close"`. Discarding closes the tab and leaves the file on disk as last saved.
 - **Create.** On `tab "Files"`, click `button "New file"`. A `treeitem "untitled"` with `textbox "Rename untitled"` appears. `agent-browser press Control+a`, type `new.ts` and press Enter. `tab "new.ts" [selected]` opens and the file exists in the scratch repo.
