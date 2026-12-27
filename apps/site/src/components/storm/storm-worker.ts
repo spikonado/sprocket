@@ -1,7 +1,7 @@
 import { createStorm, loadStorm } from '@/components/storm/scene';
-import type { StormCommand, StormEvent, StormMessage } from '@/components/storm/protocol';
+import type { StormCommand, StormMessage, StormReply } from '@/components/storm/protocol';
 
-const emit = (event: StormEvent) => postMessage(event);
+const emit = (event: StormReply) => postMessage(event);
 
 let loading: ReturnType<typeof loadStorm>;
 let storm: Promise<(command: StormCommand) => void>;

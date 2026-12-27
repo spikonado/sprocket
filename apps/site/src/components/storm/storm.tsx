@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import poster from '@/assets/storm/poster.webp';
-import type { PointerPhase, Product, StormEvent, StormView } from '@/components/storm/protocol';
+import type {
+	PointerPhase,
+	Product,
+	StormEvent,
+	StormReply,
+	StormView
+} from '@/components/storm/protocol';
 import { captureException, track } from '@/lib/analytics/client';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 
@@ -49,7 +55,7 @@ const products: { id: Product; label: string; credit: string; by: string; href: 
 	}
 ];
 
-const NEXT_PRODUCT_MS = 6000;
+const ADMIRE_MS = 3500;
 const MAX_PIXEL_RATIO = 1.5;
 
 const POINTER_EVENTS = [
@@ -82,7 +88,21 @@ function connect(
 	const listening = new AbortController();
 	const { signal } = listening;
 
-	stormWorker.addEventListener('message', ({ data }) => onEvent(data), { signal });
+	let frame = 0;
+
+	stormWorker.addEventListener(
+		'message',
+		({ data }: MessageEvent<StormReply>) => {
+			if (data.type !== 'frame') return onEvent(data);
+
+			// Firefox draws at most 60 frames a second in a worker, so the page's faster frames drive it.
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame((time) =>
+				tellStorm({ type: 'frame', time: performance.timeOrigin + time })
+			);
+		},
+		{ signal }
+	);
 
 	stormWorker.addEventListener('error', ({ message }) => onEvent({ type: 'failed', message }), {
 		signal
@@ -139,6 +159,7 @@ function connect(
 
 	return () => {
 		listening.abort();
+		cancelAnimationFrame(frame);
 		resizing.disconnect();
 		seeing.disconnect();
 		stormWorker.terminate();
@@ -151,6 +172,7 @@ export default function StormHero() {
 	const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
 	const [product, setProduct] = useState<Product>(products[0].id);
 	const [playing, setPlaying] = useState(true);
+	const [built, setBuilt] = useState(false);
 	const [held, setHeld] = useState(false);
 
 	const pick = (next: Product) => {
@@ -171,6 +193,7 @@ export default function StormHero() {
 
 		const onEvent = (event: StormEvent) => {
 			if (event.type === 'drawable') setStatus(event.drawable ? 'ready' : 'loading');
+			else if (event.type === 'built') setBuilt(event.built);
 			else if (event.type === 'pick') pick(event.product);
 			else if (event.type === 'hold') setHeld(event.held);
 			else if (event.type === 'cursor') canvas.current!.style.cursor = event.cursor;
@@ -204,15 +227,15 @@ export default function StormHero() {
 	}, [status, playing]);
 
 	useEffect(() => {
-		if (status !== 'ready' || !playing || held) return;
+		if (status !== 'ready' || !playing || held || !built) return;
 
 		const timer = setTimeout(() => {
 			const next = products.findIndex(({ id }) => id === product) + 1;
 			setProduct(products[next % products.length].id);
-		}, NEXT_PRODUCT_MS);
+		}, ADMIRE_MS);
 
 		return () => clearTimeout(timer);
-	}, [status, playing, held, product]);
+	}, [status, playing, held, built, product]);
 
 	return (
 		<div className="storm" data-status={status}>

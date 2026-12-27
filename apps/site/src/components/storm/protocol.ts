@@ -33,6 +33,8 @@ export type StormCommand =
 	| { type: 'play'; playing: boolean }
 	| { type: 'resize'; view: StormView }
 	| { type: 'visible'; visible: boolean }
+	/** Answers the worker's request, timed from the Unix epoch, which the worker's clock can convert. */
+	| { type: 'frame'; time: number }
 	| { type: 'pointer'; phase: PointerPhase; pointer: StormPointer };
 
 export type StormMessage =
@@ -42,7 +44,11 @@ export type StormMessage =
 
 export type StormEvent =
 	| { type: 'drawable'; drawable: boolean }
+	| { type: 'built'; built: boolean }
 	| { type: 'pick'; product: Product }
 	| { type: 'hold'; held: boolean }
 	| { type: 'cursor'; cursor: string }
 	| { type: 'failed'; message: string };
+
+/** The worker asks for the page's next frame with `frame`. */
+export type StormReply = StormEvent | { type: 'frame' };

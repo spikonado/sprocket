@@ -20,7 +20,7 @@ export async function renderOgImagePng() {
 			)
 		),
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
-		sharp(join(assets, 'storm/poster.webp')).png().toBuffer()
+		sharp(join(assets, 'og-storm.webp')).png().toBuffer()
 	]);
 
 	const logo = Buffer.from(lockup.replace('currentColor', INK).replace('#8cc0e7', '#fff')).toString(
@@ -59,8 +59,9 @@ export async function renderOgImagePng() {
 			</div>
 			<img
 				src={`data:image/png;base64,${storm.toString('base64')}`}
-				height={560}
-				style={{ position: 'absolute', right: -20, top: 35 }}
+				width={OG_IMAGE_WIDTH}
+				height={OG_IMAGE_HEIGHT}
+				style={{ position: 'absolute', left: 0, top: 0 }}
 			/>
 		</div>,
 		{

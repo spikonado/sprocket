@@ -41,7 +41,7 @@ import {
 	type Product,
 	type StormAssets,
 	type StormCommand,
-	type StormEvent,
+	type StormReply,
 	type StormPointer,
 	type StormStart,
 	type StormView
@@ -54,8 +54,8 @@ interface Part {
 	bounds: Sphere;
 	/** How far the pointer has pulled it out of its path. */
 	pull: Vector3;
-	/** How many of the arm's joints move it. */
-	joints: number;
+	/** When it lands, from the bottom of the product up. In the arm, also how many joints move it. */
+	layer: number;
 	storm: { height: number; angle: number; speed: number; scale: number; tumble: Vector3 };
 	/** Whether it circles the storm even while another product is shown. */
 	drifts: boolean;
@@ -66,10 +66,31 @@ interface Part {
 	move?: { from: number; to: number; start: number; landAgain?: number };
 }
 
-const POSES: Record<Product, { scale: number; y: number; tilt: Euler; yaw: number }> = {
-	robot: { scale: 0.82, y: 0.2, tilt: new Euler(), yaw: 0.55 },
+interface Pose {
+	scale: number;
+	y: number;
+	tilt: Euler;
+	yaw: number;
+	/** How a product with parts inside leans towards the camera until its last part closes it. */
+	open?: { y: number; tilt: Euler; layerPauseMs: number };
+}
+
+const POSES: Record<Product, Pose> = {
+	robot: {
+		scale: 1.12,
+		y: 0.16,
+		tilt: new Euler(0.1, 0, 0),
+		yaw: 0.55,
+		open: { y: 0.75, tilt: new Euler(0.8, 0, 0), layerPauseMs: 850 }
+	},
 	arm: { scale: 0.8, y: 0.12, tilt: new Euler(), yaw: -0.3 },
-	watch: { scale: 0.77, y: 0.96, tilt: new Euler(0.75, 0, 0), yaw: -0.35 },
+	watch: {
+		scale: 0.95,
+		y: 1.2,
+		tilt: new Euler(0.75, 0, 0),
+		yaw: -0.35,
+		open: { y: 1.2, tilt: new Euler(1, 0, 0), layerPauseMs: 560 }
+	},
 	board: { scale: 1.06, y: 1.08, tilt: new Euler(1.02, 0, -0.42, 'ZXY'), yaw: -0.2 },
 	game: { scale: 1, y: 1.05, tilt: new Euler(0.92, 0, 0), yaw: 0.3 },
 	app: { scale: 0.76, y: 1.05, tilt: new Euler(), yaw: -0.42 }
@@ -81,6 +102,7 @@ const VANISH_SECONDS = 0.6;
 const LIFT_STAGGER_MS = 22;
 const LAND_STAGGER_MS = 60;
 const LAND_DELAY_MS = 380;
+const FIRST_LAND_DELAY_MS = 900;
 const BURST_STAGGER_MS = 12;
 const BURST_MS = 1300;
 const DRAG_THRESHOLD = 6;
@@ -124,8 +146,13 @@ const OTHELLO = [
 
 const OTHELLO_CELL = 0.36;
 
+const SLOW_FRAME_SECONDS = 1 / 45;
+
 /** Below the 30 fps that browsers cap pages at to save power, where drawing less wouldn't help. */
-const SLOW_FRAME_SECONDS = 1 / 27;
+const VERY_SLOW_FRAME_SECONDS = 1 / 27;
+
+/** How long the page can go without sending a frame before the worker draws its own. */
+const PAGE_STALL_MS = 50;
 
 /** The parts that keep the storm alive, from the bottom up. The rest appear when their product is built. */
 const DRIFTING = [
@@ -157,8 +184,6 @@ const DRIFT_FLOOR = 0.42;
 /** Shared by the drifting parts, so they never bunch up on one side. */
 const DRIFT_SPEED = 0.65;
 
-/** Holds a product's layers apart so the parts inside its opaque walls stay visible. */
-const LAYER_GAPS: Partial<Record<Product, number>> = { robot: 0.24, watch: 0.2 };
 const TOP = 2;
 const FRONT = 4;
 
@@ -344,7 +369,7 @@ export async function createStorm(
 	canvas: OffscreenCanvas,
 	loading: ReturnType<typeof loadStorm>,
 	{ view, pixelRatio, product, reducedMotion }: StormStart,
-	emit: (event: StormEvent) => void
+	emit: (event: StormReply) => void
 ) {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.toneMapping = NeutralToneMapping;
@@ -388,7 +413,7 @@ export async function createStorm(
 	const random = seededRandom(11);
 	const parts: Part[] = [];
 
-	const addPart = (object: Object3D, name: string, product: Product, home: Vector3, joints = 0) => {
+	const addPart = (object: Object3D, name: string, product: Product, home: Vector3, layer = 0) => {
 		const box = new Box3().setFromObject(object);
 		const extent = box.getSize(new Vector3());
 		const size = 0.4 + random() * 0.3;
@@ -403,7 +428,7 @@ export async function createStorm(
 			object,
 			product,
 			home,
-			joints,
+			layer,
 			bounds: box.getBoundingSphere(new Sphere()),
 			pull: new Vector3(),
 			landed: 0,
@@ -452,10 +477,7 @@ export async function createStorm(
 			holder.add(face);
 		}
 
-		const gap = LAYER_GAPS[product];
-
-		if (gap) home.y += Number(layer) * gap;
-		addPart(holder, node.name, product, home, product === 'arm' ? Number(layer) : 0);
+		addPart(holder, node.name, product, home, Number(layer) || 0);
 	}
 
 	addPart(
@@ -496,13 +518,21 @@ export async function createStorm(
 	camera.lookAt(target);
 
 	await renderer.compileAsync(scene, camera);
+	// Uploads every part now, so none of them stalls the storm when it first appears.
+	renderer.render(scene, camera);
+	renderer.shadowMap.autoUpdate = false;
 
 	let current: Product | undefined;
 	let playing = !reducedMotion;
 	let visible = true;
 	let frame = 0;
 	let lastFrame = 0;
+	let lastPageFrame = -Infinity;
+	let shadowsDue = true;
+	let built = false;
 	let frameSeconds = 0;
+	/** Milliseconds spent drawing, so parts wait for a visitor who scrolls away. */
+	let clock = 0;
 	let stormTime = 0;
 	/** Rises from 0 to 1, so the storm starts from the poster's still frame. */
 	let spinUp = 0;
@@ -521,8 +551,9 @@ export async function createStorm(
 	const caster = new Raycaster();
 	const { ray } = caster;
 
-	const poseRotation = new Quaternion();
+	const landedRotation = new Quaternion();
 	const tiltRotation = new Quaternion();
+	const openRotation = new Quaternion();
 	const stormRotation = new Quaternion();
 	const upright = new Vector3(0, 1, 0);
 	const landing = new Vector3();
@@ -532,25 +563,53 @@ export async function createStorm(
 
 	/** Turns an arm part's place around each joint before it, starting from the farthest. */
 	function sway(part: Part) {
-		swayed.identity();
-
 		for (const { joint, axis, at, reach, pace } of ARM_SWAY.toReversed()) {
-			if (part.joints < joint) continue;
+			if (part.layer < joint) continue;
 			swing.setFromAxisAngle(axis, Math.sin(stormTime * pace) * reach);
 			landing.sub(at).applyQuaternion(swing).add(at);
 			swayed.premultiply(swing);
 		}
 	}
 
-	function place(part: Part) {
+	const landingOrder = (product: Product | undefined) =>
+		parts
+			.filter((part) => part.product === product)
+			.sort((a, b) => a.layer - b.layer || a.home.y - b.home.y || a.home.z - b.home.z);
+
+	const builds = PRODUCTS.map((product) => ({
+		pose: POSES[product],
+		parts: landingOrder(product),
+		y: 0,
+		rotation: new Quaternion()
+	}));
+
+	type Build = (typeof builds)[number];
+
+	function poseBuild(build: Build) {
+		const { y, tilt, yaw, open } = build.pose;
+		build.y = y;
+		tiltRotation.setFromEuler(tilt);
+
+		if (open) {
+			const closed = ease(build.parts.at(-1)!.landed);
+			build.y = MathUtils.lerp(open.y, y, closed);
+			tiltRotation.slerp(openRotation.setFromEuler(open.tilt), 1 - closed);
+		}
+
+		build.rotation
+			.setFromAxisAngle(upright, yaw + Math.sin(stormTime * 0.45) * 0.22 + turn)
+			.multiply(tiltRotation);
+	}
+
+	function place(part: Part, build: Build) {
 		const { object, storm, landed, product, home } = part;
-		const pose = POSES[product];
-		const yaw = pose.yaw + Math.sin(stormTime * 0.45) * 0.22 + turn;
-		poseRotation.setFromAxisAngle(upright, yaw).multiply(tiltRotation.setFromEuler(pose.tilt));
+		const { scale } = build.pose;
 		landing.copy(home);
-		sway(part);
-		landing.multiplyScalar(pose.scale).applyQuaternion(poseRotation);
-		landing.y += pose.y;
+		swayed.identity();
+
+		if (product === 'arm') sway(part);
+		landing.multiplyScalar(scale).applyQuaternion(build.rotation);
+		landing.y += build.y;
 
 		const angle = storm.angle + stormTime * storm.speed - turn;
 		const radius = funnelRadius(storm.height);
@@ -569,8 +628,8 @@ export async function createStorm(
 		);
 		object.quaternion
 			.copy(stormRotation.setFromEuler(spin))
-			.slerp(poseRotation.multiply(swayed), across);
-		object.scale.setScalar(MathUtils.lerp(storm.scale * ease(part.presence), pose.scale, across));
+			.slerp(landedRotation.multiplyQuaternions(build.rotation, swayed), across);
+		object.scale.setScalar(MathUtils.lerp(storm.scale * ease(part.presence), scale, across));
 		object.visible = part.presence > 0 || landed > 0;
 	}
 
@@ -631,30 +690,49 @@ export async function createStorm(
 	/** Throws the finished product into the storm, which then builds it again. */
 	function burst() {
 		if (reducedMotion) return;
-		const now = performance.now();
 		gust = 1;
-		landingOrder(current).forEach((part, index, { length }) => {
+		const order = landingOrder(current);
+		const times = landingTimes(order, clock + BURST_MS);
+		order.forEach((part, index) => {
 			part.move = {
 				from: part.landed,
 				to: 0,
-				start: now + (length - index) * BURST_STAGGER_MS,
-				landAgain: now + BURST_MS + index * LAND_STAGGER_MS
+				start: clock + (order.length - index) * BURST_STAGGER_MS,
+				landAgain: times[index]
 			};
 		});
+		announceBuilt(false);
 		schedule();
 	}
 
-	const landingOrder = (product: Product | undefined) =>
-		parts
-			.filter((part) => part.product === product)
-			.sort((a, b) => a.joints - b.joints || a.home.y - b.home.y || a.home.z - b.home.z);
+	/** Lands the parts in order, pausing between layers so each one shows before the next covers it. */
+	function landingTimes(order: Part[], start: number) {
+		let time = start;
+
+		return order.map((part, index) => {
+			const nextLayer = index > 0 && part.layer !== order[index - 1].layer;
+			const pause = nextLayer && POSES[part.product].open?.layerPauseMs;
+			time += pause || LAND_STAGGER_MS;
+
+			return time;
+		});
+	}
+
+	function announceBuilt(next: boolean) {
+		if (next === built) return;
+		built = next;
+		emit({ type: 'built', built });
+	}
 
 	function draw(now: number) {
 		frame = 0;
-		const elapsed = Math.min(now - lastFrame, 50) / 1000;
+		const elapsed = MathUtils.clamp(now - lastFrame, 0, 50) / 1000;
 		lastFrame = now;
+		clock += elapsed * 1000;
 
 		if (playing) {
+			// Asks before drawing, so the page's answer arrives in time for its next frame.
+			schedule();
 			keepUp(elapsed);
 			spinUp = Math.min(1, spinUp + elapsed / SPIN_UP_SECONDS);
 			stormTime += elapsed * (spinUp ** 2 + gust * 3);
@@ -678,10 +756,11 @@ export async function createStorm(
 		}
 
 		let moving = turn !== turnHome;
+		let partsMoving = false;
 
 		for (const part of parts) {
 			if (part.move) {
-				const progress = MathUtils.clamp((now - part.move.start) / MOVE_MS, 0, 1);
+				const progress = MathUtils.clamp((clock - part.move.start) / MOVE_MS, 0, 1);
 				part.landed = MathUtils.lerp(part.move.from, part.move.to, progress);
 
 				if (progress === 1) {
@@ -690,7 +769,7 @@ export async function createStorm(
 						landAgain === undefined ? undefined : { from: part.landed, to: 1, start: landAgain };
 				}
 
-				if (part.move) moving = true;
+				if (part.move) partsMoving = true;
 			}
 
 			const needed = part.drifts || part.product === current || part.landed > 0;
@@ -702,16 +781,28 @@ export async function createStorm(
 					: MathUtils.clamp(part.presence + step, 0, 1);
 				moving = true;
 			}
+		}
 
-			place(part);
+		moving ||= partsMoving;
+
+		for (const build of builds) {
+			poseBuild(build);
+
+			for (const part of build.parts) place(part, build);
 		}
 
 		for (const { ribbon, speed } of ribbons) ribbon.rotation.y = turn - stormTime * speed;
+		// Moving shadows are soft enough to redraw on every other frame.
+		renderer.shadowMap.needsUpdate = shadowsDue || !(playing || moving);
+		shadowsDue = !shadowsDue;
 		renderer.render(scene, camera);
+
+		if (!partsMoving) announceBuilt(true);
 
 		if (!announced) {
 			announced = true;
-			emit({ type: 'drawable', drawable: true });
+			// This frame reaches the screen before the next one, so the page never swaps in an empty canvas.
+			requestAnimationFrame(() => emit({ type: 'drawable', drawable: true }));
 		}
 
 		if (playing || moving) schedule();
@@ -722,14 +813,32 @@ export async function createStorm(
 		frameSeconds += (elapsed - frameSeconds) * 0.03;
 		const ratio = renderer.getPixelRatio();
 
-		if (frameSeconds < SLOW_FRAME_SECONDS || ratio <= 0.75) return;
+		const lowest = frameSeconds > VERY_SLOW_FRAME_SECONDS ? 0.75 : 1;
+
+		if (frameSeconds < SLOW_FRAME_SECONDS || ratio <= lowest) return;
 		frameSeconds = 0;
-		renderer.setPixelRatio(ratio * 0.75);
+		renderer.setPixelRatio(Math.max(ratio * 0.75, lowest));
 	}
 
 	function schedule() {
 		if (frame || !visible) return;
-		frame = requestAnimationFrame(draw);
+		frame = requestAnimationFrame(drawUnlessPageDoes);
+		emit({ type: 'frame' });
+	}
+
+	function drawUnlessPageDoes(now: number) {
+		frame = 0;
+
+		if (now - lastPageFrame < PAGE_STALL_MS) frame = requestAnimationFrame(drawUnlessPageDoes);
+		else draw(now);
+	}
+
+	function drawPageFrame(time: number) {
+		lastPageFrame = time - performance.timeOrigin;
+
+		if (!frame) return;
+		cancelAnimationFrame(frame);
+		draw(lastPageFrame);
 	}
 
 	function resize(next: StormView) {
@@ -825,18 +934,26 @@ export async function createStorm(
 
 	function show(product: Product) {
 		if (product === current) return;
-		const now = performance.now();
-		const leaving = landingOrder(current);
 		const arriving = landingOrder(product);
 
-		for (const [group, to, delay, stagger] of [
-			[leaving.reverse(), 0, 0, LIFT_STAGGER_MS],
-			[arriving, 1, current ? LAND_DELAY_MS : 0, LAND_STAGGER_MS]
-		] as const) {
-			group.forEach((part, index) => {
-				if (reducedMotion || !current) part.landed = to;
-				else part.move = { from: part.landed, to, start: now + delay + index * stagger };
+		if (reducedMotion) {
+			for (const part of parts) part.landed = Number(part.product === product);
+		} else {
+			landingOrder(current)
+				.reverse()
+				.forEach((part, index) => {
+					part.move = { from: part.landed, to: 0, start: clock + index * LIFT_STAGGER_MS };
+				});
+
+			// The poster shows the first product with only its bottom layer in place.
+			const waiting = current ? arriving : arriving.filter(({ layer }) => layer > 0);
+			const times = landingTimes(waiting, clock + (current ? LAND_DELAY_MS : FIRST_LAND_DELAY_MS));
+
+			if (!current) for (const part of arriving) part.landed = Number(part.layer === 0);
+			waiting.forEach((part, index) => {
+				part.move = { from: part.landed, to: 1, start: times[index] };
 			});
+			announceBuilt(false);
 		}
 
 		turnHome = nearestFront(turn);
@@ -851,6 +968,7 @@ export async function createStorm(
 
 	return (command: StormCommand) => {
 		if (command.type === 'show') show(command.product);
+		else if (command.type === 'frame') drawPageFrame(command.time);
 		else if (command.type === 'play') {
 			playing = command.playing;
 
