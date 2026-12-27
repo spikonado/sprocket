@@ -2,6 +2,7 @@ import controllerTop from '@/assets/storm/controller-top.webp';
 import devboardTop from '@/assets/storm/devboard-top.webp';
 import parts from '@/assets/storm/parts.glb?url';
 import app from '@/assets/storm/sprocket-dark.webp';
+import watchDial from '@/assets/storm/watch-dial.webp';
 import type { StormMessage } from '@/components/storm/protocol';
 
 /** Draws the storm away from the page's thread. It starts loading as soon as this module runs. */
@@ -20,6 +21,7 @@ tellStorm({
 		parts: absolute(parts),
 		controllerTop: absolute(controllerTop.src),
 		devboardTop: absolute(devboardTop.src),
+		watchDial: absolute(watchDial.src),
 		app: { src: absolute(app.src), width: app.width, height: app.height }
 	}
 });

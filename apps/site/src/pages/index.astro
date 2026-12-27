@@ -5,7 +5,6 @@ import Faq from '@/components/faq.astro';
 import Footer from '@/components/footer.astro';
 import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
 import SprocketDownload from '@/components/sprocket-download';
-import FieldWatch from '@/components/sprocket/field-watch.astro';
 import Integrations from '@/components/sprocket/integrations.astro';
 import LivePreview from '@/components/sprocket/live-preview.astro';
 import ProductHuntBadge from '@/components/sprocket/product-hunt-badge.astro';
@@ -165,11 +164,8 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 
 		<section id="features" class="bg-accent-soft py-16 md:py-28" aria-labelledby="features-heading" data-ph-capture-attribute-section="sprocket_capabilities">
 			<div class="wrap-site">
-				<div class="grid items-center gap-10 min-[900px]:grid-cols-2">
-					<h2 id="features-heading" class="section-title">What will you build?</h2>
-					<FieldWatch />
-				</div>
-				<dl class="mt-12 grid gap-x-10 gap-y-9 sm:grid-cols-2 md:mt-16 lg:grid-cols-3">
+				<h2 id="features-heading" class="section-title">What will you build?</h2>
+				<dl class="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 md:mt-14 lg:grid-cols-3">
 					{capabilities.map(({ icon, name, body }) => (
 						<div class="flex gap-4">
 							<LineIcon name={icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground/80" />

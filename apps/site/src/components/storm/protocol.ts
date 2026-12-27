@@ -1,4 +1,4 @@
-export const PRODUCTS = ['robot', 'arm', 'board', 'game', 'app'] as const;
+export const PRODUCTS = ['robot', 'arm', 'watch', 'board', 'game', 'app'] as const;
 
 export type Product = (typeof PRODUCTS)[number];
 
@@ -6,6 +6,7 @@ export type StormAssets = {
 	parts: string;
 	controllerTop: string;
 	devboardTop: string;
+	watchDial: string;
 	app: { src: string; width: number; height: number };
 };
 

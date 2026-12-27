@@ -1,10 +1,10 @@
 # Home
 
-The home page at `/` shows a storm that builds five projects, the integrations marquee, the demo app, the scrolling project gallery and the latest desktop release for the visitor's OS.
+The home page at `/` shows a storm that builds six projects, the integrations marquee, the demo app, the scrolling project gallery and the latest desktop release for the visitor's OS.
 
 ## Sub-features
 
-- `home-hero` shows the Product Hunt badge, the heading `The best AI agent for building real products.`, the download button, `Try live demo`, and the storm with its `Robot`, `Arm`, `PCB`, `Game` and `App` choices and a pause button.
+- `home-hero` shows the Product Hunt badge, the heading `The best AI agent for building real products.`, the download button, `Try live demo`, and the storm with its `Robot`, `Arm`, `Watch`, `PCB`, `Game` and `App` choices and a pause button.
 - `home-download` offers Terminal instructions on macOS and direct desktop downloads on Windows and Linux.
 - `home-copy` copies the CLI command for the visitor's platform in `#download`.
 - `home-demo` loads `/demo/demo.html` in an iframe at `#demo`, in light mode. Each `Sample projects` link opens a thread with `?thread=<id>`, which replays from one prompt once the demo is visible. `Product film` has a second prompt, filled into the composer for the visitor to send.

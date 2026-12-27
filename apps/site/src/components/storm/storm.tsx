@@ -20,6 +20,13 @@ const products: { id: Product; label: string; credit: string; by: string; href: 
 		href: '#demo'
 	},
 	{
+		id: 'watch',
+		label: 'Watch',
+		credit: 'Meridian One',
+		by: 'designed with Sprocket',
+		href: '#projects'
+	},
+	{
 		id: 'board',
 		label: 'PCB',
 		credit: 'RP2350 dev board',
@@ -234,7 +241,7 @@ export default function StormHero() {
 											onChange={() => pick(id)}
 											className="peer sr-only"
 										/>
-										<span className="peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:outline-foreground block rounded-full px-3 py-2 text-[0.9375rem] font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 sm:px-4">
+										<span className="peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:outline-foreground block rounded-full px-1.5 py-2 text-[0.9375rem] font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 max-[380px]:text-[0.8125rem] max-[350px]:px-1 sm:px-4">
 											{label}
 										</span>
 									</label>

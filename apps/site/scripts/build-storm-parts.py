@@ -1,14 +1,16 @@
 """Builds src/assets/storm/parts.glb, the 3D parts of the home page hero.
 
 First run the "Renders and simulation meshes" steps of github.com/spikonado/variobot's cad/README.md
-up to `stack.py --hardware`. Then, with PCBBench's rp2350-devboard and the robot arm's cad/preview.glb:
+up to `stack.py --hardware`. Then, with PCBBench's rp2350-devboard, the robot arm's cad/preview.glb and
+Meridian One's mechanical/Meridian.step:
   kicad-cli pcb export glb -f --subst-models --no-dnp -o <devboard.glb> <rp2350-devboard.kicad_pcb>
+  solidcraft-cli run --in <Meridian.step> --out <watch.glb> --quiet
   blender -b --factory-startup --python-exit-code 1 -P scripts/build-storm-parts.py -- \
-    <variobot checkout> <devboard.glb> <arm preview.glb> src/assets/storm/parts.glb
+    <variobot checkout> <devboard.glb> <arm preview.glb> <watch.glb> src/assets/storm/parts.glb
 
-Nodes are named robot_<layer>_<part>, arm_<joints before it>_<part> or board_<part>, and each
-translation is the part's place in the finished product. The page adds the board substrates, which are
-textured boxes.
+Nodes are named robot_<layer>_<part>, arm_<joints before it>_<part>, watch_<layer>_<part> or
+board_<part>, and each translation is the part's place in the finished product. The page adds the
+textured board substrates and watch dial.
 """
 
 import subprocess
@@ -20,7 +22,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 
-variobot, devboard, arm, out = map(Path, sys.argv[sys.argv.index("--") + 1 :])
+variobot, devboard, arm, watch, out = map(Path, sys.argv[sys.argv.index("--") + 1 :])
 sys.path.insert(0, str(variobot / "cad"))
 import views  # noqa: E402
 
@@ -50,6 +52,22 @@ ARM_LINKS = {
     "J5 shoe": 4,
     "J5-6 elbow": 5,
     "J6-7 camera carrier": 6,
+}
+WATCH_SCALE = 3.6
+WATCH_PARTS = {
+    "watch_0_band": ("Endless knit", "EMG", "REF"),
+    "watch_1_back": ("Back",),
+    "watch_3_cell": ("Cell tray",),
+    "watch_5_case": ("Hull", "Shoulder", "Guard", "RF cover", "Run light guide"),
+    "watch_5_crown": ("Crown", "Privacy plug", "Camera guard", "Optical trim", "Window"),
+    "watch_5_pusher": ("Pusher", "Plunger"),
+    "watch_7_bezel": ("Bezel", "North mark", "Index bolt"),
+}
+WATCH_ASSEMBLIES = {
+    "watch_2_neural": ("neural", "Hirose_FH12-10S"),
+    "watch_3_cell": ("Cell",),
+    "watch_4_mainboard": ("mainboard", "Hirose_FH12-14S", "Camera"),
+    "watch_6_display": ("TOH143XRT",),
 }
 
 
@@ -83,6 +101,23 @@ def finish(name, objects, scale=1.0):
     return obj
 
 
+def load(path, foot=(0, 0, 0)):
+    """Import a GLB's meshes in millimetres, each with the name of the assembly it came from."""
+    before, other_materials = set(bpy.data.objects), set(bpy.data.materials)
+    bpy.ops.import_scene.gltf(filepath=str(path))
+    bpy.context.view_layer.update()
+    for i, material in enumerate(set(bpy.data.materials) - other_materials):
+        material.name = f"{path.stem} {i}"
+    found = []
+    for obj in [o for o in meshes() if o not in before]:
+        found.append((obj, obj.parent.name if obj.parent else ""))
+        world = obj.matrix_world.copy()
+        obj.parent = None
+        obj.matrix_world = Matrix.Translation(foot) @ Matrix.Scale(1000, 4) @ world
+    bpy.context.view_layer.update()
+    return found
+
+
 def is_substrate(obj):
     """The laminate, copper, mask and silkscreen span the board, and the page draws them as a texture."""
     return obj.dimensions.z < 2 and max(obj.dimensions) > 45
@@ -103,6 +138,18 @@ def arm_part(name):
             return joint - 1, "servo"
         return (joint if name[3:].startswith(("drive horn", "M3x6", "hub")) else joint - 1), "shell"
     return 7, "tool"
+
+
+def watch_part(obj, assembly):
+    """The node a watch part belongs to, or None when the finished watch hides it."""
+    # The can covers these, and the page's dial covers the glass.
+    if obj.name.startswith("ESP32") and "ShieldBox" not in obj.name and "uid" not in obj.name:
+        return None
+    if any(slot.material.surface_render_method == "BLENDED" for slot in obj.material_slots if slot.material):
+        return None
+    loose = assembly.startswith("Meridian")
+    groups, name = (WATCH_PARTS, obj.name) if loose else (WATCH_ASSEMBLIES, assembly)
+    return next((node for node, prefixes in groups.items() if name.startswith(prefixes)), None)
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -145,15 +192,7 @@ bpy.data.materials["d0141e"].node_tree.nodes["Principled BSDF"].inputs[
 for material in bpy.data.materials:
     material.name = f"robot {material.name}"
 
-before = set(bpy.data.objects)
-bpy.ops.import_scene.gltf(filepath=str(devboard))
-board = []
-for obj in [o for o in meshes() if o not in before]:
-    world = obj.matrix_world.copy()
-    obj.parent = None
-    obj.matrix_world = Matrix.Translation(DEVBOARD_ORIGIN) @ Matrix.Scale(1000, 4) @ world
-    board.append(obj)
-bpy.context.view_layer.update()
+board = [obj for obj, _ in load(devboard, DEVBOARD_ORIGIN)]
 board.sort(key=lambda o: o.dimensions.x * o.dimensions.y, reverse=True)
 substrate, *board = board
 bpy.data.objects.remove(substrate)
@@ -161,22 +200,21 @@ for i, obj in enumerate(board[:DEVBOARD_LARGE_PARTS]):
     finish(f"board_part{i}", [obj], DEVBOARD_SCALE)
 finish("board_passives", board[DEVBOARD_LARGE_PARTS:], DEVBOARD_SCALE)
 
-before = set(bpy.data.objects)
-other_materials = set(bpy.data.materials)
-bpy.ops.import_scene.gltf(filepath=str(arm))
-bpy.context.view_layer.update()
-for i, material in enumerate(set(bpy.data.materials) - other_materials):
-    material.name = f"arm {i}"
 links = {}
-for obj in [o for o in meshes() if o not in before]:
-    world = obj.matrix_world.copy()
+for obj, _ in load(arm, ARM_FOOT):
     link, group = arm_part(obj.name)
-    obj.parent = None
-    obj.matrix_world = Matrix.Translation(ARM_FOOT) @ Matrix.Scale(1000, 4) @ world
     links.setdefault(f"arm_{link}_{group}", []).append(obj)
-bpy.context.view_layer.update()
 for name, objects in links.items():
     finish(name, objects)
+
+layers = {}
+for obj, assembly in load(watch):
+    if name := watch_part(obj, assembly):
+        layers.setdefault(name, []).append(obj)
+    else:
+        bpy.data.objects.remove(obj)
+for name, objects in layers.items():
+    finish(name, objects, WATCH_SCALE)
 
 for obj in [o for o in bpy.data.objects if o.type != "MESH"]:
     bpy.data.objects.remove(obj)

@@ -3,6 +3,7 @@ import {
 	BoxGeometry,
 	BufferGeometry,
 	CanvasTexture,
+	CircleGeometry,
 	Color,
 	CylinderGeometry,
 	DirectionalLight,
@@ -55,7 +56,7 @@ interface Part {
 	pull: Vector3;
 	/** How many of the arm's joints move it. */
 	joints: number;
-	storm: { height: number; angle: number; scale: number; tumble: Vector3 };
+	storm: { height: number; angle: number; speed: number; scale: number; tumble: Vector3 };
 	/** Whether it circles the storm even while another product is shown. */
 	drifts: boolean;
 	/** 0 out of sight, 1 full size in the storm. */
@@ -68,6 +69,7 @@ interface Part {
 const POSES: Record<Product, { scale: number; y: number; tilt: Euler; yaw: number }> = {
 	robot: { scale: 0.82, y: 0.2, tilt: new Euler(), yaw: 0.55 },
 	arm: { scale: 0.8, y: 0.12, tilt: new Euler(), yaw: -0.3 },
+	watch: { scale: 0.77, y: 0.96, tilt: new Euler(0.75, 0, 0), yaw: -0.35 },
 	board: { scale: 1.06, y: 1.08, tilt: new Euler(1.02, 0, -0.42, 'ZXY'), yaw: -0.2 },
 	game: { scale: 1, y: 1.05, tilt: new Euler(0.92, 0, 0), yaw: 0.3 },
 	app: { scale: 0.76, y: 1.05, tilt: new Euler(), yaw: -0.42 }
@@ -91,7 +93,7 @@ const LET_GO_REACH = 1.1;
 const TOUCH_REACH = 0.35;
 const VIEW_HEIGHT = 6;
 const CAMERA_DISTANCE = 13;
-const RIBBONS = 10;
+const RIBBONS = 14;
 const SPIN_UP_SECONDS = 1.6;
 
 /** The arm's joints that sway while it stands finished, each turning every part past it. */
@@ -125,24 +127,38 @@ const OTHELLO_CELL = 0.36;
 /** Below the 30 fps that browsers cap pages at to save power, where drawing less wouldn't help. */
 const SLOW_FRAME_SECONDS = 1 / 27;
 
-/** The few parts that keep the storm alive. The rest appear when their product is built. */
+/** The parts that keep the storm alive, from the bottom up. The rest appear when their product is built. */
 const DRIFTING = [
-	'robot_0_wheel1',
-	'arm_2_shell',
 	'game_8',
+	'robot_0_wheel1',
+	'watch_5_crown',
+	'arm_2_shell',
 	'board_part0',
-	'robot_3_lidar',
 	'app_5',
+	'watch_2_neural',
+	'robot_3_lidar',
 	'game_12',
+	'arm_4_servo',
+	'watch_7_bezel',
+	'robot_0_motor0',
+	'app_7',
 	'arm_7_tool',
-	'robot_0_wheel2'
+	'game_20',
+	'watch_4_mainboard',
+	'robot_0_wheel2',
+	'board_part2',
+	'arm_5_shell',
+	'watch_6_display'
 ];
 
 /** Keeps drifting parts above the finished products. */
 const DRIFT_FLOOR = 0.42;
 
-/** Holds VarioBot's layers apart so the parts inside its opaque walls stay visible. */
-const LAYER_GAP = 0.24;
+/** Shared by the drifting parts, so they never bunch up on one side. */
+const DRIFT_SPEED = 0.65;
+
+/** Holds a product's layers apart so the parts inside its opaque walls stay visible. */
+const LAYER_GAPS: Partial<Record<Product, number>> = { robot: 0.24, watch: 0.2 };
 const TOP = 2;
 const FRONT = 4;
 
@@ -306,15 +322,22 @@ async function loadTexture(url: string) {
 	return texture;
 }
 
-export async function loadStorm({ parts, controllerTop, devboardTop, app }: StormAssets) {
-	const [model, controller, devboard, screenshot] = await Promise.all([
+export async function loadStorm({
+	parts,
+	controllerTop,
+	devboardTop,
+	watchDial,
+	app
+}: StormAssets) {
+	const [model, controller, devboard, dial, screenshot] = await Promise.all([
 		new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(parts),
 		loadTexture(controllerTop),
 		loadTexture(devboardTop),
+		loadTexture(watchDial),
 		loadTexture(app.src)
 	]);
 
-	return { model, controller, devboard, panels: appPanels(screenshot, app) };
+	return { model, controller, devboard, dial, panels: appPanels(screenshot, app) };
 }
 
 export async function createStorm(
@@ -331,7 +354,7 @@ export async function createStorm(
 	renderer.setSize(view.width, view.height, false);
 	renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
-	const { model, controller, devboard, panels } = await loading;
+	const { model, controller, devboard, dial, panels } = await loading;
 
 	const scene = new Scene();
 	scene.environmentIntensity = 0.62;
@@ -371,6 +394,11 @@ export async function createStorm(
 		const size = 0.4 + random() * 0.3;
 		const drift = DRIFTING.indexOf(name);
 		const drifts = drift >= 0;
+
+		const height = drifts
+			? MathUtils.lerp(DRIFT_FLOOR, 1, drift / DRIFTING.length)
+			: 0.3 + 0.7 * random();
+
 		parts.push({
 			object,
 			product,
@@ -382,9 +410,8 @@ export async function createStorm(
 			drifts,
 			presence: Number(drifts),
 			storm: {
-				height: drifts
-					? MathUtils.lerp(DRIFT_FLOOR, 1, drift / DRIFTING.length)
-					: 0.3 + 0.7 * random(),
+				height,
+				speed: drifts ? DRIFT_SPEED : funnelSpeed(height),
 				angle: drifts ? drift * 2.4 : random() * FULL_TURN,
 				scale: Math.min(size / Math.max(...extent), 2.4),
 				tumble: new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2.4)
@@ -414,7 +441,20 @@ export async function createStorm(
 			holder.add(substrate);
 		}
 
-		if (product === 'robot') home.y += Number(layer) * LAYER_GAP;
+		if (node.name === 'watch_6_display') {
+			const face = new Mesh(
+				new CircleGeometry(0.66, 64),
+				new MeshStandardMaterial({ map: dial, roughness: 0.35 })
+			);
+
+			face.rotation.x = -Math.PI / 2;
+			face.position.y = new Box3().setFromObject(node).max.y + 0.004;
+			holder.add(face);
+		}
+
+		const gap = LAYER_GAPS[product];
+
+		if (gap) home.y += Number(layer) * gap;
 		addPart(holder, node.name, product, home, product === 'arm' ? Number(layer) : 0);
 	}
 
@@ -512,7 +552,7 @@ export async function createStorm(
 		landing.multiplyScalar(pose.scale).applyQuaternion(poseRotation);
 		landing.y += pose.y;
 
-		const angle = storm.angle + stormTime * funnelSpeed(storm.height) - turn;
+		const angle = storm.angle + stormTime * storm.speed - turn;
 		const radius = funnelRadius(storm.height);
 		const across = ease(Math.min(1, landed * 1.4));
 		const down = ease(landed);
