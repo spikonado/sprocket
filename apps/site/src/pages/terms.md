@@ -60,7 +60,7 @@ Don't use Sprocket to:
 
 The [pricing page](/pricing) and checkout show the price, billing period, limits and applicable taxes for your purchase. You authorize recurring charges for a subscription at the selected monthly or yearly interval until you cancel. Annual plans are billed for the year, with AI usage resetting monthly. We'll notify you of subscription price increases before they apply to a renewal so you can cancel first.
 
-Credit top-ups are one-time purchases. Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
+Credit top-ups don't renew. Checkout saves your payment method with Dodo Payments so you can add credits later without going through checkout again. We charge it for credits only when you choose to add them. Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
 
 To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
 

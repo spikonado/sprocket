@@ -7,7 +7,7 @@ description: How to cancel a Sprocket subscription, request a refund for a plan 
 
 > Bought a plan or credits you haven't used? You have 7 days to ask for a full refund. Canceling stops the next bill. It doesn't undo the last one.
 
-Canceling stops the next renewal. It doesn't automatically refund a payment. This policy covers Sprocket subscriptions and credit top-ups purchased through Dodo Payments.
+Canceling stops the next renewal. It doesn't automatically refund a payment. This policy covers Sprocket subscriptions and credit top-ups purchased through Dodo Payments, including top-ups charged to your saved payment method.
 
 ## Cancel a subscription
 
