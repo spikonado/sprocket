@@ -1,7 +1,6 @@
 {
 	"id": "gmail",
 	"name": "Gmail",
-	"preview": true,
 	"description": "Draft and send email.",
 	"keywords": ["google workspace", "email", "messages", "reply"],
 	"components": [{ "type": "mcp", "url": "https://gmailmcp.googleapis.com/mcp/v1", "oauth": true }]
