@@ -340,14 +340,25 @@ fn blocks(messages: &[Value]) -> impl Iterator<Item = &Value> {
         .flat_map(|message| message["content"].as_array().into_iter().flatten())
 }
 
+/// A CLI waiting on tool calls takes only their results, so a prompt sent along with them,
+/// such as the context handoff's, goes at the end of the last result.
 fn tool_results(tail: &[Value], awaited: &[String]) -> Option<Vec<(String, Value)>> {
-    let results: Vec<(String, Value)> = blocks(tail)
-        .map(|block| {
-            (block["type"] == "tool_result")
-                .then(|| Some((block["tool_use_id"].as_str()?.to_string(), block.clone())))
-                .flatten()
-        })
+    let (results, prompt): (Vec<&Value>, Vec<&Value>) =
+        blocks(tail).partition(|block| block["type"] == "tool_result");
+    let mut results: Vec<(String, Value)> = results
+        .into_iter()
+        .map(|block| Some((block["tool_use_id"].as_str()?.to_string(), block.clone())))
         .collect::<Option<_>>()?;
+    if !prompt.is_empty() {
+        let content = &mut results.last_mut()?.1["content"];
+        let mut items = match content.take() {
+            Value::String(text) => vec![json!({ "type": "text", "text": text })],
+            Value::Array(items) => items,
+            _ => Vec::new(),
+        };
+        items.extend(prompt.into_iter().cloned());
+        *content = Value::Array(items);
+    }
     let answered: HashSet<&str> = results.iter().map(|(id, _)| id.as_str()).collect();
     let awaited: HashSet<&str> = awaited.iter().map(String::as_str).collect();
     (answered == awaited && answered.len() == results.len()).then_some(results)

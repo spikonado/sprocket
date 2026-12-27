@@ -79,6 +79,23 @@ fn tool_results_answer_the_calls_the_cli_holds() {
         mcp::tool_result(&results[0].1),
         CallToolResult::success(vec![rmcp::model::ContentBlock::text("Cargo.toml")])
     );
+
+    let handoff = turn(json!([
+        user("List files"),
+        tool_call("toolu_1"),
+        tool_result("toolu_1"),
+        user("Write a handoff")
+    ]));
+    let Plan::AnswerTools(results) = plan(&handoff, Some(&session), None) else {
+        panic!("expected tool answers");
+    };
+    assert_eq!(
+        mcp::tool_result(&results[0].1),
+        CallToolResult::success(vec![
+            rmcp::model::ContentBlock::text("Cargo.toml"),
+            rmcp::model::ContentBlock::text("Write a handoff"),
+        ])
+    );
 }
 
 #[test]
