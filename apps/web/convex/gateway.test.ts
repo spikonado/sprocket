@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
-import { mintGatewayToken } from '@convex/lib/gatewayToken';
+import { mintGatewayToken, signGatewayCharge } from '@convex/lib/gatewayToken';
 import { createQueuedRun, initConvexTest, seedOwnedThread, seedTiers } from './test.setup';
 
 const gatewayUrl = 'https://preview.gateway.example';
@@ -66,26 +66,38 @@ describe('gateway quota', () => {
 		);
 	}, 15_000);
 
-	it('charges a debit whose token expired during the request', async () => {
+	it('charges only what the gateway signed, once per request', async () => {
 		const t = initConvexTest();
 		await seedTiers(t);
+		const charge = { userId: 'user_alice', requestId: 'request-1', units: 12 };
+		const signature = await signGatewayCharge(tokenSecret, charge);
 
-		const token = await mintGatewayToken(tokenSecret, {
-			v: 1,
-			userId: 'user_alice',
-			exp: Date.now() - 60_000
-		});
+		await t.mutation(api.gateway.charge, { ...charge, signature });
+		await t.mutation(api.gateway.charge, { ...charge, signature });
 
-		await expect(t.mutation(api.gateway.authorize, { credential: token })).rejects.toMatchObject({
-			data: { code: 'INVALID_CREDENTIAL' }
-		});
-		await t.mutation(api.gateway.consumeQuota, { token, units: 12, requestId: 'late' });
+		for (const forged of [{ userId: 'user_bob' }, { requestId: 'request-2' }, { units: 13 }]) {
+			await expect(
+				t.mutation(api.gateway.charge, { ...charge, ...forged, signature })
+			).rejects.toThrow('Invalid charge signature.');
+		}
 
 		const usage = await t
 			.withIdentity({ subject: 'user_alice' })
 			.query(api.usage.getMyUsage, { now: Date.now() });
 
 		expect(usage.meters[0]?.used).toBe(12);
+	});
+
+	it('rejects an expired token with a code the gateway can map to 401', async () => {
+		const token = await mintGatewayToken(tokenSecret, {
+			v: 1,
+			userId: 'user_alice',
+			exp: Date.now() - 1
+		});
+
+		await expect(
+			initConvexTest().mutation(api.gateway.authorize, { credential: token })
+		).rejects.toMatchObject({ data: { code: 'INVALID_CREDENTIAL' } });
 	});
 
 	it('refuses a credential once usage is exhausted', async () => {

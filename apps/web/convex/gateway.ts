@@ -1,6 +1,8 @@
 import { v, ConvexError } from 'convex/values';
-import { mutation, type QueryCtx } from '@convex/_generated/server';
-import { userForCredential } from '@convex/lib/gatewayCredential';
+import { mutation, type MutationCtx, type QueryCtx } from '@convex/_generated/server';
+import { userForCredential, userForToken } from '@convex/lib/gatewayCredential';
+import { modelGatewayTokenSecret } from '@convex/lib/gatewayFetch';
+import { isGatewayCharge } from '@convex/lib/gatewayToken';
 import { chargeUsage, gatewayQuotaStatus } from '@convex/lib/quota';
 import { vSubscriptionTier } from '@convex/lib/validators';
 
@@ -12,9 +14,6 @@ const vQuota = v.object({
 });
 
 const MAX_QUOTA_CHARGE_UNITS = 1_000_000_000_000;
-
-// Requests can outlive their credential. The cap limits charges from a leaked key after revocation.
-const DEBIT_GRACE_MS = 24 * 60 * 60 * 1000;
 
 async function authorizeCredential(ctx: QueryCtx, credential: string) {
 	const userId = await userForCredential(ctx, credential);
@@ -35,6 +34,55 @@ export const checkQuota = mutation({
 	handler: (ctx, args) => authorizeCredential(ctx, args.token)
 });
 
+async function chargeOnce(
+	ctx: MutationCtx,
+	userId: string,
+	units: number,
+	requestId: string | undefined
+): Promise<void> {
+	if (!Number.isFinite(units) || units < 0) {
+		throw new ConvexError('Invalid quota units.');
+	}
+
+	if (units > MAX_QUOTA_CHARGE_UNITS) {
+		throw new ConvexError('Quota charge exceeds the per-call limit.');
+	}
+
+	if (requestId !== undefined) {
+		const charged = await ctx.db
+			.query('gatewayDebits')
+			.withIndex('by_userId_and_requestId', (q) =>
+				q.eq('userId', userId).eq('requestId', requestId)
+			)
+			.unique();
+
+		if (charged) return;
+		await ctx.db.insert('gatewayDebits', { userId, requestId });
+	}
+
+	await chargeUsage(ctx, userId, Math.ceil(units));
+}
+
+// Signed by the gateway, so a request that outlives its credential is still charged.
+export const charge = mutation({
+	args: {
+		userId: v.string(),
+		requestId: v.string(),
+		units: v.number(),
+		signature: v.string()
+	},
+	returns: v.null(),
+	handler: async (ctx, { signature, ...args }) => {
+		if (!(await isGatewayCharge(modelGatewayTokenSecret(), args, signature))) {
+			throw new ConvexError('Invalid charge signature.');
+		}
+
+		await chargeOnce(ctx, args.userId, args.units, args.requestId);
+
+		return null;
+	}
+});
+
 export const consumeQuota = mutation({
 	args: {
 		token: v.string(),
@@ -43,30 +91,7 @@ export const consumeQuota = mutation({
 	},
 	returns: v.null(),
 	handler: async (ctx, args) => {
-		const userId = await userForCredential(ctx, args.token, Date.now() - DEBIT_GRACE_MS);
-		const { requestId } = args;
-
-		if (!Number.isFinite(args.units) || args.units < 0) {
-			throw new ConvexError('Invalid quota units.');
-		}
-
-		if (args.units > MAX_QUOTA_CHARGE_UNITS) {
-			throw new ConvexError('Quota charge exceeds the per-call limit.');
-		}
-
-		if (requestId !== undefined) {
-			const charged = await ctx.db
-				.query('gatewayDebits')
-				.withIndex('by_userId_and_requestId', (q) =>
-					q.eq('userId', userId).eq('requestId', requestId)
-				)
-				.unique();
-
-			if (charged) return null;
-			await ctx.db.insert('gatewayDebits', { userId, requestId });
-		}
-
-		await chargeUsage(ctx, userId, Math.ceil(args.units));
+		await chargeOnce(ctx, await userForToken(args.token), args.units, args.requestId);
 
 		return null;
 	}

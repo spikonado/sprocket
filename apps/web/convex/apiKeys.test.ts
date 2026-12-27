@@ -1,10 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { api } from '@convex/_generated/api';
-import { initConvexTest, seedTiers, tickPastLastCommit } from './test.setup';
-
-const HOUR_MS = 60 * 60 * 1000;
-
-afterEach(() => vi.useRealTimers());
+import { initConvexTest, seedTiers } from './test.setup';
 
 it('lets only the owner list and revoke a key and never stores its secret', async () => {
 	const t = initConvexTest();
@@ -26,9 +22,7 @@ it('lets only the owner list and revoke a key and never stores its secret', asyn
 	expect(await alice.query(api.apiKeys.list, {})).toEqual([]);
 });
 
-it('rejects a revoked key immediately for authorization and after 24 hours for debits', async () => {
-	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(new Date('2027-03-10T12:00:00Z'));
+it('authorizes a key until it is revoked', async () => {
 	const t = initConvexTest();
 	await seedTiers(t);
 	const alice = t.withIdentity({ subject: 'user_alice' });
@@ -43,25 +37,8 @@ it('rejects a revoked key immediately for authorization and after 24 hours for d
 		t.mutation(api.gateway.authorize, { credential: `${secret}x` })
 	).rejects.toMatchObject({ data: { code: 'INVALID_CREDENTIAL' } });
 
-	tickPastLastCommit();
-	const revokedAt = Date.now();
 	await alice.mutation(api.apiKeys.revoke, { id });
 	await expect(t.mutation(api.gateway.authorize, { credential: secret })).rejects.toMatchObject({
 		data: { code: 'INVALID_CREDENTIAL' }
 	});
-
-	vi.setSystemTime(revokedAt + HOUR_MS);
-	await alice.mutation(api.apiKeys.revoke, { id });
-	vi.setSystemTime(revokedAt + 24 * HOUR_MS - 1);
-	const debit = { token: secret, units: 12, requestId: 'request-1' };
-	await t.mutation(api.gateway.consumeQuota, debit);
-	await t.mutation(api.gateway.consumeQuota, debit);
-
-	vi.setSystemTime(revokedAt + 24 * HOUR_MS);
-	await expect(
-		t.mutation(api.gateway.consumeQuota, { ...debit, requestId: 'request-2' })
-	).rejects.toMatchObject({ data: { code: 'INVALID_CREDENTIAL' } });
-
-	const usage = await alice.query(api.usage.getMyUsage, { now: Date.now() });
-	expect(usage.meters[0]?.used).toBe(12);
 });

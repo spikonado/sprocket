@@ -62,17 +62,41 @@ export function gatewayTokenExpiresAt(now = Date.now()): number {
 	return now + GATEWAY_TOKEN_TTL_MS;
 }
 
+async function sign(secret: string, message: string): Promise<Uint8Array> {
+	const key = await hmacKey(secret);
+
+	return new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message)));
+}
+
+export type GatewayCharge = { userId: string; requestId: string; units: number };
+
+// The colons keep a charge signature from ever verifying as a token, whose signed body is base64url.
+export async function signGatewayCharge(secret: string, charge: GatewayCharge): Promise<string> {
+	const { requestId, units, userId } = charge;
+
+	return bytesToBase64Url(await sign(secret, `charge:${requestId}:${units}:${userId}`));
+}
+
+export async function isGatewayCharge(
+	secret: string,
+	charge: GatewayCharge,
+	signature: string
+): Promise<boolean> {
+	const encoder = new TextEncoder();
+
+	return constantTimeEqual(
+		encoder.encode(await signGatewayCharge(secret, charge)),
+		encoder.encode(signature)
+	);
+}
+
 export async function mintGatewayToken(
 	secret: string,
 	payload: GatewayTokenPayload
 ): Promise<string> {
 	const body = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
 
-	const signature = new Uint8Array(
-		await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode(body))
-	);
-
-	return `${GATEWAY_TOKEN_PREFIX}.${body}.${bytesToBase64Url(signature)}`;
+	return `${GATEWAY_TOKEN_PREFIX}.${body}.${bytesToBase64Url(await sign(secret, body))}`;
 }
 
 export async function verifyGatewayToken(
@@ -92,11 +116,7 @@ export async function verifyGatewayToken(
 		throw new Error('Invalid gateway token.');
 	}
 
-	const expected = new Uint8Array(
-		await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode(body))
-	);
-
-	if (!constantTimeEqual(expected, base64UrlToBytes(signaturePart))) {
+	if (!constantTimeEqual(await sign(secret, body), base64UrlToBytes(signaturePart))) {
 		throw new Error('Invalid gateway token.');
 	}
 

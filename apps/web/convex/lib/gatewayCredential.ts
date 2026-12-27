@@ -14,11 +14,17 @@ function invalidCredential(message: string) {
 	return new ConvexError({ code: 'INVALID_CREDENTIAL', message });
 }
 
-export async function userForCredential(
-	ctx: QueryCtx,
-	credential: string,
-	validAt = Date.now()
-): Promise<string> {
+export async function userForToken(token: string): Promise<string> {
+	const secret = modelGatewayTokenSecret();
+
+	try {
+		return (await verifyGatewayToken(secret, token)).userId;
+	} catch (error) {
+		throw invalidCredential(error instanceof Error ? error.message : 'Invalid gateway token.');
+	}
+}
+
+export async function userForCredential(ctx: QueryCtx, credential: string): Promise<string> {
 	if (credential.startsWith(API_KEY_PREFIX)) {
 		const hash = await sha256Hex(credential);
 
@@ -27,20 +33,14 @@ export async function userForCredential(
 			.withIndex('by_hash', (q) => q.eq('hash', hash))
 			.unique();
 
-		if (!key || (key.revokedAt !== undefined && key.revokedAt <= validAt)) {
+		if (!key || key.revokedAt !== undefined) {
 			throw invalidCredential('Invalid API key.');
 		}
 
 		return key.userId;
 	}
 
-	const secret = modelGatewayTokenSecret();
-
-	try {
-		return (await verifyGatewayToken(secret, credential, validAt)).userId;
-	} catch (error) {
-		throw invalidCredential(error instanceof Error ? error.message : 'Invalid gateway token.');
-	}
+	return await userForToken(credential);
 }
 
 export async function issueGatewayCredentialFor(ctx: MutationCtx, userId: string) {
