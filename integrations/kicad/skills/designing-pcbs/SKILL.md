@@ -93,10 +93,13 @@ Write its stackup into the board, as in [Known traps](#known-traps), before any 
 - Split ground only for galvanic isolation, like mains or patient connections, and cross the gap only with isolators, optocouplers, or transformers.
 - Give every high-speed trace a continuous reference plane along its whole length.
 
-## Placing parts
+## Layout
 
-- On a new board, think through the whole layout before placing parts. Unless the user sets a size, aim for the smallest board that fits them, because an oversized board also passes routing and DRC.
-  Put each connector on the edge where its cable arrives, facing out, turn each IC toward the parts it connects to, and close up empty areas before routing.
+- Think through and test various layouts before finalizing on one.
+- Minimize wasted space on the board.
+- Ensure connectors are easily accessible.
+  Placing them on the edge of the board is an easy way to do this.
+- Place and rotate parts in a way that makes routing easy.
 - Start placement-sensitive blocks, like ESD protection, crystals, and switching regulator passives, from the datasheet's layout.
   Match its parts to this board's by net and pin function, because the reference designators often name different parts. Check from the pin numbering whether the drawing is a bottom view.
 - When the vendor publishes layout files for an IC's reference design, you may copy its core with kipy as a starting point: the IC and its nearby parts with their tracks and vias, mapped to this board's nets pad by pad.
