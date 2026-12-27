@@ -1,7 +1,7 @@
 import type { BillingInterval } from '@/lib/pricing/convex-types';
 import type { SprocketDesktopPlatform, SprocketOsFamily } from '@/lib/sprocket-releases';
 
-type Checkout = { plan: string; interval: BillingInterval } | { pack: string };
+type Checkout = { plan: string; interval: BillingInterval } | { credits_usd: number };
 
 /** Autocapture covers plain clicks. */
 export type AnalyticsEvents = {
@@ -16,13 +16,17 @@ export type AnalyticsEvents = {
 	install_command_copied: { command: string };
 	pricing_interval_selected: { interval: BillingInterval };
 	pricing_plan_selected: { plan: string; interval: BillingInterval; signed_in: boolean };
-	pricing_credit_pack_selected: { pack: string; signed_in: boolean };
+	pricing_credits_selected: {
+		credits_usd: number;
+		method: 'checkout' | 'saved';
+		signed_in: boolean;
+	};
 	pricing_checkout_started: Checkout;
 	pricing_checkout_redirected: Checkout;
 	pricing_checkout_failed: Checkout;
 	pricing_checkout_cancelled: Record<string, never>;
 	pricing_subscription_activated: { plan: string };
-	pricing_credits_added: { pack: string };
+	pricing_credits_added: { credits_usd: number };
 	pricing_activation_timed_out: Checkout;
 	pricing_sign_in_failed: { reason: 'incomplete' | 'error' };
 };

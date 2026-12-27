@@ -1,7 +1,7 @@
 import { vWorkId } from '@convex-dev/workpool';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
-import { vCreditPackExpiry, vPackPrice, vPrice } from '@convex/lib/pricingValidators';
+import { vPrice } from '@convex/lib/pricingValidators';
 import { workMembership } from '@convex/lib/workSections';
 import { vProviderOrderEntry } from '@convex/lib/providerOrder';
 import { vInbox } from '@convex/lib/inboxState';
@@ -23,6 +23,7 @@ import {
 	vMcpServerStatus,
 	vMcpToolPolicy,
 	vModelCallUsage,
+	vPaymentOutcome,
 	vPurchaseStatus,
 	vReasoningEffort,
 	vRunFailureKind,
@@ -166,16 +167,11 @@ export default defineSchema({
 		userId: v.string(),
 		requestId: v.string()
 	}).index('by_userId_and_requestId', ['userId', 'requestId']),
-	creditPacks: defineTable({
-		productId: v.string(),
-		units: v.number(),
-		expiresAfter: vCreditPackExpiry,
-		price: v.optional(vPackPrice)
-	}).index('by_productId', ['productId']),
+	creditPacks: defineTable(v.any()),
 	creditGrants: defineTable({
 		userId: v.string(),
 		paymentId: v.string(),
-		productId: v.string(),
+		productId: v.optional(v.string()),
 		units: v.number(),
 		used: v.number(),
 		expiresAt: v.number(),
@@ -183,6 +179,26 @@ export default defineSchema({
 	})
 		.index('by_paymentId', ['paymentId'])
 		.index('by_userId_and_expiresAt', ['userId', 'expiresAt']),
+	// Dodo models a saved payment method as a subscription. Kept out of `subscriptions`, which decides plans.
+	creditMandates: defineTable({
+		userId: v.string(),
+		dodoSubscriptionId: v.string(),
+		status: vSubscriptionStatus,
+		cancelAtNextBillingDate: v.boolean(),
+		syncedAt: v.number()
+	})
+		.index('by_userId', ['userId'])
+		.index('by_dodoSubscriptionId', ['dodoSubscriptionId']),
+	// Charges to a mandate. A pending row without a `paymentId` has an unknown outcome.
+	topUps: defineTable({
+		userId: v.string(),
+		attemptId: v.string(),
+		dodoSubscriptionId: v.string(),
+		status: vPaymentOutcome,
+		paymentId: v.optional(v.string())
+	})
+		.index('by_userId_and_attemptId', ['userId', 'attemptId'])
+		.index('by_userId_and_status', ['userId', 'status']),
 	dodoWebhookEvents: defineTable({
 		seq: v.number(),
 		environment: v.string(),

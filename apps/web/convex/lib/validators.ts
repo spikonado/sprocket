@@ -108,6 +108,14 @@ export const vCheckoutAttemptStatus = v.union(
 	v.literal('unknown')
 );
 
+export const vPaymentOutcome = v.union(
+	v.literal('pending'),
+	v.literal('succeeded'),
+	v.literal('failed')
+);
+
+export type PaymentOutcome = Infer<typeof vPaymentOutcome>;
+
 export const vWorkspaceInstruction = v.object({
 	path: v.string(),
 	directory: v.string(),

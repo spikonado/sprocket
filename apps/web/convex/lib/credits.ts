@@ -1,11 +1,11 @@
 import type { Doc } from '@convex/_generated/dataModel';
 import type { QueryCtx } from '@convex/_generated/server';
 import { utcMonth } from '@convex/lib/billingWindows';
-import type { CreditPackExpiry } from '@convex/lib/pricingValidators';
+import type { CreditExpiry } from '@convex/lib/pricingValidators';
 
 const DAY = 24 * 60 * 60 * 1_000;
 
-export function creditExpiresAt(paidAt: number, { count, unit }: CreditPackExpiry): number {
+export function creditExpiresAt(paidAt: number, { count, unit }: CreditExpiry): number {
 	if (unit === 'day') return paidAt + count * DAY;
 
 	const paid = new Date(paidAt);

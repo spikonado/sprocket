@@ -16,11 +16,17 @@ import {
 	readDodoEnvironment,
 	type BillingInterval
 } from '@convex/lib/dodoProducts';
-import { vCheckoutPurchase, type PackPrice, type Price } from '@convex/lib/pricingValidators';
-import { vCheckoutAttemptStatus } from '@convex/lib/validators';
+import { vCheckoutPurchase, type Price } from '@convex/lib/pricingValidators';
+import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits } from '@convex/lib/topUps';
+import { vCheckoutAttemptStatus, type PaymentOutcome } from '@convex/lib/validators';
 
 export const LIVE_SUBSCRIPTION_CHECKOUT_ERROR =
 	'You already have a subscription. Use "Manage billing" to change it.';
+
+// Dodo creates a payment while answering the charge request, so one missing for this long was never made.
+const UNRECORDED_CHARGE_MS = 10 * 60_000;
+
+const CLOCK_SKEW_MS = 60_000;
 
 const LIVE_SUBSCRIPTION_STATUSES: ReadonlySet<SubscriptionStatus> = new Set([
 	'active',
@@ -41,12 +47,14 @@ const dodoPayment = z.object({
 	customer: z.object({ customer_id: z.string() }),
 	metadata: z.record(z.string(), z.unknown()),
 	product_cart: z.array(z.object({ product_id: z.string(), quantity: z.number() })).nullish(),
+	total_amount: z.number(),
 	refunds: z.array(z.object({ status: z.string() })),
 	disputes: z.array(z.unknown())
 });
 
 const checkoutMetadata = z.object({
 	userId: z.string().optional(),
+	topUpId: z.string().optional(),
 	creditUnits: z.coerce.number().optional(),
 	creditExpiresAfterCount: z.coerce.number().optional(),
 	creditExpiresAfterUnit: z.enum(['day', 'month', 'year']).optional()
@@ -68,15 +76,61 @@ function toEpochMs(timestamp: string): number {
 	return ms;
 }
 
+function paymentOutcome(status: string | null | undefined): PaymentOutcome {
+	if (status === 'succeeded') return 'succeeded';
+
+	return status === 'failed' || status === 'cancelled' ? 'failed' : 'pending';
+}
+
+function dollars(cents: number): string {
+	return `$${(cents / 100).toFixed(2)}`;
+}
+
+function topUpPrice(creditCents: number) {
+	const feeCents = topUpFeeCents(creditCents);
+
+	return {
+		product_price: creditCents + feeCents,
+		product_currency: 'USD' as const,
+		product_description: `${dollars(creditCents)} of AI credits + ${dollars(feeCents)} payment processing fee`
+	};
+}
+
+function topUpMetadata(userId: string, creditCents: number) {
+	return {
+		userId,
+		creditUnits: String(topUpUnits(creditCents)),
+		creditExpiresAfterCount: String(TOP_UP_EXPIRY.count),
+		creditExpiresAfterUnit: TOP_UP_EXPIRY.unit
+	};
+}
+
 async function mirror(
 	ctx: ActionCtx,
 	subscription: Subscription | SubscriptionListResponse,
 	fetchedAt: number
 ): Promise<void> {
-	await ctx.runMutation(internal.subscriptions.sync, {
+	const owner = {
 		fetchedAt,
 		metadataUserId: checkoutMetadata.parse(subscription.metadata).userId,
-		dodoCustomerId: subscription.customer.customer_id,
+		dodoCustomerId: subscription.customer.customer_id
+	};
+
+	if (subscription.on_demand) {
+		await ctx.runMutation(internal.topUps.syncMandate, {
+			...owner,
+			mandate: {
+				dodoSubscriptionId: subscription.subscription_id,
+				status: subscription.status,
+				cancelAtNextBillingDate: subscription.cancel_at_next_billing_date
+			}
+		});
+
+		return;
+	}
+
+	await ctx.runMutation(internal.subscriptions.sync, {
+		...owner,
 		subscription: {
 			dodoSubscriptionId: subscription.subscription_id,
 			dodoProductId: subscription.product_id,
@@ -115,20 +169,22 @@ async function syncPayment(
 			: await client.payments.retrieve(paymentEventData.parse(event.data).payment_id)
 	);
 
-	const [item] = payment.product_cart ?? [];
-
 	const {
 		userId,
+		topUpId,
 		creditUnits,
 		creditExpiresAfterCount: count,
 		creditExpiresAfterUnit: unit
 	} = checkoutMetadata.parse(payment.metadata);
 
-	if (!item || creditUnits === undefined || count === undefined || unit === undefined) return;
+	if (creditUnits === undefined || count === undefined || unit === undefined) return;
+
+	// Saving a new card can create a free payment that inherits the first top-up's metadata.
+	if (payment.total_amount <= 0) return;
 
 	await ctx.runMutation(internal.credits.syncPayment, {
 		paymentId: payment.payment_id,
-		succeeded: payment.status === 'succeeded',
+		status: paymentOutcome(payment.status),
 		revoked:
 			event.type === 'refund.succeeded' ||
 			event.type.startsWith('dispute.') ||
@@ -137,7 +193,8 @@ async function syncPayment(
 		paidAt: toEpochMs(payment.created_at),
 		dodoCustomerId: payment.customer.customer_id,
 		metadataUserId: userId,
-		productId: item.product_id,
+		productId: payment.product_cart?.[0]?.product_id,
+		topUpId,
 		units: creditUnits,
 		expiresAfter: { count, unit }
 	});
@@ -241,30 +298,34 @@ export const createCheckout = internalAction({
 		const client = createDodoClient();
 		const customer = await ensureCustomer(ctx, client, args);
 		const { purchase } = args;
+		const topUp = purchase.kind === 'topUp' ? purchase : null;
 
-		if (purchase.kind === 'subscription' && !customer.created) {
+		if (!topUp && !customer.created) {
 			const subscriptions = await listCustomerSubscriptions(client, customer.dodoCustomerId);
 
-			if (subscriptions.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+			if (
+				subscriptions.some(
+					({ status, on_demand }) => !on_demand && LIVE_SUBSCRIPTION_STATUSES.has(status)
+				)
+			) {
 				throw new ConvexError(LIVE_SUBSCRIPTION_CHECKOUT_ERROR);
 			}
 		}
 
 		const session = await client.checkoutSessions.create({
 			product_cart: [{ product_id: args.productId, quantity: 1 }],
-			metadata: {
-				userId: args.userId,
-				...(purchase.kind === 'creditPack' && {
-					creditUnits: String(purchase.terms.units),
-					creditExpiresAfterCount: String(purchase.terms.expiresAfter.count),
-					creditExpiresAfterUnit: purchase.terms.expiresAfter.unit
-				})
-			},
+			metadata: topUp ? topUpMetadata(args.userId, topUp.creditCents) : { userId: args.userId },
+			...(topUp && {
+				subscription_data: {
+					on_demand: { mandate_only: false, ...topUpPrice(topUp.creditCents) }
+				}
+			}),
 			return_url: args.returnUrl,
 			cancel_url: args.cancelUrl,
 			feature_flags: {
 				single_page: true,
-				allow_discount_code: true,
+				// The grant comes from metadata, so a discount would sell credits below cost.
+				allow_discount_code: !topUp,
 				allow_customer_editing_email: false,
 				always_create_new_customer: false
 			},
@@ -283,11 +344,7 @@ function checkoutStatus({
 }: CheckoutSessionStatus): Infer<typeof vCheckoutAttemptStatus> {
 	if (!payment_id || !payment_status) return 'awaiting_payment';
 
-	if (payment_status === 'succeeded') return 'succeeded';
-
-	if (payment_status === 'failed' || payment_status === 'cancelled') return 'failed';
-
-	return 'pending';
+	return paymentOutcome(payment_status);
 }
 
 export const getCheckoutStatus = internalAction({
@@ -322,6 +379,90 @@ export const createCustomerPortal = internalAction({
 	}
 });
 
+/** Leaves the top-up pending when the outcome is unknown. `reconcileTopUp` finds out without charging again. */
+export const chargeTopUp = internalAction({
+	args: {
+		userId: v.string(),
+		topUpId: v.id('topUps'),
+		dodoSubscriptionId: v.string(),
+		creditCents: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, { userId, topUpId, dodoSubscriptionId, creditCents }) => {
+		let paymentId;
+
+		try {
+			const charge = await createDodoClient().subscriptions.charge(
+				dodoSubscriptionId,
+				{
+					...topUpPrice(creditCents),
+					metadata: { ...topUpMetadata(userId, creditCents), topUpId }
+				},
+				{ maxRetries: 0 }
+			);
+
+			paymentId = charge.payment_id;
+		} catch (error) {
+			console.error(`Could not charge Dodo mandate ${dodoSubscriptionId}.`, error);
+
+			const status = error instanceof DodoPayments.APIError ? error.status : undefined;
+			const refused = status !== undefined && status >= 400 && status < 500 && status !== 408;
+
+			if (!refused) return null;
+
+			await ctx.runMutation(internal.topUps.settle, { topUpId, status: 'failed' });
+
+			throw new ConvexError(
+				status === 409
+					? 'Another payment is still being processed. Wait for it to finish, then try again.'
+					: 'Your saved payment method could not be charged. Update it in "Manage billing", then try again.'
+			);
+		}
+
+		await ctx.runMutation(internal.topUps.settle, { topUpId, status: 'pending', paymentId });
+
+		return null;
+	}
+});
+
+export const reconcileTopUp = internalAction({
+	args: {
+		topUpId: v.id('topUps'),
+		dodoSubscriptionId: v.string(),
+		paymentId: v.union(v.string(), v.null()),
+		createdAt: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, { topUpId, dodoSubscriptionId, paymentId, createdAt }) => {
+		const client = createDodoClient();
+		let payment;
+
+		if (paymentId) {
+			payment = await client.payments.retrieve(paymentId);
+		} else {
+			const { items } = await client.payments.list({
+				subscription_id: dodoSubscriptionId,
+				created_at_gte: new Date(createdAt - CLOCK_SKEW_MS).toISOString(),
+				page_size: 100
+			});
+
+			payment = items.find(({ metadata }) => metadata.topUpId === topUpId);
+		}
+
+		if (payment) {
+			await ctx.runMutation(internal.topUps.settle, {
+				topUpId,
+				status: paymentOutcome(payment.status),
+				paymentId: payment.payment_id
+			});
+		} else if (createdAt + UNRECORDED_CHARGE_MS < Date.now()) {
+			await ctx.runMutation(internal.topUps.settle, { topUpId, status: 'failed' });
+		}
+
+		return null;
+	}
+});
+
 async function fetchPrice(
 	client: DodoPayments,
 	productId: string,
@@ -353,18 +494,6 @@ async function fetchPrice(
 	};
 }
 
-async function fetchPackPrice(client: DodoPayments, productId: string): Promise<PackPrice | null> {
-	const { price } = await client.products.retrieve(productId);
-
-	if (price.type !== 'one_time_price' || price.price <= 0) {
-		console.error(`Dodo product ${productId} is not a paid one-time product.`);
-
-		return null;
-	}
-
-	return { productId, amountMinor: price.price, currency: price.currency };
-}
-
 export const syncPrices = internalAction({
 	args: {},
 	returns: v.null(),
@@ -390,20 +519,6 @@ export const syncPrices = internalAction({
 				interval: product.interval,
 				price
 			});
-		}
-
-		for (const productId of await ctx.runQuery(internal.credits.listPackProducts, {})) {
-			let price;
-
-			try {
-				price = await fetchPackPrice(client, productId);
-			} catch (error) {
-				console.error(`Could not load Dodo product ${productId}.`, error);
-
-				continue;
-			}
-
-			await ctx.runMutation(internal.credits.setPackPrice, { productId, price });
 		}
 
 		return null;

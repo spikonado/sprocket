@@ -5,23 +5,29 @@ import { ConvexError } from 'convex/values';
 import * as z from 'zod/mini';
 import { convexClientWithTimeout, fetchWithTimeout, NetworkError } from '@/lib/convex-client';
 import type { PricingSession } from './auth-server';
-import type { Purchase } from './catalog';
-import type { CheckoutStatus, MySubscription, PublicPricingCatalog } from './convex-types';
+import { purchaseParams, type Purchase } from './catalog';
+import type {
+	CheckoutStatus,
+	MySubscription,
+	PublicPricingCatalog,
+	TopUpStatus
+} from './convex-types';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const ATTEMPT_KEY = 'sprocket_pricing_attempt';
 
-const checkoutAttemptSchema = z.object({
+const purchaseAttemptSchema = z.object({
 	userId: z.string(),
 	attemptId: z.string(),
+	method: z.enum(['checkout', 'saved']),
 	purchase: z.union([
 		z.object({ tier: z.string(), interval: z.enum(['monthly', 'annual']) }),
-		z.object({ pack: z.string() })
+		z.object({ creditCents: z.number() })
 	])
 });
 
-export type CheckoutAttempt = z.infer<typeof checkoutAttemptSchema>;
+export type PurchaseAttempt = z.infer<typeof purchaseAttemptSchema>;
 
 /** A failed pricing API response. The routes report their own server errors. */
 export class PricingRequestError extends Error {}
@@ -91,11 +97,11 @@ async function signedIn(): Promise<{ convex: ConvexHttpClient; userId: string }>
 }
 
 export function signInForCheckout(purchase: Purchase): void {
-	window.location.assign(`/api/pricing/sign-in?${new URLSearchParams(purchase)}`);
+	window.location.assign(`/api/pricing/sign-in?${new URLSearchParams(purchaseParams(purchase))}`);
 }
 
 export async function signOutOfPricing(): Promise<void> {
-	clearCheckoutAttempt();
+	clearPurchaseAttempt();
 	session = null;
 
 	const { logoutUrl } = await postPricingAuth<{ logoutUrl: string | null }>(
@@ -114,23 +120,34 @@ export async function fetchMySubscription(): Promise<MySubscription> {
 export async function startCheckout(purchase: Purchase): Promise<string> {
 	const { convex, userId } = await signedIn();
 
-	const result = await ('pack' in purchase
-		? convex.action(api.billing.buyCredits, { productId: purchase.pack })
+	const result = await ('creditCents' in purchase
+		? convex.action(api.billing.checkoutTopUp, purchase)
 		: convex.action(api.billing.checkout, purchase));
 
-	try {
-		sessionStorage.setItem(
-			ATTEMPT_KEY,
-			JSON.stringify({ userId, attemptId: result.attemptId, purchase } satisfies CheckoutAttempt)
-		);
-	} catch {}
+	savePurchaseAttempt({ userId, attemptId: result.attemptId, method: 'checkout', purchase });
 
 	return result.checkout_url;
 }
 
-export function readCheckoutAttempt(userId: string): CheckoutAttempt | null {
+/** An unresolved charge keeps its attempt ID, so charging again after a lost response can't charge twice. */
+export async function chargeSavedPaymentMethod(creditCents: number): Promise<void> {
+	const { convex, userId } = await signedIn();
+	const previous = readPurchaseAttempt(userId);
+	const attemptId = previous?.method === 'saved' ? previous.attemptId : crypto.randomUUID();
+
+	savePurchaseAttempt({ userId, attemptId, method: 'saved', purchase: { creditCents } });
+	await convex.action(api.billing.chargeTopUp, { creditCents, attemptId });
+}
+
+function savePurchaseAttempt(attempt: PurchaseAttempt): void {
 	try {
-		const attempt = checkoutAttemptSchema.safeParse(
+		sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
+	} catch {}
+}
+
+export function readPurchaseAttempt(userId: string): PurchaseAttempt | null {
+	try {
+		const attempt = purchaseAttemptSchema.safeParse(
 			JSON.parse(sessionStorage.getItem(ATTEMPT_KEY) ?? 'null')
 		).data;
 
@@ -140,16 +157,21 @@ export function readCheckoutAttempt(userId: string): CheckoutAttempt | null {
 	}
 }
 
-export function clearCheckoutAttempt(): void {
+export function clearPurchaseAttempt(): void {
 	try {
 		sessionStorage.removeItem(ATTEMPT_KEY);
 	} catch {}
 }
 
-export async function fetchCheckoutStatus(attemptId: string): Promise<CheckoutStatus> {
+export async function fetchPurchaseStatus({
+	attemptId,
+	method
+}: PurchaseAttempt): Promise<CheckoutStatus | TopUpStatus> {
 	const { convex } = await signedIn();
 
-	return convex.action(api.billing.getCheckoutStatus, { attemptId });
+	return method === 'saved'
+		? convex.action(api.billing.getTopUpStatus, { attemptId })
+		: convex.action(api.billing.getCheckoutStatus, { attemptId });
 }
 
 export async function fetchCustomerPortalUrl(): Promise<string> {

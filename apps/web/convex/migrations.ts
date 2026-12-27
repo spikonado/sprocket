@@ -41,6 +41,8 @@ function deleteEveryRow(table: TableNames, batchSize?: number) {
 // Run only after released registry subscribers have aged out and their API shim is removed.
 export const clearArtifactRegistries = deleteEveryRow('artifactRegistries');
 
+export const clearCreditPacks = deleteEveryRow('creditPacks');
+
 export const dropShareConversationContent = migrations.define({
 	table: 'uiPreferences',
 	migrateOne: (_ctx, preferences) => {
@@ -207,5 +209,6 @@ export const run = migrations.runner([
 	internal.migrations.dropRestrictSubagentsToProvider,
 	internal.migrations.prefixMcpServerIds,
 	internal.migrations.prefixIntegrationPreferences,
-	internal.migrations.backfillInbox
+	internal.migrations.backfillInbox,
+	internal.migrations.clearCreditPacks
 ]);

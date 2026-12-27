@@ -14,6 +14,12 @@ export function readDodoEnvironment(env: { DODO_PAYMENTS_ENVIRONMENT?: string })
 	return value;
 }
 
+export function topUpProductId(env: {
+	DODO_PAYMENTS_TOP_UP_PRODUCT_ID?: string;
+}): string | undefined {
+	return env.DODO_PAYMENTS_TOP_UP_PRODUCT_ID?.trim() || undefined;
+}
+
 export function matchesBillingInterval(
 	interval: BillingInterval,
 	paymentFrequencyCount: number,

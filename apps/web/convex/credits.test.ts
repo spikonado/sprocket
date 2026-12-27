@@ -22,6 +22,7 @@ type DodoPayment = {
 	customer: { customer_id: string };
 	metadata: Record<string, string>;
 	product_cart: { product_id: string; quantity: number }[] | null;
+	total_amount: number;
 	refunds: { status: string }[];
 	disputes: object[];
 };
@@ -39,6 +40,7 @@ function dodoPayment(overrides: Partial<DodoPayment> = {}): DodoPayment {
 			creditExpiresAfterUnit: 'day'
 		},
 		product_cart: [{ product_id: 'prod_pack', quantity: 1 }],
+		total_amount: 1_000,
 		refunds: [],
 		disputes: [],
 		...overrides
@@ -93,7 +95,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-describe('credit pack grants', () => {
+describe('credit grants', () => {
 	it.each([
 		['2027-01-31T12:00:00.000Z', 30, 'day', '2027-03-02T12:00:00.000Z'],
 		['2027-01-31T12:00:00.000Z', 1, 'month', '2027-02-28T12:00:00.000Z'],
@@ -103,7 +105,7 @@ describe('credit pack grants', () => {
 		expect(creditExpiresAt(Date.parse(paidAt), { count, unit })).toBe(Date.parse(expected));
 	});
 
-	it('grants a paid pack once per payment on its checkout terms and ignores other payments', async () => {
+	it('grants paid credits once per payment on their checkout terms and ignores other payments', async () => {
 		const t = await setup();
 		const payment = dodoPayment();
 		stubPayments([]);
@@ -111,7 +113,15 @@ describe('credit pack grants', () => {
 		for (const [type, data] of [
 			['payment.succeeded', payment],
 			['payment.succeeded', payment],
-			['payment.succeeded', dodoPayment({ payment_id: 'pay_renewal', product_cart: null })],
+			[
+				'payment.succeeded',
+				dodoPayment({
+					payment_id: 'pay_renewal',
+					metadata: { userId: 'owner' },
+					product_cart: null
+				})
+			],
+			['payment.succeeded', dodoPayment({ payment_id: 'pay_card_update', total_amount: 0 })],
 			[
 				'payment.succeeded',
 				dodoPayment({
@@ -139,7 +149,53 @@ describe('credit pack grants', () => {
 		expect(grants[0]?.revokedAt).toBeUndefined();
 	});
 
-	it('revokes a pack on any refund or dispute, whatever the event order, and keeps it revoked', async () => {
+	it('grants the credits in a top-up charge’s metadata for a year and settles the top-up', async () => {
+		const t = await setup();
+		stubPayments([]);
+
+		const topUpId = await t.run((ctx) =>
+			ctx.db.insert('topUps', {
+				userId: 'owner',
+				attemptId: 'attempt',
+				dodoSubscriptionId: 'sub_mandate',
+				status: 'pending'
+			})
+		);
+
+		const charge = dodoPayment({
+			payment_id: 'pay_top_up',
+			metadata: {
+				userId: 'owner',
+				creditUnits: String(25 * DOLLAR),
+				creditExpiresAfterCount: '1',
+				creditExpiresAfterUnit: 'year',
+				topUpId
+			},
+			product_cart: null,
+			total_amount: 3_200
+		});
+
+		await sendDodoWebhook(t, 'payment.failed', { ...charge, status: 'failed' });
+		expect(await t.run((ctx) => ctx.db.get('topUps', topUpId))).toMatchObject({ status: 'failed' });
+		expect(await readGrants(t)).toEqual([]);
+
+		await sendDodoWebhook(t, 'payment.succeeded', charge);
+		await sendDodoWebhook(t, 'payment.processing', { ...charge, status: 'processing' });
+
+		expect(await t.run((ctx) => ctx.db.get('topUps', topUpId))).toMatchObject({
+			status: 'succeeded',
+			paymentId: 'pay_top_up'
+		});
+		expect(await readGrants(t)).toMatchObject([
+			{
+				paymentId: 'pay_top_up',
+				units: 25 * DOLLAR,
+				expiresAt: creditExpiresAt(Date.parse(charge.created_at), { count: 1, unit: 'year' })
+			}
+		]);
+	});
+
+	it('revokes credits on any refund or dispute, whatever the event order, and keeps them revoked', async () => {
 		const t = await setup();
 		const refunded = dodoPayment({ payment_id: 'pay_refunded' });
 		const disputed = dodoPayment({ payment_id: 'pay_disputed' });
@@ -164,7 +220,7 @@ describe('credit pack grants', () => {
 	});
 });
 
-describe('credit pack draw', () => {
+describe('credit draw', () => {
 	it('uses the allowance first, then credits in expiry order, including later purchases', async () => {
 		const t = await setup();
 		const now = Date.now();

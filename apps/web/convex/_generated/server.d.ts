@@ -36,6 +36,7 @@ type Env = {
   readonly CONTEXT_DEV_API_KEY: string;
   readonly DODO_PAYMENTS_API_KEY: string | undefined;
   readonly DODO_PAYMENTS_ENVIRONMENT: string | undefined;
+  readonly DODO_PAYMENTS_TOP_UP_PRODUCT_ID: string | undefined;
   readonly DODO_PAYMENTS_WEBHOOK_SECRET: string | undefined;
   readonly EXA_API_KEY: string;
   readonly FIRECRAWL_API_KEY: string;

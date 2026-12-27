@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildCreditPackCards, buildPlanCards, formatPrice, planLineup } from './catalog';
+import { buildPlanCards, formatPrice, parseCreditCents, planLineup } from './catalog';
 
 function usdPrice(amountMinor: number) {
 	return {
@@ -47,7 +47,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 	};
 
 	const cards = buildPlanCards({
-		creditPacks: [],
+		topUpsAvailable: false,
 		plans: [freePlan, goPlan, { ...goPlan, id: 'ultra', label: 'Ultra' }]
 	});
 
@@ -68,7 +68,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 	expect(go.features).toContain('1.5 TB of attachment storage');
 
 	const [zero, unlimited] = buildPlanCards({
-		creditPacks: [],
+		topUpsAvailable: false,
 		plans: [
 			{ ...freePlan, storageBytes: 0, features: [] },
 			{ ...goPlan, storageBytes: null }
@@ -78,40 +78,14 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 	expect(zero.features).toContain('0 bytes of attachment storage');
 	expect(unlimited.features).toContain('Unlimited attachment storage');
 
-	const missingFree = { creditPacks: [], plans: [goPlan] };
+	const missingFree = { topUpsAvailable: false, plans: [goPlan] };
 	expect(planLineup(missingFree)).toBeNull();
 	expect(buildPlanCards(missingFree)[1].prices).toEqual({ monthly: null, annual: null });
 });
 
-test('buildCreditPackCards lists only packs with a synced price', () => {
-	const price = (productId: string) => ({ productId, amountMinor: 999, currency: 'USD' });
-
-	expect(
-		buildCreditPackCards({
-			plans: [],
-			creditPacks: [
-				{
-					productId: 'pdt_new',
-					usageDollars: 10,
-					expiresAfter: { count: 30, unit: 'day' },
-					price: null
-				},
-				{
-					productId: 'pdt_10',
-					usageDollars: 10,
-					expiresAfter: { count: 30, unit: 'day' },
-					price: price('pdt_10')
-				},
-				{
-					productId: 'pdt_year',
-					usageDollars: 50,
-					expiresAfter: { count: 1, unit: 'year' },
-					price: price('pdt_year')
-				}
-			]
-		})
-	).toEqual([
-		{ productId: 'pdt_10', price: '$9.99', usage: '$10', expiresAfter: '30 days' },
-		{ productId: 'pdt_year', price: '$9.99', usage: '$50', expiresAfter: '1 year' }
-	]);
+test('parseCreditCents accepts whole cents from the minimum up', () => {
+	expect(['5', ' 19.99 ', '8.1', '1000'].map(parseCreditCents)).toEqual([500, 1_999, 810, 100_000]);
+	expect(['', '4.99', '10.001', '-10', '1e3', '1,000', '$10'].map(parseCreditCents)).toEqual(
+		Array.from({ length: 7 }, () => null)
+	);
 });

@@ -1,10 +1,6 @@
 import { v } from 'convex/values';
-import { internal } from '@convex/_generated/api';
 import { internalMutation } from '@convex/_generated/server';
 import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/tiers';
-
-// The Dodo test-mode one-time product that the dev deployment sells as its $5 pack.
-const TEST_CREDIT_PACK_PRODUCT_ID = 'pdt_0NrRZWomwpywav5q13T1k';
 
 const TIERS = [
 	{ tierId: 'free', label: 'Free', dollars: 0 },
@@ -28,13 +24,6 @@ export const seed = internalMutation({
 				monthly: dollars * MODEL_USAGE_UNITS_PER_DOLLAR
 			});
 		}
-
-		await ctx.db.insert('creditPacks', {
-			productId: TEST_CREDIT_PACK_PRODUCT_ID,
-			units: 5 * MODEL_USAGE_UNITS_PER_DOLLAR,
-			expiresAfter: { count: 30, unit: 'day' }
-		});
-		await ctx.scheduler.runAfter(0, internal.dodo.syncPrices, {});
 
 		return null;
 	}

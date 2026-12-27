@@ -1,3 +1,4 @@
+import { isTopUpAmount } from '@convex/lib/topUps';
 import type { BillingInterval, DodoPrice, PublicPricingCatalog } from './convex-types';
 
 export type PlanCard = {
@@ -11,21 +12,14 @@ export type PlanCard = {
 	annualDiscountPercent: number;
 };
 
-export type CreditPackCard = {
-	productId: string;
-	price: string;
-	usage: string;
-	expiresAfter: string;
-};
-
-export type Purchase = { tier: string; interval: BillingInterval } | { pack: string };
+export type Purchase = { tier: string; interval: BillingInterval } | { creditCents: number };
 
 function usd(dollars: number): string {
-	return formatPrice({ amountMinor: Math.round(dollars * 100), currency: 'USD' });
+	return usdCents(Math.round(dollars * 100));
 }
 
-function duration({ count, unit }: { count: number; unit: string }) {
-	return `${count} ${unit}${count === 1 ? '' : 's'}`;
+export function usdCents(cents: number): string {
+	return formatPrice({ amountMinor: cents, currency: 'USD' });
 }
 
 function attachmentStorage(bytes: number | null): string {
@@ -47,17 +41,17 @@ export const pricingFaqs = [
 	{
 		question: 'Can I use Free without an API key?',
 		answer:
-			'Yes. Connect a supported subscription such as ChatGPT, Claude or Grok, or buy a credit pack. Free does not include a monthly AI allowance.'
+			'Yes. Connect a supported subscription such as ChatGPT, Claude or Grok, or add credits. Free does not include a monthly AI allowance.'
 	},
 	{
 		question: 'What happens when I use up my Go allowance?',
 		answer:
-			'Sprocket uses any unexpired credits you have next. You can buy more credits, switch to your own provider or wait for your monthly allowance to renew. There are no separate daily or weekly caps on your Sprocket allowance.'
+			'Sprocket uses any unexpired credits you have next. You can add more credits, switch to your own provider or wait for your monthly allowance to renew. There are no separate daily or weekly caps on your Sprocket allowance.'
 	},
 	{
 		question: 'Can I use my own provider on Go?',
 		answer:
-			"Yes. On either plan, requests you send through your own subscription or API key count toward that provider's limits and charges. They don't use your Sprocket allowance or credit packs."
+			"Yes. On either plan, requests you send through your own subscription or API key count toward that provider's limits and charges. They don't use your Sprocket allowance or credits."
 	},
 	{
 		question: 'What are my payment options?',
@@ -70,14 +64,25 @@ export function isBillingInterval(value: unknown): value is BillingInterval {
 	return value === 'monthly' || value === 'annual';
 }
 
+export function parseCreditCents(dollars: string): number | null {
+	const amount = dollars.trim();
+	const cents = /^\d+(\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : NaN;
+
+	return isTopUpAmount(cents) ? cents : null;
+}
+
 export function readPurchase(params: URLSearchParams): Purchase | null {
-	const pack = params.get('pack');
+	const creditCents = parseCreditCents(params.get('credits') ?? '');
 	const tier = params.get('tier');
 	const interval = params.get('interval');
 
-	if (pack) return { pack };
+	if (creditCents !== null) return { creditCents };
 
 	return tier && isBillingInterval(interval) ? { tier, interval } : null;
+}
+
+export function purchaseParams(purchase: Purchase): Record<string, string> {
+	return 'creditCents' in purchase ? { credits: String(purchase.creditCents / 100) } : purchase;
 }
 
 // Dodo amounts are in ISO 4217 minor units, which Intl's currency fraction digits match.
@@ -125,7 +130,7 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 			usage
 				? `${usd(usage)} of AI usage each month`
 				: isFree
-					? 'Optional one-time AI credit packs'
+					? 'Optional AI credits'
 					: 'Monthly AI allowance',
 			...(plan ? [attachmentStorage(plan.storageBytes)] : []),
 			isFree
@@ -159,19 +164,4 @@ export function buildPlanCards(catalog: PublicPricingCatalog | null): PlanCard[]
 			annualDiscountPercent: annualDiscountPercent(monthly, annual)
 		};
 	});
-}
-
-export function buildCreditPackCards(catalog: PublicPricingCatalog): CreditPackCard[] {
-	return catalog.creditPacks.flatMap(({ productId, usageDollars, expiresAfter, price }) =>
-		price
-			? [
-					{
-						productId,
-						price: formatPrice(price),
-						usage: usd(usageDollars),
-						expiresAfter: duration(expiresAfter)
-					}
-				]
-			: []
-	);
 }

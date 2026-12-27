@@ -8,19 +8,22 @@ import {
 	query,
 	type ActionCtx
 } from '@convex/_generated/server';
-import type { UserIdentity } from 'convex/server';
+import type { FunctionArgs, UserIdentity } from 'convex/server';
 import { vSignup } from '@convex/acquisition';
 import { ensureCurrentUser, getUserBySubject, getUserId, requireIdentity } from '@convex/lib/auth';
 import { grantForPayment } from '@convex/lib/credits';
-import { readDodoEnvironment } from '@convex/lib/dodoProducts';
+import { readDodoEnvironment, topUpProductId } from '@convex/lib/dodoProducts';
 import type { CheckoutPurchase } from '@convex/lib/pricingValidators';
 import { resolvePlan } from '@convex/lib/tiers';
+import { isTopUpAmount, MIN_TOP_UP_CENTS } from '@convex/lib/topUps';
 import {
 	vBillingInterval,
 	vCheckoutAttemptStatus,
 	vDodoMode,
+	vPaymentOutcome,
 	vSubscriptionTier
 } from '@convex/lib/validators';
+import { usableMandate } from '@convex/topUps';
 
 type DodoMode = Infer<typeof vDodoMode>;
 
@@ -34,12 +37,28 @@ const vCheckoutStart = v.object({
 
 type CheckoutStart = Infer<typeof vCheckoutStart>;
 
+const vTopUpStatus = v.object({ status: vPaymentOutcome, creditsAdded: v.boolean() });
+
+type TopUpStatus = Infer<typeof vTopUpStatus>;
+
 function paymentsMode(): DodoMode {
 	const environment = readDodoEnvironment(env);
 
 	if (!env.DODO_PAYMENTS_API_KEY?.trim()) throw new ConvexError('Payments are not configured.');
 
 	return environment === 'live_mode' ? 'live' : 'test';
+}
+
+function requireTopUp(creditCents: number): string {
+	const productId = topUpProductId(env);
+
+	if (!productId) throw new ConvexError('Credits are not available right now.');
+
+	if (!isTopUpAmount(creditCents)) {
+		throw new ConvexError(`Add at least $${MIN_TOP_UP_CENTS / 100} of credits.`);
+	}
+
+	return productId;
 }
 
 function pricingPageUrls(params: Record<string, string>) {
@@ -52,6 +71,23 @@ function pricingPageUrls(params: Record<string, string>) {
 		returnUrl: `${origin}/pricing?checkout=return&${query}`,
 		cancelUrl: `${origin}/pricing?checkout=cancel&${query}`
 	};
+}
+
+async function reconcileTopUp(
+	ctx: ActionCtx,
+	{
+		topUpId,
+		dodoSubscriptionId,
+		paymentId,
+		createdAt
+	}: FunctionArgs<typeof internal.dodo.reconcileTopUp>
+): Promise<void> {
+	await ctx.runAction(internal.dodo.reconcileTopUp, {
+		topUpId,
+		dodoSubscriptionId,
+		paymentId,
+		createdAt
+	});
 }
 
 async function startCheckout(
@@ -97,6 +133,7 @@ export const getMySubscription = query({
 		tier: vSubscriptionTier,
 		tierLabel: v.string(),
 		billingManaged: v.boolean(),
+		hasSavedPaymentMethod: v.boolean(),
 		accessPhase: v.optional(
 			v.union(
 				v.literal('active'),
@@ -120,6 +157,7 @@ export const getMySubscription = query({
 			tier: plan.tier,
 			tierLabel: plan.label,
 			billingManaged: user?.dodoCustomerId !== undefined,
+			hasSavedPaymentMethod: (await usableMandate(ctx, userId)) !== null,
 			accessPhase
 		};
 	}
@@ -163,21 +201,55 @@ export const checkout = action({
 	}
 });
 
-export const buyCredits = action({
-	args: { productId: v.string() },
+export const checkoutTopUp = action({
+	args: { creditCents: v.number() },
 	returns: vCheckoutStart,
-	handler: async (ctx, { productId }): Promise<CheckoutStart> => {
+	handler: async (ctx, { creditCents }): Promise<CheckoutStart> => {
 		const identity = await requireIdentity(ctx);
 
-		const creditPack = await ctx.runQuery(internal.credits.getSellablePack, { productId });
-
-		if (!creditPack) throw new ConvexError('Unknown credit pack.');
-
 		return await startCheckout(ctx, identity, {
-			productId,
-			purchase: { kind: 'creditPack', terms: creditPack },
-			pageParams: { pack: productId }
+			productId: requireTopUp(creditCents),
+			purchase: { kind: 'topUp', creditCents },
+			pageParams: { credits: String(creditCents / 100) }
 		});
+	}
+});
+
+/** Calls with the same `attemptId` charge once, so the client can repeat one whose response it lost. */
+export const chargeTopUp = action({
+	args: { creditCents: v.number(), attemptId: v.string() },
+	returns: v.null(),
+	handler: async (ctx, { creditCents, attemptId }): Promise<null> => {
+		const { subject: userId } = await requireIdentity(ctx);
+		paymentsMode();
+		requireTopUp(creditCents);
+
+		const pending = await ctx.runQuery(internal.topUps.getPending, { userId });
+
+		if (pending) await reconcileTopUp(ctx, pending);
+
+		const topUp = await ctx.runMutation(internal.topUps.begin, { userId, attemptId });
+
+		if (topUp) await ctx.runAction(internal.dodo.chargeTopUp, { userId, creditCents, ...topUp });
+
+		return null;
+	}
+});
+
+export const getTopUpStatus = action({
+	args: { attemptId: v.string() },
+	returns: v.union(vTopUpStatus, v.null()),
+	handler: async (ctx, { attemptId }): Promise<TopUpStatus | null> => {
+		const { subject: userId } = await requireIdentity(ctx);
+		const read = () => ctx.runQuery(internal.topUps.getForAttempt, { userId, attemptId });
+		let topUp = await read();
+
+		if (topUp?.status === 'pending') {
+			await reconcileTopUp(ctx, topUp);
+			topUp = await read();
+		}
+
+		return topUp && { status: topUp.status, creditsAdded: topUp.creditsAdded };
 	}
 });
 

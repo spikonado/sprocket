@@ -5,6 +5,8 @@ export type BillingInterval = FunctionArgs<typeof api.billing.checkout>['interva
 
 export type CheckoutStatus = FunctionReturnType<typeof api.billing.getCheckoutStatus>;
 
+export type TopUpStatus = FunctionReturnType<typeof api.billing.getTopUpStatus>;
+
 export type MySubscription = FunctionReturnType<typeof api.billing.getMySubscription>;
 
 export type PublicPricingCatalog = FunctionReturnType<typeof api.pricing.getPublicCatalog>;
