@@ -133,6 +133,9 @@ jobs:
       - run: bun run --cwd apps/web build
 
       - run: bun run --cwd apps/site build
+        env:
+          # GitHub limits unauthenticated API requests by IP, which runners share.
+          GITHUB_TOKEN: ${{ github.token }}
 
       - run: bun run test
 
