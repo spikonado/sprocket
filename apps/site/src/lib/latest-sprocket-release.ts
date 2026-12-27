@@ -10,6 +10,7 @@ import {
 const gitHubReleaseSchema = z.object({
 	tag_name: z.string(),
 	html_url: z.string(),
+	draft: z.boolean(),
 	prerelease: z.boolean(),
 	assets: z.array(z.object({ name: z.string(), browser_download_url: z.string() }))
 });
@@ -32,7 +33,8 @@ export async function fetchLatestSprocketRelease(): Promise<SprocketRelease> {
 	const releases = z.array(gitHubReleaseSchema).parse(await response.json());
 
 	for (const release of releases) {
-		if (release.prerelease) {
+		// GitHub lists drafts when the token has write access.
+		if (release.draft || release.prerelease) {
 			continue;
 		}
 
