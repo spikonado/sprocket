@@ -16,7 +16,7 @@ describe('gateway quota', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it('mints a user credential and reports remaining quota', async () => {
+	it('mints a user credential and charges a retried debit once', async () => {
 		const t = initConvexTest();
 		await seedTiers(t);
 		const { asUser, threadId, subject } = await seedOwnedThread(t);
@@ -53,15 +53,9 @@ describe('gateway quota', () => {
 		const quota = await t.mutation(api.gateway.checkQuota, { token: credential.token });
 		expect(quota).toMatchObject({ userId: subject, tier: 'free', exhausted: false });
 
-		for (let attempt = 0; attempt < 2; attempt++) {
-			await expect(
-				t.mutation(api.gateway.consumeQuota, {
-					token: credential.token,
-					units: 12,
-					requestId: 'request-1'
-				})
-			).resolves.toBeNull();
-		}
+		const debit = { token: credential.token, units: 12, requestId: 'request-1' };
+		await expect(t.mutation(api.gateway.consumeQuota, debit)).resolves.toBeNull();
+		await expect(t.mutation(api.gateway.consumeQuota, debit)).resolves.toBeNull();
 
 		await t.mutation(api.gateway.consumeQuota, { token: credential.token, units: 5 });
 		const usage = await asUser.query(api.usage.getMyUsage, { now: Date.now() });

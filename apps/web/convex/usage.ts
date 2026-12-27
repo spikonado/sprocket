@@ -35,18 +35,7 @@ export const getMyUsage = query({
 		const userId = await getUserId(ctx);
 		const quota = await readQuota(ctx, userId, now);
 		const { tier, label: tierLabel, limits } = quota.plan;
-		const { grants, window } = quota;
-		const [next] = grants;
-
-		const credits = next
-			? {
-					remaining: quota.credits,
-					nextExpiresAt: next.expiresAt,
-					nextExpiringAmount: next.units - next.used
-				}
-			: undefined;
-
-		const resetsAt = window.end;
+		const resetsAt = quota.window.end;
 		const exhausted = quota.available <= 0;
 		// Unpaid debt shows as usage because the next charge pays it first.
 		const used = quota.used + quota.debt;
@@ -63,7 +52,7 @@ export const getMyUsage = query({
 				limit: limits[meter.id],
 				resetsAt
 			})),
-			credits
+			credits: quota.credits
 		};
 	}
 });
