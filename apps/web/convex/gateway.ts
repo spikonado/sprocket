@@ -2,7 +2,7 @@ import { v, ConvexError } from 'convex/values';
 import { mutation, type MutationCtx, type QueryCtx } from '@convex/_generated/server';
 import { userForCredential, userForToken } from '@convex/lib/gatewayCredential';
 import { modelGatewayTokenSecret } from '@convex/lib/gatewayFetch';
-import { isGatewayCharge } from '@convex/lib/gatewayToken';
+import { isSameSignature, signGatewayCall } from '@convex/lib/gatewayToken';
 import { chargeUsage, gatewayQuotaStatus } from '@convex/lib/quota';
 import { vSubscriptionTier } from '@convex/lib/validators';
 
@@ -15,17 +15,34 @@ const vQuota = v.object({
 
 const MAX_QUOTA_CHARGE_UNITS = 1_000_000_000_000;
 
+async function requireGateway(
+	signature: string,
+	name: 'authorize' | 'charge',
+	...args: (string | number)[]
+) {
+	const expected = await signGatewayCall(modelGatewayTokenSecret(), name, ...args);
+
+	if (!isSameSignature(expected, signature)) {
+		throw new ConvexError('Invalid gateway signature.');
+	}
+}
+
 async function authorizeCredential(ctx: QueryCtx, credential: string) {
 	const userId = await userForCredential(ctx, credential);
 
 	return { userId, ...(await gatewayQuotaStatus(ctx, userId)) };
 }
 
-// A mutation, because a cached query could miss a billing window reset.
+// A mutation, because a cached query could miss a billing window reset. It's signed so a gateway
+// whose secret differs is refused here instead of serving usage it can't charge.
 export const authorize = mutation({
-	args: { credential: v.string() },
+	args: { credential: v.string(), signature: v.string() },
 	returns: vQuota,
-	handler: (ctx, args) => authorizeCredential(ctx, args.credential)
+	handler: async (ctx, args) => {
+		await requireGateway(args.signature, 'authorize', args.credential);
+
+		return await authorizeCredential(ctx, args.credential);
+	}
 });
 
 export const checkQuota = mutation({
@@ -72,12 +89,9 @@ export const charge = mutation({
 		signature: v.string()
 	},
 	returns: v.null(),
-	handler: async (ctx, { signature, ...args }) => {
-		if (!(await isGatewayCharge(modelGatewayTokenSecret(), args, signature))) {
-			throw new ConvexError('Invalid charge signature.');
-		}
-
-		await chargeOnce(ctx, args.userId, args.units, args.requestId);
+	handler: async (ctx, { userId, requestId, units, signature }) => {
+		await requireGateway(signature, 'charge', requestId, units, userId);
+		await chargeOnce(ctx, userId, units, requestId);
 
 		return null;
 	}
