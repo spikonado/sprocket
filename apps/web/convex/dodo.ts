@@ -119,11 +119,8 @@ async function mirror(
 	if (subscription.on_demand) {
 		await ctx.runMutation(internal.topUps.syncMandate, {
 			...owner,
-			mandate: {
-				dodoSubscriptionId: subscription.subscription_id,
-				status: subscription.status,
-				cancelAtNextBillingDate: subscription.cancel_at_next_billing_date
-			}
+			dodoSubscriptionId: subscription.subscription_id,
+			usable: subscription.status === 'active' && !subscription.cancel_at_next_billing_date
 		});
 
 		return;

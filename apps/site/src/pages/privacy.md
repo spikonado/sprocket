@@ -1,7 +1,7 @@
 ---
 layout: ../layouts/policy.astro
 title: Privacy policy
-updated: December 21, 2026
+updated: December 27, 2026
 description: How Sprocket handles your project data, account information, cookies and analytics, and what you can control.
 ---
 
@@ -45,7 +45,7 @@ If you ask Sprocket to shop for you, the store can receive order details, includ
 
 - **Sign-in.** We use WorkOS to sign you in. We use your email address, account identifiers and session information to recognize you and control access to your account.
 - **Connected computers.** We use a machine ID, computer name, hostname, operating system, processor architecture, app version, last connection time and active run information to show which machines are available and route work to them.
-- **Plans and credits.** Dodo Payments handles checkout for Sprocket plans and credit top-ups. We use customer and subscription IDs, payment status, plan details, credit balances, model usage and costs to provide access, track limits and resolve billing questions.
+- **Plans and credits.** Dodo Payments processes payments for Sprocket plans and saves your payment method at checkout for future credit top-ups. We use customer and subscription IDs, payment status, plan details, credit balances, model usage and costs to provide access, track limits and resolve billing questions.
 - **Support.** When you contact us, we use your contact details, message and any files you send to investigate and reply. Remove secrets and unrelated personal information from logs and screenshots before sending them.
 
 ## Analytics and session replay

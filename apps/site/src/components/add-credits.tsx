@@ -4,6 +4,16 @@ import { observeSection } from '@/lib/analytics/client';
 import { parseCreditCents, usdCents } from '@/lib/pricing/catalog';
 import { cn } from '@/utils';
 
+function observeCredits(section: HTMLElement | null) {
+	if (section) return observeSection(section);
+}
+
+function creditSummary(cents: number) {
+	const fee = topUpFeeCents(cents);
+
+	return { credits: usdCents(cents), fee: usdCents(fee), total: `${usdCents(cents + fee)} + tax` };
+}
+
 export default function AddCredits({
 	amount,
 	onAmountChange,
@@ -24,10 +34,8 @@ export default function AddCredits({
 	buttonClass: string;
 }) {
 	const creditCents = parseCreditCents(amount);
-	const feeCents = creditCents === null ? null : topUpFeeCents(creditCents);
-
-	const total =
-		creditCents === null || feeCents === null ? null : `${usdCents(creditCents + feeCents)} + tax`;
+	const summary = creditCents === null ? null : creditSummary(creditCents);
+	const payLabel = summary ? `Pay ${summary.total} now` : 'Pay now';
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -37,7 +45,7 @@ export default function AddCredits({
 
 	return (
 		<section
-			ref={(section) => (section ? observeSection(section) : undefined)}
+			ref={observeCredits}
 			className="mt-20"
 			aria-labelledby="add-credits-heading"
 			data-ph-capture-attribute-section="pricing_credits"
@@ -71,6 +79,7 @@ export default function AddCredits({
 							inputMode="decimal"
 							autoComplete="off"
 							value={amount}
+							readOnly={disabled}
 							aria-invalid={creditCents === null}
 							aria-describedby="credit-minimum"
 							onChange={(event) => onAmountChange(event.target.value)}
@@ -83,17 +92,19 @@ export default function AddCredits({
 							creditCents === null ? 'text-red-800' : 'text-muted-foreground'
 						)}
 					>
-						Minimum {usdCents(MIN_TOP_UP_CENTS)}
+						Minimum {usdCents(MIN_TOP_UP_CENTS)}. Use up to two decimal places.
 					</p>
 				</div>
 				<div>
 					<dl className="grid grid-cols-[1fr_auto] gap-y-2 text-[15px]">
 						<dt>Credits</dt>
-						<dd className="text-right">{creditCents === null ? '-' : usdCents(creditCents)}</dd>
+						<dd className="text-right">{summary?.credits ?? '-'}</dd>
 						<dt>Payment processing fee</dt>
-						<dd className="text-right">{feeCents === null ? '-' : usdCents(feeCents)}</dd>
+						<dd className="text-right">{summary?.fee ?? '-'}</dd>
 						<dt className="border-border border-t pt-2 font-medium">Total</dt>
-						<dd className="border-border border-t pt-2 text-right font-medium">{total ?? '-'}</dd>
+						<dd className="border-border border-t pt-2 text-right font-medium" aria-live="polite">
+							{summary?.total ?? '-'}
+						</dd>
 					</dl>
 					<button
 						type="submit"
@@ -101,17 +112,12 @@ export default function AddCredits({
 						aria-describedby="credit-payment-method"
 						disabled={disabled || creditCents === null}
 					>
-						{busyLabel ??
-							(chargesSavedMethod
-								? total
-									? `Pay ${total} now`
-									: 'Pay now'
-								: 'Continue to checkout')}
+						{busyLabel ?? (chargesSavedMethod ? payLabel : 'Continue to checkout')}
 					</button>
 					<p id="credit-payment-method" className="text-muted-foreground mt-3 text-sm">
 						{chargesSavedMethod
-							? 'This charges your saved payment method right away, without a checkout page. You can change it in Manage billing.'
-							: 'Checkout saves your payment method for future top-ups. It is only charged when you add credits.'}
+							? 'Pay now charges your saved payment method immediately. To change it first, choose Manage billing.'
+							: 'Checkout saves your payment method for future top-ups. Credits never refill automatically.'}
 					</p>
 				</div>
 			</form>

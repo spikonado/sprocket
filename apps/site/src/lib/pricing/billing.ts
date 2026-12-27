@@ -27,7 +27,7 @@ const purchaseAttemptSchema = z.object({
 	])
 });
 
-export type PurchaseAttempt = z.infer<typeof purchaseAttemptSchema>;
+type PurchaseAttempt = z.infer<typeof purchaseAttemptSchema>;
 
 /** A failed pricing API response. The routes report their own server errors. */
 export class PricingRequestError extends Error {}
@@ -132,7 +132,14 @@ export async function startCheckout(purchase: Purchase): Promise<string> {
 export async function chargeSavedPaymentMethod(creditCents: number): Promise<void> {
 	const { convex, userId } = await signedIn();
 	const previous = readPurchaseAttempt(userId);
-	const attemptId = previous?.method === 'saved' ? previous.attemptId : crypto.randomUUID();
+	const retry = previous?.method === 'saved' ? previous : null;
+
+	// Recover the original charge before accepting a different amount.
+	if (retry && !('creditCents' in retry.purchase && retry.purchase.creditCents === creditCents)) {
+		return;
+	}
+
+	const attemptId = retry?.attemptId ?? crypto.randomUUID();
 
 	savePurchaseAttempt({ userId, attemptId, method: 'saved', purchase: { creditCents } });
 	await convex.action(api.billing.chargeTopUp, { creditCents, attemptId });
@@ -141,7 +148,13 @@ export async function chargeSavedPaymentMethod(creditCents: number): Promise<voi
 function savePurchaseAttempt(attempt: PurchaseAttempt): void {
 	try {
 		sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
-	} catch {}
+	} catch {
+		if (attempt.method === 'saved') {
+			throw new PricingRequestError(
+				'Enable browser storage to pay with your saved payment method.'
+			);
+		}
+	}
 }
 
 export function readPurchaseAttempt(userId: string): PurchaseAttempt | null {

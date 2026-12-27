@@ -21,14 +21,14 @@ You normally keep access through the period you paid for. For annual subscriptio
 
 ## When you can get a refund
 
-> Changed your mind or forgot to cancel? We don't refund that. Charged twice, or paid and got nothing? Tell us and we'll fix it.
+> If you see a charge you don't recognize or didn't get what you paid for, contact us so we can investigate.
 
 Payments for subscriptions, renewals and credit top-ups are non-refundable, including processing fees, unused time on a plan, and unused or expired credits. We make two exceptions:
 
-- **Billing errors.** If you were charged twice, charged the wrong amount, charged after canceling, don't recognize a payment or didn't receive what you paid for, contact us promptly. We'll investigate and correct confirmed errors.
+- **Billing errors.** Contact us promptly about duplicate, incorrect or unrecognized charges, charges after cancellation, or purchases you didn't receive. We'll investigate and correct confirmed errors.
 - **Legal requirements.** We refund a payment when applicable law requires it.
 
-This policy applies to payments made on or after December 27, 2026. For earlier payments, you can still request a full refund within 7 days of the charge if you haven't used the credits, or any paid features or included AI usage in that billing period.
+This policy applies to payments made on or after December 27, 2026. For earlier payments, you can request a full refund within 7 days of the charge. Credit packs must be unused. For subscriptions and renewals, you must not have used paid features or included AI usage during that billing period.
 
 ## Request a refund
 

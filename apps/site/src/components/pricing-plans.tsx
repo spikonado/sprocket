@@ -122,7 +122,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		status: CheckoutStatus | NonNullable<TopUpStatus>
 	): Promise<string | null> {
 		if ('creditCents' in purchase) {
-			if (status.creditsAdded !== true) return null;
+			if (!status.creditsAdded) return null;
 			await fetchMySubscription()
 				.then(setSubscription)
 				.catch(() => {});
@@ -145,14 +145,15 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		if (!attempt) return false;
 		const { purchase } = attempt;
 
-		const what =
+		const purchaseLabel =
 			'creditCents' in purchase
 				? `${usdCents(purchase.creditCents)} credit purchase`
-				: `${catalog?.plans.find((plan) => plan.id === purchase.tier)?.label ?? purchase.tier} subscription`;
+				: `${cards.find((card) => card.id === purchase.tier)?.name ?? purchase.tier} subscription`;
 
+		if ('creditCents' in purchase) setCreditAmount(String(purchase.creditCents / 100));
 		setPending(true);
 		setBusy({ buttonFor: purchaseId(purchase), label: 'Confirming…' });
-		setNotice({ text: `Confirming your ${what}…`, error: false });
+		setNotice({ text: `Confirming your ${purchaseLabel}…`, error: false });
 		const deadline = Date.now() + ACTIVATION_TIMEOUT_MS;
 
 		while (Date.now() < deadline) {
@@ -160,7 +161,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 			if (status?.status === 'awaiting_payment') {
 				setBusy(null);
-				setNotice({ text: `You haven't paid for your ${what} yet.`, error: false });
+				setNotice({ text: `You haven't paid for your ${purchaseLabel} yet.`, error: false });
 
 				return true;
 			}
@@ -201,7 +202,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 		setBusy(null);
 		setNotice({
-			text: `We couldn't confirm your ${what} yet. Check payment status in a moment. This won't charge you again.`,
+			text: `We couldn't confirm your ${purchaseLabel}. Check the payment status again in a moment. This won't charge you again.`,
 			error: false
 		});
 		track('pricing_activation_timed_out', purchaseProps(purchase));
@@ -245,11 +246,14 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		try {
 			await chargeSavedPaymentMethod(creditCents);
 		} catch (error) {
-			if (billingRefusalMessage(error)) {
-				clearPurchaseAttempt();
+			const refused = billingRefusalMessage(error);
+
+			if (refused || !readPurchaseAttempt(signedInUser.id)) {
+				if (refused) clearPurchaseAttempt();
 				track('pricing_checkout_failed', { credits_usd: creditCents / 100 });
 				fail(error, 'Could not add credits.');
-				await loadAccount().catch(() => {});
+
+				if (refused) await loadAccount().catch(() => {});
 
 				return;
 			}

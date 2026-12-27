@@ -11,7 +11,6 @@ import { grantForPayment } from '@convex/lib/credits';
 import {
 	vPaymentOutcome,
 	vPendingTopUp,
-	vSubscriptionStatus,
 	vTopUpStatus,
 	type PaymentOutcome
 } from '@convex/lib/validators';
@@ -42,9 +41,7 @@ function pendingTopUp(ctx: QueryCtx, userId: string) {
 export function usableMandate(ctx: QueryCtx, userId: string) {
 	return ctx.db
 		.query('creditMandates')
-		.withIndex('by_userId_and_status_and_cancelAtNextBillingDate', (q) =>
-			q.eq('userId', userId).eq('status', 'active').eq('cancelAtNextBillingDate', false)
-		)
+		.withIndex('by_userId_and_usable', (q) => q.eq('userId', userId).eq('usable', true))
 		.order('desc')
 		.first();
 }
@@ -54,24 +51,21 @@ export const syncMandate = internalMutation({
 		fetchedAt: v.number(),
 		dodoCustomerId: v.string(),
 		metadataUserId: v.optional(v.string()),
-		mandate: v.object({
-			dodoSubscriptionId: v.string(),
-			status: vSubscriptionStatus,
-			cancelAtNextBillingDate: v.boolean()
-		})
+		dodoSubscriptionId: v.string(),
+		usable: v.boolean()
 	},
 	returns: v.null(),
-	handler: async (ctx, { fetchedAt, dodoCustomerId, metadataUserId, mandate }) => {
+	handler: async (ctx, { fetchedAt, dodoCustomerId, metadataUserId, ...mandate }) => {
+		const { dodoSubscriptionId, usable } = mandate;
+
 		const existing = await ctx.db
 			.query('creditMandates')
-			.withIndex('by_dodoSubscriptionId', (q) =>
-				q.eq('dodoSubscriptionId', mandate.dodoSubscriptionId)
-			)
+			.withIndex('by_dodoSubscriptionId', (q) => q.eq('dodoSubscriptionId', dodoSubscriptionId))
 			.unique();
 
 		if (existing) {
 			if (existing.syncedAt <= fetchedAt) {
-				await ctx.db.patch('creditMandates', existing._id, { ...mandate, syncedAt: fetchedAt });
+				await ctx.db.patch('creditMandates', existing._id, { usable, syncedAt: fetchedAt });
 			}
 
 			return null;
@@ -81,7 +75,7 @@ export const syncMandate = internalMutation({
 
 		if (!userId) {
 			console.error(
-				`Dodo mandate ${mandate.dodoSubscriptionId} belongs to unknown customer ${dodoCustomerId}.`
+				`Dodo mandate ${dodoSubscriptionId} belongs to unknown customer ${dodoCustomerId}.`
 			);
 
 			return null;
@@ -105,9 +99,9 @@ export const getForAttempt = internalQuery({
 			return { status: topUp.status, creditsAdded: false, pending: paymentLookup(topUp) };
 		}
 
-		const grant = topUp.paymentId && (await grantForPayment(ctx, topUp.paymentId));
+		const grant = topUp.paymentId ? await grantForPayment(ctx, topUp.paymentId) : null;
 
-		return { status: topUp.status, creditsAdded: !!grant && grant.userId === userId };
+		return { status: topUp.status, creditsAdded: grant?.userId === userId };
 	}
 });
 
@@ -175,10 +169,12 @@ export async function settleTopUp(
 
 	if (!topUp || topUp.status === 'succeeded') return;
 
-	// A slow status read can land after the webhook that settled the charge.
+	// A stale lookup can report a missing payment after the charge or webhook recorded it.
+	if (topUp.paymentId && topUp.paymentId !== paymentId) return;
+
 	if (status === 'pending' && topUp.status !== 'pending') return;
 
-	await ctx.db.patch('topUps', topUpId, { status, ...(paymentId && { paymentId }) });
+	await ctx.db.patch('topUps', topUpId, { status, paymentId });
 }
 
 export const settle = internalMutation({

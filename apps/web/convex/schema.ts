@@ -179,19 +179,14 @@ export default defineSchema({
 	})
 		.index('by_paymentId', ['paymentId'])
 		.index('by_userId_and_expiresAt', ['userId', 'expiresAt']),
-	// Dodo models a saved payment method as a subscription. Kept out of `subscriptions`, which decides plans.
+	// Dodo's on-demand subscriptions authorize charges but never grant a plan.
 	creditMandates: defineTable({
 		userId: v.string(),
 		dodoSubscriptionId: v.string(),
-		status: vSubscriptionStatus,
-		cancelAtNextBillingDate: v.boolean(),
+		usable: v.boolean(),
 		syncedAt: v.number()
 	})
-		.index('by_userId_and_status_and_cancelAtNextBillingDate', [
-			'userId',
-			'status',
-			'cancelAtNextBillingDate'
-		])
+		.index('by_userId_and_usable', ['userId', 'usable'])
 		.index('by_dodoSubscriptionId', ['dodoSubscriptionId']),
 	// Charges to a mandate. A pending row without a `paymentId` has an unknown outcome.
 	topUps: defineTable({

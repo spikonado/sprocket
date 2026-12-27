@@ -219,15 +219,14 @@ describe('checkout', () => {
 describe('charging the saved payment method', () => {
 	const chargePath = 'POST /subscriptions/sub_mandate/charge';
 
-	async function setup(status: 'active' | 'on_hold' = 'active') {
+	async function setup(usable = true) {
 		const t = initConvexTest();
 		await t.run(async (ctx) => {
 			await insertUser(ctx, 'owner', 'cus_owner');
 			await ctx.db.insert('creditMandates', {
 				userId: 'owner',
 				dodoSubscriptionId: 'sub_mandate',
-				status,
-				cancelAtNextBillingDate: false,
+				usable,
 				syncedAt: Date.now()
 			});
 		});
@@ -253,18 +252,23 @@ describe('charging the saved payment method', () => {
 		});
 
 		await charge('attempt');
+		const pending = await t.query(internal.topUps.getPending, { userId: 'owner' });
+
+		if (!pending) throw new Error('Expected a pending charge');
+
+		// A lookup started before the charge returned its payment ID and found no payment.
+		await t.mutation(internal.topUps.settle, { topUpId: pending.topUpId, status: 'failed' });
 		await charge('attempt');
 		await expect(charge('attempt', 5_000)).rejects.toThrow('different amount');
 
 		expect(chargeCount(requests)).toBe(1);
-		const [topUp] = await t.run((ctx) => ctx.db.query('topUps').collect());
 		expect(await requests[0]?.json()).toMatchObject({
 			product_price: 2_690,
 			product_currency: 'USD',
 			metadata: {
 				userId: 'owner',
 				creditUnits: String(25 * MODEL_USAGE_UNITS_PER_DOLLAR),
-				topUpId: topUp?._id
+				topUpId: pending.topUpId
 			}
 		});
 		await expect(readStatus('attempt')).resolves.toEqual({
@@ -279,7 +283,7 @@ describe('charging the saved payment method', () => {
 	});
 
 	it('never repeats a charge with an unknown outcome, and finds its payment by metadata', async () => {
-		const { t, charge, readStatus } = await setup();
+		const { charge, readStatus } = await setup();
 		const payments: { payment_id: string; status: string; metadata: Record<string, string> }[] = [];
 
 		const requests = stubDodo({
@@ -292,10 +296,10 @@ describe('charging the saved payment method', () => {
 		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'pending' });
 		expect(chargeCount(requests)).toBe(1);
 
-		const [topUp] = await t.run((ctx) => ctx.db.query('topUps').collect());
+		const { metadata } = await requests[0]!.json();
 		payments.push(
 			{ payment_id: 'pay_other', status: 'failed', metadata: {} },
-			{ payment_id: 'pay_found', status: 'succeeded', metadata: { topUpId: topUp?._id ?? '' } }
+			{ payment_id: 'pay_found', status: 'succeeded', metadata }
 		);
 		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'succeeded' });
 	});
@@ -328,7 +332,7 @@ describe('charging the saved payment method', () => {
 	});
 
 	it('sends a top-up back to checkout when the mandate cannot be charged', async () => {
-		const { charge } = await setup('on_hold');
+		const { charge } = await setup(false);
 		const requests = stubDodo();
 
 		await expect(charge('attempt')).rejects.toThrow('Continue to checkout');
