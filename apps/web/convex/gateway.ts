@@ -1,8 +1,9 @@
 import { v, ConvexError } from 'convex/values';
 import { mutation, type MutationCtx, type QueryCtx } from '@convex/_generated/server';
+import { constantTimeEqual } from '@convex/lib/auth';
 import { userForCredential, userForToken } from '@convex/lib/gatewayCredential';
 import { modelGatewayTokenSecret } from '@convex/lib/gatewayFetch';
-import { isSameSignature, signGatewayCall } from '@convex/lib/gatewayToken';
+import { signGatewayCall, type GatewayCall } from '@convex/lib/gatewayToken';
 import { chargeUsage, gatewayQuotaStatus } from '@convex/lib/quota';
 import { vSubscriptionTier } from '@convex/lib/validators';
 
@@ -15,40 +16,34 @@ const vQuota = v.object({
 
 const MAX_QUOTA_CHARGE_UNITS = 1_000_000_000_000;
 
-async function requireGateway(
-	signature: string,
-	name: 'authorize' | 'charge',
-	...args: (string | number)[]
-) {
-	const expected = await signGatewayCall(modelGatewayTokenSecret(), name, ...args);
+async function requireGateway(signature: string, ...call: GatewayCall) {
+	const expected = await signGatewayCall(modelGatewayTokenSecret(), ...call);
 
-	if (!isSameSignature(expected, signature)) {
+	if (!constantTimeEqual(expected, signature)) {
 		throw new ConvexError('Invalid gateway signature.');
 	}
 }
 
-async function authorizeCredential(ctx: QueryCtx, credential: string) {
-	const userId = await userForCredential(ctx, credential);
-
+async function quotaForUser(ctx: QueryCtx, userId: string) {
 	return { userId, ...(await gatewayQuotaStatus(ctx, userId)) };
 }
 
-// A mutation, because a cached query could miss a billing window reset. It's signed so a gateway
-// whose secret differs is refused here instead of serving usage it can't charge.
+// A cached query could miss a billing window reset. Check the signature before serving usage
+// so a misconfigured gateway can't accept requests it can't charge for.
 export const authorize = mutation({
 	args: { credential: v.string(), signature: v.string() },
 	returns: vQuota,
 	handler: async (ctx, args) => {
 		await requireGateway(args.signature, 'authorize', args.credential);
 
-		return await authorizeCredential(ctx, args.credential);
+		return await quotaForUser(ctx, await userForCredential(ctx, args.credential));
 	}
 });
 
 export const checkQuota = mutation({
 	args: { token: v.string() },
 	returns: vQuota,
-	handler: (ctx, args) => authorizeCredential(ctx, args.token)
+	handler: async (ctx, args) => quotaForUser(ctx, await userForToken(args.token))
 });
 
 async function chargeOnce(

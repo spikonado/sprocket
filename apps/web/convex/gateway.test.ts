@@ -59,6 +59,7 @@ describe('gateway quota', () => {
 
 		const quota = await t.mutation(api.gateway.checkQuota, { token: credential.token });
 		expect(quota).toMatchObject({ userId: subject, tier: 'free', exhausted: false });
+		expect(await authorize(t, credential.token)).toEqual(quota);
 
 		const debit = { token: credential.token, units: 12, requestId: 'request-1' };
 		await expect(t.mutation(api.gateway.consumeQuota, debit)).resolves.toBeNull();
@@ -110,9 +111,19 @@ describe('gateway quota', () => {
 			t.mutation(api.gateway.authorize, { credential: secret, signature: 'forged' })
 		).rejects.toThrow('Invalid gateway signature.');
 		await expect(authorize(t, `${secret}x`)).rejects.toMatchObject(invalid);
+		await expect(t.mutation(api.gateway.checkQuota, { token: secret })).rejects.toMatchObject(
+			invalid
+		);
+		await expect(
+			t.mutation(api.gateway.consumeQuota, { token: secret, units: 1 })
+		).rejects.toMatchObject(invalid);
 
 		await alice.mutation(api.apiKeys.revoke, { id });
 		await expect(authorize(t, secret)).rejects.toMatchObject(invalid);
+	});
+
+	it('reports an expired app token as an invalid credential', async () => {
+		const t = initConvexTest();
 
 		const token = await mintGatewayToken(tokenSecret, {
 			v: 1,
@@ -120,7 +131,9 @@ describe('gateway quota', () => {
 			exp: Date.now() - 1
 		});
 
-		await expect(authorize(t, token)).rejects.toMatchObject(invalid);
+		await expect(authorize(t, token)).rejects.toMatchObject({
+			data: { code: 'INVALID_CREDENTIAL' }
+		});
 	});
 
 	it('refuses a credential once usage is exhausted', async () => {

@@ -68,19 +68,13 @@ async function sign(secret: string, message: string): Promise<Uint8Array> {
 	return new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message)));
 }
 
-// The colons keep a call signature from ever verifying as a token, whose signed body is base64url.
-export async function signGatewayCall(
-	secret: string,
-	name: 'authorize' | 'charge',
-	...args: (string | number)[]
-): Promise<string> {
-	return bytesToBase64Url(await sign(secret, [name, ...args].join(':')));
-}
+export type GatewayCall =
+	| [name: 'authorize', credential: string]
+	| [name: 'charge', requestId: string, units: number, userId: string];
 
-export function isSameSignature(left: string, right: string): boolean {
-	const encoder = new TextEncoder();
-
-	return constantTimeEqual(encoder.encode(left), encoder.encode(right));
+// Token bodies are base64url, so they can't contain the call separator.
+export async function signGatewayCall(secret: string, ...call: GatewayCall): Promise<string> {
+	return bytesToBase64Url(await sign(secret, call.join(':')));
 }
 
 export async function mintGatewayToken(

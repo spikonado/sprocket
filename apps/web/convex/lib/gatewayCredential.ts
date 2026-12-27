@@ -25,22 +25,20 @@ export async function userForToken(token: string): Promise<string> {
 }
 
 export async function userForCredential(ctx: QueryCtx, credential: string): Promise<string> {
-	if (credential.startsWith(API_KEY_PREFIX)) {
-		const hash = await sha256Hex(credential);
+	if (!credential.startsWith(API_KEY_PREFIX)) return await userForToken(credential);
 
-		const key = await ctx.db
-			.query('apiKeys')
-			.withIndex('by_hash', (q) => q.eq('hash', hash))
-			.unique();
+	const hash = await sha256Hex(credential);
 
-		if (!key || key.revokedAt !== undefined) {
-			throw invalidCredential('Invalid API key.');
-		}
+	const key = await ctx.db
+		.query('apiKeys')
+		.withIndex('by_hash', (q) => q.eq('hash', hash))
+		.unique();
 
-		return key.userId;
+	if (!key || key.revokedAt !== undefined) {
+		throw invalidCredential('Invalid API key.');
 	}
 
-	return await userForToken(credential);
+	return key.userId;
 }
 
 export async function issueGatewayCredentialFor(ctx: MutationCtx, userId: string) {

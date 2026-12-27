@@ -6,7 +6,7 @@ Clients older than v0.5.0 are unsupported. Each shim below is temporary code wit
 
 ### Gateway quota checks and debits
 
-Keep `gateway:checkQuota({ token })` and `gateway:consumeQuota({ token, units, requestId? })` until every deployed gateway and rollback target uses `gateway:authorize({ credential })` and the signed `gateway:charge`.
+Keep the app-token endpoints `gateway:checkQuota` and `gateway:consumeQuota` until every deployed gateway and rollback target uses the signed `gateway:authorize` and `gateway:charge` calls.
 
 ### Service tiers
 
