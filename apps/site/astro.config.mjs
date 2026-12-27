@@ -68,6 +68,7 @@ export default defineConfig({
 		schema: {
 			PUBLIC_POSTHOG_KEY: envField.string({ context: 'client', access: 'public', optional: true }),
 			PUBLIC_CONVEX_URL: envField.string({ context: 'client', access: 'public', optional: true }),
+			GITHUB_TOKEN: envField.string({ context: 'server', access: 'secret', optional: true }),
 			WORKOS_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
 			WORKOS_COOKIE_PASSWORD: envField.string({
 				context: 'server',
@@ -86,6 +87,21 @@ export default defineConfig({
 					{
 						src: ['@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'],
 						weight: '100 900',
+						style: 'normal'
+					}
+				]
+			}
+		},
+		{
+			provider: fontProviders.local(),
+			name: 'Geist Serif',
+			cssVariable: '--font-geist-serif',
+			fallbacks: ['serif'],
+			options: {
+				variants: [
+					{
+						src: ['@fontsource/geist-serif/files/geist-serif-latin-400-normal.woff2'],
+						weight: 400,
 						style: 'normal'
 					}
 				]

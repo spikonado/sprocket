@@ -23,7 +23,7 @@ const iconProps = {
 ---
 
 <header
-	class="group/header fixed top-0 z-50 w-full border-b border-border/70 bg-background/90 backdrop-blur-md"
+	class="group/header fixed top-0 z-50 w-full bg-background/90 backdrop-blur-md"
 	data-ph-capture-attribute-section="navbar"
 >
 	<div class="wrap-site flex h-[72px] items-center justify-between gap-3">
@@ -32,7 +32,7 @@ const iconProps = {
 			aria-label="Sprocket"
 			class="shrink-0"
 		>
-			<SprocketLockup class="h-9 w-auto" aria-hidden="true" />
+			<SprocketLockup class="lockup h-9 w-auto" aria-hidden="true" />
 		</a>
 
 		<nav
@@ -43,7 +43,7 @@ const iconProps = {
 				navLinks.map((link) => (
 					<a
 						href={link.href}
-						class="text-[15px] font-medium text-foreground/80 transition-colors hover:text-accent-strong"
+						class="text-[15px] font-medium underline-offset-4 hover:underline"
 					>
 						{link.label}
 					</a>
@@ -104,6 +104,29 @@ const iconProps = {
 		</nav>
 	</div>
 </header>
+
+<style>
+	/* Over the sky the bar is clear and its tornado white, since both are otherwise the same blue. */
+	@supports (animation-timeline: scroll()) {
+		:global(body:has(.sky)) header,
+		:global(body:has(.sky)) header :global(.lockup > path:first-child) {
+			/* The build merges the shorthand with animation-timeline, which browsers reject. */
+			animation-name: clear-over-sky;
+			animation-timing-function: linear;
+			animation-fill-mode: backwards;
+			animation-timeline: scroll(root);
+			animation-range: 0 6rem;
+		}
+	}
+
+	@keyframes clear-over-sky {
+		from {
+			background-color: transparent;
+			backdrop-filter: none;
+			fill: white;
+		}
+	}
+</style>
 
 <script>
 	// In-page links like /#download don't navigate away, so they would leave the menu open.

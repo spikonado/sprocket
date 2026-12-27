@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { api } from '@convex/_generated/api';
 import { ConvexTestClient, ConvexTestProvider, fixtureId } from '$lib/convex-test-client';
-import { applyTheme, DEFAULT_THEME, isSprocketTheme } from '$lib/theme';
+import { applyTheme, isSprocketTheme } from '$lib/theme';
 import { installTouchLongPress } from '$lib/touch-long-press';
 import type { UpdateState } from '$lib/updates';
 import DemoApp from './demo-app';
@@ -17,24 +17,38 @@ if (!container) throw new Error('Missing application root.');
 
 const params = new URLSearchParams(window.location.search);
 const themeParam = params.get('theme');
-const theme = isSprocketTheme(themeParam) ? themeParam : DEFAULT_THEME;
+const theme = isSprocketTheme(themeParam) ? themeParam : 'light';
 const threadParam = params.get('thread');
-const chapter = params.get('chapter');
 
-const state = new DemoState(
-	projects,
-	threadParam && chapter ? { threadId: threadParam, chapter } : null
+const threads = projects.flatMap((demo) => demo.threads);
+
+const initialThreadId = fixtureId<'threadRecords'>(
+	threads.find(({ id }) => id === threadParam)?.id ?? DEFAULT_THREAD_ID
 );
+
+const VISIBLE_SHARE = 0.35;
+
+/** The page around the preview loads it early, so the replay waits until someone can see it. */
+const seen = new Promise<void>((resolve) => {
+	const observer = new IntersectionObserver(
+		([entry]) => {
+			if (entry.intersectionRatio < VISIBLE_SHARE) return;
+			observer.disconnect();
+			resolve();
+		},
+		{ threshold: VISIBLE_SHARE }
+	);
+
+	observer.observe(document.documentElement);
+});
+
+const state = new DemoState(projects, { threadId: initialThreadId, start: seen });
 
 serveWorkspaceModels(
 	projects.map(({ project, workspace }) => ({ path: project.workspacePath, workspace }))
 );
 
 void state.loadCatalog();
-
-const initialThreadId = fixtureId<'threadRecords'>(
-	threadParam && state.record(threadParam) ? threadParam : DEFAULT_THREAD_ID
-);
 
 const noUpdate = async (): Promise<UpdateState> => ({
 	method: 'desktop',
@@ -73,15 +87,6 @@ document.addEventListener(
 const client = new ConvexTestClient();
 
 client.registerQuery(api.uiPreferences.getMine, {});
-
-function serveUsage() {
-	client.handleQuery(api.aiUsage.getRunUsage, ({ runId }) => state.runUsage(runId));
-	client.handleQuery(api.aiUsage.getThreadUsage, ({ threadId }) => state.threadUsage(threadId));
-}
-
-serveUsage();
-
-state.subscribe(serveUsage);
 
 installTouchLongPress();
 

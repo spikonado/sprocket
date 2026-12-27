@@ -7,7 +7,6 @@ import {
 	type InboxState
 } from '@convex/lib/inboxState';
 import { reasoningEffortIds, type SupportedReasoningEffort } from '@convex/lib/models';
-import type { TokenUsageTotals } from '@convex/lib/validators';
 import { fetchGatewayModelCatalog, type ModelCatalog } from '$lib/chat/model-catalog';
 import { fixtureId } from '$lib/convex-test-client';
 import type { InboxSectionData } from '$lib/project/inbox';
@@ -16,8 +15,7 @@ import type { Store } from '$lib/store';
 import { previewReply } from './fixtures/preview-reply';
 import type { DemoProject } from './fixtures/demo-project';
 import { recordRun, type Step } from './fixtures/rows';
-import type { DemoTurn, TranscriptFixture } from './fixtures/types';
-import { runUsage } from './fixtures/usage';
+import type { DemoResult, DemoTurn } from './fixtures/types';
 import { playRun, type ReplayApproval } from './play-run';
 import { DemoTranscripts } from './transcript-api';
 
@@ -26,19 +24,23 @@ type Thread = Doc<'threadRecords'>;
 export type RunState =
 	| { status: 'idle' }
 	| { status: 'unopened'; turns: DemoTurn[] }
-	| { status: 'running'; runId: string; abort: AbortController; approval?: ReplayApproval };
+	| {
+			status: 'running';
+			runId: string;
+			stop: AbortController;
+			approval?: ReplayApproval;
+	  };
 
 type ThreadState = {
 	record: Thread;
 	run: RunState;
-	runIds: string[];
+	/** Turns the visitor plays by sending each one's prompt. */
+	upcoming: DemoTurn[];
+	result?: DemoResult;
 };
 
-/** A finished run's transcript, or `null` while it plays. */
-type RunRecord = { model: string; fixture: TranscriptFixture | null };
-
-/** The thread whose turns from `chapter` on play live when it opens. */
-export type Replay = { threadId: string; chapter: string };
+/** The thread that plays live, one turn at a time, once `start` resolves. */
+export type Replay = { threadId: string; start: Promise<void> };
 
 export type CatalogState =
 	{ status: 'loading' } | { status: 'ready'; catalog: ModelCatalog } | { status: 'failed' };
@@ -52,6 +54,10 @@ export function isWorking(run: RunState) {
 
 function reasoningEffort(effort: string): SupportedReasoningEffort {
 	return reasoningEffortIds.find((id) => id === effort) ?? 'medium';
+}
+
+function promptOf(turn: DemoTurn | undefined) {
+	return turn?.steps.find((step) => step.kind === 'prompt')?.text;
 }
 
 function byRecency(left: Thread, right: Thread) {
@@ -72,20 +78,20 @@ function section(state: InboxState, rows: Thread[]): InboxSectionData {
 	return { state, rows, loading: false, canLoadMore: false, loadMore() {} };
 }
 
-/** The threads, runs and usage a signed-in user's Convex deployment would hold, kept in memory. */
+/** The threads and runs a signed-in user's Convex deployment would hold, kept in memory. */
 export class DemoState implements Store<number> {
 	readonly userId = USER_ID;
 	readonly transcripts = new DemoTranscripts();
-	readonly #replay: Replay | null;
+	readonly #replay: Replay;
 	#threads = new Map<string, ThreadState>();
-	#runs = new Map<string, RunRecord>();
+	#runCount = 0;
 	#catalog: CatalogState = { status: 'loading' };
 	#cache = new Map<string, unknown>();
 	#listeners = new Set<() => void>();
 	#version = 0;
 	#created = 0;
 
-	constructor(projects: DemoProject[], replay: Replay | null) {
+	constructor(projects: DemoProject[], replay: Replay) {
 		const now = Date.now();
 		this.#replay = replay;
 
@@ -113,7 +119,8 @@ export class DemoState implements Store<number> {
 			if (thread.parentId) record.parentThreadId = fixtureId<'threadRecords'>(thread.parentId);
 			this.#threads.set(thread.id, {
 				run: { status: 'unopened', turns: thread.turns },
-				runIds: [],
+				upcoming: [],
+				result: thread.result,
 				record
 			});
 		}
@@ -135,6 +142,19 @@ export class DemoState implements Store<number> {
 
 	run(threadId: string): RunState {
 		return this.#threads.get(threadId)?.run ?? { status: 'idle' };
+	}
+
+	/** The finished work, once no turn that changes it is left to play. */
+	result(threadId: string) {
+		const thread = this.#threads.get(threadId);
+
+		if (!thread || thread.run.status === 'unopened' || thread.upcoming.length > 0) return;
+
+		return thread.result;
+	}
+
+	nextPrompt(threadId: string) {
+		return promptOf(this.#threads.get(threadId)?.upcoming[0]);
 	}
 
 	sections(search: string, repositoryKeys: string[]): InboxSectionData[] {
@@ -207,26 +227,6 @@ export class DemoState implements Store<number> {
 		}
 	}
 
-	runUsage(runId: string): TokenUsageTotals[] {
-		return this.#cached(`run-usage:${runId}`, () => {
-			const run = this.#runs.get(runId);
-			const catalog = this.#catalog.status === 'ready' ? this.#catalog.catalog : undefined;
-
-			return run?.fixture ? [runUsage(run.model, run.fixture, catalog)] : [];
-		});
-	}
-
-	threadUsage(threadId: string) {
-		return this.#cached(`usage:${threadId}`, () => ({
-			totals: this.#threadTotals(threadId),
-			subagents: this.#descendants(threadId).map((id) => ({
-				threadId: fixtureId<'threadRecords'>(id),
-				title: this.record(id)?.title,
-				totals: this.#threadTotals(id)
-			}))
-		}));
-	}
-
 	setInbox(threadId: string, inbox: Inbox) {
 		const record = this.record(threadId);
 
@@ -251,30 +251,32 @@ export class DemoState implements Store<number> {
 
 	delete(threadId: string) {
 		for (const id of [threadId, ...this.#descendants(threadId)]) {
-			for (const runId of this.#threads.get(id)?.runIds ?? []) this.#runs.delete(runId);
 			this.#threads.delete(id);
 		}
 
 		this.#changed();
 	}
 
-	/** Loads the thread's turns as finished runs, then plays the replayed ones live. */
+	/** Loads the thread's turns as finished runs, or plays the first if this is the replayed thread. */
 	open(threadId: string) {
 		const run = this.run(threadId);
 
 		if (run.status !== 'unopened') return;
 
-		const replayFrom =
-			this.#replay?.threadId === threadId
-				? run.turns.findIndex(({ chapter }) => chapter === this.#replay?.chapter)
-				: -1;
+		if (threadId === this.#replay.threadId) {
+			this.#set(threadId, { run: { status: 'idle' }, upcoming: run.turns });
+			void this.#replay.start.then(() => {
+				const thread = this.#threads.get(threadId);
+				const untouched = thread?.run.status === 'idle' && thread.upcoming === run.turns;
 
-		const finished = replayFrom === -1 ? run.turns : run.turns.slice(0, replayFrom);
+				if (untouched) this.#playNext(threadId);
+			});
 
-		for (const { steps } of finished) this.#load(threadId, steps);
+			return;
+		}
+
+		for (const { steps } of run.turns) this.#load(threadId, steps);
 		this.#set(threadId, { run: { status: 'idle' } });
-
-		if (replayFrom !== -1) void this.#playTurns(threadId, run.turns.slice(replayFrom));
 	}
 
 	submitPrompt(
@@ -287,7 +289,9 @@ export class DemoState implements Store<number> {
 		const id = threadId ?? this.#createThread(repositoryKey, text, model, effort);
 		this.#patch(id, { selectedModel: model, reasoningEffort: reasoningEffort(effort) });
 		this.#wakeRoot(id);
-		void this.#play(id, previewReply(text));
+
+		if (text === this.nextPrompt(id)) this.#playNext(id);
+		else void this.#play(id, previewReply(text));
 
 		return id;
 	}
@@ -295,58 +299,45 @@ export class DemoState implements Store<number> {
 	cancel(threadId: string) {
 		const run = this.run(threadId);
 
-		if (run.status === 'running') run.abort.abort();
+		if (run.status === 'running') run.stop.abort();
 	}
 
 	#load(threadId: string, steps: Step[]) {
-		const thread = this.#threads.get(threadId);
-
-		if (!thread) return;
-		const runId = `run-${threadId}-${this.#runs.size}`;
-		const fixture = recordRun(runId, steps);
-
-		this.transcripts.load(threadId, fixture);
-		this.#runs.set(runId, { model: thread.record.selectedModel, fixture });
-		this.#set(threadId, { runIds: [...thread.runIds, runId] });
+		this.transcripts.load(threadId, recordRun(`run-${threadId}-${this.#runCount++}`, steps));
 	}
 
-	async #playTurns(threadId: string, turns: DemoTurn[]) {
-		for (const { steps } of turns) {
-			if (!(await this.#play(threadId, steps))) return;
-		}
+	#playNext(threadId: string) {
+		const [turn, ...upcoming] = this.#threads.get(threadId)?.upcoming ?? [];
+
+		if (!turn) return;
+		this.#set(threadId, { upcoming });
+		void this.#play(threadId, turn.steps);
 	}
 
-	/** Resolves with whether the run played to the end. */
 	async #play(threadId: string, steps: Step[]) {
 		const thread = this.#threads.get(threadId);
 
-		if (!thread) return false;
-		const runId = `run-${threadId}-${this.#runs.size}`;
+		if (!thread) return;
+		const runId = `run-${threadId}-${this.#runCount++}`;
 		const fixture = recordRun(runId, steps);
-		const abort = new AbortController();
-		const run = { status: 'running', runId, abort } as const;
+		const stop = new AbortController();
+		const run = { status: 'running', runId, stop } as const;
 
-		this.#runs.set(runId, { model: thread.record.selectedModel, fixture: null });
 		this.#set(threadId, {
 			run,
-			runIds: [...thread.runIds, runId],
 			record: { ...thread.record, status: 'running' }
 		});
 
-		const played = await playRun(this.transcripts, threadId, fixture, abort.signal, (approval) => {
+		await playRun(this.transcripts, threadId, fixture, stop.signal, (approval) => {
 			this.#set(threadId, { run: { ...run, approval } });
 		});
-
-		this.#runs.set(runId, { model: thread.record.selectedModel, fixture: played });
 
 		const record = this.record(threadId) ?? thread.record;
 
 		this.#set(threadId, {
 			run: { status: 'idle' },
-			record: { ...record, status: abort.signal.aborted ? 'cancelled' : 'completed' }
+			record: { ...record, status: stop.signal.aborted ? 'cancelled' : 'completed' }
 		});
-
-		return !abort.signal.aborted;
 	}
 
 	#createThread(
@@ -361,7 +352,7 @@ export class DemoState implements Store<number> {
 
 		this.#threads.set(id, {
 			run: { status: 'idle' },
-			runIds: [],
+			upcoming: [],
 			record: {
 				_id: id,
 				_creationTime: now,
@@ -396,10 +387,6 @@ export class DemoState implements Store<number> {
 		if (root && storedInbox(root).state === 'snoozed') {
 			this.setInbox(root._id, { state: 'unsettled' });
 		}
-	}
-
-	#threadTotals(threadId: string) {
-		return (this.#threads.get(threadId)?.runIds ?? []).flatMap((runId) => this.runUsage(runId));
 	}
 
 	#patch(threadId: string, patch: Partial<Thread>) {
