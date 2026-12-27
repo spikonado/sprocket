@@ -8,6 +8,10 @@ Clients older than v0.5.0 are unsupported. Each shim below is temporary code wit
 
 `gateway:consumeQuota` accepts charges without `requestId` from older gateways. Require it once every deployed gateway and rollback target sends a stable ID for each debit.
 
+### Gateway quota checks
+
+Keep `gateway:checkQuota({ token })` until every deployed gateway and rollback target uses `gateway:authorize({ credential })`.
+
 ### Service tiers
 
 Clients released through v0.5.3 send `fastMode` for runs and `fast` for subagents, and read those booleans from run context, handoffs, and thread settings. The API accepts them and derives them from `serviceTier` in responses. Remove those API shims once the minimum supported release uses `serviceTier`. Remove stored `fastMode` fields and their read fallback after that gate passes and both service tier backfills finish.

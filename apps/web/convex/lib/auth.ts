@@ -101,8 +101,8 @@ export async function requireOwner<T extends { userId: string }>(
 	return doc;
 }
 
-async function hashExecutionSecret(secret: string): Promise<string> {
-	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+export async function sha256Hex(value: string): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
 
 	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -121,7 +121,7 @@ export function constantTimeEqual(left: string, right: string): boolean {
 export async function executionSecretHash(secret: string): Promise<string> {
 	if (!secret.trim()) throw new Error('Execution secret cannot be empty.');
 
-	return await hashExecutionSecret(secret);
+	return await sha256Hex(secret);
 }
 
 export async function getExecutionRun(
@@ -140,7 +140,7 @@ export async function getExecutionRunRecord(
 	const run = await ctx.db.get('runs', runId);
 
 	if (!run) throw new Error('Run not found.');
-	const candidateHash = await hashExecutionSecret(executionSecret);
+	const candidateHash = await sha256Hex(executionSecret);
 
 	if (!constantTimeEqual(candidateHash, run.executionSecretHash)) throw new Error('Run not found.');
 

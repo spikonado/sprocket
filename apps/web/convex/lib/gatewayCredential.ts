@@ -1,8 +1,47 @@
 import { ConvexError } from 'convex/values';
-import type { MutationCtx } from '@convex/_generated/server';
+import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
+import { sha256Hex } from '@convex/lib/auth';
 import { modelGatewayTokenSecret } from '@convex/lib/gatewayFetch';
-import { gatewayTokenExpiresAt, mintGatewayToken } from '@convex/lib/gatewayToken';
+import { API_KEY_PREFIX } from '@convex/lib/gatewayProtocol';
+import {
+	gatewayTokenExpiresAt,
+	mintGatewayToken,
+	verifyGatewayToken
+} from '@convex/lib/gatewayToken';
 import { gatewayQuotaStatus } from '@convex/lib/quota';
+
+function invalidCredential(message: string) {
+	return new ConvexError({ code: 'INVALID_CREDENTIAL', message });
+}
+
+export async function userForCredential(
+	ctx: QueryCtx,
+	credential: string,
+	validAt = Date.now()
+): Promise<string> {
+	if (credential.startsWith(API_KEY_PREFIX)) {
+		const hash = await sha256Hex(credential);
+
+		const key = await ctx.db
+			.query('apiKeys')
+			.withIndex('by_hash', (q) => q.eq('hash', hash))
+			.unique();
+
+		if (!key || (key.revokedAt !== undefined && key.revokedAt <= validAt)) {
+			throw invalidCredential('Invalid API key.');
+		}
+
+		return key.userId;
+	}
+
+	const secret = modelGatewayTokenSecret();
+
+	try {
+		return (await verifyGatewayToken(secret, credential, validAt)).userId;
+	} catch (error) {
+		throw invalidCredential(error instanceof Error ? error.message : 'Invalid gateway token.');
+	}
+}
 
 export async function issueGatewayCredentialFor(ctx: MutationCtx, userId: string) {
 	const quota = await gatewayQuotaStatus(ctx, userId);

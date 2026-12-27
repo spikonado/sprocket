@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
+import { mintGatewayToken } from '@convex/lib/gatewayToken';
 import { createQueuedRun, initConvexTest, seedOwnedThread, seedTiers } from './test.setup';
 
 const gatewayUrl = 'https://preview.gateway.example';
@@ -64,6 +65,28 @@ describe('gateway quota', () => {
 			'Invalid gateway token.'
 		);
 	}, 15_000);
+
+	it('charges a debit whose token expired during the request', async () => {
+		const t = initConvexTest();
+		await seedTiers(t);
+
+		const token = await mintGatewayToken(tokenSecret, {
+			v: 1,
+			userId: 'user_alice',
+			exp: Date.now() - 60_000
+		});
+
+		await expect(t.mutation(api.gateway.authorize, { credential: token })).rejects.toMatchObject({
+			data: { code: 'INVALID_CREDENTIAL' }
+		});
+		await t.mutation(api.gateway.consumeQuota, { token, units: 12, requestId: 'late' });
+
+		const usage = await t
+			.withIdentity({ subject: 'user_alice' })
+			.query(api.usage.getMyUsage, { now: Date.now() });
+
+		expect(usage.meters[0]?.used).toBe(12);
+	});
 
 	it('refuses a credential once usage is exhausted', async () => {
 		const t = initConvexTest();
