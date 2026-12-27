@@ -415,22 +415,41 @@ fn saved_tool_actions_are_display_only() {
     let actual = display(
         "parse_file",
         json!({"path": "design.pdf"}),
-        Some(json!({"source": {"path": "/repo/docs/design.pdf"}, "text": "private file contents"})),
-    );
-    assert_eq!(
-        actual.action,
-        Some(ToolDisplayAction::OpenFile {
-            path: "/repo/docs/design.pdf".into()
-        })
+        Some(json!({
+            "outputType": "text",
+            "path": "/cache/copy.md",
+            "source": {"path": "/repo/docs/design.pdf"},
+            "preview": "private file contents"
+        })),
     );
     assert_eq!(
         serde_json::to_value(actual).unwrap(),
-        json!({"label": "Parsed File", "summary": "design.pdf", "status": "completed", "action": {"kind": "openFile", "path": "/repo/docs/design.pdf"}})
+        json!({"label": "Parsed File", "summary": "design.pdf", "status": "completed", "action": {"kind": "openFile", "name": "design.pdf", "path": "/repo/docs/design.pdf", "fallbackPath": "/cache/copy.md"}})
+    );
+
+    let image = display(
+        "parse_file",
+        json!({"path": "/tmp/shot.png"}),
+        Some(json!({
+            "outputType": "image",
+            "path": r"\\?\C:\cache\copy.png",
+            "source": {"path": "/tmp/shot.png"}
+        })),
+    );
+    assert_eq!(
+        image.action.as_deref(),
+        Some(&ToolDisplayAction::OpenFile {
+            name: "shot.png".into(),
+            path: r"C:\cache\copy.png".into(),
+            fallback_path: Some("/tmp/shot.png".into())
+        })
     );
 
     assert_eq!(
-        display("scrape_url", json!({"url": " https://react.dev"}), None).action,
-        Some(ToolDisplayAction::OpenUrl {
+        display("scrape_url", json!({"url": " https://react.dev"}), None)
+            .action
+            .as_deref(),
+        Some(&ToolDisplayAction::OpenUrl {
             url: "https://react.dev".into()
         })
     );

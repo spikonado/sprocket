@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
+use sprocket_workspace::simplified_path;
 
 const ROW_SUMMARY_CHARS: usize = 300;
 const MAX_MCP_INLINE_STRING_CHARS: usize = 60;
@@ -32,8 +33,16 @@ impl ToolStatus {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ToolDisplayAction {
-    OpenFile { path: String },
-    OpenUrl { url: String },
+    #[serde(rename_all = "camelCase")]
+    OpenFile {
+        name: String,
+        path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fallback_path: Option<String>,
+    },
+    OpenUrl {
+        url: String,
+    },
     SaveCard,
 }
 
@@ -74,7 +83,7 @@ pub struct ToolDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub action: Option<ToolDisplayAction>,
+    pub action: Option<Box<ToolDisplayAction>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp: Option<Box<McpToolDisplay>>,
 }
@@ -180,14 +189,7 @@ impl<'a> ToolDisplayInput<'a> {
         .filter(|command| !command.is_empty());
         let (status, error) = self.failure();
         let action = match self.name {
-            "parse_file" => self
-                .output
-                .and_then(|output| output.get("source"))
-                .and_then(|source| string(source, "path"))
-                .filter(|path| !path.is_empty())
-                .map(|path| ToolDisplayAction::OpenFile {
-                    path: path.to_owned(),
-                }),
+            "parse_file" => self.output.and_then(parsed_file_action),
             "scrape_url" | "screenshot_url" => string(self.input, "url")
                 .map(str::trim)
                 .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
@@ -215,7 +217,7 @@ impl<'a> ToolDisplayInput<'a> {
                 .collect(),
             status,
             error,
-            action,
+            action: action.map(Box::new),
             mcp,
         }
     }
@@ -712,6 +714,34 @@ fn decode_maybe_json(value: &Value) -> Cow<'_, Value> {
         return Cow::Owned(parsed);
     }
     Cow::Borrowed(value)
+}
+
+/// Agents often reuse one screenshot path, so images prefer the copy saved when they were parsed.
+/// Documents prefer the source because their copy is only the extracted text.
+fn parsed_file_action(output: &Value) -> Option<ToolDisplayAction> {
+    let source = output
+        .get("source")
+        .and_then(|source| string(source, "path"));
+    let copy = string(output, "path");
+    let name = Path::new(source.or(copy)?)
+        .file_name()?
+        .to_str()?
+        .to_owned();
+    let paths = if string(output, "outputType") == Some("image") {
+        [copy, source]
+    } else {
+        [source, copy]
+    };
+    let mut paths = paths
+        .into_iter()
+        .flatten()
+        .filter(|path| !path.is_empty())
+        .map(|path| simplified_path(path).to_string_lossy().into_owned());
+    Some(ToolDisplayAction::OpenFile {
+        name,
+        path: paths.next()?,
+        fallback_path: paths.next(),
+    })
 }
 
 fn mcp_call_arguments(input: &Value) -> Option<Value> {

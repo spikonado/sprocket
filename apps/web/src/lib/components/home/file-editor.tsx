@@ -13,7 +13,7 @@ import LazyWiringView from '$lib/components/lazy-wiring-view';
 import MediaPlayer from '$lib/components/media-player';
 import { PdfFile } from '$lib/components/pdf-viewer';
 import { workspaceFileUrl } from '$lib/chat/markdown-images';
-import { leafName, type FileDraft, type FileSave } from '$lib/chat/side-panel';
+import { leafName, type FileDraft, type FileSave, type OpenFile } from '$lib/chat/side-panel';
 import { useFileVersion, type FileVersionApi } from '$lib/home/use-file-version';
 import { usePageVisible } from '$lib/page-visibility';
 import { KICAD_FILE } from '$lib/kicad';
@@ -25,7 +25,7 @@ export type FileEditorApi = Pick<LocalApi, 'writeWorkspaceFile'> & KicadViewerAp
 
 type Props = {
 	api: FileEditorApi | null;
-	file: WorkspaceFileTarget;
+	file: OpenFile;
 	initialDraft?: FileDraft;
 	saved?: FileSave;
 	active: boolean;
@@ -96,7 +96,11 @@ const editorTheme = EditorView.theme({
 });
 
 export default function FileEditor(props: Props) {
-	if (IMAGE_EXTENSIONS.test(props.file.path)) return <ImagePreview file={props.file} />;
+	if (IMAGE_EXTENSIONS.test(props.file.path)) {
+		return (
+			<ImagePreview key={`${props.file.workspacePath}\n${props.file.path}`} file={props.file} />
+		);
+	}
 
 	const mediaKind = detectMediaKind(props.file.path);
 
@@ -128,15 +132,31 @@ export default function FileEditor(props: Props) {
 		);
 	}
 
-	return <TextFileEditor {...props} />;
+	return <TextFileEditor key={props.file.readOnly ? 'read-only' : 'editable'} {...props} />;
 }
 
 function ImagePreview({ file }: { file: WorkspaceFileTarget }) {
 	const src = workspaceFileUrl('image', file);
+	const [failed, setFailed] = useState(false);
+
+	if (failed) {
+		return (
+			<p role="alert" className="text-muted-foreground p-3 text-sm">
+				Could not load this image. It may have been moved or deleted.
+			</p>
+		);
+	}
 
 	return (
 		<div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
-			{src ? <img src={src} alt={leafName(file.path)} className="max-h-full max-w-full" /> : null}
+			{src ? (
+				<img
+					src={src}
+					alt={leafName(file.path)}
+					className="max-h-full max-w-full"
+					onError={() => setFailed(true)}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -212,6 +232,7 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 			editorTheme,
 			syntaxHighlighting(classHighlighter),
 			language.current.of([]),
+			EditorState.readOnly.of(latest.current.file.readOnly ?? false),
 			keymap.of([
 				{
 					key: 'Mod-s',
@@ -319,7 +340,7 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 		const { api, file, onSaved } = latest.current;
 		const view = viewRef.current;
 
-		if (!api || !view || version.current === null) return;
+		if (!api || !view || version.current === null || file.readOnly) return;
 
 		const doc = view.state.doc;
 		savesInFlight.current++;
@@ -505,7 +526,7 @@ function TextFileEditor({ api, file, initialDraft, saved, active, onDraftChange,
 											: 'text-muted-foreground hover:text-foreground'
 									}`}
 								>
-									{item.label}
+									{item.id === 'edit' && file.readOnly ? 'Source' : item.label}
 								</button>
 							);
 						})}

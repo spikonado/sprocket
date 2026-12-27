@@ -109,7 +109,7 @@ export type TranscriptRow = { id: string; runId: string } & (
 			status: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 			error?: string;
 			action?:
-				| { kind: 'openFile'; path: string }
+				| { kind: 'openFile'; name: string; path: string; fallbackPath?: string }
 				| { kind: 'openUrl'; url: string }
 				| { kind: 'saveCard' };
 			mcp?: McpToolDisplay;

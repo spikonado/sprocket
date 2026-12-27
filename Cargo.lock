@@ -9631,6 +9631,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sprocket-convex",
+ "sprocket-workspace",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

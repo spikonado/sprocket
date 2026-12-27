@@ -117,11 +117,6 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 				? 'text-amber-800 dark:text-amber-200'
 				: '';
 
-	const fileTarget =
-		row.action?.kind === 'openFile' && fileLinks
-			? fileLinkTarget(row.action.path, fileLinks.roots)
-			: null;
-
 	const mcp = row.mcp;
 	const mcpServer = mcp?.server ? resolveMcpServer(mcp.server) : null;
 	const hasMcpDetail = Boolean(mcp?.arguments || mcp?.result);
@@ -152,8 +147,16 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 
 	if (expandable) {
 		if (hasDetail) onClick = () => setExpanded(!expanded);
-	} else if (fileTarget && fileLinks) {
-		onClick = () => fileLinks.open(fileTarget);
+	} else if (row.action?.kind === 'openFile' && fileLinks) {
+		const { name, path, fallbackPath } = row.action;
+		const fallbackTarget = fallbackPath ? fileLinkTarget(fallbackPath, fileLinks.roots) : null;
+		// A document's fallback is the text the agent still reads, so edits must not reach it.
+		const fallback = fallbackTarget ? { ...fallbackTarget, readOnly: true } : undefined;
+		const target = fileLinkTarget(path, fileLinks.roots) ?? fallback;
+
+		if (target) {
+			onClick = () => fileLinks.open({ ...target, name, fallback });
+		}
 	}
 
 	const title =

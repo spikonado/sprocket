@@ -139,6 +139,24 @@ it('keeps a failed save error after the file is read again', async () => {
 	expect(document.querySelector('[role="alert"]')?.textContent).toBe('Disk full');
 });
 
+it('keeps a read-only file unchanged', async () => {
+	const { api } = editorApi(saved);
+	render(
+		<FileEditor
+			api={api}
+			file={{ ...file, readOnly: true }}
+			active
+			onDraftChange={vi.fn()}
+			onSaved={vi.fn()}
+		/>
+	);
+
+	await waitFor(() => expect(editorView().state.doc.toString()).toBe('saved'));
+	expect(editorView().state.readOnly).toBe(true);
+	await pressSave();
+	expect(api.writeWorkspaceFile).not.toHaveBeenCalled();
+});
+
 it('reports a completed save after the editor unmounts', async () => {
 	const { api } = editorApi(saved);
 	const pending = Promise.withResolvers<Awaited<ReturnType<FileEditorApi['writeWorkspaceFile']>>>();
