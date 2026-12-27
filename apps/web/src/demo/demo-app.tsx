@@ -152,7 +152,7 @@ export default function DemoApp({
 	const [search, setSearch] = useState('');
 	const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
 	const [sidebarOpen, setSidebarOpen] = useState(!narrow && !EMBEDDED);
-	const [draft, setDraft] = useState({ suggestion: '', prompt: '' });
+	const [draft, setDraft] = useState({ threadId: currentThreadId, suggestion: '', prompt: '' });
 	const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
 	const [newThreadProject, setNewThreadProject] = useState(projectList[0].repositoryKey);
 
@@ -166,10 +166,20 @@ export default function DemoApp({
 	const run = currentThreadId ? state.run(currentThreadId) : null;
 	const working = run !== null && isWorking(run);
 	const nextPrompt = currentThreadId ? state.nextPrompt(currentThreadId) : undefined;
-	const suggestedPrompt = working ? '' : (nextPrompt ?? '');
-	const suggestion = `${currentThreadId}:${suggestedPrompt}`;
+	const suggestion = working ? '' : (nextPrompt ?? '');
 
-	if (draft.suggestion !== suggestion) setDraft({ suggestion, prompt: suggestedPrompt });
+	if (draft.threadId !== currentThreadId || draft.suggestion !== suggestion) {
+		const edited =
+			draft.threadId === currentThreadId &&
+			draft.prompt !== '' &&
+			draft.prompt !== draft.suggestion;
+
+		setDraft({
+			threadId: currentThreadId,
+			suggestion,
+			prompt: edited ? draft.prompt : suggestion
+		});
+	}
 
 	const prompt = draft.prompt;
 	const setPrompt = (text: string) => setDraft((current) => ({ ...current, prompt: text }));

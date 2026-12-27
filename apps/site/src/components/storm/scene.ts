@@ -472,7 +472,7 @@ export async function createStorm(
 	/** The turn the storm springs to, which shows the product from the front. */
 	let turnHome = 0;
 	let announced = false;
-	let drag: { id: number; startX: number; x: number; time: number; moved: boolean } | undefined;
+	let drag: { id: number; x: number; time: number; moved: boolean } | undefined;
 	let hovering = false;
 	/** The loose part that sticks to the pointer until its path leads too far away. */
 	let caught: Part | undefined;
@@ -714,7 +714,7 @@ export async function createStorm(
 		down(event: StormPointer) {
 			aim(event);
 			const { id, x, time } = event;
-			drag = { id, startX: x, x, time, moved: false };
+			drag = { id, x, time, moved: false };
 			hold(true);
 			turnSpeed = 0;
 		},
@@ -727,9 +727,8 @@ export async function createStorm(
 			if (event.id !== drag.id) return;
 
 			if (!drag.moved) {
-				if (Math.abs(event.x - drag.startX) < DRAG_THRESHOLD) return;
+				if (Math.abs(event.x - drag.x) < DRAG_THRESHOLD) return;
 				drag.moved = true;
-				drag.x = event.x;
 				point('grabbing');
 			}
 
