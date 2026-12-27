@@ -81,21 +81,6 @@ Ask the user which manufacturer and service tier they will order from, and read 
 Set its minimums as the board's design rules, and keep net class widths and clearances above them.
 Write its stackup into the board, as in [Known traps](#known-traps), before any impedance-controlled routing, because the routers compute widths from it.
 
-## Floorplanning
-
-Floorplan a new board as a whole before placing any block in detail, because routing and DRC also pass on an oversized board with scattered parts:
-
-1. Find a comparable product or open-hardware board, and note its dimensions, connector positions, and which sides carry parts.
-2. Unless the user gave a size, start from the smallest outline that fits the connectors, headers, and mounting holes and is about 1.5 to 2 times the total courtyard area of the parts on its fuller side.
-   Enlarge it only for a constraint you can name, like an antenna keepout, heat, or a pad that routing can't reach.
-3. Place the parts whose position the outside world sets: connectors, headers, antennas, buttons, and mounting holes.
-4. Place the main ICs. Compare all four rotations of each, and pick the one whose pins face the parts they connect to.
-5. Give each remaining block an area next to the pins it serves, and render the result.
-
-Keep the current outline, the area of each block, and the reasons in the `STATE.md` described in [Routing](#routing), so a fresh context continues this floorplan instead of starting a new one.
-
-Keep the outline and all placement with one agent. Subagents can research parts or draw the schematic in parallel, but blocks they place separately end up far apart with long tracks between them.
-
 ## Grounding
 
 - Use one unbroken ground plane under the whole board, with no other pours or traces on its layer.
@@ -110,6 +95,8 @@ Keep the outline and all placement with one agent. Subagents can research parts 
 
 ## Placing parts
 
+- Think through the whole board's layout before placing parts, and aim for the smallest board that fits them, because an oversized board also passes routing and DRC.
+  Put each connector on the edge where its cable arrives, facing out, turn each IC toward the parts it connects to, and close up empty areas before routing.
 - Start placement-sensitive blocks, like ESD protection, crystals, and switching regulator passives, from the datasheet's layout.
   Match its parts to this board's by net and pin function, because the reference designators often name different parts. Check from the pin numbering whether the drawing is a bottom view.
 - When the vendor publishes layout files for an IC's reference design, you may copy its core with kipy as a starting point: the IC and its nearby parts with their tracks and vias, mapped to this board's nets pad by pad.
@@ -124,7 +111,6 @@ Keep the outline and all placement with one agent. Subagents can research parts 
 - Give each GND pad its own via.
 - Render each edge connector up close from outside the board edge and confirm its opening faces out. Library footprints are often turned 180° from the part's drawing.
 - Render the placement with `kicad-view` and fix every part that looks scattered or misaligned.
-- Before routing a new board, move blocks together and shrink the outline until every empty area left has a purpose, like an antenna keepout or heat spreading. Keep any size or position the user or an enclosure sets.
 
 ## Copper pours
 
