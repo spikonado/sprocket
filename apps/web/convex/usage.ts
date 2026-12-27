@@ -49,7 +49,7 @@ export const getMyUsage = query({
 				label: meter.label,
 				used,
 				limit: limits[meter.id],
-				resetsAt: quota.window.end
+				resetsAt: quota.resetsAt
 			})),
 			credits: quota.credits
 		};

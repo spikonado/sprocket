@@ -155,7 +155,8 @@ describe('subscription and usage backend', () => {
 		await t.run((ctx) => chargeUsage(ctx, userId, 40 * MODEL_USAGE_UNITS_PER_DOLLAR));
 		expect(await asUser.query(api.usage.getMyUsage, { now: Date.now() })).toMatchObject({
 			exhausted: true,
-			resetsAt: null
+			resetsAt: null,
+			meters: [{ resetsAt: null }]
 		});
 		expect(await t.run((ctx) => gatewayQuotaStatus(ctx, userId))).toMatchObject({
 			message:
