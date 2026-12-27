@@ -244,6 +244,7 @@ describe('subscription and usage backend', () => {
 			tier: 'max',
 			tierLabel: 'Max',
 			billingManaged: false,
+			hasSavedPaymentMethod: false,
 			accessPhase: 'active'
 		});
 	});
