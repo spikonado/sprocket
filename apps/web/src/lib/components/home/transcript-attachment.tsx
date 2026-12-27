@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { isPreviewableImageMediaType } from '$lib/chat/attachments';
 import type { ViewerImage } from '$lib/components/image-viewer';
 import MediaPlayer from '$lib/components/media-player';
+import PdfCard from '$lib/components/pdf-viewer';
 import { mediaKindOfType } from '$lib/media/formats';
 import type { MessageAttachment } from '$lib/types/sprocket';
 
@@ -41,6 +42,8 @@ export default function TranscriptAttachment({ attachment, url, onOpen }: Props)
 			</button>
 		);
 	}
+
+	if (mediaKind === 'pdf') return <PdfCard src={url} name={name} className="my-0" />;
 
 	if (mediaKind) {
 		return (
