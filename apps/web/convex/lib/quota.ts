@@ -43,6 +43,7 @@ export async function readQuota(ctx: QueryCtx, userId: string, now: number, unit
 		updates,
 		credits,
 		debt,
+		resetsAt: debt < plan.limits.modelUsage ? window.end : null,
 		available: allowance - fromAllowance + (credits?.remaining ?? 0) - debt
 	};
 }
@@ -77,10 +78,12 @@ export async function gatewayQuotaStatus(
 	| { tier: SubscriptionTier; exhausted: true; message: string }
 > {
 	const now = Date.now();
-	const { plan, window, available } = await readQuota(ctx, userId, now);
+	const { plan, resetsAt, available } = await readQuota(ctx, userId, now);
 	const { tier } = plan;
 
 	if (available > 0) return { tier, exhausted: false };
+
+	const reset = resetsAt === null ? '' : ` It resets in ${formatRetryAfter(resetsAt - now)}.`;
 
 	return {
 		tier,
@@ -88,7 +91,7 @@ export async function gatewayQuotaStatus(
 		message:
 			plan.limits.modelUsage === 0
 				? `Your ${plan.label} plan doesn't include Sprocket AI usage. Connect your own provider, or upgrade or purchase credits at ${PRICING_URL}.`
-				: `Your Sprocket usage limit has been reached. It resets in ${formatRetryAfter(window.end - now)}. Upgrade your plan, or switch to another provider.`
+				: `Your Sprocket usage limit has been reached.${reset} Upgrade your plan, or switch to another provider.`
 	};
 }
 
