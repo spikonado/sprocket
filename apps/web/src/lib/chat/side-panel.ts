@@ -9,7 +9,7 @@ export type FileDraft = { doc: Text; base: Text; version: string };
 
 export type FileSave = Pick<FileDraft, 'doc' | 'version'>;
 
-export type OpenFile = WorkspaceFileTarget & { name?: string };
+export type OpenFile = WorkspaceFileTarget & { name?: string; readOnly?: boolean };
 
 export type SidePanelTab = {
 	id: string;

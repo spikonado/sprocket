@@ -424,7 +424,7 @@ fn saved_tool_actions_are_display_only() {
     );
     assert_eq!(
         serde_json::to_value(actual).unwrap(),
-        json!({"label": "Parsed File", "summary": "design.pdf", "status": "completed", "action": {"kind": "openFile", "path": "/repo/docs/design.pdf", "fallbackPath": "/cache/copy.md"}})
+        json!({"label": "Parsed File", "summary": "design.pdf", "status": "completed", "action": {"kind": "openFile", "name": "design.pdf", "path": "/repo/docs/design.pdf", "fallbackPath": "/cache/copy.md"}})
     );
 
     let image = display(
@@ -439,6 +439,7 @@ fn saved_tool_actions_are_display_only() {
     assert_eq!(
         image.action,
         Some(ToolDisplayAction::OpenFile {
+            name: "shot.png".into(),
             path: "/cache/copy.png".into(),
             fallback_path: Some("/tmp/shot.png".into())
         })

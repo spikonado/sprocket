@@ -34,6 +34,7 @@ impl ToolStatus {
 pub enum ToolDisplayAction {
     #[serde(rename_all = "camelCase")]
     OpenFile {
+        name: String,
         path: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         fallback_path: Option<String>,
@@ -721,6 +722,7 @@ fn parsed_file_action(output: &Value) -> Option<ToolDisplayAction> {
         .get("source")
         .and_then(|source| string(source, "path"));
     let copy = string(output, "path");
+    let name = source.or(copy)?.rsplit(['/', '\\']).next()?.to_owned();
     let paths = if string(output, "outputType") == Some("image") {
         [copy, source]
     } else {
@@ -732,6 +734,7 @@ fn parsed_file_action(output: &Value) -> Option<ToolDisplayAction> {
         .filter(|path| !path.is_empty())
         .map(str::to_owned);
     Some(ToolDisplayAction::OpenFile {
+        name,
         path: paths.next()?,
         fallback_path: paths.next(),
     })

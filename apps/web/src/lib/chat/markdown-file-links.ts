@@ -128,7 +128,7 @@ export async function openMarkdownLink(
 	}
 ): Promise<void> {
 	const { roots, entryKind, openFile, openDirectory } = options;
-	const { workspacePath, path, name } = target;
+	const { workspacePath, path, name, readOnly } = target;
 	let directory = target.knownDirectory;
 
 	if (!directory) {
@@ -139,7 +139,7 @@ export async function openMarkdownLink(
 		}
 	}
 
-	if (!directory) openFile({ workspacePath, path, name });
+	if (!directory) openFile({ workspacePath, path, name, readOnly });
 	else if (roots.includes(workspacePath)) openDirectory({ workspacePath, path });
 	else openDirectory({ workspacePath: joinPath(workspacePath, path), path: '' });
 }

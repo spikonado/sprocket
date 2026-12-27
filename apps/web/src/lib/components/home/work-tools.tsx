@@ -3,7 +3,6 @@ import { createElement, memo, use, useEffect, useLayoutEffect, useState } from '
 import { isCommandToolKind } from '@convex/lib/commandToolKinds';
 import { fileLinkTarget, MarkdownFileLinksContext } from '$lib/chat/markdown-file-links';
 import { resolveMcpServer } from '$lib/chat/mcp-display';
-import { leafName } from '$lib/chat/side-panel';
 import { toolKindIcon } from '$lib/chat/tool-icons';
 import { useTranscriptExpanded, type TranscriptStore } from '$lib/home/transcript-store';
 import { useTranscriptRunRow } from '$lib/home/transcript-run';
@@ -149,17 +148,14 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 	if (expandable) {
 		if (hasDetail) onClick = () => setExpanded(!expanded);
 	} else if (row.action?.kind === 'openFile' && fileLinks) {
-		const { path, fallbackPath } = row.action;
-		const target = fileLinkTarget(path, fileLinks.roots);
-		const fallback = fallbackPath ? fileLinkTarget(fallbackPath, fileLinks.roots) : null;
+		const { name, path, fallbackPath } = row.action;
+		const fallbackTarget = fallbackPath ? fileLinkTarget(fallbackPath, fileLinks.roots) : null;
+		// A document's fallback is the text the agent still reads, so edits must not reach it.
+		const fallback = fallbackTarget ? { ...fallbackTarget, readOnly: true } : undefined;
+		const target = fileLinkTarget(path, fileLinks.roots) ?? fallback;
 
 		if (target) {
-			onClick = () =>
-				fileLinks.open({
-					...target,
-					name: leafName(summary.replaceAll('\\', '/')),
-					fallback: fallback ?? undefined
-				});
+			onClick = () => fileLinks.open({ ...target, name, fallback });
 		}
 	}
 

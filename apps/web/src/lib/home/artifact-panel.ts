@@ -359,7 +359,6 @@ export class ArtifactPanel implements Store<number> {
 				tab.file.path === file.path
 		);
 
-		if (existing && this.activeTab === existing) return;
 		this.#show(existing, { view: 'file', file });
 	}
 

@@ -206,10 +206,10 @@ describe('tool rows', () => {
 		const { store, props } = transcript(
 			tool({
 				name: 'parse_file',
-				summary: 'docs/design.pdf',
 				hasMore: true,
 				action: {
 					kind: 'openFile',
+					name: 'design.pdf',
 					path: '/repo/docs/design.pdf',
 					fallbackPath: '/cache/copy.md'
 				}
@@ -231,7 +231,12 @@ describe('tool rows', () => {
 			path: 'docs/design.pdf',
 			name: 'design.pdf',
 			knownDirectory: false,
-			fallback: { workspacePath: '/cache', path: 'copy.md', knownDirectory: false }
+			fallback: {
+				workspacePath: '/cache',
+				path: 'copy.md',
+				knownDirectory: false,
+				readOnly: true
+			}
 		});
 	});
 

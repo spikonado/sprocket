@@ -89,7 +89,7 @@ it('opens the fallback when the file is gone', async () => {
 		{
 			...markdownFileTarget('/tmp/deleted.pdf', roots)!,
 			name: 'deleted.pdf',
-			fallback: markdownFileTarget('/cache/copy.md', roots)!
+			fallback: { ...markdownFileTarget('/cache/copy.md', roots)!, readOnly: true }
 		},
 		{
 			roots,
@@ -104,6 +104,6 @@ it('opens the fallback when the file is gone', async () => {
 	);
 
 	expect(openFile.mock.calls).toEqual([
-		[{ workspacePath: '/cache', path: 'copy.md', name: 'deleted.pdf' }]
+		[{ workspacePath: '/cache', path: 'copy.md', name: 'deleted.pdf', readOnly: true }]
 	]);
 });
