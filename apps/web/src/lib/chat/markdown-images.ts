@@ -19,6 +19,10 @@ export function decodeImagePath(source: string) {
 	}
 }
 
+export function isRemoteSource(source: string) {
+	return /^(?:https?:|blob:|\/\/)/i.test(source);
+}
+
 /** Remote sources pass through. Local paths load from the local server, reloading when `version` changes. */
 export function localFileUrl(
 	route: LocalFileRoute,
@@ -26,7 +30,7 @@ export function localFileUrl(
 	scope?: MarkdownImageScope,
 	version?: string
 ) {
-	if (/^(?:https?:|blob:|\/\/)/i.test(source)) return source;
+	if (isRemoteSource(source)) return source;
 
 	if (!source) return null;
 
