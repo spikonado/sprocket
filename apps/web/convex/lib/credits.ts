@@ -1,5 +1,5 @@
 import type { Doc } from '@convex/_generated/dataModel';
-import type { MutationCtx, QueryCtx } from '@convex/_generated/server';
+import type { QueryCtx } from '@convex/_generated/server';
 import { utcMonth } from '@convex/lib/billingWindows';
 import type { CreditPackExpiry } from '@convex/lib/pricingValidators';
 
@@ -34,21 +34,24 @@ export async function spendableGrants(
 	return grants.filter((grant) => grant.revokedAt === undefined && grant.used < grant.units);
 }
 
-export function remainingCredits(grants: Doc<'creditGrants'>[]): number {
-	return grants.reduce((sum, grant) => sum + grant.units - grant.used, 0);
-}
-
-export async function drawCredits(
-	ctx: MutationCtx,
-	grants: Doc<'creditGrants'>[],
-	units: number
-): Promise<void> {
-	let left = units;
+export function planCreditDraw(grants: Doc<'creditGrants'>[], units: number) {
+	const updates = [];
+	let debt = units;
+	let remaining = 0;
+	let next;
 
 	for (const grant of grants) {
-		if (left <= 0) break;
-		const drawn = Math.min(left, grant.units - grant.used);
-		await ctx.db.patch('creditGrants', grant._id, { used: grant.used + drawn });
-		left -= drawn;
+		const drawn = Math.min(debt, grant.units - grant.used);
+		const used = grant.used + drawn;
+
+		if (drawn > 0) updates.push({ id: grant._id, used });
+		debt -= drawn;
+
+		if (used < grant.units) {
+			remaining += grant.units - used;
+			next ??= { nextExpiresAt: grant.expiresAt, nextExpiringAmount: grant.units - used };
+		}
 	}
+
+	return { updates, debt, credits: next && { remaining, ...next } };
 }

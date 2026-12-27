@@ -36,14 +36,11 @@ async fn caches_returned_prompts_completions_and_tool_results_idempotently() {
             "name": "apply_patch", "input": {"patch": "patch"}
         }]}
     });
-    let finalized = serde_json::json!({
-        "completion": completion,
-        "parts": [completion, {
-            "number": 4, "sourceKey": "tool:inv:finished", "kind": "tool", "runId": "run",
-            "tool": {"callId": "call", "name": "apply_patch", "toolInvocationId": "inv",
-                     "status": "completed", "output": {"changes": [{"path": "hello.txt", "operation": "created"}]}}
-        }]
-    });
+    let finalized = serde_json::json!([completion, {
+        "number": 4, "sourceKey": "tool:inv:finished", "kind": "tool", "runId": "run",
+        "tool": {"callId": "call", "name": "apply_patch", "toolInvocationId": "inv",
+                 "status": "completed", "output": {"changes": [{"path": "hello.txt", "operation": "created"}]}}
+    }]);
     let reply = serde_json::json!({
         "number": 5, "sourceKey": "completion:run:reply", "kind": "completion", "runId": "run",
         "completion": {"items": [{"type": "text", "text": "Created hello.txt."}]}
@@ -51,11 +48,9 @@ async fn caches_returned_prompts_completions_and_tool_results_idempotently() {
     for _ in 0..2 {
         let begin: PartsMutationResponse = decode(begin.clone());
         assert!(begin.accepted);
-        let finalized: CompletionMutationResponse = decode(finalized.clone());
-        let reply: CompletionMutationResponse = decode(serde_json::json!({
-            "completion": reply, "parts": [reply]
-        }));
-        for parts in [begin.parts, finalized.parts, reply.parts] {
+        let finalized: Vec<StoredPart> = decode(finalized.clone());
+        let reply: CompletionMutationResponse = decode(serde_json::json!({ "completion": reply }));
+        for parts in [begin.parts, finalized, vec![reply.completion.unwrap()]] {
             let parts: Vec<_> = parts.into_iter().map(|stored| stored.part).collect();
             output.record_parts(&parts).await;
         }

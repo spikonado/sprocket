@@ -244,15 +244,21 @@ fn tool_result_message(
     call: TranscriptToolCall<'_>,
     tool: &TranscriptToolBody,
 ) -> AgentHistoryMessage {
-    let output = tool
-        .output
-        .as_ref()
-        .unwrap_or(&serde_json::Value::Null)
-        .to_string();
-    tool_result_text_message(call.history_id(), call.call_id(), output)
+    let output = tool.output.as_ref().unwrap_or(&serde_json::Value::Null);
+    // The model first saw a failed tool's bare message, so replaying the wrapper loses the cache.
+    let (text, is_error) = match output["error"].as_str() {
+        Some(error) if tool.status == "failed" => (error.to_string(), true),
+        _ => (output.to_string(), false),
+    };
+    tool_result_text_message(call.history_id(), call.call_id(), text, is_error)
 }
 
-fn tool_result_text_message(id: String, call_id: &str, text: String) -> AgentHistoryMessage {
+fn tool_result_text_message(
+    id: String,
+    call_id: &str,
+    text: String,
+    is_error: bool,
+) -> AgentHistoryMessage {
     AgentHistoryMessage {
         role: AgentHistoryRole::User,
         origin: None,
@@ -260,6 +266,7 @@ fn tool_result_text_message(id: String, call_id: &str, text: String) -> AgentHis
             id,
             call_id: Some(call_id.to_string()),
             items: vec![AgentHistoryToolResultItem::Text { text }],
+            is_error,
         }],
     }
 }
@@ -282,6 +289,7 @@ fn answer_unsettled_calls(
                     "status": "interrupted",
                 })
                 .to_string(),
+                false,
             ));
         }
     }

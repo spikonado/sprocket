@@ -79,7 +79,7 @@ const POSES: Record<Product, Pose> = {
 	robot: {
 		scale: 1.12,
 		y: 0.16,
-		tilt: new Euler(0.1, 0, 0),
+		tilt: new Euler(),
 		yaw: 0.55,
 		open: { y: 0.75, tilt: new Euler(0.8, 0, 0), layerPauseMs: 850 }
 	},

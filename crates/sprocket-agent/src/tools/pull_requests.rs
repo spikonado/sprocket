@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use convex::Value;
 use rig::tool::ToolExecutionError;
 use schemars::JsonSchema;
@@ -237,7 +235,7 @@ fn poll_pr_output(activity: &Activity, report: &Report) -> anyhow::Result<serde_
     };
     let mut output = json!({
         "changes": report.changes,
-        "cursor": URL_SAFE_NO_PAD.encode(serde_json::to_vec(&report.next)?),
+        "cursor": hex::encode(serde_json::to_vec(&report.next)?),
         "state": activity.state,
         "checks": { "passed": checks(CheckOutcome::Passed).len() },
     });
@@ -268,9 +266,9 @@ fn poll_pr_output(activity: &Activity, report: &Report) -> anyhow::Result<serde_
     Ok(output)
 }
 
+// Hex, because redaction takes base64 for a secret and saves a cursor that no longer decodes.
 fn decode_cursor(cursor: &str) -> anyhow::Result<Seen> {
-    URL_SAFE_NO_PAD
-        .decode(cursor)
+    hex::decode(cursor)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .ok_or_else(|| anyhow::anyhow!("That cursor is not from poll_pr. Omit it to start over."))
