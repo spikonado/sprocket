@@ -107,3 +107,51 @@ fn persisted_parts_still_decode_legacy_work_and_tool_fields() {
     assert_eq!(tool.name, "exec_cmd");
     assert_eq!(tool.call_id, "call");
 }
+
+#[tokio::test]
+async fn local_parts_keep_original_text_even_when_a_redacted_copy_was_saved_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = sprocket_transcript::TranscriptStore::new(directory.path().to_owned());
+    let output = crate::RunOutput::default();
+    output.initialize(store.clone(), "user".into(), "thread".into(), "run".into());
+    let redacted: Vec<StoredPart> = decode(serde_json::json!([
+        {"number": 0, "sourceKey": "prompt:run", "kind": "prompt", "runId": "run",
+         "prompt": {"text": "[redacted:github-token]", "imageUploads": []}},
+        {"number": 1, "sourceKey": "completion:run:stream", "kind": "completion", "runId": "run",
+         "completion": {"items": [{"type": "text", "text": "[redacted:github-token]"}]}},
+        {"number": 2, "sourceKey": "tool:inv:finished", "kind": "tool", "runId": "run",
+         "tool": {"callId": "call", "name": "exec_cmd", "toolInvocationId": "inv",
+                  "status": "completed", "output": {"output": "[redacted:github-token]"}}}
+    ]));
+    let mut parts: Vec<_> = redacted.into_iter().map(|stored| stored.part).collect();
+    output.record_parts(&parts).await;
+
+    let tool_result = |status, text| OriginalBody::ToolResult {
+        status,
+        output: serde_json::json!({"output": text}),
+    };
+    let originals = [
+        OriginalBody::Prompt("secret prompt".into()),
+        OriginalBody::Completion(vec![
+            serde_json::json!({"type": "text", "text": "secret answer"}),
+        ]),
+        tool_result("completed", "secret output"),
+    ];
+    for (part, original) in parts.iter_mut().zip(&originals) {
+        assert!(original.restore(part));
+        output.record_original(part).await;
+    }
+    assert!(!tool_result("failed", "late error").restore(&mut parts[2]));
+
+    assert_eq!(
+        store
+            .read_parts("user", "thread", &[0, 1, 2])
+            .await
+            .unwrap(),
+        parts
+    );
+    assert_eq!(
+        parts[2].tool.as_ref().unwrap().output.as_ref().unwrap()["output"],
+        "secret output"
+    );
+}

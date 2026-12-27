@@ -44,6 +44,7 @@ use crate::neon::neon_model;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
 use crate::responses_gateway::{ResponsesGateway, gateway_responses_model, xai_subscription_model};
+use crate::secret_redaction::redact_secrets;
 use crate::stream_recovery::{StreamRecovery, is_provider_failure};
 use crate::tools::{agent_tools, max_yield_ms};
 use crate::types::{
@@ -1412,6 +1413,7 @@ async fn run_with_completion_model(
                                         error: anyhow!("Context handoff failed: no valid document was submitted."),
                                     };
                                 };
+                                let summary = redact_secrets(&summary);
                                 drop(stream);
                                 let next_model = async {
                                     match provider_switch.take() {

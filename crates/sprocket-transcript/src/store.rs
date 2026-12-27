@@ -318,6 +318,27 @@ impl TranscriptStore {
         thread_id: &str,
         parts: &[TranscriptPart],
     ) -> anyhow::Result<()> {
+        self.write_parts(user_id, thread_id, parts, false).await
+    }
+
+    /// Like [`Self::append_parts`], but overwrites a saved copy of the same part.
+    pub async fn replace_part(
+        &self,
+        user_id: &str,
+        thread_id: &str,
+        part: &TranscriptPart,
+    ) -> anyhow::Result<()> {
+        self.write_parts(user_id, thread_id, std::slice::from_ref(part), true)
+            .await
+    }
+
+    async fn write_parts(
+        &self,
+        user_id: &str,
+        thread_id: &str,
+        parts: &[TranscriptPart],
+        replace: bool,
+    ) -> anyhow::Result<()> {
         if parts.is_empty() {
             return Ok(());
         }
@@ -330,7 +351,8 @@ impl TranscriptStore {
         self.with_thread(user_id, thread_id, move |dir, index| {
             let mut chunks = BTreeMap::<u32, Vec<TranscriptPart>>::new();
             for part in parts {
-                if index.contains(&part) {
+                let replaces = replace && index.sources.get(&part.source_key) == Some(&part.number);
+                if index.contains(&part) && !replaces {
                     continue;
                 }
                 index.insert(&part);
@@ -350,6 +372,7 @@ impl TranscriptStore {
                 }
                 let path = chunk_path(dir, start);
                 let mut chunk = read_chunk(&path, start)?;
+                chunk.retain(|saved| additions.iter().all(|part| part.number != saved.number));
                 chunk.extend(additions);
                 chunk.sort_unstable_by_key(|part| part.number);
                 let mut payload = Vec::new();

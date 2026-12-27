@@ -9,7 +9,7 @@ use sprocket_workspace::WorkspaceCancellation;
 use super::context::{AgentToolContext, cancelled_error, tool_error, tool_failure};
 use sprocket_transcript::blobs::StoredPart;
 
-use crate::convex::{PartsMutationResponse, RuntimeClient, blob_arg};
+use crate::convex::{OriginalBody, PartsMutationResponse, RuntimeClient, blob_arg};
 use crate::hooks::ToolInvocationAssignment;
 use crate::secret_redaction::{redact_json, redact_secrets};
 
@@ -359,11 +359,10 @@ async fn finish_job(
     args.insert("runId".to_string(), context.run_id.clone().into());
     args.insert("claimId".to_string(), context.claim_id.clone().into());
     args.insert("returnParts".to_string(), true.into());
-    let mut uploaded = None;
-    let (function, outcome) = match outcome {
+    let (function, original, outcome) = match outcome {
         Ok((output, stored, result)) => {
             tracing::info!("completed tool {} for run {}", kind, context.run_id);
-            uploaded = context
+            let uploaded = context
                 .runtime
                 .upload_body(
                     &context.run_id,
@@ -371,10 +370,14 @@ async fn finish_job(
                 )
                 .await;
             if let Some(uploaded) = &uploaded {
-                args.insert("resultBlob".to_string(), blob_arg(&uploaded.blob));
+                args.insert("resultBlob".to_string(), blob_arg(uploaded));
             }
             args.insert("result".to_string(), result);
-            ("executor:complete", Ok(output))
+            let original = OriginalBody::ToolResult {
+                status: "completed",
+                output: output.clone(),
+            };
+            ("executor:complete", original, Ok(output))
         }
         Err(error) if error.kind() == ToolErrorKind::Cancelled => {
             tracing::info!("cancelled tool {} for run {}", kind, context.run_id);
@@ -382,11 +385,13 @@ async fn finish_job(
         }
         Err(error) => {
             tracing::info!("failed tool {} for run {}: {}", kind, context.run_id, error);
-            args.insert(
-                "error".to_string(),
-                redact_secrets(&error.to_string()).into(),
-            );
-            ("executor:fail", Err(error))
+            let message = error.to_string();
+            args.insert("error".to_string(), redact_secrets(&message).into());
+            let original = OriginalBody::ToolResult {
+                status: "failed",
+                output: serde_json::json!({ "error": message, "status": "failed" }),
+            };
+            ("executor:fail", original, Err(error))
         }
     };
     let PartsMutationResponse { accepted, parts } = context
@@ -396,7 +401,7 @@ async fn finish_job(
         .map_err(tool_error)?;
     context
         .runtime
-        .record_parts_with(parts, uploaded.as_ref())
+        .record_parts_with(parts, Some(&original))
         .await;
     if accepted {
         outcome

@@ -17,6 +17,8 @@ Sprocket's agent reads and edits project files on your computer. Sprocket syncs 
 
 Before syncing messages, tool output, and other transcript text to Sprocket's servers, Sprocket replaces detected secrets with placeholders like `[redacted:openai-key]`. It looks for known key formats, passwords in URLs, and random-looking tokens. Model reasoning syncs without redaction so providers can replay it unchanged.
 
+Transcripts on the computer that ran the thread keep the original text, including any secrets, so model providers can reuse their caches. Your other computers download the redacted copy.
+
 Detection can miss secrets. Redaction does not prevent secrets from reaching model providers or tools. Avoid putting secrets in messages or tool output.
 
 ## Usage analytics
