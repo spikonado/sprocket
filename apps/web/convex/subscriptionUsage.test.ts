@@ -153,6 +153,14 @@ describe('subscription and usage backend', () => {
 		const userId = 'user_large_debt';
 		const asUser = t.withIdentity({ subject: userId });
 		await t.run((ctx) => chargeUsage(ctx, userId, 40 * MODEL_USAGE_UNITS_PER_DOLLAR));
+		expect(await asUser.query(api.usage.getMyUsage, { now: Date.now() })).toMatchObject({
+			exhausted: true,
+			resetsAt: null
+		});
+		expect(await t.run((ctx) => gatewayQuotaStatus(ctx, userId))).toMatchObject({
+			message:
+				'Your Sprocket usage limit has been reached. Upgrade your plan, or switch to another provider.'
+		});
 		const months = [];
 
 		for (const month of ['2027-02-01', '2027-03-01']) {
@@ -163,7 +171,11 @@ describe('subscription and usage backend', () => {
 		}
 
 		expect(months).toMatchObject([
-			{ exhausted: true, meters: [{ used: 25 * MODEL_USAGE_UNITS_PER_DOLLAR }] },
+			{
+				exhausted: true,
+				resetsAt: Date.parse('2027-03-01T00:00:00Z'),
+				meters: [{ used: 25 * MODEL_USAGE_UNITS_PER_DOLLAR }]
+			},
 			{ exhausted: false, meters: [{ used: 10 * MODEL_USAGE_UNITS_PER_DOLLAR }] }
 		]);
 	});

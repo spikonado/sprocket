@@ -35,7 +35,6 @@ export const getMyUsage = query({
 		const userId = await getUserId(ctx);
 		const quota = await readQuota(ctx, userId, now);
 		const { tier, label: tierLabel, limits } = quota.plan;
-		const resetsAt = quota.window.end;
 		const exhausted = quota.available <= 0;
 		// Unpaid debt shows as usage because the next charge pays it first.
 		const used = quota.used + quota.debt;
@@ -44,13 +43,13 @@ export const getMyUsage = query({
 			tier,
 			tierLabel,
 			exhausted,
-			resetsAt: exhausted ? resetsAt : null,
+			resetsAt: exhausted ? quota.resetsAt : null,
 			meters: usageMeters.map((meter) => ({
 				id: meter.id,
 				label: meter.label,
 				used,
 				limit: limits[meter.id],
-				resetsAt
+				resetsAt: quota.window.end
 			})),
 			credits: quota.credits
 		};
