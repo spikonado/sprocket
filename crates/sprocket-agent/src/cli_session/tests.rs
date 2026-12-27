@@ -70,14 +70,12 @@ fn tool_results_answer_the_calls_the_cli_holds() {
         tool_result("toolu_1")
     ]));
 
-    let Plan::AnswerTools(results) = plan(&next, Some(&session), None) else {
-        panic!("expected tool answers");
-    };
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].0, "toolu_1");
     assert_eq!(
-        mcp::tool_result(&results[0].1),
-        CallToolResult::success(vec![rmcp::model::ContentBlock::text("Cargo.toml")])
+        plan(&next, Some(&session), None),
+        Plan::AnswerTools(vec![(
+            "toolu_1".to_string(),
+            CallToolResult::success(vec![rmcp::model::ContentBlock::text("Cargo.toml")])
+        )])
     );
 
     let handoff = turn(json!([
@@ -86,15 +84,15 @@ fn tool_results_answer_the_calls_the_cli_holds() {
         tool_result("toolu_1"),
         user("Write a handoff")
     ]));
-    let Plan::AnswerTools(results) = plan(&handoff, Some(&session), None) else {
-        panic!("expected tool answers");
-    };
     assert_eq!(
-        mcp::tool_result(&results[0].1),
-        CallToolResult::success(vec![
-            rmcp::model::ContentBlock::text("Cargo.toml"),
-            rmcp::model::ContentBlock::text("Write a handoff"),
-        ])
+        plan(&handoff, Some(&session), None),
+        Plan::AnswerTools(vec![(
+            "toolu_1".to_string(),
+            CallToolResult::success(vec![
+                rmcp::model::ContentBlock::text("Cargo.toml"),
+                rmcp::model::ContentBlock::text("Write a handoff"),
+            ])
+        )])
     );
 }
 

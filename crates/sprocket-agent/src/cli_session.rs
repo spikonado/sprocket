@@ -284,7 +284,7 @@ fn digest(value: &Value) -> Digest32 {
 
 #[derive(Debug, PartialEq)]
 enum Plan {
-    AnswerTools(Vec<(String, Value)>),
+    AnswerTools(Vec<(String, CallToolResult)>),
     Continue(Vec<Value>),
     Resume {
         session_id: String,
@@ -340,25 +340,23 @@ fn blocks(messages: &[Value]) -> impl Iterator<Item = &Value> {
         .flat_map(|message| message["content"].as_array().into_iter().flatten())
 }
 
-/// A CLI waiting on tool calls takes only their results, so a prompt sent along with them,
+/// A CLI waiting on tool calls takes only their results, so a prompt that comes with them,
 /// such as the context handoff's, goes at the end of the last result.
-fn tool_results(tail: &[Value], awaited: &[String]) -> Option<Vec<(String, Value)>> {
+fn tool_results(tail: &[Value], awaited: &[String]) -> Option<Vec<(String, CallToolResult)>> {
     let (results, prompt): (Vec<&Value>, Vec<&Value>) =
         blocks(tail).partition(|block| block["type"] == "tool_result");
-    let mut results: Vec<(String, Value)> = results
+    let mut results: Vec<(String, CallToolResult)> = results
         .into_iter()
-        .map(|block| Some((block["tool_use_id"].as_str()?.to_string(), block.clone())))
+        .map(|block| {
+            Some((
+                block["tool_use_id"].as_str()?.to_string(),
+                mcp::tool_result(block),
+            ))
+        })
         .collect::<Option<_>>()?;
-    if !prompt.is_empty() {
-        let content = &mut results.last_mut()?.1["content"];
-        let mut items = match content.take() {
-            Value::String(text) => vec![json!({ "type": "text", "text": text })],
-            Value::Array(items) => items,
-            _ => Vec::new(),
-        };
-        items.extend(prompt.into_iter().cloned());
-        *content = Value::Array(items);
-    }
+    let (_, last) = results.last_mut()?;
+    last.content
+        .extend(prompt.into_iter().map(mcp::content_block));
     let answered: HashSet<&str> = results.iter().map(|(id, _)| id.as_str()).collect();
     let awaited: HashSet<&str> = awaited.iter().map(String::as_str).collect();
     (answered == awaited && answered.len() == results.len()).then_some(results)
@@ -655,9 +653,7 @@ impl<C: Cli> TurnStream<C> {
                     .as_mut()
                     .expect("a planned answer has a live session");
                 for (tool_use_id, result) in results {
-                    session
-                        .process
-                        .answer(&tool_use_id, mcp::tool_result(&result));
+                    session.process.answer(&tool_use_id, result);
                 }
                 session.live.expect_turn(&turn);
             }
