@@ -70,9 +70,11 @@ fn tool_results_answer_the_calls_the_cli_holds() {
         tool_result("toolu_1")
     ]));
 
-    let Plan::AnswerTools(results) = plan(&next, Some(&session), None) else {
+    let Plan::AnswerTools { results, prompt } = plan::<ScriptedCli>(&next, Some(&session), None)
+    else {
         panic!("expected tool answers");
     };
+    assert!(prompt.is_empty());
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].0, "toolu_1");
     assert_eq!(
@@ -89,7 +91,7 @@ fn a_finished_turn_continues_with_the_new_prompt() {
     let next = turn(json!([user("Hi"), reply, user("Thanks")]));
 
     assert_eq!(
-        plan(&next, Some(&session), None),
+        plan::<ScriptedCli>(&next, Some(&session), None),
         Plan::Continue(vec![json!({ "type": "text", "text": "Thanks" })])
     );
 }
@@ -118,14 +120,14 @@ fn the_latest_reply_names_the_session_to_resume() {
     ]));
 
     assert_eq!(
-        plan(&next, None, Some(&resume)),
+        plan::<ScriptedCli>(&next, None, Some(&resume)),
         Plan::Resume {
             session_id: SESSION.to_string(),
             content: vec![json!({ "type": "text", "text": "Thanks" })],
         }
     );
     assert_eq!(
-        plan(&after_tools, None, Some(&resume)),
+        plan::<ScriptedCli>(&after_tools, None, Some(&resume)),
         Plan::Resume {
             session_id: SESSION.to_string(),
             content: vec![
@@ -142,7 +144,10 @@ fn changed_history_starts_over_from_a_checkpoint() {
     let session = live(&first, Awaiting::TurnEnd);
     let summary = turn(json!([user("Summary of the work"), user("Keep going")]));
 
-    assert_eq!(plan(&summary, Some(&session), None), Plan::Fresh);
+    assert_eq!(
+        plan::<ScriptedCli>(&summary, Some(&session), None),
+        Plan::Fresh
+    );
 }
 
 #[test]
@@ -204,8 +209,7 @@ struct ScriptedCli(Arc<std::sync::Mutex<Script>>);
 struct Script {
     events: std::collections::VecDeque<Event>,
     sessions: Vec<String>,
-    prompts: Vec<Vec<Value>>,
-    answers: Vec<String>,
+    sent: Vec<Value>,
 }
 
 impl Cli for ScriptedCli {
@@ -214,6 +218,7 @@ impl Cli for ScriptedCli {
     const NAME: &'static str = "Scripted CLI";
     const ERROR_CODE: &'static str = "scripted_cli_error";
     const TOOL_PREFIX: &'static str = "mcp__sprocket__";
+    const PROMPTS_MID_TURN: bool = true;
 
     fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Self> {
         self.0
@@ -227,11 +232,11 @@ impl Cli for ScriptedCli {
 
 impl CliProcess for ScriptedCli {
     fn send_user(&self, content: Vec<Value>) {
-        self.0.lock().unwrap().prompts.push(content);
+        self.0.lock().unwrap().sent.push(json!(content));
     }
 
     fn answer(&self, tool_use_id: &str, _result: CallToolResult) {
-        self.0.lock().unwrap().answers.push(tool_use_id.to_string());
+        self.0.lock().unwrap().sent.push(json!(tool_use_id));
     }
 
     async fn next_event(&mut self) -> Event {
@@ -305,10 +310,11 @@ async fn terminal_delta_preserves_the_session_for_tool_results_and_followup_prom
         turn(json!([
             user("List files"),
             tool_call("toolu_1"),
-            tool_result("toolu_1")
+            tool_result("toolu_1"),
+            user("Write a handoff")
         ])),
         turn(json!([
-            user("List files"), tool_call("toolu_1"), tool_result("toolu_1"),
+            user("List files"), tool_call("toolu_1"), tool_result("toolu_1"), user("Write a handoff"),
             { "role": "assistant", "content": [{ "type": "text", "text": "Done" }] },
             user("Thanks")
         ])),
@@ -320,11 +326,14 @@ async fn terminal_delta_preserves_the_session_for_tool_results_and_followup_prom
     let script = cli.0.lock().unwrap();
     assert_eq!(script.sessions.len(), 1);
     assert_eq!(session_ids, vec![script.sessions[0].clone(); 3]);
-    assert_eq!(script.answers, ["toolu_1"]);
-    assert_eq!(script.prompts.len(), 2);
     assert_eq!(
-        script.prompts[1],
-        vec![json!({ "type": "text", "text": "Thanks" })]
+        script.sent,
+        [
+            user("List files")["content"].clone(),
+            user("Write a handoff")["content"].clone(),
+            json!("toolu_1"),
+            user("Thanks")["content"].clone(),
+        ]
     );
 }
 

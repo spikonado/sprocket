@@ -72,6 +72,8 @@ impl Cli for MuseCli {
 
     const NAME: &'static str = "Muse Code";
     const ERROR_CODE: &'static str = ERROR_CODE;
+    /// Muse holds the prompt until the whole turn ends.
+    const PROMPTS_MID_TURN: bool = false;
 
     fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Process> {
         Process::spawn(&self.executable, spawn)

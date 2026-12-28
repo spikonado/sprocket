@@ -65,6 +65,7 @@ impl Cli for ClaudeCodeCli {
     const NAME: &'static str = "Claude Code";
     const ERROR_CODE: &'static str = ERROR_CODE;
     const TOOL_PREFIX: &'static str = "mcp__sprocket__";
+    const PROMPTS_MID_TURN: bool = true;
 
     fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Process> {
         Process::spawn(self, spawn)
