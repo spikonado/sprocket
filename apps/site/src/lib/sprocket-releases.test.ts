@@ -13,14 +13,14 @@ const sampleAssets = [
 			'https://github.com/spikonado/sprocket/releases/download/v0.2.4/sprocket-desktop-0.2.4-linux-x86_64.AppImage'
 	},
 	{
-		name: 'sprocket-desktop-0.2.4-mac-arm64.dmg',
+		name: 'sprocket-desktop-0.6.5-mac-arm64.dmg',
 		browser_download_url:
-			'https://github.com/spikonado/sprocket/releases/download/v0.2.4/sprocket-desktop-0.2.4-mac-arm64.dmg'
+			'https://github.com/spikonado/sprocket/releases/download/v0.6.5/sprocket-desktop-0.6.5-mac-arm64.dmg'
 	},
 	{
-		name: 'sprocket-desktop-0.2.4-mac-x64.dmg',
+		name: 'sprocket-desktop-0.6.5-mac-x64.dmg',
 		browser_download_url:
-			'https://github.com/spikonado/sprocket/releases/download/v0.2.4/sprocket-desktop-0.2.4-mac-x64.dmg'
+			'https://github.com/spikonado/sprocket/releases/download/v0.6.5/sprocket-desktop-0.6.5-mac-x64.dmg'
 	},
 	{
 		name: 'sprocket-desktop-0.2.4-win-x64.exe',
@@ -35,6 +35,19 @@ const sampleAssets = [
 ];
 
 describe('parseSprocketDesktopAssets', () => {
+	test('keeps Windows and Linux downloads when falling back to unsigned Mac releases', () => {
+		const previous = sampleAssets.map(({ name, browser_download_url }) => ({
+			name: name.replace('0.6.5', '0.6.4'),
+			browser_download_url: browser_download_url.replaceAll('0.6.5', '0.6.4')
+		}));
+
+		expect(parseSprocketDesktopAssets(previous).map((asset) => asset.platform)).toEqual([
+			'win-x64',
+			'linux-x86_64',
+			'linux-arm64'
+		]);
+	});
+
 	test('maps known desktop assets and ignores checksums', () => {
 		const assets = parseSprocketDesktopAssets(sampleAssets);
 		expect(assets.map((asset) => asset.platform)).toEqual([

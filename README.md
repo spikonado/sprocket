@@ -37,14 +37,7 @@
 
 ## Get started
 
-**Windows and Linux:** [Download the desktop app](https://usesprocket.dev/#download) and open the `.exe` installer or `.AppImage`.
-
-**macOS:** Run this in Terminal on Apple Silicon or Intel:
-
-```sh
-curl -fsSL https://usesprocket.dev/install.sh | sh
-sprocket
-```
+[Download the desktop app](https://usesprocket.dev/#download) for macOS (Apple Silicon or Intel), Windows, or Linux.
 
 For the [CLI and web app](https://usesprocket.dev/docs/install#cli-and-web-app) on any supported platform, see the installation guide.
 
