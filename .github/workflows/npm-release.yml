@@ -47,6 +47,7 @@ jobs:
       npm-tag: ${{ steps.version.outputs.npm-tag }}
       source-sha: ${{ steps.version.outputs.source-sha }}
       release: ${{ steps.order.outputs.release }}
+      targets: ${{ steps.targets.outputs.value }}
     steps:
       - name: Require default branch for manual dispatch
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
@@ -109,6 +110,25 @@ jobs:
             fi
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
+      # Non-dev builds that fail or get no runner on `runner` retry on `fallback-runner` in native-fallback.
+      # Apple Silicon cross-compiles darwin-x64 in a fraction of the Intel runner's time.
+      - id: targets
+        name: List native targets
+        run: |
+          jq -c . <<'EOF' | sed 's/^/value=/' >> "$GITHUB_OUTPUT"
+          [
+            {"id": "linux-x64-gnu", "runner": "ubuntu-latest", "fallback-runner": "blacksmith-4vcpu-ubuntu-2604",
+             "executable": "sprocket", "rust-target": "x86_64-unknown-linux-gnu", "glibc-version": "2.17"},
+            {"id": "linux-arm64-gnu", "runner": "ubuntu-latest", "fallback-runner": "blacksmith-8vcpu-ubuntu-2604",
+             "executable": "sprocket", "rust-target": "aarch64-unknown-linux-gnu", "glibc-version": "2.17"},
+            {"id": "darwin-x64", "runner": "macos-latest", "fallback-runner": "blacksmith-6vcpu-macos-latest",
+             "executable": "sprocket", "rust-target": "x86_64-apple-darwin"},
+            {"id": "darwin-arm64", "runner": "macos-latest", "fallback-runner": "blacksmith-6vcpu-macos-latest",
+             "executable": "sprocket"},
+            {"id": "win32-x64-msvc", "runner": "windows-2022", "fallback-runner": "blacksmith-4vcpu-windows-2025",
+             "executable": "sprocket.exe"}
+          ]
+          EOF
 
   web:
     needs: prepare
@@ -149,40 +169,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - id: linux-x64-gnu
-            runner: ubuntu-latest
-            executable: sprocket
-            rust-target: x86_64-unknown-linux-gnu
-            glibc-version: '2.17'
-          - id: linux-arm64-gnu
-            runner: ubuntu-latest
-            executable: sprocket
-            rust-target: aarch64-unknown-linux-gnu
-            glibc-version: '2.17'
-          # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
-          - &darwin-x64
-            id: darwin-x64
-            runner: macos-latest
-            executable: sprocket
-            rust-target: x86_64-apple-darwin
-          - &darwin-arm64
-            id: darwin-arm64
-            runner: macos-latest
-            executable: sprocket
-          - id: win32-x64-msvc
-            runner: windows-2022
-            executable: sprocket.exe
+        include: ${{ fromJSON(needs.prepare.outputs.targets) }}
     runs-on: ${{ matrix.runner }}
-    # Non-dev macOS builds retry on Blacksmith in native-fallback-* instead of failing the run.
-    continue-on-error: ${{ needs.prepare.outputs.npm-tag != 'dev' && startsWith(matrix.id, 'darwin-') }}
+    continue-on-error: ${{ needs.prepare.outputs.npm-tag != 'dev' }}
     environment: *posthog-environment
     permissions: *posthog-permissions
     env: &native-env
-      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
+      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.id, 'win32-') && 'line-tables-only' || '0' }}
       # Dev builds publish on every main push, and LTO triples their build time.
       CARGO_PROFILE_RELEASE_LTO: ${{ needs.prepare.outputs.npm-tag == 'dev' && 'false' || 'true' }}
-      CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.runner, 'windows-') && 'none' || 'symbols' }}
+      CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.id, 'win32-') && 'none' || 'symbols' }}
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ startsWith(matrix.id, 'darwin-') && 'packed' || 'off' }}
       CLI_PATH: ${{ matrix.rust-target && format('target/{0}/release', matrix.rust-target) || 'target/release' }}/${{ matrix.executable }}
     steps: &native-steps
@@ -236,7 +232,7 @@ jobs:
 
   native-fallback-plan:
     needs: [prepare, native]
-    # GitHub cancels a macOS job it can't find a runner for, which continue-on-error doesn't cover.
+    # GitHub cancels a job it can't find a runner for, which continue-on-error doesn't cover.
     if: >-
       !cancelled() && needs.prepare.outputs.npm-tag != 'dev' &&
       (needs.native.result == 'success' || needs.native.result == 'cancelled')
@@ -244,53 +240,38 @@ jobs:
     permissions:
       actions: read
     outputs:
-      built: ${{ steps.built.outputs.artifacts }}
+      targets: ${{ steps.missing.outputs.targets }}
     steps:
-      - id: built
-        name: List built artifacts
+      - id: missing
+        name: List targets without an artifact
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGETS: ${{ needs.prepare.outputs.targets }}
         run: |
-          artifacts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tr '\n' ' ')"
-          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
+          built="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | jq -Rsc 'split("\n")')"
+          missing="$(jq -c --argjson built "$built" '[.[] | select(.id | IN($built[]) | not) | .runner = .["fallback-runner"]]' <<< "$TARGETS")"
+          echo "targets=$missing" >> "$GITHUB_OUTPUT"
 
-  native-fallback-darwin-x64:
+  native-fallback:
     name: native (${{ matrix.id }}, Blacksmith)
     needs: [prepare, native-fallback-plan]
-    if: ${{ !contains(needs.native-fallback-plan.outputs.built, 'darwin-x64') }}
+    # Without a status check, GitHub adds success(), which is false once any upstream job was cancelled.
+    if: >-
+      !cancelled() && needs.native-fallback-plan.result == 'success' &&
+      needs.native-fallback-plan.outputs.targets != '[]'
     strategy:
+      fail-fast: false
       matrix:
-        include: [*darwin-x64]
-    runs-on: blacksmith-6vcpu-macos-latest
-    environment: *posthog-environment
-    permissions: *posthog-permissions
-    env: *native-env
-    steps: *native-steps
-
-  native-fallback-darwin-arm64:
-    name: native (${{ matrix.id }}, Blacksmith)
-    needs: [prepare, native-fallback-plan]
-    if: ${{ !contains(needs.native-fallback-plan.outputs.built, 'darwin-arm64') }}
-    strategy:
-      matrix:
-        include: [*darwin-arm64]
-    runs-on: blacksmith-6vcpu-macos-latest
+        include: ${{ fromJSON(needs.native-fallback-plan.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
     environment: *posthog-environment
     permissions: *posthog-permissions
     env: *native-env
     steps: *native-steps
 
   package:
-    needs:
-      [
-        prepare,
-        web,
-        native,
-        native-fallback-plan,
-        native-fallback-darwin-x64,
-        native-fallback-darwin-arm64
-      ]
-    # native ends cancelled when a macOS job got no runner. build-npm-packages.mjs fails on any missing binary.
+    needs: [prepare, web, native, native-fallback-plan, native-fallback]
+    # native ends cancelled when a job got no runner. build-npm-packages.mjs fails on any missing binary.
     if: >-
       !cancelled() &&
       needs.web.result == 'success' &&
