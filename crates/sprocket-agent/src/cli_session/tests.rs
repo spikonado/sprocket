@@ -70,7 +70,8 @@ fn tool_results_answer_the_calls_the_cli_holds() {
         tool_result("toolu_1")
     ]));
 
-    let Plan::AnswerTools { results, prompt } = plan(&next, Some(&session), None) else {
+    let Plan::AnswerTools { results, prompt } = plan::<ScriptedCli>(&next, Some(&session), None)
+    else {
         panic!("expected tool answers");
     };
     assert!(prompt.is_empty());
@@ -90,7 +91,7 @@ fn a_finished_turn_continues_with_the_new_prompt() {
     let next = turn(json!([user("Hi"), reply, user("Thanks")]));
 
     assert_eq!(
-        plan(&next, Some(&session), None),
+        plan::<ScriptedCli>(&next, Some(&session), None),
         Plan::Continue(vec![json!({ "type": "text", "text": "Thanks" })])
     );
 }
@@ -119,14 +120,14 @@ fn the_latest_reply_names_the_session_to_resume() {
     ]));
 
     assert_eq!(
-        plan(&next, None, Some(&resume)),
+        plan::<ScriptedCli>(&next, None, Some(&resume)),
         Plan::Resume {
             session_id: SESSION.to_string(),
             content: vec![json!({ "type": "text", "text": "Thanks" })],
         }
     );
     assert_eq!(
-        plan(&after_tools, None, Some(&resume)),
+        plan::<ScriptedCli>(&after_tools, None, Some(&resume)),
         Plan::Resume {
             session_id: SESSION.to_string(),
             content: vec![
@@ -143,7 +144,10 @@ fn changed_history_starts_over_from_a_checkpoint() {
     let session = live(&first, Awaiting::TurnEnd);
     let summary = turn(json!([user("Summary of the work"), user("Keep going")]));
 
-    assert_eq!(plan(&summary, Some(&session), None), Plan::Fresh);
+    assert_eq!(
+        plan::<ScriptedCli>(&summary, Some(&session), None),
+        Plan::Fresh
+    );
 }
 
 #[test]
