@@ -37,6 +37,8 @@ pub(crate) trait Cli: Send + Sync + 'static {
     const NAME: &'static str;
     const ERROR_CODE: &'static str;
     const TOOL_PREFIX: &'static str = "";
+    /// Whether a prompt sent while a tool call waits reaches the model along with its result.
+    const PROMPTS_MID_TURN: bool;
 
     fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Self::Process>;
 }
@@ -284,7 +286,10 @@ fn digest(value: &Value) -> Digest32 {
 
 #[derive(Debug, PartialEq)]
 enum Plan {
-    AnswerTools(Vec<(String, CallToolResult)>),
+    AnswerTools {
+        results: Vec<(String, Value)>,
+        prompt: Vec<Value>,
+    },
     Continue(Vec<Value>),
     Resume {
         session_id: String,
@@ -298,7 +303,7 @@ fn plan(turn: &Turn, live: Option<&LiveSession>, resume: Option<&ResumePoint>) -
         && let Some(tail) = continuation(turn, &live.messages)
     {
         let planned = match &live.awaiting {
-            Awaiting::ToolResults(ids) => tool_results(tail, ids).map(Plan::AnswerTools),
+            Awaiting::ToolResults(ids) => tool_answers(tail, ids),
             Awaiting::TurnEnd => new_user_content(tail).map(Plan::Continue),
         };
         if let Some(planned) = planned {
@@ -340,26 +345,18 @@ fn blocks(messages: &[Value]) -> impl Iterator<Item = &Value> {
         .flat_map(|message| message["content"].as_array().into_iter().flatten())
 }
 
-/// A CLI waiting on tool calls takes only their results, so a prompt that comes with them,
-/// such as the context handoff's, goes at the end of the last result.
-fn tool_results(tail: &[Value], awaited: &[String]) -> Option<Vec<(String, CallToolResult)>> {
-    let (results, prompt): (Vec<&Value>, Vec<&Value>) =
-        blocks(tail).partition(|block| block["type"] == "tool_result");
-    let mut results: Vec<(String, CallToolResult)> = results
+fn tool_answers(tail: &[Value], awaited: &[String]) -> Option<Plan> {
+    let (results, prompt): (Vec<Value>, Vec<Value>) = blocks(tail)
+        .cloned()
+        .partition(|block| block["type"] == "tool_result");
+    let results: Vec<(String, Value)> = results
         .into_iter()
-        .map(|block| {
-            Some((
-                block["tool_use_id"].as_str()?.to_string(),
-                mcp::tool_result(block),
-            ))
-        })
+        .map(|block| Some((block["tool_use_id"].as_str()?.to_string(), block)))
         .collect::<Option<_>>()?;
-    let (_, last) = results.last_mut()?;
-    last.content
-        .extend(prompt.into_iter().map(mcp::content_block));
     let answered: HashSet<&str> = results.iter().map(|(id, _)| id.as_str()).collect();
     let awaited: HashSet<&str> = awaited.iter().map(String::as_str).collect();
-    (answered == awaited && answered.len() == results.len()).then_some(results)
+    (answered == awaited && answered.len() == results.len())
+        .then_some(Plan::AnswerTools { results, prompt })
 }
 
 fn new_user_content(tail: &[Value]) -> Option<Vec<Value>> {
@@ -639,21 +636,32 @@ impl<C: Cli> TurnStream<C> {
         turn: Turn,
     ) -> anyhow::Result<Self> {
         let resume = state.resume.take();
-        let planned = plan(
+        let planned = match plan(
             &turn,
             state.session.as_ref().map(|session| &session.live),
             resume.as_ref(),
-        );
+        ) {
+            Plan::AnswerTools { prompt, .. } if !prompt.is_empty() && !C::PROMPTS_MID_TURN => {
+                Plan::Fresh
+            }
+            planned => planned,
+        };
         let resumed = matches!(planned, Plan::Resume { .. });
-        let answered_tools = matches!(planned, Plan::AnswerTools(_));
+        let answered_tools = matches!(planned, Plan::AnswerTools { .. });
         match planned {
-            Plan::AnswerTools(results) => {
+            Plan::AnswerTools { results, prompt } => {
                 let session = state
                     .session
                     .as_mut()
                     .expect("a planned answer has a live session");
+                // The CLI calls the model as soon as it has every result.
+                if !prompt.is_empty() {
+                    session.process.send_user(prompt);
+                }
                 for (tool_use_id, result) in results {
-                    session.process.answer(&tool_use_id, result);
+                    session
+                        .process
+                        .answer(&tool_use_id, mcp::tool_result(&result));
                 }
                 session.live.expect_turn(&turn);
             }

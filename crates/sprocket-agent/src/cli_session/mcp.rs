@@ -78,23 +78,22 @@ pub(crate) fn tool_error(message: &str) -> CallToolResult {
 pub(crate) fn tool_result(block: &Value) -> CallToolResult {
     let content = match &block["content"] {
         Value::String(text) => vec![ContentBlock::text(text)],
-        Value::Array(items) => items.iter().map(content_block).collect(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match (item["type"].as_str(), &item["source"]) {
+                (Some("text"), _) => ContentBlock::text(item["text"].as_str().unwrap_or_default()),
+                (Some("image"), source) if source["type"] == "base64" => ContentBlock::image(
+                    source["data"].as_str().unwrap_or_default(),
+                    source["media_type"].as_str().unwrap_or_default(),
+                ),
+                _ => ContentBlock::text(item.to_string()),
+            })
+            .collect(),
         _ => Vec::new(),
     };
     if block["is_error"] == true {
         CallToolResult::error(content)
     } else {
         CallToolResult::success(content)
-    }
-}
-
-pub(crate) fn content_block(block: &Value) -> ContentBlock {
-    match (block["type"].as_str(), &block["source"]) {
-        (Some("text"), _) => ContentBlock::text(block["text"].as_str().unwrap_or_default()),
-        (Some("image"), source) if source["type"] == "base64" => ContentBlock::image(
-            source["data"].as_str().unwrap_or_default(),
-            source["media_type"].as_str().unwrap_or_default(),
-        ),
-        _ => ContentBlock::text(block.to_string()),
     }
 }
