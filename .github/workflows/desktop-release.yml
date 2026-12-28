@@ -17,6 +17,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.value }}
       channel: ${{ steps.version.outputs.channel }}
+      targets: ${{ steps.targets.outputs.value }}
     steps:
       - id: version
         name: Resolve version
@@ -35,6 +36,25 @@ jobs:
           else
             echo "channel=latest" >> "$GITHUB_OUTPUT"
           fi
+      # Builds that fail or get no runner on `runner` retry on `fallback-runner` in package-fallback.
+      # Apple Silicon cross-compiles darwin-x64 in a fraction of the Intel runner's time.
+      - id: targets
+        name: List desktop targets
+        run: |
+          jq -c . <<'EOF' | sed 's/^/value=/' >> "$GITHUB_OUTPUT"
+          [
+            {"id": "linux-x64", "runner": "ubuntu-latest", "fallback-runner": "blacksmith-4vcpu-ubuntu-2604",
+             "electron_args": "--linux AppImage --x64"},
+            {"id": "linux-arm64", "runner": "ubuntu-26.04-arm", "fallback-runner": "blacksmith-8vcpu-ubuntu-2604-arm",
+             "electron_args": "--linux AppImage --arm64"},
+            {"id": "darwin-arm64", "runner": "macos-latest", "fallback-runner": "blacksmith-6vcpu-macos-latest",
+             "electron_args": "--mac --arm64"},
+            {"id": "darwin-x64", "runner": "macos-latest", "fallback-runner": "blacksmith-6vcpu-macos-latest",
+             "electron_args": "--mac --x64", "rust-target": "x86_64-apple-darwin"},
+            {"id": "win32-x64", "runner": "windows-2022", "fallback-runner": "blacksmith-4vcpu-windows-2025",
+             "electron_args": "--win nsis --x64"}
+          ]
+          EOF
 
   web:
     needs: prepare
@@ -66,38 +86,19 @@ jobs:
           if-no-files-found: error
 
   package:
+    name: package (${{ matrix.id }})
     needs: [prepare, web]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - id: linux-x64
-            runner: ubuntu-latest
-            electron_args: --linux AppImage --x64
-          - id: linux-arm64
-            runner: ubuntu-26.04-arm
-            electron_args: --linux AppImage --arm64
-          - &darwin-arm64
-            id: darwin-arm64
-            runner: macos-latest
-            electron_args: --mac --arm64
-          # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
-          - &darwin-x64
-            id: darwin-x64
-            runner: macos-latest
-            electron_args: --mac --x64
-            rust-target: x86_64-apple-darwin
-          - id: win32-x64
-            runner: windows-2022
-            electron_args: --win nsis --x64
+        include: ${{ fromJSON(needs.prepare.outputs.targets) }}
     runs-on: ${{ matrix.runner }}
-    # macOS builds retry on Blacksmith in package-fallback-* instead of failing the run.
-    continue-on-error: ${{ startsWith(matrix.id, 'darwin-') }}
+    continue-on-error: true
     environment: *posthog-environment
     permissions: *posthog-permissions
     env: &package-env
-      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
-      CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.runner, 'windows-') && 'none' || 'symbols' }}
+      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.id, 'win32-') && 'line-tables-only' || '0' }}
+      CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.id, 'win32-') && 'none' || 'symbols' }}
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ startsWith(matrix.id, 'darwin-') && 'packed' || 'off' }}
     steps: &package-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,59 +235,45 @@ jobs:
           if-no-files-found: error
 
   package-fallback-plan:
-    needs: package
-    # GitHub cancels a macOS job it can't find a runner for, which continue-on-error doesn't cover.
+    needs: [prepare, package]
+    # GitHub cancels a job it can't find a runner for, which continue-on-error doesn't cover.
     if: ${{ !cancelled() && (needs.package.result == 'success' || needs.package.result == 'cancelled') }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
     outputs:
-      built: ${{ steps.built.outputs.artifacts }}
+      targets: ${{ steps.missing.outputs.targets }}
     steps:
-      - id: built
-        name: List built artifacts
+      - id: missing
+        name: List targets without an artifact
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGETS: ${{ needs.prepare.outputs.targets }}
         run: |
-          artifacts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tr '\n' ' ')"
-          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
+          built="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | jq -Rsc 'split("\n")')"
+          missing="$(jq -c --argjson built "$built" '[.[] | select("desktop-" + .id | IN($built[]) | not) | .runner = .["fallback-runner"]]' <<< "$TARGETS")"
+          echo "targets=$missing" >> "$GITHUB_OUTPUT"
 
-  package-fallback-darwin-arm64:
+  package-fallback:
     name: package (${{ matrix.id }}, Blacksmith)
     needs: [prepare, package-fallback-plan]
-    if: ${{ !contains(needs.package-fallback-plan.outputs.built, 'desktop-darwin-arm64') }}
+    # Without a status check, GitHub adds success(), which is false once any upstream job was cancelled.
+    if: >-
+      !cancelled() && needs.package-fallback-plan.result == 'success' &&
+      needs.package-fallback-plan.outputs.targets != '[]'
     strategy:
+      fail-fast: false
       matrix:
-        include: [*darwin-arm64]
-    runs-on: blacksmith-6vcpu-macos-latest
-    environment: *posthog-environment
-    permissions: *posthog-permissions
-    env: *package-env
-    steps: *package-steps
-
-  package-fallback-darwin-x64:
-    name: package (${{ matrix.id }}, Blacksmith)
-    needs: [prepare, package-fallback-plan]
-    if: ${{ !contains(needs.package-fallback-plan.outputs.built, 'desktop-darwin-x64') }}
-    strategy:
-      matrix:
-        include: [*darwin-x64]
-    runs-on: blacksmith-6vcpu-macos-latest
+        include: ${{ fromJSON(needs.package-fallback-plan.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
     environment: *posthog-environment
     permissions: *posthog-permissions
     env: *package-env
     steps: *package-steps
 
   publish:
-    needs:
-      [
-        prepare,
-        package,
-        package-fallback-plan,
-        package-fallback-darwin-arm64,
-        package-fallback-darwin-x64
-      ]
-    # package ends cancelled when a macOS job got no runner. The artifact check below catches any gap.
+    needs: [prepare, package, package-fallback-plan, package-fallback]
+    # package ends cancelled when a job got no runner. The artifact check below catches any gap.
     if: ${{ !cancelled() && needs.package-fallback-plan.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     permissions:
