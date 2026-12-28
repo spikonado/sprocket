@@ -178,9 +178,9 @@ jobs:
           (umask 077; printf '%s\n' "${APPLE_API_KEY_VALUE:?}" > "$APPLE_API_KEY")
           unset APPLE_API_KEY_VALUE
           bunx electron-builder ${{ matrix.electron_args }} --publish never
-          codesign --verify --deep --strict dist/mac*/Sprocket.app
-          spctl --assess --type execute --verbose dist/mac*/Sprocket.app
-          xcrun stapler validate dist/mac*/Sprocket.app
+          codesign --verify --deep --strict dist/mac*/*.app
+          spctl --assess --type execute --verbose dist/mac*/*.app
+          xcrun stapler validate dist/mac*/*.app
 
           # Stapling changes the DMG. Only the ZIP goes into updater metadata.
           codesign --verify --strict dist/*.dmg
