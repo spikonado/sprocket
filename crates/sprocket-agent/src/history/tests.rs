@@ -1007,11 +1007,8 @@ fn omitted_reasoning_replay_keeps_visible_history_and_later_reasoning() {
     let items = &mut covered.completion.as_mut().unwrap().items;
     items.push(serde_json::json!({
         "type": "text",
-        "text": "visible answer\n\nSources:\n- [A](<https://a.example/>)",
-        "providerMetadata": {
-            "originalTextBytes": "visible answer".len(),
-            "rigNative": { "thought_signature": "text-signature" }
-        }
+        "text": "visible answer",
+        "providerMetadata": { "rigNative": { "thought_signature": "text-signature" } }
     }));
     items.push(serde_json::json!({
         "type": "tool-call",

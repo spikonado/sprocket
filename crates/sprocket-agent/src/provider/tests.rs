@@ -2,8 +2,7 @@ use std::collections::HashMap;
 
 use super::test_support::coded_convex_error;
 use super::transcript_sink::{
-    apply_completed_text, apply_completed_tool_call, cited_sources, durable_items_json,
-    visible_live_parts,
+    apply_completed_text, apply_completed_tool_call, durable_items_json, visible_live_parts,
 };
 use super::{ProviderErrorDisposition, RunNoLongerActive, classify_provider_error};
 use sprocket_transcript::{LiveAssistantPart, LiveAssistantParts};
@@ -19,31 +18,6 @@ fn spikonado_only_replaces_hosted_search_on_supported_routes() {
     for vendor in ["anthropic", "deepseek", "meta", "unknown"] {
         assert!(super::native_web_search_params(Spikonado, vendor).is_none());
     }
-}
-
-#[test]
-fn web_search_lists_only_sources_missing_from_the_answer() {
-    use rig::message::{Citation, Source, SourceLocation, Text};
-    let cite = |url: &str, title: Option<&str>| {
-        let mut source = Source::new(SourceLocation::Url {
-            url: url.to_string(),
-        });
-        source.title = title.map(str::to_string);
-        Citation::new([source])
-    };
-    let blocks = [
-        Text::new("Dock Seven is open, ").with_citations([cite("https://a.example", Some("A"))]),
-        Text::new("per [B](https://b.example) and [C](https://c.example/report-2025).")
-            .with_citations([
-                cite("https://b.example", Some("B")),
-                cite("https://a.example", Some("A")),
-                cite("https://c.example/report", None),
-            ]),
-    ];
-    assert_eq!(
-        cited_sources(&blocks.map(rig::message::AssistantContent::Text)),
-        "\n\nSources:\n- [A](<https://a.example/>)\n- [https://c.example/report](<https://c.example/report>)"
-    );
 }
 
 #[test]
