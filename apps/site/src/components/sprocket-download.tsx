@@ -16,6 +16,8 @@ import {
 import { marketingButtonPrimaryClass, marketingTextLinkClass } from '@/styles/marketing';
 import { cn } from '@/utils';
 
+export const MAC_DOWNLOAD_DIALOG_ID = 'mac-download';
+
 interface Props {
 	release: SprocketRelease;
 	showInstallOptions?: boolean;
@@ -30,6 +32,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 	}, []);
 
 	const primaryAsset = release.assets.find((asset) => asset.platform === target?.platform);
+	const macCliOnly = !release.assets.some((asset) => asset.platform.startsWith('mac-'));
 	const alternateAssets = release.assets.filter((asset) => asset.platform !== target?.platform);
 
 	function downloadControl(
@@ -37,8 +40,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 		asset: SprocketDesktopAsset | undefined,
 		content: ReactNode
 	) {
-		const isMac =
-			variant === 'primary' ? target?.osFamily === 'mac' : asset?.platform.startsWith('mac-');
+		const opensMacChooser = variant === 'primary' && target?.osFamily === 'mac' && !asset;
 
 		const style =
 			variant === 'primary'
@@ -46,7 +48,12 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 				: cn(marketingTextLinkClass, 'text-xs');
 
 		function onClick(event: MouseEvent<HTMLElement>) {
-			if (isMac) document.querySelector<HTMLDialogElement>('#mac-install')?.showModal();
+			if (opensMacChooser) {
+				document.querySelector<HTMLDialogElement>(`#${MAC_DOWNLOAD_DIALOG_ID}`)?.showModal();
+
+				return;
+			}
+
 			track(
 				'sprocket_download_clicked',
 				{
@@ -59,7 +66,7 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 			);
 		}
 
-		return isMac ? (
+		return opensMacChooser ? (
 			<button type="button" aria-haspopup="dialog" className={style} onClick={onClick}>
 				{content}
 			</button>
@@ -85,15 +92,17 @@ export default function SprocketDownload({ release, showInstallOptions, classNam
 						<OsIcon family={target.osFamily} />
 					) : (
 						<span className="inline-flex items-center gap-1.5" aria-hidden="true">
-							<OsIcon family="mac" />
+							{!macCliOnly && <OsIcon family="mac" />}
 							<OsIcon family="windows" />
 							<OsIcon family="linux" />
 						</span>
 					)}
 					<span>
-						{target?.osFamily
-							? `Download for ${OS_LABELS[target.osFamily]}`
-							: 'Download desktop app'}
+						{target?.osFamily === 'mac' && macCliOnly
+							? 'Install CLI for macOS'
+							: target?.osFamily
+								? `Download for ${OS_LABELS[target.osFamily]}`
+								: 'Download desktop app'}
 					</span>
 				</>
 			)}

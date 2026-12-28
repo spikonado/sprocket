@@ -85,8 +85,12 @@
 				"zip"
 			],
 			"category": "public.app-category.developer-tools",
-			"forceCodeSigning": false,
+			"forceCodeSigning": true,
 			"artifactName": "sprocket-desktop-${version}-${os}-${arch}.${ext}"
+		},
+		"dmg": {
+			"sign": true,
+			"writeUpdateInfo": false
 		},
 		"win": {
 			"target": [

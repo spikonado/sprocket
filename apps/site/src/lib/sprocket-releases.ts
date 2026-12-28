@@ -48,12 +48,12 @@ const DESKTOP_ASSET_RULES: {
 }[] = [
 	{
 		platform: 'mac-arm64',
-		match: /^sprocket-desktop-[\d.]+-mac-arm64\.dmg$/i,
+		match: /^sprocket-desktop-(\d+\.\d+\.\d+)-mac-arm64\.dmg$/i,
 		shortLabel: 'Apple Silicon'
 	},
 	{
 		platform: 'mac-x64',
-		match: /^sprocket-desktop-[\d.]+-mac-x64\.dmg$/i,
+		match: /^sprocket-desktop-(\d+\.\d+\.\d+)-mac-x64\.dmg$/i,
 		shortLabel: 'Intel Mac'
 	},
 	{ platform: 'win-x64', match: /^sprocket-desktop-[\d.]+-win-x64\.exe$/i, shortLabel: 'Windows' },
@@ -73,7 +73,18 @@ export function parseSprocketDesktopAssets(
 	assets: { name: string; browser_download_url: string }[]
 ): SprocketDesktopAsset[] {
 	return DESKTOP_ASSET_RULES.flatMap(({ platform, match, shortLabel }) => {
-		const asset = assets.find(({ name }) => match.test(name));
+		const asset = assets.find(({ name }) => {
+			const result = match.exec(name);
+
+			if (!result) return false;
+
+			if (!platform.startsWith('mac-')) return true;
+
+			// Earlier DMGs were unsigned. Check the installer itself, not the latest release tag.
+			const [major, minor, patch] = result[1].split('.').map(Number);
+
+			return major > 0 || minor > 6 || (minor === 6 && patch >= 5);
+		});
 
 		return asset
 			? [{ platform, shortLabel, filename: asset.name, url: asset.browser_download_url }]
