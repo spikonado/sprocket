@@ -1,8 +1,10 @@
 /install.ps1
   Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex
 
 /install.sh
   Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex
 
 /llms.txt
   Content-Type: text/plain; charset=utf-8
