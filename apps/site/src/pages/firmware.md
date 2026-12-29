@@ -1,9 +1,9 @@
 ---
 layout: ../layouts/guide.astro
-title: AI agent for firmware and electronics projects | Sprocket
+title: AI agent for firmware and electronics projects
 description: Sprocket writes firmware, builds and flashes it with the tools on your computer, reads datasheets and draws checked wiring diagrams for dev-board and module builds.
 heading: Write firmware and wire up electronics with an AI agent
-intro: Sprocket reads the datasheets, writes the firmware, builds it and flashes it with the tools on your computer. For builds made from dev boards and modules, it also draws a step-by-step wiring diagram that checks every connection.
+intro: Sprocket reads the datasheets, writes the firmware, builds it and flashes it with the tools on your computer. For builds made from dev boards and modules, it also draws a step-by-step wiring diagram and checks it for wiring mistakes.
 faqs:
   - question: Which microcontrollers and toolchains does Sprocket support?
     answer: Sprocket runs commands on your computer, so it can use any toolchain that works from the command line there, such as PlatformIO, the Arduino CLI or a vendor SDK. It looks up current docs and datasheets on the web instead of relying on what the model remembers.

@@ -1,6 +1,6 @@
 ---
 layout: ../layouts/guide.astro
-title: AI agent for PCB design in KiCad | Sprocket
+title: AI agent for PCB design in KiCad
 description: Sprocket is an open source AI agent that designs circuit boards in KiCad. It picks parts, draws schematics, routes boards, runs ERC and DRC, and exports Gerbers and a BOM.
 heading: An AI agent that designs circuit boards in KiCad
 intro: Describe the board you need. Sprocket picks the parts, draws the schematic, lays out and routes the PCB, runs KiCad's checks and exports the files a manufacturer needs.
@@ -18,8 +18,6 @@ faqs:
 ---
 
 ## From idea to fabrication files
-
-Sprocket works through a board in the same order an engineer would, and it shows its work in the thread as it goes.
 
 1. **Choose parts.** It compares components, reads their datasheets and checks live JLCPCB and LCSC stock and prices. It asks which parts you already have or prefer first.
 2. **Draw the schematic.** Every part gets its manufacturer, part number and datasheet link. Values are written with units, like `10 kΩ`.
@@ -44,7 +42,7 @@ KiCad's DRC can miss a track that shorts two nets, so Sprocket also runs a separ
 - One unbroken ground plane, with power, digital and analog parts placed in separate areas.
 - Decoupling capacitors about 1 mm from the supply pin they serve.
 - Impedance-controlled routing for differential pairs and RF feeds, computed from the board's stackup. When the stackup can't reach a target, Sprocket tells you instead of forcing it.
-- Connectors at the board edge, with each edge connector rendered from outside the board to confirm it faces out.
+- Connectors where they're easy to reach, usually at the board edge. Sprocket renders each edge connector from outside the board to confirm it faces out.
 - A 3D model on every footprint, downloaded from the manufacturer or distributor when KiCad's libraries lack one.
 
 ## Review the board in the thread

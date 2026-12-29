@@ -1,6 +1,6 @@
 ---
 layout: ../layouts/guide.astro
-title: Build a hardware product end to end with AI | Sprocket
+title: Build a hardware product end to end with AI
 description: One open source AI agent for the whole hardware product. Sprocket picks parts, designs the PCB and enclosure, writes firmware and the app, renders it and orders parts once you approve.
 heading: Build a hardware product from idea to order with one AI agent
 intro: Sprocket keeps the electronics, mechanical parts and software of a product in one project. It picks the parts, designs the board and the enclosure, writes the firmware and the app, and orders what you need once you approve.

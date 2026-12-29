@@ -1,6 +1,6 @@
 ---
 layout: ../layouts/guide.astro
-title: AI CAD agent for enclosures and 3D-printed parts | Sprocket
+title: AI CAD agent for enclosures and 3D-printed parts
 description: Sprocket designs parametric parts, enclosures and assemblies in SolidCraft, checks fit and interference, and exports STEP, STL and 3MF files for 3D printing and manufacturing.
 heading: Design enclosures and 3D-printable parts with an AI agent
 intro: Sprocket models parametric parts, enclosures and assemblies in SolidCraft. It fits them around your real components, checks for interference and exports files for 3D printing and manufacturing.

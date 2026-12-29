@@ -17,16 +17,17 @@ type Props = MarkdownLayoutProps<{
 const { title, description, heading, intro, faqs } = Astro.props.frontmatter;
 
 const faqLd = { ...faqSchema(faqs), about: { '@id': SOFTWARE_ID } };
+const downloadClass = [marketingButtonPrimaryClass, 'h-12 px-6 text-[15px]'];
 ---
 
-<BaseLayout {title} {description} jsonLd={[SOFTWARE_LD, faqLd]}>
+<BaseLayout title={`${title} | Sprocket`} {description} jsonLd={[SOFTWARE_LD, faqLd]}>
 	<main id="main" class="wrap-anywhere">
 		<div class="sky pt-32 pb-12 sm:pt-40 md:pb-16">
 			<header class="wrap-site max-w-3xl">
 				<h1 class="font-display text-5xl leading-[1.02] tracking-[-0.03em] text-balance sm:text-6xl">{heading}</h1>
 				<p class="mt-5 text-lg leading-relaxed text-pretty md:text-xl">{intro}</p>
 				<div class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
-					<a href="/#download" class:list={[marketingButtonPrimaryClass, 'h-12 px-6 text-[15px]']}>Download Sprocket</a>
+					<a href="/#download" class:list={downloadClass}>Download Sprocket</a>
 					<a href="/docs" class={marketingTextLinkClass}>Read the docs</a>
 				</div>
 			</header>
@@ -44,7 +45,7 @@ const faqLd = { ...faqSchema(faqs), about: { '@id': SOFTWARE_ID } };
 				Free and open source. Use the desktop app, the CLI or the web app with your own AI subscription or API key, or a <a class={marketingTextLinkClass} href="/pricing">Sprocket plan</a>.
 			</p>
 			<div class="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-				<a href="/#download" class:list={[marketingButtonPrimaryClass, 'h-12 px-6 text-[15px]']}>Download Sprocket</a>
+				<a href="/#download" class:list={downloadClass}>Download Sprocket</a>
 				<a href="/docs/install" class={marketingTextLinkClass}>Installation guide</a>
 			</div>
 		</section>
