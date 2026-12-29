@@ -1,4 +1,20 @@
 {
 	"version": "0.1.0",
-	"platforms": {}
+	"platforms": {
+		"darwin-arm64": {
+			"url": "https://github.com/spikonado/sprocket-pcb-simulation-integration/releases/download/v0.1.0/pcb-simulation-engines-0.1.0-darwin-arm64.tar.gz",
+			"bytes": 23225973,
+			"sha256": "2798bb9af8bd9ae60b7618bdd457db61d78ee1b1d1da151274ef1aec343b16d7"
+		},
+		"linux-arm64": {
+			"url": "https://github.com/spikonado/sprocket-pcb-simulation-integration/releases/download/v0.1.0/pcb-simulation-engines-0.1.0-linux-arm64.tar.gz",
+			"bytes": 29107648,
+			"sha256": "fa783736da06e3af5cfc9e6c9d5de13b4e89cc27bf793b4ca3177b01c875deb9"
+		},
+		"linux-x64": {
+			"url": "https://github.com/spikonado/sprocket-pcb-simulation-integration/releases/download/v0.1.0/pcb-simulation-engines-0.1.0-linux-x64.tar.gz",
+			"bytes": 30397736,
+			"sha256": "afcc60894614bea89656eab727383d991cb3519e81176976dbeeb87dfc202c20"
+		}
+	}
 }
