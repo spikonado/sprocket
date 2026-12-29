@@ -176,6 +176,7 @@ impl Axis {
         if log {
             // Rounding puts an exact decade such as log10(1e6) a hair above 6.
             (min, max) = ((min + 1e-9).floor(), (max - 1e-9).ceil());
+            max = max.max(min + 1.0);
         }
         Self { min, max, log }
     }

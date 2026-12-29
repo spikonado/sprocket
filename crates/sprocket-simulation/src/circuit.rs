@@ -96,6 +96,10 @@ pub(crate) fn run(args: &Args, engines: &Engines) -> anyhow::Result<Summary> {
     };
     fs::create_dir_all(&out)?;
     let out = fs::canonicalize(out)?;
+    ensure!(
+        input.parent() != Some(&out),
+        "The results would overwrite files next to the input. Pick another --out"
+    );
 
     let netlist = if input
         .extension()
@@ -280,7 +284,7 @@ fn build_deck(
     let mut measurements = Vec::new();
     let mut control = String::new();
     let measures = measures.iter().map(|line| dotted(line, ".meas "));
-    for line in netlist.lines().map(str::to_owned).chain(measures) {
+    for line in cards(netlist).chain(measures) {
         let mut words = line.split_whitespace();
         let keyword = words.next().unwrap_or_default().to_lowercase();
         if keyword == ".end" {
@@ -295,6 +299,12 @@ fn build_deck(
         // measures each one on its own analysis's plot.
         let analysis = words.next().unwrap_or_default().to_lowercase();
         measurements.extend(words.next().map(str::to_lowercase));
+        ensure!(
+            !words
+                .next()
+                .is_some_and(|kind| kind.to_lowercase().starts_with("param")),
+            "ngspice can't take PARAM measurements here. Check each measurement on its own: {line}"
+        );
         let command = line.trim_start()[keyword.len()..].trim();
         writeln!(control, "setplot {analysis}1\nmeas {command}")?;
     }
@@ -308,6 +318,21 @@ fn build_deck(
          foreach plot $plots\n  setplot $plot\n  write '{raw}'\nend\nquit\n.endc\n.end\n"
     )?;
     Ok(Deck { text, measurements })
+}
+
+/// Joins `+` continuation lines onto the card they continue.
+fn cards(netlist: &str) -> impl Iterator<Item = String> {
+    let mut cards: Vec<String> = Vec::new();
+    for line in netlist.lines() {
+        match (line.trim_start().strip_prefix('+'), cards.last_mut()) {
+            (Some(rest), Some(card)) => {
+                card.push(' ');
+                card.push_str(rest.trim());
+            }
+            _ => cards.push(line.to_owned()),
+        }
+    }
+    cards.into_iter()
 }
 
 fn dotted(line: &str, prefix: &str) -> String {

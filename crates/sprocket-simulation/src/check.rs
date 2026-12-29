@@ -72,6 +72,8 @@ pub fn spice_number(text: &str) -> Option<f64> {
     let suffix = text[end..].to_lowercase();
     let scale = if suffix.starts_with("meg") {
         1e6
+    } else if suffix.starts_with("mil") {
+        25.4e-6
     } else {
         match suffix.chars().next() {
             Some('t') => 1e12,

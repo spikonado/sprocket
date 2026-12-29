@@ -10,6 +10,7 @@ fn reads_spice_numbers_with_suffixes_and_units() {
         ("100nF", 100e-9),
         ("2.2uH", 2.2e-6),
         ("5mV", 5e-3),
+        ("2mil", 50.8e-6),
         ("1e3Hz", 1e3),
     ] {
         let parsed = spice_number(text).unwrap();

@@ -61,14 +61,12 @@ fn divider_operating_point_matches_ohms_law() {
 #[test]
 #[ignore = "needs the PCB Simulation engines in SPROCKET_PCB_SIM_ENGINES"]
 fn rc_step_reaches_63_percent_after_one_time_constant() {
-    let netlist = "rc\nV1 in 0 PULSE(0 1 0 1n 1n 1 2) AC 1\nR1 in out 1k\nC1 out 0 1u\n.end\n";
+    let netlist = "rc\nV1 in 0 PULSE(0 1 0 1n 1n 1 2) AC 1\nR1 in out 1k\nC1 out 0 1u\n\
+                   .ac dec 10 1 100k\n.meas ac gain FIND vdb(out)\n+ AT=159.15\n.end\n";
     let summary = simulate(
         netlist,
-        &["tran 5u 5m", ".ac dec 10 1 100k"],
-        &[
-            "tran vtau FIND v(out) AT=1m",
-            ".meas ac gain FIND vdb(out) AT=159.15",
-        ],
+        &["tran 5u 5m"],
+        &["tran vtau FIND v(out) AT=1m"],
         &["vtau>0.63", "vtau<0.634", "gain<-2.9", "gain>-3.1"],
     );
 

@@ -8,7 +8,7 @@ Run `pcb-sim circuit --help` for every flag.
 
 ## Simulating a circuit
 
-1. Decide what has to be true before the board is built, as limits on numbers: "the 3.3 V rail stays between 3.2 V and 3.4 V", "the output settles within 2 ms".
+1. Decide what has to be true before the board is built, as limits on numbers: "after 1 ms of startup, the 3.3 V rail stays between 3.2 V and 3.4 V", "the output settles within 2 ms".
 2. Find the node names in the netlist. For a schematic, run once with `--analysis '.op'` and read `netlist.cir` in the results directory.
 3. Write each number as a SPICE measurement with `--measure`, and each limit with `--check`:
 
@@ -36,7 +36,8 @@ The run is done when the verdict is `pass` and the plots show the behavior the c
 
 ## Results
 
-Results go to `<input>.sim/` next to the input, or `--out`. Each analysis gets a CSV with every vector and, past one point, a PNG of the node voltages or the `--plot` vectors.
+Results go to `--out`, or next to the input in a directory named after it with a `.sim` extension, so `board.kicad_sch` writes to `board.sim/`.
+Each analysis gets a CSV with every vector and, past one point, a PNG of the node voltages or the `--plot` vectors.
 AC plots and CSVs give magnitudes in dB, and AC measurements need `vdb(node)` for the same.
 An `.op` analysis also fills `operatingPoint` with every node voltage and source current.
 
