@@ -10,7 +10,7 @@ faqs:
   - question: Do I need to install KiCad myself?
     answer: No. Open Settings, then Integrations, and install KiCad on the computer that runs the agent. Sprocket sets up KiCad with its command-line tools, its Python API and a routing toolkit.
   - question: Can Sprocket order the boards it designs?
-    answer: Sprocket exports Gerbers, pick-and-place files and a BOM for the manufacturer you choose. It can also place the order at an online checkout after you approve the purchase with your passkey.
+    answer: Sprocket exports Gerbers, pick-and-place files and a BOM for the manufacturer you choose. It can also place the order at an online checkout after you approve the purchase with your passkey, unless you turned on auto-approval in Agentcard.
   - question: Does every project need a custom PCB?
     answer: No. Sprocket asks before designing a custom board. For builds made from dev boards and modules, it draws a step-by-step wiring diagram instead.
   - question: Which AI model designs the board?
