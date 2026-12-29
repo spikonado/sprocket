@@ -14,6 +14,7 @@ export default defineConfig({
 		// static pages. Hashed build assets skip it.
 		assets: { htmlHandling: 'drop-trailing-slash', runWorkerFirst: ['/*', '!/_astro/*'] },
 		env: {
+			ASSETS: bindings.assets(),
 			WORKOS_API_KEY: bindings.secret(),
 			WORKOS_COOKIE_PASSWORD: bindings.secret()
 		}

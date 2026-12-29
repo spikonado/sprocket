@@ -35,26 +35,30 @@ function upstreamUrl({ hostname, pathname, search }: URL): string | undefined {
 	if (pathname === '/oauth/mcp/callback') return CONVEX_SITE_ORIGIN + pathname + search;
 }
 
-function quality(accept: string, mediaType: string): number {
-	for (const range of accept.split(',')) {
-		const [type = '', ...parameters] = range.split(';').map((part) => part.trim());
-
-		if (type.toLowerCase() !== mediaType) continue;
-
+/** Quality the `Accept` header gives the first of `ranges` it lists. Pass `ranges` most specific first. */
+function quality(accept: string, ranges: string[]): number {
+	const listed = accept.split(',').map((range) => {
+		const [name = '', ...parameters] = range.split(';').map((part) => part.trim().toLowerCase());
 		const q = parameters.find((parameter) => parameter.startsWith('q='));
 
-		return q ? Number(q.slice(2)) || 0 : 1;
+		return { name, q: q ? Number(q.slice(2)) || 0 : 1 };
+	});
+
+	for (const range of ranges) {
+		const match = listed.find(({ name }) => name === range);
+
+		if (match) return match.q;
 	}
 
 	return 0;
 }
 
-/** Agents that list Markdown at least as high as HTML get the page's Markdown copy. */
+/** Agents that name Markdown and rank it at least as high as HTML get the page's Markdown copy. */
 function prefersMarkdown(request: Request): boolean {
 	const accept = request.headers.get('Accept') ?? '';
-	const markdown = quality(accept, 'text/markdown');
+	const markdown = quality(accept, ['text/markdown']);
 
-	return markdown > 0 && markdown >= quality(accept, 'text/html');
+	return markdown > 0 && markdown >= quality(accept, ['text/html', 'text/*', '*/*']);
 }
 
 /** Points search engines at the HTML page so they don't index its Markdown copy separately. */
@@ -68,34 +72,40 @@ function asMarkdown(response: Response, pagePathname: string): Response {
 	return markdown;
 }
 
+// The adapter fetches static assets by URL alone, which drops conditional headers and so never
+// answers 304. Serving them from the original request keeps revalidation working.
+async function serve(request: Request, env: Env, context: ExecutionContext) {
+	const asset = await env.ASSETS.fetch(request);
+
+	return asset.status === 404 ? handle(request, env, context) : asset;
+}
+
 async function servePage(request: Request, env: Env, context: ExecutionContext) {
 	const url = new URL(request.url);
 
 	if (request.method !== 'GET' && request.method !== 'HEAD') return handle(request, env, context);
 
 	if (url.pathname.endsWith('.md')) {
-		const markdown = await handle(request, env, context);
+		const markdown = await serve(request, env, context);
 		const pagePathname = url.pathname.replace(/\.md$/, '').replace(/^\/index$/, '/');
 
-		return markdown.ok ? asMarkdown(markdown, pagePathname) : markdown;
+		return markdown.status === 404 ? markdown : asMarkdown(markdown, pagePathname);
 	}
 
-	if (/\.[^/]+$/.test(url.pathname)) return handle(request, env, context);
+	if (/\.[^/]+$/.test(url.pathname)) return serve(request, env, context);
 
 	if (prefersMarkdown(request)) {
-		const markdown = await handle(
+		const markdown = await serve(
 			new Request(new URL(markdownPath(url.pathname), url), request),
 			env,
 			context
 		);
 
-		if (markdown.ok) return asMarkdown(markdown, url.pathname);
+		// Pages without a Markdown copy fall back to HTML. Errors like pricing's 503 pass through.
+		if (markdown.status !== 404) return asMarkdown(markdown, url.pathname);
 	}
 
-	const page = await handle(request, env, context);
-
-	if (!page.headers.get('Content-Type')?.startsWith('text/html')) return page;
-
+	const page = await serve(request, env, context);
 	const response = new Response(page.body, page);
 
 	response.headers.append('Vary', 'Accept');
