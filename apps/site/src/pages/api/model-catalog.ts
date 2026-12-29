@@ -11,7 +11,7 @@ export const GET: APIRoute = async () => {
 			headers: { accept: 'application/json' },
 			signal: AbortSignal.timeout(4_000),
 			redirect: 'manual',
-			cf: { cacheTtl: 60 }
+			cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 60, '300-599': -1 } }
 		});
 
 		if (!response.ok) return new Response(null, { status: 502 });

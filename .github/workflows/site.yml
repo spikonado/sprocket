@@ -162,6 +162,7 @@ jobs:
 
       # Previews count toward the Convex team's deployment quota until Convex expires them.
       - name: Delete the branch's Convex preview
+        if: ${{ !cancelled() }}
         working-directory: apps/web
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
