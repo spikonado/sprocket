@@ -864,7 +864,7 @@ export default function InboxSidebar({
 				)}
 				{localCopies && localCopies.threads.length > 0 && (
 					<>
-						{!visibleSections.length && <div className="inbox-sections-spacer" />}
+						{visibleSections.length <= spacerIndex && <div className="inbox-sections-spacer" />}
 						<LocalCopiesSection {...localCopies} projectName={projectName} />
 					</>
 				)}
