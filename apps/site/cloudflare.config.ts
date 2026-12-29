@@ -8,6 +8,7 @@ export default defineConfig({
 		compatibilityDate: '2026-12-29',
 		compatibilityFlags: ['nodejs_compat'],
 		domains: ['usesprocket.dev'],
+		workersDev: false,
 		previewUrls: true,
 		assets: { htmlHandling: 'drop-trailing-slash' },
 		env: {
