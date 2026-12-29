@@ -49,6 +49,7 @@ import netlify from './netlify/integration.json' with { type: 'json' };
 import newrelic from './newrelic/integration.json' with { type: 'json' };
 import notion from './notion/integration.json' with { type: 'json' };
 import paypal from './paypal/integration.json' with { type: 'json' };
+import pcbSimulation from './pcb-simulation/integration.json' with { type: 'json' };
 import planetscale from './planetscale/integration.json' with { type: 'json' };
 import polar from './polar/integration.json' with { type: 'json' };
 import porkbun from './porkbun/integration.json' with { type: 'json' };
@@ -141,6 +142,7 @@ export const integrationCatalog = [
 	newrelic,
 	notion,
 	paypal,
+	pcbSimulation,
 	planetscale,
 	polar,
 	porkbun,
