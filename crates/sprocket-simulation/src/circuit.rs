@@ -180,24 +180,14 @@ pub(crate) fn run(args: &Args, engines: &Engines) -> anyhow::Result<Summary> {
         });
     }
 
-    let mut summary = Summary {
-        verdict: Verdict::Fail,
-        errors,
-        warnings: Vec::new(),
-        operating_point: BTreeMap::new(),
-        measurements,
-        checks,
-        analyses: Vec::new(),
-        deck: deck_path,
-        log: log_path,
-    };
+    let mut warnings = Vec::new();
+    let mut operating_point = BTreeMap::new();
+    let mut analyses = Vec::new();
     let mut names = BTreeMap::<String, usize>::new();
     for plot in &plots {
         if plot.points == 1 && !plot.is_complex() {
             for (index, vector) in plot.vectors.iter().enumerate() {
-                summary
-                    .operating_point
-                    .insert(vector.name.clone(), plot.real(index)[0]);
+                operating_point.insert(vector.name.clone(), plot.real(index)[0]);
             }
         }
         let mut stem = slug(&plot.name);
@@ -210,7 +200,7 @@ pub(crate) fn run(args: &Args, engines: &Engines) -> anyhow::Result<Summary> {
         fs::write(&data, csv(plot))?;
         let plot_path = if plot.points > 1 {
             let (series, missing) = plotted(plot, &args.plots);
-            summary.warnings.extend(
+            warnings.extend(
                 missing
                     .into_iter()
                     .map(|vector| format!("{} has no vector {vector}", plot.name)),
@@ -221,16 +211,29 @@ pub(crate) fn run(args: &Args, engines: &Engines) -> anyhow::Result<Summary> {
         } else {
             None
         };
-        summary.analyses.push(Analysis {
+        analyses.push(Analysis {
             name: plot.name.clone(),
             points: plot.points,
             data,
             plot: plot_path,
         });
     }
-    if summary.errors.is_empty() && summary.checks.iter().all(|check| check.pass) {
-        summary.verdict = Verdict::Pass;
-    }
+    let verdict = if errors.is_empty() && checks.iter().all(|check| check.pass) {
+        Verdict::Pass
+    } else {
+        Verdict::Fail
+    };
+    let summary = Summary {
+        verdict,
+        errors,
+        warnings,
+        operating_point,
+        measurements,
+        checks,
+        analyses,
+        deck: deck_path,
+        log: log_path,
+    };
     fs::write(
         out.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -356,12 +359,7 @@ fn csv(plot: &Plot) -> String {
             Some(values) => {
                 header.push(format!("{} dB", vector.name));
                 header.push(format!("{} deg", vector.name));
-                columns.push(
-                    values
-                        .iter()
-                        .map(|&(re, im)| 20.0 * re.hypot(im).log10())
-                        .collect(),
-                );
+                columns.push(values.iter().copied().map(raw::db).collect());
                 columns.push(
                     values
                         .iter()

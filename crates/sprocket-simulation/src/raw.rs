@@ -28,26 +28,14 @@ impl Plot {
     /// The vector's real values, or the magnitudes in dB of complex ones. Complex scales such as
     /// frequency have no imaginary part, so they come back unchanged.
     pub fn real(&self, vector: usize) -> Vec<f64> {
-        let stride = self.vectors.len();
         match &self.values {
-            Values::Real(values) => values
+            Values::Real(values) => self.column(values, vector),
+            Values::Complex(values) if vector == 0 => self
+                .column(values, vector)
                 .iter()
-                .skip(vector)
-                .step_by(stride)
-                .copied()
+                .map(|&(re, _)| re)
                 .collect(),
-            Values::Complex(values) => values
-                .iter()
-                .skip(vector)
-                .step_by(stride)
-                .map(|&(re, im)| {
-                    if vector == 0 {
-                        re
-                    } else {
-                        20.0 * re.hypot(im).log10()
-                    }
-                })
-                .collect(),
+            Values::Complex(values) => self.column(values, vector).into_iter().map(db).collect(),
         }
     }
 
@@ -55,16 +43,21 @@ impl Plot {
         let Values::Complex(values) = &self.values else {
             return None;
         };
-        let stride = self.vectors.len();
-        Some(
-            values
-                .iter()
-                .skip(vector)
-                .step_by(stride)
-                .copied()
-                .collect(),
-        )
+        Some(self.column(values, vector))
     }
+
+    fn column<T: Copy>(&self, values: &[T], vector: usize) -> Vec<T> {
+        values
+            .iter()
+            .skip(vector)
+            .step_by(self.vectors.len())
+            .copied()
+            .collect()
+    }
+}
+
+pub fn db((re, im): (f64, f64)) -> f64 {
+    20.0 * re.hypot(im).log10()
 }
 
 pub fn read(mut bytes: &[u8]) -> anyhow::Result<Vec<Plot>> {

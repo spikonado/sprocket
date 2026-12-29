@@ -10,12 +10,11 @@ fn launcher_runs_sprocket_with_the_published_engines() {
         File::create(&archive).unwrap(),
         flate2::Compression::fast(),
     ));
-    for engine in ["ngspice/bin/ngspice", "gmsh/bin/gmsh"] {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(0);
-        header.set_mode(0o755);
-        tar.append_data(&mut header, engine, &[][..]).unwrap();
-    }
+    let mut header = tar::Header::new_gnu();
+    header.set_size(0);
+    header.set_mode(0o755);
+    tar.append_data(&mut header, "ngspice/bin/ngspice", &[][..])
+        .unwrap();
     tar.into_inner().unwrap().finish().unwrap();
 
     let staging = data.path().join("staging");

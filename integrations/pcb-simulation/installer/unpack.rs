@@ -18,12 +18,10 @@ pub(super) fn unpack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     tar::Archive::new(flate2::read::GzDecoder::new(File::open(archive)?))
         .unpack(&engines)
         .context("Couldn't unpack the simulation engines")?;
-    for engine in ["ngspice/bin/ngspice", "gmsh/bin/gmsh"] {
-        ensure!(
-            engines.join(engine).is_file(),
-            "The simulation engines have no {engine}"
-        );
-    }
+    ensure!(
+        engines.join("ngspice/bin/ngspice").is_file(),
+        "The simulation engines have no ngspice"
+    );
     let launcher = bin.join(LAUNCHER);
     fs::write(&launcher, LAUNCHER_SCRIPT)?;
     set_executable(&launcher)?;

@@ -1,17 +1,13 @@
 use std::str::FromStr;
 
 use anyhow::Context;
-use serde::Serialize;
 
 /// A requirement on a measurement, such as `vmax<3.4`.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 pub struct Check {
     pub text: String,
-    #[serde(skip)]
     pub measurement: String,
-    #[serde(skip)]
     comparison: Comparison,
-    #[serde(skip)]
     limit: f64,
 }
 

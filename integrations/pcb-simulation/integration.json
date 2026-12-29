@@ -2,7 +2,7 @@
 	"id": "pcb-simulation",
 	"name": "PCB Simulation",
 	"description": "Simulate circuits and boards before you build them.",
-	"keywords": ["spice", "ngspice", "circuit simulation", "gmsh", "meshing", "electronics", "pcb"],
+	"keywords": ["spice", "ngspice", "circuit simulation", "electronics", "pcb"],
 	"components": [
 		{ "type": "cli", "command": "pcb-sim" },
 		{ "type": "skill", "name": "simulating-pcbs" }

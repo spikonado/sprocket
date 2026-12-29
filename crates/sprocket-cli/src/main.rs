@@ -58,7 +58,7 @@ enum Commands {
     #[command(visible_alias = "upgrade")]
     Update(UpdateArgs),
 
-    /// Run circuit and board simulations. The PCB Simulation integration's `pcb-sim` runs this
+    /// Run circuit simulations. The PCB Simulation integration's `pcb-sim` runs this
     #[command(hide = true)]
     PcbSim {
         #[command(subcommand)]

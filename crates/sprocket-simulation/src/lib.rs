@@ -1,4 +1,4 @@
-//! The `pcb-sim` command, which runs simulation engines on KiCad designs and reports a verdict.
+//! The `pcb-sim` command, which runs ngspice on KiCad schematics and reports a verdict.
 
 use std::path::PathBuf;
 use std::process::Command as Process;
