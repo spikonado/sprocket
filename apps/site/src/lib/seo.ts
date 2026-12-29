@@ -11,6 +11,9 @@ export const ORGANIZATION_DESCRIPTION =
 
 export const TAGLINE = 'The best AI agent for building real products';
 
+export const OG_IMAGE_WIDTH = 1200;
+export const OG_IMAGE_HEIGHT = 630;
+
 export const DEFAULT_TITLE = `${SITE_NAME} | ${TAGLINE}`;
 
 export const DEFAULT_DESCRIPTION =

@@ -272,6 +272,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     defaults:
       run:
         shell: devshell {0}
@@ -309,10 +310,5 @@ jobs:
       - name: Rebuild usesprocket.dev
         if: needs.prepare.outputs.channel == 'latest'
         env:
-          DEPLOY_HOOK_URL: ${{ secrets.VERCEL_SITE_DEPLOY_HOOK_URL }}
-        run: |
-          if [[ -z "$DEPLOY_HOOK_URL" ]]; then
-            echo "::error::Add the usesprocket.dev Vercel deploy hook URL as the VERCEL_SITE_DEPLOY_HOOK_URL repository secret, then trigger the hook by hand for this release."
-            exit 1
-          fi
-          curl --fail-with-body --silent --show-error -X POST "$DEPLOY_HOOK_URL"
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --ref main --repo "$GITHUB_REPOSITORY"

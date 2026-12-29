@@ -51,7 +51,7 @@ function clientRegistration(origin: string | undefined) {
 }
 
 export function clientMetadataDocument(requestUrl: string) {
-	// Vercel forwards to the Convex host, so the path distinguishes the two client IDs.
+	// usesprocket.dev forwards to the Convex host, so the path distinguishes the two client IDs.
 	const url = new URL(requestUrl);
 	const origin = url.pathname === MCP_SITE_METADATA_PATH ? SPROCKET_SITE : url.origin;
 

@@ -17,7 +17,7 @@
 		},
 		"preview": {
 			"configure": {
-				"redirectUris": ["https://${buildEnv.VERCEL_BRANCH_URL}/pricing/callback"]
+				"redirectUris": ["https://${buildEnv.SITE_PREVIEW_HOST}/pricing/callback"]
 			}
 		}
 	}

@@ -5,10 +5,10 @@ import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import posthog from '@posthog/rollup-plugin';
 import tailwindcss from '@tailwindcss/vite';
-import vercel from '@astrojs/vercel';
+import cloudflare from '@astrojs/cloudflare';
 import { SITE_URL } from './src/lib/seo.ts';
 
-const { POSTHOG_PERSONAL_API_KEY, POSTHOG_PROJECT_ID, VERCEL_GIT_COMMIT_SHA } = process.env;
+const { POSTHOG_PERSONAL_API_KEY, POSTHOG_PROJECT_ID, GITHUB_SHA } = process.env;
 
 const posthogSourceMaps =
 	POSTHOG_PERSONAL_API_KEY && POSTHOG_PROJECT_ID
@@ -17,7 +17,7 @@ const posthogSourceMaps =
 					personalApiKey: POSTHOG_PERSONAL_API_KEY,
 					projectId: POSTHOG_PROJECT_ID,
 					host: 'https://eu.i.posthog.com',
-					sourcemaps: { releaseName: 'usesprocket.dev', releaseVersion: VERCEL_GIT_COMMIT_SHA }
+					sourcemaps: { releaseName: 'usesprocket.dev', releaseVersion: GITHUB_SHA }
 				})
 			]
 		: [];
@@ -35,25 +35,26 @@ export default defineConfig({
 		'/refund': '/refunds',
 		'/refund-policy': '/refunds',
 		'/refunds-policy': '/refunds',
-		'/cancellation-policy': '/refunds'
+		'/cancellation-policy': '/refunds',
+		'/docs/use/vercel.md': { status: 308, destination: '/docs/use/integrations.md' },
+		'/docs/use/vercel': { status: 308, destination: '/docs/use/integrations' },
+		'/docs/reference/settings.md': { status: 308, destination: '/docs/reference/configuration.md' },
+		'/docs/reference/settings': { status: 308, destination: '/docs/reference/configuration' },
+		'/docs/quickstart.md': { status: 308, destination: '/docs/index.md' },
+		'/docs/quickstart': { status: 308, destination: '/docs' }
 	},
 	session: false,
 	security: {
 		csp: {
 			// Sources follow https://posthog.com/docs/advanced/content-security-policy so replay,
-			// surveys, and the PostHog and Vercel toolbars all load.
+			// surveys, and the PostHog toolbar all load.
 			directives: ["worker-src 'self' blob: data:"],
 			scriptDirective: {
-				resources: [
-					"'self'",
-					'https://kpg.spikonado.com',
-					'https://*.posthog.com',
-					'https://vercel.live'
-				]
+				resources: ["'self'", 'https://kpg.spikonado.com', 'https://*.posthog.com']
 			},
-			// Surveys and both toolbars inject <style> elements, which hashes can't cover.
+			// Surveys and the toolbar inject <style> elements, which hashes can't cover.
 			styleDirective: {
-				resources: ["'self'", "'unsafe-inline'", 'https://*.posthog.com', 'https://vercel.live']
+				resources: ["'self'", "'unsafe-inline'", 'https://*.posthog.com']
 			}
 		}
 	},
@@ -63,7 +64,8 @@ export default defineConfig({
 		}),
 		react()
 	],
-	adapter: vercel(),
+	// Prerendering runs in Node because og.png and apple-touch-icon.png render with sharp.
+	adapter: cloudflare({ imageService: 'compile', prerenderEnvironment: 'node' }),
 	env: {
 		schema: {
 			PUBLIC_POSTHOG_KEY: envField.string({ context: 'client', access: 'public', optional: true }),
