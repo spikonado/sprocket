@@ -23,15 +23,15 @@ Pick a general coding agent if your work is mostly software and you're happy to 
 
 Checked against each product's official docs on December 29, 2026. Sources are linked below.
 
-|                    | Sprocket                                                           | Claude Code                                             | OpenAI Codex                                                          | Grok Build (formerly Cursor)                                               |
-| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| License            | AGPL-3.0                                                           | Proprietary                                             | CLI under Apache-2.0                                                  | Terminal app under Apache-2.0                                              |
-| Where it runs      | Desktop app, CLI, web app                                          | Terminal, IDE extensions, desktop app, web              | CLI, IDE extensions, ChatGPT desktop app, cloud                       | Desktop app, terminal app, web                                             |
-| Models             | Models from OpenAI, Anthropic, Google, xAI and others              | Claude models                                           | OpenAI models, plus custom providers you configure                    | Grok and third-party models from Anthropic, Google and others              |
-| How you pay for AI | ChatGPT, Claude or Grok subscription, API keys, or a Sprocket plan | Claude subscription, Anthropic API, or a cloud provider | ChatGPT plan or OpenAI API key                                        | The X Subscription, or your own API key on some plans                      |
-| MCP servers        | Yes                                                                | Yes                                                     | Yes                                                                   | Yes                                                                        |
-| Hardware tools     | Installs KiCad, SolidCraft and Blender, with a skill for each      | KiCad and PCB plugins in the Claude marketplace         | Physical Engineering plugin in preview, in OpenAI's community catalog | No first-party hardware tools found                                        |
-| Purchases          | Pays at online checkouts after you approve with a passkey          | Claude in Chrome is prohibited from making purchases    | ChatGPT's browser asks for confirmation before a purchase             | No built-in purchase feature. xAI's marketplace lists a Stripe Link plugin |
+|                    | Sprocket                                                           | Claude Code                                             | OpenAI Codex                                                                            | Grok Build (formerly Cursor)                                               |
+| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| License            | AGPL-3.0                                                           | Proprietary                                             | CLI under Apache-2.0                                                                    | Terminal app under Apache-2.0                                              |
+| Where it runs      | Desktop app, CLI, web app                                          | Terminal, IDE extensions, desktop app, web              | CLI, IDE extensions, ChatGPT desktop app, cloud                                         | Desktop app, terminal app, web                                             |
+| Models             | Models from OpenAI, Anthropic, Google, xAI and others              | Claude models                                           | OpenAI models, plus custom providers you configure                                      | Grok and third-party models from Anthropic, Google and others              |
+| How you pay for AI | ChatGPT, Claude or Grok subscription, API keys, or a Sprocket plan | Claude subscription, Anthropic API, or a cloud provider | ChatGPT plan or OpenAI API key                                                          | The X Subscription, or your own API key on some plans                      |
+| MCP servers        | Yes                                                                | Yes                                                     | Yes                                                                                     | Yes                                                                        |
+| Hardware tools     | Installs KiCad, SolidCraft and Blender, with a skill for each      | KiCad and PCB plugins in the Claude marketplace         | Physical Engineering plugin in preview, in OpenAI's community catalog                   | No first-party hardware tools found                                        |
+| Purchases          | Pays at online checkouts after you approve with a passkey          | Claude in Chrome is prohibited from making purchases    | No purchase feature in the CLI or IDE. The ChatGPT app's browser asks before a purchase | No built-in purchase feature. xAI's marketplace lists a Stripe Link plugin |
 
 ## What Sprocket adds
 
@@ -44,7 +44,7 @@ Checked against each product's official docs on December 29, 2026. Sources are l
 
 ## Where general coding agents fit better
 
-- **You live in an IDE.** Grok Build is a full code editor, and Claude Code and Codex have VS Code and JetBrains extensions. Sprocket has a desktop app, a CLI and a web app, but no IDE extension.
+- **You live in an IDE.** Grok Build is a full code editor, Claude Code has VS Code and JetBrains extensions, and Codex has IDE extensions. Sprocket has a desktop app, a CLI and a web app, but no IDE extension.
 - **Your team has standardized on one.** Claude Code, Codex and Grok Build have their own plugin ecosystems, team plans and admin controls.
 - **Your hardware work fits a published plugin.** If OpenAI's Physical Engineering plugin or a marketplace KiCad plugin covers what you need, a general agent may be enough.
 

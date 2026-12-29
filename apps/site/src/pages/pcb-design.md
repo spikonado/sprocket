@@ -49,7 +49,7 @@ KiCad's DRC can miss a track that shorts two nets, so Sprocket also runs a separ
 
 Click a KiCad project card to open its schematic, PCB layout and 3D view beside the conversation. Use **Layers** to inspect the copper, and click any item to see its details. The [hardware docs](/docs/use/hardware#view-designs) cover the viewers.
 
-## Boards made with Sprocket
+## Boards made with Sprocket's help
 
 - [RP2350 dev board](https://pcb-bench.vercel.app/runs/rp2350-devboard/sprocket--opus-5.5): a four-layer board with Wi-Fi, Bluetooth LE, LiPo charging, 8 MB of PSRAM and microSD storage, made by Claude Opus 5.5 running in Sprocket on PCBBench.
 - [uECG](https://github.com/TTF-fog/uECG): a wireless ECG board that measures 18.92 × 18.60 mm.
