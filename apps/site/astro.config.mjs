@@ -6,6 +6,7 @@ import sitemap from '@astrojs/sitemap';
 import posthog from '@posthog/rollup-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import cloudflare from '@astrojs/cloudflare';
+import markdownPages from './src/integrations/markdown-pages.ts';
 import { SITE_URL } from './src/lib/seo.ts';
 
 const { POSTHOG_PERSONAL_API_KEY, POSTHOG_PROJECT_ID, GITHUB_SHA } = process.env;
@@ -62,7 +63,8 @@ export default defineConfig({
 		sitemap({
 			filter: (page) => !page.includes('/api/') && !page.endsWith('/signed-in')
 		}),
-		react()
+		react(),
+		markdownPages()
 	],
 	// Prerendering runs in Node because og.png and apple-touch-icon.png render with sharp.
 	adapter: cloudflare({ imageService: 'compile', prerenderEnvironment: 'node' }),

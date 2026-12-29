@@ -1,5 +1,7 @@
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
+Disallow: /api/
 
 Sitemap: https://usesprocket.dev/sitemap-index.xml
 Sitemap: https://usesprocket.dev/docs/sitemap.xml

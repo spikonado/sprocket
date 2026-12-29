@@ -10,7 +10,9 @@ export default defineConfig({
 		domains: ['usesprocket.dev'],
 		workersDev: false,
 		previewUrls: true,
-		assets: { htmlHandling: 'drop-trailing-slash' },
+		// The Worker adds Markdown negotiation and discovery headers to pages, so it runs before
+		// static pages. Hashed build assets skip it.
+		assets: { htmlHandling: 'drop-trailing-slash', runWorkerFirst: ['/*', '!/_astro/*'] },
 		env: {
 			WORKOS_API_KEY: bindings.secret(),
 			WORKOS_COOKIE_PASSWORD: bindings.secret()

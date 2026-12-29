@@ -20,6 +20,15 @@ export type CreditPackCard = {
 
 export type Purchase = { tier: string; interval: BillingInterval } | { pack: string };
 
+export const PRICING_DESCRIPTION =
+	'Compare Sprocket Free and Go. Bring your own AI subscription or API key, get monthly AI usage with Go, or buy one-time credit packs.';
+
+export const PRICING_INTRO =
+	'Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.';
+
+export const CREDIT_PACKS_INTRO =
+	'Buy AI usage without a subscription on Free, or top up Go. Packs are one-time purchases.';
+
 function usd(dollars: number): string {
 	return formatPrice({ amountMinor: Math.round(dollars * 100), currency: 'USD' });
 }
