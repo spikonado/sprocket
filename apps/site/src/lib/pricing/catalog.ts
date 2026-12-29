@@ -20,8 +20,10 @@ export type CreditPackCard = {
 
 export type Purchase = { tier: string; interval: BillingInterval } | { pack: string };
 
+export const PRICING_TITLE = 'Sprocket Pricing: Free Plan, Go Plan and Credit Packs';
+
 export const PRICING_DESCRIPTION =
-	'Compare Sprocket Free and Go. Bring your own AI subscription or API key, get monthly AI usage with Go, or buy one-time credit packs.';
+	'Sprocket is free and open source. Use your own ChatGPT or Claude subscription or API key on Free, get a monthly AI allowance with Go, or buy one-time credit packs.';
 
 export const PRICING_INTRO =
 	'Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.';

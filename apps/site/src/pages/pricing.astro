@@ -4,7 +4,13 @@ import Footer from '@/components/footer.astro';
 import PricingPlans from '@/components/pricing-plans';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchPricingCatalog } from '@/lib/pricing/billing';
-import { PRICING_DESCRIPTION, PRICING_INTRO, planLineup, pricingFaqs } from '@/lib/pricing/catalog';
+import {
+	PRICING_DESCRIPTION,
+	PRICING_INTRO,
+	PRICING_TITLE,
+	planLineup,
+	pricingFaqs
+} from '@/lib/pricing/catalog';
 import { faqSchema, SITE_URL, SOFTWARE_LD } from '@/lib/seo';
 
 export const prerender = false;
@@ -37,7 +43,7 @@ const softwareLd = {
 ---
 
 <BaseLayout
-	title="Pricing | Sprocket"
+	title={PRICING_TITLE}
 	description={PRICING_DESCRIPTION}
 	jsonLd={[softwareLd, faqSchema(pricingFaqs)]}
 >

@@ -6,6 +6,7 @@ import {
 	CREDIT_PACKS_INTRO,
 	PRICING_DESCRIPTION,
 	PRICING_INTRO,
+	PRICING_TITLE,
 	pricingFaqs,
 	type PlanCard
 } from '@/lib/pricing/catalog';
@@ -64,7 +65,7 @@ export const GET: APIRoute = async () => {
 
 	return new Response(
 		markdownDocument({
-			title: 'Pricing | Sprocket',
+			title: PRICING_TITLE,
 			description: PRICING_DESCRIPTION,
 			url: `${SITE_URL}/pricing`,
 			body
