@@ -118,11 +118,20 @@ fn read_plot(bytes: &[u8]) -> anyhow::Result<(Plot, &[u8])> {
     let data = &bytes[header_end + MARKER.len()..];
     ensure!(data.len() >= size, "The raw file is truncated");
     let doubles = data[..size]
-        .chunks_exact(8)
-        .map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or_default()));
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|&chunk| f64::from_le_bytes(chunk));
     let values = if complex {
         let doubles: Vec<f64> = doubles.collect();
-        Values::Complex(doubles.chunks_exact(2).map(|c| (c[0], c[1])).collect())
+        Values::Complex(
+            doubles
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[re, im]| (re, im))
+                .collect(),
+        )
     } else {
         Values::Real(doubles.collect())
     };
