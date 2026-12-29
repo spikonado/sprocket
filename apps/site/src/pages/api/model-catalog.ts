@@ -10,14 +10,13 @@ export const GET: APIRoute = async () => {
 		const response = await fetch(catalogUrl, {
 			headers: { accept: 'application/json' },
 			signal: AbortSignal.timeout(4_000),
-			redirect: 'error'
+			redirect: 'manual',
+			cf: { cacheTtl: 60 }
 		});
 
 		if (!response.ok) return new Response(null, { status: 502 });
 
-		return Response.json(await response.json(), {
-			headers: { 'Vercel-CDN-Cache-Control': 's-maxage=60, stale-while-revalidate=300' }
-		});
+		return Response.json(await response.json());
 	} catch {
 		return new Response(null, { status: 502 });
 	}

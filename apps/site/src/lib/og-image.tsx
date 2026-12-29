@@ -2,10 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import satori from 'satori';
 import sharp from 'sharp';
-import { TAGLINE } from '@/lib/seo';
-
-export const OG_IMAGE_WIDTH = 1200;
-export const OG_IMAGE_HEIGHT = 630;
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, TAGLINE } from '@/lib/seo';
 
 const INK = '#0b1d30';
 

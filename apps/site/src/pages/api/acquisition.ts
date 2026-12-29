@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { PUBLIC_CONVEX_URL, PUBLIC_POSTHOG_KEY } from 'astro:env/client';
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from 'cloudflare:workers';
 import { regexes } from 'zod/mini';
 import { api } from '@convex/_generated/api';
 import { ACQUISITION_COOKIE } from '@/lib/analytics/acquisition';

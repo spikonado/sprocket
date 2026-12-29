@@ -12,17 +12,16 @@
 		"check": "astro check"
 	},
 	"dependencies": {
+		"@astrojs/cloudflare": "^15.0.0",
 		"@astrojs/react": "^7.1.2",
 		"@astrojs/sitemap": "^3.7.2",
-		"@astrojs/vercel": "^11.0.14",
 		"@fontsource-variable/geist": "catalog:",
 		"@fontsource-variable/geist-mono": "catalog:",
 		"@fontsource/geist-serif": "^5.2.2",
 		"@sprocket/error-tracking": "workspace:*",
 		"@tailwindcss/vite": "catalog:",
-		"@vercel/functions": "^3.10.2",
 		"@workos-inc/node": "^12.3.0",
-		"astro": "7.4.14",
+		"astro": "7.5.3",
 		"clsx": "catalog:",
 		"convex": "catalog:",
 		"posthog-js": "catalog:",
@@ -39,12 +38,14 @@
 	"devDependencies": {
 		"@astrojs/check": "0.9.12",
 		"@astrojs/ts-plugin": "^1.10.7",
+		"@cloudflare/vite-plugin": "^2.0.0",
 		"@posthog/rollup-plugin": "catalog:",
 		"@sprocket/typescript-config": "workspace:*",
 		"@types/bun": "^1.3.14",
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
 		"@types/three": "catalog:",
+		"cf": "^1.3.0",
 		"typescript": "^6.0.0"
 	}
 }

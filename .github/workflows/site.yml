@@ -1,0 +1,178 @@
+name: Site
+
+# Convex Production and Desktop Release dispatch production deploys, so usesprocket.dev builds
+# against the live Convex functions and desktop release. Each PR gets a Worker preview backed by a
+# Convex preview named after its branch, and both are deleted when the PR closes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - .github/workflows/site.yml
+      - apps/site/**
+      - apps/web/**
+      - packages/**
+      - bun.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.event.pull_request.number || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CF_SEND_TELEMETRY: 'false'
+  WORKER: usesprocket
+  BRANCH: ${{ github.head_ref }}
+  PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+  # Worker previews live at <preview>-<worker>.<account subdomain>.workers.dev.
+  PREVIEW_HOST: pr-${{ github.event.pull_request.number }}-usesprocket.spikonado.workers.dev
+
+jobs:
+  production:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://usesprocket.dev
+    defaults:
+      run:
+        shell: devshell {0}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/setup-nix-shell
+        with:
+          dev-shell: '.#convex'
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run --cwd apps/web build:demo
+
+      - name: Deploy
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # GitHub limits unauthenticated API requests by IP, which runners share.
+          GITHUB_TOKEN: ${{ github.token }}
+          PUBLIC_CONVEX_URL: https://original-jaguar-930.convex.cloud
+          PUBLIC_POSTHOG_KEY: ${{ vars.PUBLIC_POSTHOG_KEY }}
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+        run: npx --no-install cf deploy --message "$GITHUB_SHA"
+
+  preview:
+    # Fork PRs get no secrets, so they can't deploy a preview.
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    defaults:
+      run:
+        shell: devshell {0}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/setup-nix-shell
+        with:
+          dev-shell: '.#convex'
+
+      - run: bun install --frozen-lockfile
+
+      - name: Deploy the branch's Convex preview
+        working-directory: apps/web
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+          # convex.json registers the preview's AuthKit redirect URI on this host.
+          SITE_PREVIEW_HOST: ${{ env.PREVIEW_HOST }}
+        run: |
+          bunx convex deploy --preview-name "$BRANCH" \
+            --cmd-url-env-var-name PUBLIC_CONVEX_URL \
+            --cmd 'echo "PUBLIC_CONVEX_URL=$PUBLIC_CONVEX_URL" >> "$GITHUB_ENV"'
+
+          # A new preview's first push can use up its write limit, so the seed retries. It runs on
+          # every deploy, so a later push still seeds a preview whose first seed failed.
+          for attempt in 1 2 3 4; do
+            bunx convex run --preview-name "$BRANCH" previews:seed && break
+            [[ $attempt == 4 ]] && exit 1
+            sleep $((attempt * 5))
+          done
+
+          bunx convex env set --preview-name "$BRANCH" SPROCKET_MARKETING_ORIGIN "https://$PREVIEW_HOST"
+
+          # Previews share the Convex previews' WorkOS environment. Sessions only need to outlive
+          # one deploy, so each deploy gets a new cookie password.
+          workos_api_key="$(bunx convex env get --preview-name "$BRANCH" WORKOS_API_KEY)"
+          echo "::add-mask::$workos_api_key"
+          jq -n --arg key "$workos_api_key" --arg password "$(openssl rand -base64 32)" \
+            '{WORKOS_API_KEY: $key, WORKOS_COOKIE_PASSWORD: $password}' >"$RUNNER_TEMP/secrets.json"
+
+      - run: bun run --cwd apps/web build:demo
+
+      - name: Deploy the Worker preview
+        id: deploy
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          url=$(npx --no-install cf previews deploy --preview-name "$PREVIEW_NAME" \
+            --secrets-file "$RUNNER_TEMP/secrets.json" | jq -r '.preview_urls[0]')
+          if [[ "$url" != "https://$PREVIEW_HOST" ]]; then
+            echo "::error::The preview deployed to $url, but AuthKit and Convex expect https://$PREVIEW_HOST."
+            exit 1
+          fi
+          echo "url=$url" >>"$GITHUB_OUTPUT"
+
+  delete-preview:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: devshell {0}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: ./.github/actions/setup-nix-shell
+        with:
+          dev-shell: '.#convex'
+
+      - run: bun install --frozen-lockfile
+
+      - name: Delete the Worker preview
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if ! error=$(npx --no-install cf previews delete "$PREVIEW_NAME" --worker "$WORKER" --force 2>&1 >/dev/null); then
+            if [[ "$(jq -r '.error.status' <<<"$error" 2>/dev/null)" == 404 ]]; then
+              echo "No Worker preview named $PREVIEW_NAME."
+              exit 0
+            fi
+            echo "$error" >&2
+            exit 1
+          fi
+
+      # Previews count toward the Convex team's deployment quota until Convex expires them.
+      - name: Delete the branch's Convex preview
+        working-directory: apps/web
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+        run: |
+          # Prints https://dashboard.convex.dev/d/<deployment>, and fails when the branch has no preview.
+          if ! dashboard_url="$(bunx convex dashboard --no-open --preview-name "$BRANCH")"; then
+            echo "No Convex preview deployment for $BRANCH."
+            exit 0
+          fi
+          deployment="${dashboard_url##*/d/}"
+          curl --fail-with-body --silent --show-error -X POST \
+            -H "Authorization: Bearer $CONVEX_DEPLOY_KEY" \
+            "https://api.convex.dev/v1/deployments/$deployment/delete"
+          echo "Deleted preview deployment $deployment."

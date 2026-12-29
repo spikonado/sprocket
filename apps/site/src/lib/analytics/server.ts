@@ -1,4 +1,4 @@
-import { waitUntil } from '@vercel/functions';
+import { waitUntil } from 'cloudflare:workers';
 import { PUBLIC_POSTHOG_KEY } from 'astro:env/client';
 import { PostHog } from 'posthog-node';
 
