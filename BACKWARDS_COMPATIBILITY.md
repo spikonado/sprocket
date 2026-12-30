@@ -4,9 +4,9 @@ Clients older than v0.5.0 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
-### Gateway debits
+### Gateway quota checks and debits
 
-`gateway:consumeQuota` accepts charges without `requestId` from older gateways. Require it once every deployed gateway and rollback target sends a stable ID for each debit.
+Keep the app-token endpoints `gateway:checkQuota` and `gateway:consumeQuota` until every deployed gateway and rollback target uses the signed `gateway:authorize` and `gateway:charge` calls.
 
 ### Service tiers
 
