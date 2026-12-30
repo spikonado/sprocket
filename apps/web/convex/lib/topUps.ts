@@ -14,13 +14,13 @@ export function isTopUpAmount(creditCents: number): boolean {
 	);
 }
 
-// 4%, plus 1.5% outside the US, plus Dodo's 0.5% subscription surcharge, which one-time top-ups
-// don't pay. Dodo takes these on the total including tax, plus 40¢. PayPal would add another 3%.
-const DODO_PERCENT = 0.06;
+// 4%, plus 1.5% outside the US. Dodo takes these on the total including tax, plus 40¢.
+// PayPal would add another 3%.
+const DODO_PERCENT = 0.055;
 const HIGHEST_TAX_RATE = 0.27;
 
-/** 40¢, plus up to 3¢ because Dodo rounds each of the three percentages up. */
-const DODO_FIXED_CENTS = 43;
+/** 40¢, plus up to 2¢ because Dodo rounds each of the two percentages up. */
+const DODO_FIXED_CENTS = 42;
 
 /** Grossed up so that what's left of the charge after Dodo's fee is never less than the credits. */
 export function topUpFeeCents(creditCents: number): number {

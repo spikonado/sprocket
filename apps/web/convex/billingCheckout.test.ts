@@ -178,7 +178,7 @@ describe('checkout', () => {
 
 		expect(paths(requests)).toEqual(['GET /products/prod_top_up', 'POST /checkouts']);
 		expect(await requests[1]?.json()).toMatchObject({
-			product_cart: [{ product_id: 'prod_top_up', quantity: 1, amount: 1_130 }],
+			product_cart: [{ product_id: 'prod_top_up', quantity: 1, amount: 1_121 }],
 			metadata: {
 				userId: 'owner',
 				creditUnits: String(10 * MODEL_USAGE_UNITS_PER_DOLLAR),
