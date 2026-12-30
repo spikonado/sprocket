@@ -233,7 +233,7 @@ async fn pending_updates_keep_waiting_until_answer() {
         result = &mut wait => panic!("pending update ended wait: {result:?}"),
         _ = tokio::task::yield_now() => {}
     }
-    tokio::time::advance(Duration::from_secs(2)).await;
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
     tx.unbounded_send(Ok(Some(snapshot("q1", "answered"))))
         .unwrap();
     let answer = wait.await.unwrap().answer.unwrap();
