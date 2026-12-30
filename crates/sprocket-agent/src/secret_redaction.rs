@@ -125,67 +125,32 @@ pub(crate) fn redact_json(value: &mut Value) {
     }
 }
 
-// Reasoning stays as the provider returned it, since providers replay it, and Claude rejects
-// thinking whose signed text changed.
 pub(crate) fn redact_completion_item(item: &mut Value) {
-    match item.get("type").and_then(Value::as_str) {
-        Some("reasoning") => {}
-        Some("tool-call") => {
-            let Some(input) = item.get_mut("input") else {
-                return;
-            };
-            let original = input.clone();
-            redact_json(input);
-            if *input == original {
-                return;
-            }
-            let redacted = input.clone();
-            if let Some(native) = item
-                .pointer_mut("/providerMetadata/rigNative")
-                .and_then(Value::as_object_mut)
-            {
-                redact_native_tool_call(native, redacted);
-            }
-        }
-        _ => {
-            if let Some(Value::String(text)) = item.get_mut("text") {
-                let redacted = redact_secrets(text);
-                if redacted != *text {
-                    *text = redacted.clone();
-                    if let Some(Value::String(native_text)) =
-                        item.pointer_mut("/providerMetadata/rigNative/text")
-                    {
-                        *native_text = redacted;
-                    }
-                }
-            }
-        }
+    let kind = item["type"].as_str().unwrap_or_default().to_string();
+    let content = if kind == "tool-call" { "input" } else { "text" };
+    let Some(value) = item.get_mut(content) else {
+        return;
+    };
+    let original = value.clone();
+    redact_json(value);
+    if *value == original {
+        return;
     }
-}
-
-fn redact_native_tool_call(native: &mut serde_json::Map<String, Value>, input: Value) {
-    match native.get("type").and_then(Value::as_str) {
-        Some("function_call") => {
-            // Replay rebuilds stripped arguments from `input`.
-            native.remove("arguments");
-        }
-        Some("tool_use") => {
-            if let Some(slot) = native.get_mut("input") {
-                *slot = input;
-            }
-        }
-        Some("function") => {
-            if let Some(function) = native.get_mut("function").and_then(Value::as_object_mut) {
-                function.remove("arguments");
-            }
-        }
-        _ => {
-            if let Some(args) = native
-                .get_mut("functionCall")
-                .and_then(Value::as_object_mut)
-                .and_then(|fc| fc.get_mut("args"))
-            {
-                *args = input;
+    // Claude can reject a signature whose thinking text changed. The issuer keeps replay from
+    // rebuilding the item as OpenAI's.
+    if kind == "reasoning"
+        && let Some(Value::Object(metadata)) = item.get_mut("providerMetadata")
+        && metadata.remove("rigNative").is_some()
+    {
+        metadata.insert("reasoningIssuer".into(), "redacted".into());
+    }
+    // Replay fills these back in from the redacted `text` or `input`.
+    for path in ["", "/function", "/functionCall"] {
+        if let Some(Value::Object(native)) =
+            item.pointer_mut(&format!("/providerMetadata/rigNative{path}"))
+        {
+            for copy in ["text", "arguments", "input", "args"] {
+                native.remove(copy);
             }
         }
     }

@@ -18,6 +18,10 @@ const TOKEN_TIMEOUT: Duration = Duration::from_secs(60);
 const ENTER_DELAY: Duration = Duration::from_millis(250);
 const EXIT_TEXT_TAIL: usize = 400;
 const TOKEN_PREFIX: &str = "sk-ant-oat01-";
+/// portable-pty asks Windows to inherit the cursor, so the pseudoconsole sends this request and
+/// holds the process's output until it gets a reply.
+const CURSOR_REQUEST: &[u8] = b"\x1b[6n";
+const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +81,7 @@ struct Session {
     writer: Box<dyn Write + Send>,
     output: mpsc::UnboundedReceiver<Vec<u8>>,
     raw: Vec<u8>,
+    cursor_reply_sent: bool,
 }
 
 impl Session {
@@ -119,6 +124,7 @@ impl Session {
             writer,
             output,
             raw: Vec::new(),
+            cursor_reply_sent: false,
         })
     }
 
@@ -143,6 +149,24 @@ impl Session {
             .context("Couldn't send the code to Claude Code")
     }
 
+    /// The pseudoconsole asks once, at startup, and answers the process's own requests itself.
+    fn answer_cursor_request(&mut self) -> anyhow::Result<()> {
+        if cfg!(windows)
+            && !self.cursor_reply_sent
+            && self
+                .raw
+                .windows(CURSOR_REQUEST.len())
+                .any(|bytes| bytes == CURSOR_REQUEST)
+        {
+            self.writer
+                .write_all(CURSOR_REPLY)
+                .and_then(|()| self.writer.flush())
+                .context("Couldn't start the terminal for Claude Code")?;
+            self.cursor_reply_sent = true;
+        }
+        Ok(())
+    }
+
     async fn wait_for<T>(
         &mut self,
         from: usize,
@@ -155,7 +179,10 @@ impl Session {
                 return Ok(found);
             }
             match tokio::time::timeout_at(deadline, self.output.recv()).await {
-                Ok(Some(chunk)) => self.raw.extend_from_slice(&chunk),
+                Ok(Some(chunk)) => {
+                    self.raw.extend_from_slice(&chunk);
+                    self.answer_cursor_request()?;
+                }
                 Ok(None) => {
                     let text = screen_text(&String::from_utf8_lossy(&self.raw));
                     bail!(

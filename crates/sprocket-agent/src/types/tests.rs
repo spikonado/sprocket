@@ -176,6 +176,7 @@ fn deserializes_tool_history_into_rig_messages_with_matching_ids() {
                 items: vec![AgentHistoryToolResultItem::Text {
                     text: "{\"ok\":true}".to_string(),
                 }],
+                is_error: false,
             }],
         },
     ];
@@ -226,7 +227,8 @@ fn mints_one_identity_for_an_empty_tool_call_and_its_result() {
             "role": "user",
             "contents": [{
                 "type": "toolResult", "id": "", "callId": "",
-                "items": [{"type": "text", "text": "ok"}]
+                "items": [{"type": "text", "text": "ok"}],
+                "isError": false
             }]
         }
     ]))
@@ -260,6 +262,7 @@ fn rejects_orphaned_tool_results_before_provider_replay() {
             items: vec![AgentHistoryToolResultItem::Text {
                 text: "output".to_string(),
             }],
+            is_error: false,
         }],
     }];
     let error = deserialize_agent_history(history).unwrap_err();

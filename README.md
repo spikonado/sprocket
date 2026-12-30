@@ -28,18 +28,16 @@
   <a href="https://github.com/spikonado/sprocket/actions/workflows/build-test.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/spikonado/sprocket/build-test.yml?branch=main&amp;logo=githubactions&amp;logoColor=white&amp;label=build%20%26%20test" alt="Build and test status on main" /></a>
 </p>
 
-[![Sprocket app with project threads and the agent's work](./assets/sprocket.webp)](https://usesprocket.dev)
+<a href="https://usesprocket.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/sprocket-dark.webp" />
+    <img src="./assets/sprocket-light.webp" width="100%" alt="Sprocket showing project threads, a robot arm the agent designed, and a circuit board in 3D and layout views" />
+  </picture>
+</a>
 
 ## Get started
 
-**Windows and Linux:** [Download the desktop app](https://usesprocket.dev/#download) and open the `.exe` installer or `.AppImage`.
-
-**macOS:** Run this in Terminal on Apple Silicon or Intel:
-
-```sh
-curl -fsSL https://usesprocket.dev/install.sh | sh
-sprocket
-```
+[Download the desktop app](https://usesprocket.dev/#download) for macOS (Apple Silicon or Intel), Windows, or Linux.
 
 For the [CLI and web app](https://usesprocket.dev/docs/install#cli-and-web-app) on any supported platform, see the installation guide.
 

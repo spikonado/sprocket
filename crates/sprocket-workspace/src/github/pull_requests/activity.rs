@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::PullRequestState;
 
@@ -70,6 +71,7 @@ pub enum Change {
 pub struct Seen {
     open: bool,
     head_sha: String,
+    /// Hashed, because redaction can't see a secret in a name once the cursor is encoded.
     failed_checks: Vec<String>,
     checks_finished: bool,
     required_passed: bool,
@@ -117,7 +119,7 @@ pub fn compare(seen: &Seen, activity: &Activity) -> Report {
         .checks
         .iter()
         .filter(|check| check.outcome == CheckOutcome::Failed)
-        .map(|check| check.name.clone())
+        .map(|check| hex::encode(&Sha256::digest(&check.name)[..4]))
         .collect();
     if failed_checks
         .iter()

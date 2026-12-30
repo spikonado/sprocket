@@ -17,6 +17,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.value }}
       channel: ${{ steps.version.outputs.channel }}
+      targets: ${{ steps.targets.outputs.value }}
     steps:
       - id: version
         name: Resolve version
@@ -35,6 +36,25 @@ jobs:
           else
             echo "channel=latest" >> "$GITHUB_OUTPUT"
           fi
+      # Stable builds retry missing artifacts on Blacksmith.
+      # Apple Silicon cross-compiles darwin-x64 in a fraction of the Intel runner's time.
+      - id: targets
+        name: List desktop targets
+        run: |
+          jq -c . <<'EOF' | sed 's/^/value=/' >> "$GITHUB_OUTPUT"
+          [
+            {"id": "linux-x64", "runner": "ubuntu-latest", "fallback-runner": "blacksmith-4vcpu-ubuntu-2604",
+             "electron_args": "--linux AppImage --x64"},
+            {"id": "linux-arm64", "runner": "ubuntu-26.04-arm", "fallback-runner": "blacksmith-8vcpu-ubuntu-2604-arm",
+             "electron_args": "--linux AppImage --arm64"},
+            {"id": "darwin-arm64", "runner": "macos-latest", "fallback-runner": "blacksmith-6vcpu-macos-latest",
+             "electron_args": "--mac --arm64"},
+            {"id": "darwin-x64", "runner": "macos-latest", "fallback-runner": "blacksmith-6vcpu-macos-latest",
+             "electron_args": "--mac --x64", "rust-target": "x86_64-apple-darwin"},
+            {"id": "win32-x64", "runner": "windows-2022", "fallback-runner": "blacksmith-4vcpu-windows-2025",
+             "electron_args": "--win nsis --x64"}
+          ]
+          EOF
 
   web:
     needs: prepare
@@ -66,38 +86,19 @@ jobs:
           if-no-files-found: error
 
   package:
+    name: package (${{ matrix.id }})
     needs: [prepare, web]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - id: linux-x64
-            runner: ubuntu-latest
-            electron_args: --linux AppImage --x64
-          - id: linux-arm64
-            runner: ubuntu-26.04-arm
-            electron_args: --linux AppImage --arm64
-          - &darwin-arm64
-            id: darwin-arm64
-            runner: macos-latest
-            electron_args: --mac --arm64
-          # Apple Silicon cross-compiles x64 in a fraction of the Intel runner's time.
-          - &darwin-x64
-            id: darwin-x64
-            runner: macos-latest
-            electron_args: --mac --x64
-            rust-target: x86_64-apple-darwin
-          - id: win32-x64
-            runner: windows-2022
-            electron_args: --win nsis --x64
+        include: ${{ fromJSON(needs.prepare.outputs.targets) }}
     runs-on: ${{ matrix.runner }}
-    # macOS builds retry on Blacksmith in package-fallback-* instead of failing the run.
-    continue-on-error: ${{ startsWith(matrix.id, 'darwin-') }}
+    continue-on-error: ${{ needs.prepare.outputs.channel == 'latest' }}
     environment: *posthog-environment
     permissions: *posthog-permissions
     env: &package-env
-      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.runner, 'windows-') && 'line-tables-only' || '0' }}
-      CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.runner, 'windows-') && 'none' || 'symbols' }}
+      CARGO_PROFILE_RELEASE_DEBUG: ${{ !startsWith(matrix.id, 'win32-') && 'line-tables-only' || '0' }}
+      CARGO_PROFILE_RELEASE_STRIP: ${{ !startsWith(matrix.id, 'win32-') && 'none' || 'symbols' }}
       CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ startsWith(matrix.id, 'darwin-') && 'packed' || 'off' }}
     steps: &package-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -149,57 +150,44 @@ jobs:
         run: |
           mkdir -p target/release
           cp "target/${{ matrix.rust-target }}/release/sprocket" target/release/
-      - name: Load optional Apple API key
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          APPLE_API_KEY_VALUE: ${{ secrets.APPLE_API_KEY }}
-          KEY_FILE: ${{ runner.temp }}/AuthKey.p8
-        run: |
-          if [[ -z "$APPLE_API_KEY_VALUE" ]]; then
-            exit 0
-          fi
-          node -e '
-            const fs = require("node:fs");
-            const value = process.env.APPLE_API_KEY_VALUE;
-            const compact = value.replace(/\s+/g, "");
-            const body = value.includes("BEGIN")
-              ? value
-              : Buffer.from(compact, "base64");
-            fs.writeFileSync(process.env.KEY_FILE, body);
-          '
-          chmod 600 "$KEY_FILE"
-          echo "APPLE_API_KEY=$KEY_FILE" >> "$GITHUB_ENV"
-      - name: Package desktop installer
+      - name: Package Windows or Linux installer
+        if: runner.os != 'macOS'
         working-directory: apps/desktop
         shell: bash
         env:
-          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
-          APPLE_API_KEY_ID: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ ((runner.os == 'macOS' && secrets.CSC_LINK != '') || (runner.os == 'Windows' && secrets.WIN_CSC_LINK != '')) && 'true' || 'false' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ (runner.os == 'Windows' && secrets.WIN_CSC_LINK != '') && 'true' || 'false' }}
           WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
           WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
         run: |
-          for name in \
-            APPLE_API_ISSUER \
-            APPLE_API_KEY_ID \
-            APPLE_APP_SPECIFIC_PASSWORD \
-            APPLE_ID \
-            APPLE_TEAM_ID \
-            CSC_KEY_PASSWORD \
-            CSC_LINK \
-            WIN_CSC_KEY_PASSWORD \
-            WIN_CSC_LINK; do
-            if [[ -z "${!name}" ]]; then
-              unset "$name"
-            fi
-          done
+          [[ -n "$WIN_CSC_LINK" ]] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
           bunx electron-builder ${{ matrix.electron_args }} --publish never
+      - name: Sign and notarize the Mac app and disk image
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          APPLE_API_KEY_VALUE: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+        run: |
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_API_KEY_ID:?}" "${APPLE_API_ISSUER:?}"
+          export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077; printf '%s\n' "${APPLE_API_KEY_VALUE:?}" > "$APPLE_API_KEY")
+          unset APPLE_API_KEY_VALUE
+          bunx electron-builder ${{ matrix.electron_args }} --publish never
+          codesign --verify --deep --strict dist/mac*/*.app
+          spctl --assess --type execute --verbose dist/mac*/*.app
+          xcrun stapler validate dist/mac*/*.app
+
+          # Stapling changes the DMG. Only the ZIP goes into updater metadata.
+          codesign --verify --strict dist/*.dmg
+          xcrun notarytool submit dist/*.dmg --wait --key "$APPLE_API_KEY" \
+            --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER"
+          xcrun stapler staple dist/*.dmg
+          xcrun stapler validate dist/*.dmg
       - name: Drop builder debug files
         working-directory: apps/desktop/dist
         shell: bash
@@ -234,63 +222,57 @@ jobs:
           if-no-files-found: error
 
   package-fallback-plan:
-    needs: package
-    # GitHub cancels a macOS job it can't find a runner for, which continue-on-error doesn't cover.
-    if: ${{ !cancelled() && (needs.package.result == 'success' || needs.package.result == 'cancelled') }}
+    needs: [prepare, package]
+    # GitHub cancels a job it can't find a runner for, which continue-on-error doesn't cover.
+    if: >-
+      !cancelled() && needs.prepare.outputs.channel == 'latest' &&
+      needs.package.result != 'skipped'
     runs-on: ubuntu-latest
     permissions:
       actions: read
     outputs:
-      built: ${{ steps.built.outputs.artifacts }}
+      targets: ${{ steps.missing.outputs.targets }}
     steps:
-      - id: built
-        name: List built artifacts
+      - id: missing
+        name: List targets without an artifact
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGETS: ${{ needs.prepare.outputs.targets }}
         run: |
-          artifacts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tr '\n' ' ')"
-          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
+          built="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | jq -Rsc 'split("\n")')"
+          missing="$(jq -c --argjson built "$built" '[.[] | select("desktop-" + .id | IN($built[]) | not) | .runner = .["fallback-runner"]]' <<< "$TARGETS")"
+          echo "targets=$missing" >> "$GITHUB_OUTPUT"
 
-  package-fallback-darwin-arm64:
+  package-fallback:
     name: package (${{ matrix.id }}, Blacksmith)
     needs: [prepare, package-fallback-plan]
-    if: ${{ !contains(needs.package-fallback-plan.outputs.built, 'desktop-darwin-arm64') }}
+    # Without a status check, GitHub adds success(), which is false once any upstream job was cancelled.
+    if: >-
+      !cancelled() && needs.package-fallback-plan.result == 'success' &&
+      needs.package-fallback-plan.outputs.targets != '[]'
     strategy:
+      fail-fast: false
       matrix:
-        include: [*darwin-arm64]
-    runs-on: blacksmith-6vcpu-macos-latest
-    environment: *posthog-environment
-    permissions: *posthog-permissions
-    env: *package-env
-    steps: *package-steps
-
-  package-fallback-darwin-x64:
-    name: package (${{ matrix.id }}, Blacksmith)
-    needs: [prepare, package-fallback-plan]
-    if: ${{ !contains(needs.package-fallback-plan.outputs.built, 'desktop-darwin-x64') }}
-    strategy:
-      matrix:
-        include: [*darwin-x64]
-    runs-on: blacksmith-6vcpu-macos-latest
+        include: ${{ fromJSON(needs.package-fallback-plan.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
     environment: *posthog-environment
     permissions: *posthog-permissions
     env: *package-env
     steps: *package-steps
 
   publish:
-    needs:
-      [
-        prepare,
-        package,
-        package-fallback-plan,
-        package-fallback-darwin-arm64,
-        package-fallback-darwin-x64
-      ]
-    # package ends cancelled when a macOS job got no runner. The artifact check below catches any gap.
-    if: ${{ !cancelled() && needs.package-fallback-plan.result == 'success' && !contains(needs.*.result, 'failure') }}
+    needs: [prepare, package, package-fallback-plan, package-fallback]
+    # package ends cancelled when a job got no runner. The artifact check below catches any gap.
+    if: >-
+      !cancelled() &&
+      ((needs.prepare.outputs.channel == 'canary' && needs.package.result == 'success') ||
+       (needs.package-fallback-plan.result == 'success' &&
+        (needs.package-fallback-plan.outputs.targets == '[]' || needs.package-fallback.result == 'success')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     defaults:
       run:
         shell: devshell {0}
@@ -328,10 +310,5 @@ jobs:
       - name: Rebuild usesprocket.dev
         if: needs.prepare.outputs.channel == 'latest'
         env:
-          DEPLOY_HOOK_URL: ${{ secrets.VERCEL_SITE_DEPLOY_HOOK_URL }}
-        run: |
-          if [[ -z "$DEPLOY_HOOK_URL" ]]; then
-            echo "::error::Add the usesprocket.dev Vercel deploy hook URL as the VERCEL_SITE_DEPLOY_HOOK_URL repository secret, then trigger the hook by hand for this release."
-            exit 1
-          fi
-          curl --fail-with-body --silent --show-error -X POST "$DEPLOY_HOOK_URL"
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --ref main --repo "$GITHUB_REPOSITORY"

@@ -201,13 +201,13 @@ The body of the handler is identical — only the entry point changes:
 
 The request body is a union — pass **either** `customer_id` **or** `external_customer_id`, not both.
 
-| Field                  | Required         | Notes                                                                                                                         |
-| ---------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `customer_id`          | one of these two | Existing Polar customer UUID.                                                                                                 |
-| `external_customer_id` | one of these two | Your own user ID.                                                                                                             |
-| `return_url`           | no               | Back-button URL on the portal page.                                                                                           |
-| `member_id`            | no               | Only for orgs with `member_model_enabled`. Polar customer member UUID. Defaults to the owner member for individual customers. |
-| `external_member_id`   | no               | Your member ID, alternative to `member_id`.                                                                                   |
+| Field                  | Required         | Notes                                                                                        |
+| ---------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| `customer_id`          | one of these two | Existing Polar customer UUID.                                                                |
+| `external_customer_id` | one of these two | Your own user ID.                                                                            |
+| `return_url`           | no               | Back-button URL on the portal page.                                                          |
+| `member_id`            | no               | Polar customer member UUID. Defaults to the customer's owner member, for team customers too. |
+| `external_member_id`   | no               | Your member ID, alternative to `member_id`.                                                  |
 
 **Response:** `{ id, customer_portal_url, token, expires_at, customer, customer_id, return_url, ... }`. Redirect the user to `customer_portal_url`. `token` and `customer` are useful if you want to render portal data inside your own UI instead of redirecting.
 

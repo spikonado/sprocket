@@ -244,15 +244,21 @@ fn tool_result_message(
     call: TranscriptToolCall<'_>,
     tool: &TranscriptToolBody,
 ) -> AgentHistoryMessage {
-    let output = tool
-        .output
-        .as_ref()
-        .unwrap_or(&serde_json::Value::Null)
-        .to_string();
-    tool_result_text_message(call.history_id(), call.call_id(), output)
+    let output = tool.output.as_ref().unwrap_or(&serde_json::Value::Null);
+    // The model first saw a failed tool's bare message, so replaying the wrapper loses the cache.
+    let (text, is_error) = match output["error"].as_str() {
+        Some(error) if tool.status == "failed" => (error.to_string(), true),
+        _ => (output.to_string(), false),
+    };
+    tool_result_text_message(call.history_id(), call.call_id(), text, is_error)
 }
 
-fn tool_result_text_message(id: String, call_id: &str, text: String) -> AgentHistoryMessage {
+fn tool_result_text_message(
+    id: String,
+    call_id: &str,
+    text: String,
+    is_error: bool,
+) -> AgentHistoryMessage {
     AgentHistoryMessage {
         role: AgentHistoryRole::User,
         origin: None,
@@ -260,6 +266,7 @@ fn tool_result_text_message(id: String, call_id: &str, text: String) -> AgentHis
             id,
             call_id: Some(call_id.to_string()),
             items: vec![AgentHistoryToolResultItem::Text { text }],
+            is_error,
         }],
     }
 }
@@ -282,6 +289,7 @@ fn answer_unsettled_calls(
                     "status": "interrupted",
                 })
                 .to_string(),
+                false,
             ));
         }
     }
@@ -465,19 +473,13 @@ fn completion_item_to_history(
     origin: Option<&Origin>,
     omit_reasoning: bool,
 ) -> Option<AgentHistoryContent> {
-    let metadata = item.get("providerMetadata");
+    let metadata = item.get("providerMetadata").filter(|_| !omit_reasoning);
     match item.get("type")?.as_str()? {
         "reasoning" if omit_reasoning => None,
         "text" => {
             let text = item.get("text")?.as_str()?;
-            let text = metadata
-                .and_then(|m| m["originalTextBytes"].as_u64())
-                .and_then(|len| text.get(..len as usize))
-                .unwrap_or(text);
             Some(AgentHistoryContent::Text {
-                native_item: metadata
-                    .filter(|_| !omit_reasoning)
-                    .and_then(|metadata| text_native_item(text, metadata)),
+                native_item: metadata.and_then(|metadata| text_native_item(text, metadata)),
                 text: text.to_string(),
             })
         }

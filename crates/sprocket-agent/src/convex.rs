@@ -3,8 +3,11 @@ use convex::{FunctionResult, Value};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use sprocket_convex::{Client as ConvexRpcClient, RunStatus, Subscription, decode_function_result};
-use sprocket_transcript::blobs::{self, EncodedBody, StoredPart};
-use sprocket_transcript::{RemoteTranscriptState, TranscriptPart, parse_remote_page};
+use sprocket_transcript::blobs::{self, StoredPart, TranscriptBlob};
+use sprocket_transcript::{
+    RemoteTranscriptState, TranscriptCompletionBody, TranscriptPart, TranscriptPromptBody,
+    parse_remote_page,
+};
 use std::collections::BTreeMap;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -28,7 +31,7 @@ pub(crate) struct PartsMutationResponse {
 
 #[derive(Deserialize)]
 struct CompletionMutationResponse {
-    parts: Vec<StoredPart>,
+    completion: Option<StoredPart>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
@@ -47,7 +50,7 @@ pub(crate) struct ContextHandoffWrite<'a> {
 impl ContextHandoffWrite<'_> {
     fn args(&self) -> BTreeMap<String, Value> {
         let mut args = BTreeMap::new();
-        args.insert("summary".to_string(), redact_secrets(self.summary).into());
+        args.insert("summary".to_string(), self.summary.to_string().into());
         args.insert(
             "completionAttemptSeq".to_string(),
             Value::Float64(self.completion_attempt_seq as f64),
@@ -61,6 +64,7 @@ pub(crate) struct RuntimeClient {
     pub(crate) output: Option<std::sync::Arc<crate::RunOutput>>,
     client: ConvexRpcClient,
     execution_secret: String,
+    submitted_prompt: std::sync::Arc<str>,
 }
 
 /// Authenticates calls for one thread title request from `threadTitles`.
@@ -233,30 +237,27 @@ impl From<bool> for ClaimStatus {
 }
 
 impl RuntimeClient {
-    pub(crate) async fn record_parts(&self, parts: impl IntoIterator<Item = StoredPart>) {
-        self.record_parts_with(parts, None).await;
+    /// Convex holds the prompt with secrets redacted, so the run that submitted it puts back the
+    /// text this process still has. Recovered runs have none and keep the redacted copy.
+    pub(crate) fn restore_submitted_prompt(&self, prompt: &mut TranscriptPromptBody) {
+        if !self.submitted_prompt.is_empty() {
+            prompt.text = self.submitted_prompt.to_string();
+        }
     }
 
-    /// Skips R2 parts other than `uploaded`. Those were recorded when written, and the host's
+    /// Skips parts whose body is only in R2. Those were recorded when written, and the host's
     /// transcript sync downloads any that are missing.
-    pub(crate) async fn record_parts_with(
-        &self,
-        parts: impl IntoIterator<Item = StoredPart>,
-        uploaded: Option<&EncodedBody>,
-    ) {
-        let output = self
-            .output
+    pub(crate) async fn record_parts(&self, parts: impl IntoIterator<Item = StoredPart>) {
+        let parts: Vec<_> = parts
+            .into_iter()
+            .filter(|stored| stored.blob.is_none())
+            .map(|stored| stored.part)
+            .collect();
+        self.output
             .as_ref()
-            .expect("run transcript writer is initialized");
-        let mut recorded = Vec::new();
-        for stored in parts {
-            match blobs::with_known_body(stored, uploaded) {
-                Ok(Some(part)) => recorded.push(part),
-                Ok(None) => {}
-                Err(error) => tracing::warn!("could not record a transcript part: {error:#}"),
-            }
-        }
-        output.record_parts(&recorded).await;
+            .expect("run transcript writer is initialized")
+            .record_parts(&parts)
+            .await;
     }
 
     /// Uploads a part body to R2. Returns `None` for a body that stays inline: a small one, or
@@ -265,7 +266,7 @@ impl RuntimeClient {
         &self,
         run_id: &str,
         body: serde_json::Map<String, serde_json::Value>,
-    ) -> Option<EncodedBody> {
+    ) -> Option<TranscriptBlob> {
         let encoded = blobs::encode(body)?;
         let mut args = self.run_args(run_id);
         args.insert("blob".to_string(), blob_arg(&encoded.blob));
@@ -276,7 +277,7 @@ impl RuntimeClient {
             blobs::upload(upload, &encoded).await
         };
         match uploaded.await {
-            Ok(()) => Some(encoded),
+            Ok(()) => Some(encoded.blob),
             Err(error) => {
                 tracing::warn!(
                     "storing a transcript body inline after its upload failed: {error:#}"
@@ -298,6 +299,7 @@ impl RuntimeClient {
             output: None,
             client: request.run_convex.clone(),
             execution_secret: request.execution_secret.clone(),
+            submitted_prompt: request.prompt.trim().into(),
         }
     }
 
@@ -600,10 +602,11 @@ impl RuntimeClient {
         run_id: &str,
         claim_id: &str,
         attempt_seq: u64,
-        mut items: Vec<serde_json::Value>,
+        original_items: Vec<serde_json::Value>,
         context_tokens: Option<u64>,
     ) -> anyhow::Result<()> {
-        let empty_completion = items.is_empty();
+        let empty_completion = original_items.is_empty();
+        let mut items = original_items.clone();
         items.iter_mut().for_each(redact_completion_item);
         let uploaded = self
             .upload_body(
@@ -623,7 +626,7 @@ impl RuntimeClient {
             Value::try_from(serde_json::Value::Array(items))?,
         );
         if let Some(uploaded) = &uploaded {
-            args.insert("blob".to_string(), blob_arg(&uploaded.blob));
+            args.insert("blob".to_string(), blob_arg(uploaded));
         }
         if let Some(tokens) = context_tokens {
             args.insert(
@@ -631,13 +634,20 @@ impl RuntimeClient {
                 Value::try_from(serde_json::json!({ "contextTokens": tokens }))?,
             );
         }
-        let CompletionMutationResponse { parts } = self
+        let CompletionMutationResponse { completion } = self
             .idempotent_mutation("agentRuntime:finalizeCompletionCall", args)
             .await?;
         if empty_completion && let Some(output) = &self.output {
             output.empty_completion();
         }
-        self.record_parts_with(parts, uploaded.as_ref()).await;
+        // Later runs replay the local copy, and changed text loses the provider's cache and reasoning.
+        if let Some(mut stored) = completion {
+            stored.part.completion = Some(TranscriptCompletionBody {
+                items: original_items,
+            });
+            stored.blob = None;
+            self.record_parts([stored]).await;
+        }
         Ok(())
     }
 
@@ -738,9 +748,17 @@ impl RuntimeClient {
             args.insert("handoff".to_string(), Value::Object(handoff.args()));
         }
         args.insert("returnParts".to_string(), true.into());
-        let PartsMutationResponse { accepted, parts } = self
+        let PartsMutationResponse {
+            accepted,
+            mut parts,
+        } = self
             .idempotent_mutation("agentRuntime:beginRun", args)
             .await?;
+        parts
+            .iter_mut()
+            .filter_map(|stored| stored.part.prompt.as_mut())
+            .filter(|prompt| prompt.hidden.is_none())
+            .for_each(|prompt| self.restore_submitted_prompt(prompt));
         self.record_parts(parts).await;
         Ok(accepted.into())
     }
@@ -945,7 +963,7 @@ fn string_array(ids: &[String]) -> Value {
     Value::Array(ids.iter().cloned().map(Value::from).collect())
 }
 
-pub(crate) fn blob_arg(blob: &blobs::TranscriptBlob) -> Value {
+pub(crate) fn blob_arg(blob: &TranscriptBlob) -> Value {
     Value::Object(BTreeMap::from([
         ("sha256".to_string(), blob.sha256.clone().into()),
         ("size".to_string(), Value::Float64(blob.size as f64)),

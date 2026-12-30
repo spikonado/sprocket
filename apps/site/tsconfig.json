@@ -1,5 +1,6 @@
 {
 	"extends": ["astro/tsconfigs/strict", "@sprocket/typescript-config/react.json"],
+	"include": [".astro/types.d.ts", "**/*", "./.cloudflare/types/index.d.ts"],
 	"exclude": ["dist", "public/demo"],
 	"compilerOptions": {
 		"types": ["bun"],

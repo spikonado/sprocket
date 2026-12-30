@@ -235,17 +235,10 @@ function ConnectorList({
 	const loading =
 		mcp.remote === undefined || (localApi !== null && bundles === null && loadError === null);
 
-	const catalog = integrationCatalog
-		.map((entry) => ({
-			entry,
-			bundle: bundles?.find((bundle) => bundle.id === entry.id)
-		}))
-		.filter(
-			({ entry, bundle }) =>
-				!entry.preview ||
-				import.meta.env.VITE_INTEGRATION_PREVIEW === '1' ||
-				isAdded(entry, bundle, mcp.remote)
-		);
+	const catalog = integrationCatalog.map((entry) => ({
+		entry,
+		bundle: bundles?.find((bundle) => bundle.id === entry.id)
+	}));
 
 	const added = catalog.filter(({ entry, bundle }) => isAdded(entry, bundle, mcp.remote));
 

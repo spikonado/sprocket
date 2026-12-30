@@ -255,7 +255,7 @@ describe('transcript protocol', () => {
 				action:
 					status === 'completed'
 						? { kind: 'saveCard' }
-						: { kind: 'openFile', path: '/work/test.ts' }
+						: { kind: 'openFile', name: 'test.ts', path: '/work/test.ts' }
 			};
 
 			if (status === 'failed') row.error = 'Command exited with code 1';
