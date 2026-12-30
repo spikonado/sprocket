@@ -1,30 +1,20 @@
 import { v } from 'convex/values';
-import { internalMutation, internalQuery, type QueryCtx } from '@convex/_generated/server';
+import { internalMutation } from '@convex/_generated/server';
 import { resolveCustomerOwner } from '@convex/billingCustomers';
 import { posthog } from '@convex/lib/analytics';
 import { creditExpiresAt, grantForPayment } from '@convex/lib/credits';
-import { vCreditPackExpiry, vCreditPackTerms, vPackPrice } from '@convex/lib/pricingValidators';
+import { vCreditExpiry } from '@convex/lib/pricingValidators';
 import { chargeUsage } from '@convex/lib/quota';
-import { priceForProduct } from '@convex/pricing';
+import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/usageMeters';
 
-function getPackRow(ctx: QueryCtx, productId: string) {
-	return ctx.db
-		.query('creditPacks')
-		.withIndex('by_productId', (q) => q.eq('productId', productId))
-		.unique();
+function creditProperties(units: number, paymentId: string) {
+	return {
+		credits: units,
+		amount_usd: units / MODEL_USAGE_UNITS_PER_DOLLAR,
+		currency: 'USD',
+		dodo_payment_id: paymentId
+	};
 }
-
-export const getSellablePack = internalQuery({
-	args: { productId: v.string() },
-	returns: v.union(vCreditPackTerms, v.null()),
-	handler: async (ctx, { productId }) => {
-		const pack = await getPackRow(ctx, productId);
-
-		if (!pack || !priceForProduct(productId, pack.price)) return null;
-
-		return { units: pack.units, expiresAfter: pack.expiresAfter };
-	}
-});
 
 export const syncPayment = internalMutation({
 	args: {
@@ -36,7 +26,7 @@ export const syncPayment = internalMutation({
 		metadataUserId: v.optional(v.string()),
 		productId: v.string(),
 		units: v.number(),
-		expiresAfter: vCreditPackExpiry
+		expiresAfter: vCreditExpiry
 	},
 	returns: v.null(),
 	handler: async (ctx, args) => {
@@ -62,17 +52,10 @@ export const syncPayment = internalMutation({
 			}
 
 			if (firstRevocation) {
-				const pack = await getPackRow(ctx, args.productId);
 				await posthog.capture(ctx, {
 					distinctId: existing.userId,
 					event: 'payment_refunded',
-					properties: {
-						pack: args.productId,
-						credits: existing.units,
-						amount_usd: pack?.price ? pack.price.amountMinor / 100 : null,
-						currency: pack?.price?.currency ?? 'USD',
-						dodo_payment_id: args.paymentId
-					}
+					properties: creditProperties(existing.units, args.paymentId)
 				});
 			}
 
@@ -102,38 +85,12 @@ export const syncPayment = internalMutation({
 		});
 
 		if (!revoked) {
-			const pack = await getPackRow(ctx, args.productId);
 			await posthog.capture(ctx, {
 				distinctId: userId,
-				event: 'credit_pack_purchased',
-				properties: {
-					pack: args.productId,
-					credits: args.units,
-					amount_usd: pack?.price ? pack.price.amountMinor / 100 : null,
-					currency: pack?.price?.currency ?? 'USD',
-					dodo_payment_id: args.paymentId
-				}
+				event: 'credits_purchased',
+				properties: creditProperties(args.units, args.paymentId)
 			});
 		}
-
-		return null;
-	}
-});
-
-export const listPackProducts = internalQuery({
-	args: {},
-	returns: v.array(v.string()),
-	handler: async (ctx) =>
-		(await ctx.db.query('creditPacks').collect()).map((pack) => pack.productId)
-});
-
-export const setPackPrice = internalMutation({
-	args: { productId: v.string(), price: v.union(vPackPrice, v.null()) },
-	returns: v.null(),
-	handler: async (ctx, { productId, price }) => {
-		const pack = await getPackRow(ctx, productId);
-
-		if (pack) await ctx.db.patch('creditPacks', pack._id, { price: price ?? undefined });
 
 		return null;
 	}

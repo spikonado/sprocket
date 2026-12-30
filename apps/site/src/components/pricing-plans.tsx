@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { captureException, observeSection, setAnalyticsUser, track } from '@/lib/analytics/client';
+import AddCredits from '@/components/add-credits';
+import { captureException, setAnalyticsUser, track } from '@/lib/analytics/client';
 import {
 	billingRefusalMessage,
 	clearCheckoutAttempt,
@@ -14,10 +15,9 @@ import {
 	startCheckout
 } from '@/lib/pricing/billing';
 import {
-	buildCreditPackCards,
 	buildPlanCards,
-	CREDIT_PACKS_INTRO,
 	readPurchase,
+	usdCents,
 	type PlanCard,
 	type Purchase
 } from '@/lib/pricing/catalog';
@@ -37,13 +37,14 @@ const SUPPORT_EMAIL = 'aarav@usesprocket.dev';
 const SUPPORT_HREF = `mailto:${SUPPORT_EMAIL}?subject=Sprocket%20billing%20support`;
 const ACTIVATION_TIMEOUT_MS = 30_000;
 const ACTIVATION_POLL_MS = 2_000;
+const CREDITS_BUTTON = 'credits';
 
 // Dodo appends `payment_id`, `status` and `email` to the return URL.
 const CHECKOUT_PARAMS = [
 	'checkout',
 	'tier',
 	'interval',
-	'pack',
+	'credits',
 	'sign_in',
 	'payment_id',
 	'status',
@@ -58,15 +59,19 @@ const linkClass =
 const ctaClass =
 	'inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 
-const secondaryCtaClass = 'bg-foreground/6 hover:bg-foreground/10';
+const primaryCtaClass = 'bg-foreground text-background hover:bg-foreground/90';
+
+function revealNotice(notice: HTMLElement | null) {
+	notice?.scrollIntoView({ block: 'nearest' });
+}
 
 function purchaseId(purchase: Purchase): string {
-	return 'pack' in purchase ? purchase.pack : purchase.tier;
+	return 'creditCents' in purchase ? CREDITS_BUTTON : purchase.tier;
 }
 
 function purchaseProps(purchase: Purchase) {
-	return 'pack' in purchase
-		? { pack: purchase.pack }
+	return 'creditCents' in purchase
+		? { credits_usd: purchase.creditCents / 100 }
 		: { plan: purchase.tier, interval: purchase.interval };
 }
 
@@ -78,9 +83,9 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 	const [busy, setBusy] = useState<{ buttonFor: string | null; label: string } | null>(null);
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const [pending, setPending] = useState(false);
+	const [creditAmount, setCreditAmount] = useState('10');
 
 	const cards = buildPlanCards(catalog);
-	const packs = catalog ? buildCreditPackCards(catalog) : [];
 	const go = cards[1];
 	const interval = go.prices.annual ? selectedInterval : 'monthly';
 
@@ -113,14 +118,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		purchase: Purchase,
 		status: CheckoutStatus
 	): Promise<string | null> {
-		if ('pack' in purchase) {
-			if (status.creditsAdded !== true) return null;
+		if ('creditCents' in purchase) {
+			if (!status.creditsAdded) return null;
 
-			const pack = packs.find((card) => card.productId === purchase.pack);
-
-			return pack
-				? `${pack.usage} of AI usage was added to your account. It expires ${pack.expiresAfter} after purchase.`
-				: 'Your credit pack was added to your account.';
+			return `We added ${usdCents(purchase.creditCents)} in credits to your account. They expire one year after payment.`;
 		}
 
 		if (!status.activated) return null;
@@ -138,18 +139,15 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		if (!attempt) return false;
 		const { purchase } = attempt;
 
-		const label =
-			'pack' in purchase
-				? null
-				: (catalog?.plans.find((plan) => plan.id === purchase.tier)?.label ?? purchase.tier);
+		const purchaseLabel =
+			'creditCents' in purchase
+				? `${usdCents(purchase.creditCents)} credit purchase`
+				: `${cards.find((card) => card.id === purchase.tier)?.name ?? purchase.tier} subscription`;
 
-		const what = label ? `${label} subscription` : 'credit pack';
+		if ('creditCents' in purchase) setCreditAmount(String(purchase.creditCents / 100));
 		setPending(true);
-		setBusy({
-			buttonFor: purchaseId(purchase),
-			label: label ? `Confirming ${label}…` : 'Confirming…'
-		});
-		setNotice({ text: `Confirming your ${what}…`, error: false });
+		setBusy({ buttonFor: purchaseId(purchase), label: 'Confirming…' });
+		setNotice({ text: `Confirming your ${purchaseLabel}…`, error: false });
 		const deadline = Date.now() + ACTIVATION_TIMEOUT_MS;
 
 		while (Date.now() < deadline) {
@@ -157,7 +155,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 			if (status?.status === 'awaiting_payment') {
 				setBusy(null);
-				setNotice({ text: `Your ${what} checkout is not paid yet.`, error: false });
+				setNotice({ text: `You haven't paid for your ${purchaseLabel} yet.`, error: false });
 
 				return true;
 			}
@@ -182,8 +180,9 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				setBusy(null);
 				setNotice({ text: confirmed, error: false });
 
-				if ('pack' in purchase) track('pricing_credits_added', { pack: purchase.pack });
-				else track('pricing_subscription_activated', { plan: purchase.tier });
+				if ('creditCents' in purchase) {
+					track('pricing_credits_added', { credits_usd: purchase.creditCents / 100 });
+				} else track('pricing_subscription_activated', { plan: purchase.tier });
 
 				return true;
 			}
@@ -193,7 +192,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 		setBusy(null);
 		setNotice({
-			text: `We could not confirm your ${what} payment yet. Check again in a moment. No new purchase will be started.`,
+			text: `We couldn't confirm your ${purchaseLabel}. Check the payment status again in a moment. This won't charge you again.`,
 			error: false
 		});
 		track('pricing_activation_timed_out', purchaseProps(purchase));
@@ -286,9 +285,9 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		else void checkout({ tier: card.id, interval }, user);
 	}
 
-	function buyPack(productId: string) {
-		track('pricing_credit_pack_selected', { pack: productId, signed_in: user !== null });
-		void checkout({ pack: productId }, user);
+	function addCredits(creditCents: number) {
+		track('pricing_credits_selected', { credits_usd: creditCents / 100, signed_in: user !== null });
+		void checkout({ creditCents }, user);
 	}
 
 	function buttonLabel(card: PlanCard): string {
@@ -323,9 +322,12 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 			const purchase = readPurchase(params);
 
 			if (params.get('checkout') === 'resume' && purchase) {
+				if ('creditCents' in purchase) setCreditAmount(String(purchase.creditCents / 100));
+
 				// Never send the user back to sign-in from here, which would loop if the session cookie is lost.
 				if (!signedInUser)
 					throw new Error('Your sign-in could not be restored. Choose your purchase to try again.');
+
 				await checkout(purchase, signedInUser);
 
 				return;
@@ -409,8 +411,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 
 					{notice && (
 						<p
+							key={notice.text}
+							ref={revealNotice}
 							className={cn(
-								'mt-6 max-w-2xl rounded-xl border px-4 py-3 text-left text-sm',
+								'mt-6 max-w-2xl scroll-mt-28 rounded-xl border px-4 py-3 text-left text-sm',
 								notice.error
 									? 'border-red-300/70 bg-red-50 text-red-900'
 									: 'border-accent/25 bg-accent-soft text-foreground'
@@ -551,7 +555,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 										ctaClass,
 										card.isFree
 											? 'border-foreground/35 hover:bg-foreground/5 border'
-											: 'bg-foreground text-background hover:bg-foreground/90'
+											: primaryCtaClass
 									)}
 									disabled={buttonDisabled(card)}
 									onClick={() => selectPlan(card)}
@@ -581,52 +585,16 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				</p>
 			</section>
 
-			{packs.length > 0 && (
-				<section
-					ref={(section) => (section ? observeSection(section) : undefined)}
-					className="mt-20"
-					aria-labelledby="credit-packs-heading"
-					data-ph-capture-attribute-section="pricing_credit_packs"
-				>
-					<h2 id="credit-packs-heading" className="section-title">
-						Credit packs
-					</h2>
-					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-						{CREDIT_PACKS_INTRO}{' '}
-						<a className={linkClass} href="/refunds">
-							Refund policy
-						</a>
-					</p>
-					<ul className="border-border divide-border mt-6 divide-y border-y" role="list">
-						{packs.map((pack) => (
-							<li
-								key={pack.productId}
-								className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:gap-6"
-							>
-								<div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-baseline lg:gap-8">
-									<p
-										id={`pack-${pack.productId}`}
-										className="text-lg font-medium tracking-tight lg:w-64"
-									>
-										{pack.usage} of AI usage
-									</p>
-									<p className="text-muted-foreground text-sm">
-										Expires {pack.expiresAfter} after purchase
-									</p>
-								</div>
-								<button
-									type="button"
-									className={cn(ctaClass, secondaryCtaClass, 'w-full sm:w-48')}
-									aria-describedby={`pack-${pack.productId}`}
-									disabled={loading || !!busy}
-									onClick={() => buyPack(pack.productId)}
-								>
-									{busy?.buttonFor === pack.productId ? busy.label : `Buy for ${pack.price}`}
-								</button>
-							</li>
-						))}
-					</ul>
-				</section>
+			{catalog?.topUpsAvailable && (
+				<AddCredits
+					amount={creditAmount}
+					onAmountChange={setCreditAmount}
+					disabled={loading || !!busy}
+					busyLabel={busy?.buttonFor === CREDITS_BUTTON ? busy.label : null}
+					onSubmit={addCredits}
+					linkClass={linkClass}
+					buttonClass={cn(ctaClass, primaryCtaClass)}
+				/>
 			)}
 		</>
 	);

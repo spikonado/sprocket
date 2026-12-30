@@ -1,7 +1,7 @@
 import { vWorkId } from '@convex-dev/workpool';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
-import { vCreditPackExpiry, vPackPrice, vPrice } from '@convex/lib/pricingValidators';
+import { vPrice } from '@convex/lib/pricingValidators';
 import { workMembership } from '@convex/lib/workSections';
 import { vProviderOrderEntry } from '@convex/lib/providerOrder';
 import { vInbox } from '@convex/lib/inboxState';
@@ -175,12 +175,7 @@ export default defineSchema({
 	})
 		.index('by_userId_and_revokedAt', ['userId', 'revokedAt'])
 		.index('by_hash', ['hash']),
-	creditPacks: defineTable({
-		productId: v.string(),
-		units: v.number(),
-		expiresAfter: vCreditPackExpiry,
-		price: v.optional(vPackPrice)
-	}).index('by_productId', ['productId']),
+	creditPacks: defineTable(v.any()),
 	creditGrants: defineTable({
 		userId: v.string(),
 		paymentId: v.string(),

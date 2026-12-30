@@ -9,7 +9,7 @@ type MyUsage = FunctionReturnType<typeof api.usage.getMyUsage>;
 
 type UsageMeter = MyUsage['meters'][number];
 
-type PackCredits = NonNullable<MyUsage['credits']>;
+type Credits = NonNullable<MyUsage['credits']>;
 
 const dollars = new Intl.NumberFormat('en-US', {
 	style: 'currency',
@@ -95,12 +95,12 @@ function MeterUsage({ meter, now }: { meter: UsageMeter; now: number }) {
 	);
 }
 
-function CreditPackBalance({ credits, now }: { credits: PackCredits; now: number }) {
+function CreditBalance({ credits, now }: { credits: Credits; now: number }) {
 	const expiresIn = formatExpiresIn(credits.nextExpiresAt - now);
 
 	return (
 		<div>
-			<SectionLabel>Credit Packs</SectionLabel>
+			<SectionLabel>Credits</SectionLabel>
 			<p className="text-foreground mt-3 text-[13px]">
 				{formatDollars(credits.remaining)} <span className="text-muted-foreground">left</span>
 			</p>
@@ -157,7 +157,7 @@ export default function SpikonadoUsage() {
 			{usageQuery.data.meters.map((meter) => (
 				<MeterUsage key={meter.id} meter={meter} now={now} />
 			))}
-			{usageQuery.data.credits && <CreditPackBalance credits={usageQuery.data.credits} now={now} />}
+			{usageQuery.data.credits && <CreditBalance credits={usageQuery.data.credits} now={now} />}
 		</>
 	);
 }

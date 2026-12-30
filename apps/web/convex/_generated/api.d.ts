@@ -90,6 +90,7 @@ import type * as lib_threadUsage from "../lib/threadUsage.js";
 import type * as lib_tiers from "../lib/tiers.js";
 import type * as lib_tokenUsage from "../lib/tokenUsage.js";
 import type * as lib_toolJobs from "../lib/toolJobs.js";
+import type * as lib_topUps from "../lib/topUps.js";
 import type * as lib_transcriptParts from "../lib/transcriptParts.js";
 import type * as lib_transcriptWrites from "../lib/transcriptWrites.js";
 import type * as lib_uiModelCatalog from "../lib/uiModelCatalog.js";
@@ -216,6 +217,7 @@ declare const fullApi: ApiFromModules<{
   "lib/tiers": typeof lib_tiers;
   "lib/tokenUsage": typeof lib_tokenUsage;
   "lib/toolJobs": typeof lib_toolJobs;
+  "lib/topUps": typeof lib_topUps;
   "lib/transcriptParts": typeof lib_transcriptParts;
   "lib/transcriptWrites": typeof lib_transcriptWrites;
   "lib/uiModelCatalog": typeof lib_uiModelCatalog;

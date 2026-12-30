@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '@convex/_generated/api';
 import { matchesBillingInterval, readDodoEnvironment } from '@convex/lib/dodoProducts';
+import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/usageMeters';
 import { LIVE_SUBSCRIPTION_CHECKOUT_ERROR } from './dodo';
 import { initConvexTest, insertUser, seedTiers, type ConvexTestInstance } from './test.setup';
 
@@ -14,15 +15,18 @@ afterEach(() => {
 
 function stubDodo({
 	subscriptionStatuses = [],
-	session = { payment_id: null, payment_status: null }
+	session = { payment_id: null, payment_status: null },
+	topUpPrice = { type: 'one_time_price', pay_what_you_want: true }
 }: {
 	subscriptionStatuses?: string[];
 	session?: { payment_id: string | null; payment_status: string | null } | null;
+	topUpPrice?: { type: string; pay_what_you_want?: boolean };
 } = {}): Request[] {
 	vi.stubEnv('DODO_PAYMENTS_API_KEY', 'test_key');
 	vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
 	vi.stubEnv('DODO_PAYMENTS_WEBHOOK_SECRET', 'whsec_test');
 	vi.stubEnv('SPROCKET_MARKETING_ORIGIN', 'https://spikonado.com/');
+	vi.stubEnv('DODO_PAYMENTS_TOP_UP_PRODUCT_ID', 'prod_top_up');
 	const requests: Request[] = [];
 
 	vi.stubGlobal('fetch', async (input: Request | string | URL, init?: RequestInit) => {
@@ -35,6 +39,8 @@ function stubDodo({
 		if (path === '/subscriptions') {
 			return Response.json({ items: subscriptionStatuses.map((status) => ({ status })) });
 		}
+
+		if (path === '/products/prod_top_up') return Response.json({ price: topUpPrice });
 
 		if (path === '/checkouts') {
 			return Response.json({ session_id: 'cks_1', checkout_url: 'https://checkout.example/cks_1' });
@@ -155,47 +161,50 @@ describe('checkout', () => {
 		expect(requests).toEqual([]);
 	});
 
-	it('sells a credit pack to a subscriber without the live subscription check', async () => {
+	it('sells credits plus the processing fee in a one-time checkout, even to a subscriber', async () => {
 		const t = initConvexTest();
-		await seedTiers(t);
-		await t.run(async (ctx) => {
-			await insertUser(ctx, 'owner', 'cus_owner');
-			await ctx.db.insert('creditPacks', {
-				productId: 'prod_pack',
-				units: 1,
-				expiresAfter: { count: 3, unit: 'month' },
-				price: { productId: 'prod_pack', amountMinor: 500, currency: 'USD' }
-			});
-			await ctx.db.insert('creditPacks', {
-				productId: 'prod_unpriced',
-				units: 1,
-				expiresAfter: { count: 30, unit: 'day' }
-			});
-		});
+		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
 		const requests = stubDodo({ subscriptionStatuses: ['active'] });
 
-		for (const productId of ['prod_pro', 'prod_unpriced']) {
-			await expect(owner(t).action(api.billing.buyCredits, { productId })).rejects.toThrow(
-				'Unknown credit pack.'
+		for (const creditCents of [499, 1000.5]) {
+			await expect(owner(t).action(api.billing.checkoutTopUp, { creditCents })).rejects.toThrow(
+				'Add at least $5 of credits.'
 			);
 		}
 
 		await expect(
-			owner(t).action(api.billing.buyCredits, { productId: 'prod_pack' })
+			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
 		).resolves.toMatchObject({ attemptId: 'cks_1' });
 
-		expect(paths(requests)).toEqual(['POST /checkouts']);
-		expect(await requests[0]?.json()).toMatchObject({
-			product_cart: [{ product_id: 'prod_pack', quantity: 1 }],
+		expect(paths(requests)).toEqual(['GET /products/prod_top_up', 'POST /checkouts']);
+		expect(await requests[1]?.json()).toMatchObject({
+			product_cart: [{ product_id: 'prod_top_up', quantity: 1, amount: 1_121 }],
 			metadata: {
 				userId: 'owner',
-				creditUnits: '1',
-				creditExpiresAfterCount: '3',
-				creditExpiresAfterUnit: 'month'
+				creditUnits: String(10 * MODEL_USAGE_UNITS_PER_DOLLAR),
+				creditExpiresAfterCount: '1',
+				creditExpiresAfterUnit: 'year'
 			},
+			feature_flags: { allow_discount_code: false },
 			customer: { customer_id: 'cus_owner' },
-			return_url: 'https://spikonado.com/pricing?checkout=return&pack=prod_pack'
+			return_url: 'https://spikonado.com/pricing?checkout=return&credits=10'
 		});
+
+		vi.stubEnv('DODO_PAYMENTS_TOP_UP_PRODUCT_ID', undefined);
+		await expect(
+			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
+		).rejects.toThrow('Credits are not available right now.');
+	});
+
+	it('refuses to sell credits through a product that would ignore the amount', async () => {
+		const t = initConvexTest();
+		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
+		const requests = stubDodo({ topUpPrice: { type: 'one_time_price' } });
+
+		await expect(
+			owner(t).action(api.billing.checkoutTopUp, { creditCents: 10_000 })
+		).rejects.toThrow('Pay What You Want');
+		expect(paths(requests)).not.toContain('POST /checkouts');
 	});
 });
 

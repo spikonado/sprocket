@@ -1,7 +1,7 @@
 import { OauthException, WorkOS, type User } from '@workos-inc/node';
 import type { AstroCookies, AstroCookieSetOptions } from 'astro';
 import * as z from 'zod/mini';
-import { readPurchase } from './catalog';
+import { purchaseParams, readPurchase } from './catalog';
 
 type Cookies = {
 	get(name: string): { value: string } | undefined;
@@ -75,7 +75,7 @@ export async function beginPricingSignIn(
 	const purchase = readPurchase(url.searchParams);
 
 	const returnTo = purchase
-		? `/pricing?${new URLSearchParams({ checkout: 'resume', ...purchase })}`
+		? `/pricing?${new URLSearchParams({ checkout: 'resume', ...purchaseParams(purchase) })}`
 		: '/pricing';
 
 	const login = await server.workos.userManagement.getAuthorizationUrlWithPKCE({

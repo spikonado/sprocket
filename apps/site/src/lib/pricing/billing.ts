@@ -5,7 +5,7 @@ import { ConvexError } from 'convex/values';
 import * as z from 'zod/mini';
 import { convexClientWithTimeout, fetchWithTimeout, NetworkError } from '@/lib/convex-client';
 import type { PricingSession } from './auth-server';
-import type { Purchase } from './catalog';
+import { purchaseParams, type Purchase } from './catalog';
 import type { CheckoutStatus, MySubscription, PublicPricingCatalog } from './convex-types';
 
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -17,7 +17,7 @@ const checkoutAttemptSchema = z.object({
 	attemptId: z.string(),
 	purchase: z.union([
 		z.object({ tier: z.string(), interval: z.enum(['monthly', 'annual']) }),
-		z.object({ pack: z.string() })
+		z.object({ creditCents: z.number() })
 	])
 });
 
@@ -91,7 +91,7 @@ async function signedIn(): Promise<{ convex: ConvexHttpClient; userId: string }>
 }
 
 export function signInForCheckout(purchase: Purchase): void {
-	window.location.assign(`/api/pricing/sign-in?${new URLSearchParams(purchase)}`);
+	window.location.assign(`/api/pricing/sign-in?${new URLSearchParams(purchaseParams(purchase))}`);
 }
 
 export async function signOutOfPricing(): Promise<void> {
@@ -114,8 +114,8 @@ export async function fetchMySubscription(): Promise<MySubscription> {
 export async function startCheckout(purchase: Purchase): Promise<string> {
 	const { convex, userId } = await signedIn();
 
-	const result = await ('pack' in purchase
-		? convex.action(api.billing.buyCredits, { productId: purchase.pack })
+	const result = await ('creditCents' in purchase
+		? convex.action(api.billing.checkoutTopUp, purchase)
 		: convex.action(api.billing.checkout, purchase));
 
 	try {

@@ -3,6 +3,7 @@
 import DodoPayments from 'dodopayments';
 import type {
 	CheckoutSessionStatus,
+	ProductItemReq,
 	Subscription,
 	SubscriptionListResponse,
 	SubscriptionStatus
@@ -16,7 +17,8 @@ import {
 	readDodoEnvironment,
 	type BillingInterval
 } from '@convex/lib/dodoProducts';
-import { vCheckoutPurchase, type PackPrice, type Price } from '@convex/lib/pricingValidators';
+import { vCheckoutPurchase, type Price } from '@convex/lib/pricingValidators';
+import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits } from '@convex/lib/topUps';
 import { vCheckoutAttemptStatus } from '@convex/lib/validators';
 
 export const LIVE_SUBSCRIPTION_CHECKOUT_ERROR =
@@ -67,6 +69,35 @@ function toEpochMs(timestamp: string): number {
 	if (!Number.isFinite(ms)) throw new Error(`Dodo returned an invalid date "${timestamp}".`);
 
 	return ms;
+}
+
+/** A one-time product with Pay What You Want, charged at the credits plus the processing fee. */
+async function topUpCartItem(
+	client: DodoPayments,
+	productId: string,
+	creditCents: number
+): Promise<ProductItemReq> {
+	const { price } = await client.products.retrieve(productId);
+
+	// Dodo ignores `amount` on other products and would sell these credits at the list price.
+	if (price.type !== 'one_time_price' || !price.pay_what_you_want) {
+		throw new Error(`Dodo product ${productId} is not a one-time Pay What You Want product.`);
+	}
+
+	return {
+		product_id: productId,
+		quantity: 1,
+		amount: creditCents + topUpFeeCents(creditCents)
+	};
+}
+
+function topUpMetadata(userId: string, creditCents: number) {
+	return {
+		userId,
+		creditUnits: String(topUpUnits(creditCents)),
+		creditExpiresAfterCount: String(TOP_UP_EXPIRY.count),
+		creditExpiresAfterUnit: TOP_UP_EXPIRY.unit
+	};
 }
 
 async function mirror(
@@ -244,6 +275,7 @@ export const createCheckout = internalAction({
 		const client = createDodoClient();
 		const customer = await ensureCustomer(ctx, client, args);
 		const { purchase } = args;
+		const topUp = purchase.kind === 'topUp' ? purchase : null;
 
 		if (purchase.kind === 'subscription' && !customer.created) {
 			const subscriptions = await listCustomerSubscriptions(client, customer.dodoCustomerId);
@@ -254,20 +286,18 @@ export const createCheckout = internalAction({
 		}
 
 		const session = await client.checkoutSessions.create({
-			product_cart: [{ product_id: args.productId, quantity: 1 }],
-			metadata: {
-				userId: args.userId,
-				...(purchase.kind === 'creditPack' && {
-					creditUnits: String(purchase.terms.units),
-					creditExpiresAfterCount: String(purchase.terms.expiresAfter.count),
-					creditExpiresAfterUnit: purchase.terms.expiresAfter.unit
-				})
-			},
+			product_cart: [
+				topUp
+					? await topUpCartItem(client, args.productId, topUp.creditCents)
+					: { product_id: args.productId, quantity: 1 }
+			],
+			metadata: topUp ? topUpMetadata(args.userId, topUp.creditCents) : { userId: args.userId },
 			return_url: args.returnUrl,
 			cancel_url: args.cancelUrl,
 			feature_flags: {
 				single_page: true,
-				allow_discount_code: true,
+				// The grant comes from metadata, so a discount would sell credits below cost.
+				allow_discount_code: !topUp,
 				allow_customer_editing_email: false,
 				always_create_new_customer: false
 			},
@@ -356,18 +386,6 @@ async function fetchPrice(
 	};
 }
 
-async function fetchPackPrice(client: DodoPayments, productId: string): Promise<PackPrice | null> {
-	const { price } = await client.products.retrieve(productId);
-
-	if (price.type !== 'one_time_price' || price.price <= 0) {
-		console.error(`Dodo product ${productId} is not a paid one-time product.`);
-
-		return null;
-	}
-
-	return { productId, amountMinor: price.price, currency: price.currency };
-}
-
 export const syncPrices = internalAction({
 	args: {},
 	returns: v.null(),
@@ -393,20 +411,6 @@ export const syncPrices = internalAction({
 				interval: product.interval,
 				price
 			});
-		}
-
-		for (const productId of await ctx.runQuery(internal.credits.listPackProducts, {})) {
-			let price;
-
-			try {
-				price = await fetchPackPrice(client, productId);
-			} catch (error) {
-				console.error(`Could not load Dodo product ${productId}.`, error);
-
-				continue;
-			}
-
-			await ctx.runMutation(internal.credits.setPackPrice, { productId, price });
 		}
 
 		return null;

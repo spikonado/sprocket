@@ -9,7 +9,7 @@ Install the CLI on macOS or Linux with `curl -fsSL https://usesprocket.dev/insta
 ## Product
 
 - [Overview](https://usesprocket.dev/index.md): What Sprocket builds, the tools and services it works with, example projects and FAQs
-- [Pricing](https://usesprocket.dev/pricing.md): Free and Go plans, credit packs and billing FAQs
+- [Pricing](https://usesprocket.dev/pricing.md): Free and Go plans, credits and billing FAQs
 - [Desktop downloads](https://github.com/spikonado/sprocket/releases/latest): Installers for macOS, Windows and Linux
 
 ## Docs

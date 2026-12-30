@@ -11,28 +11,16 @@ export const vPrice = v.object({
 
 export type Price = Infer<typeof vPrice>;
 
-export const vPackPrice = v.object({
-	productId: v.string(),
-	amountMinor: v.number(),
-	currency: v.string()
-});
-
-export type PackPrice = Infer<typeof vPackPrice>;
-
-export const vCreditPackExpiry = v.object({
+export const vCreditExpiry = v.object({
 	count: v.number(),
 	unit: v.union(v.literal('day'), v.literal('month'), v.literal('year'))
 });
 
-export type CreditPackExpiry = Infer<typeof vCreditPackExpiry>;
-
-export const vCreditPackTerms = v.object({ units: v.number(), expiresAfter: vCreditPackExpiry });
-
-export type CreditPackTerms = Infer<typeof vCreditPackTerms>;
+export type CreditExpiry = Infer<typeof vCreditExpiry>;
 
 export const vCheckoutPurchase = v.union(
 	v.object({ kind: v.literal('subscription') }),
-	v.object({ kind: v.literal('creditPack'), terms: vCreditPackTerms })
+	v.object({ kind: v.literal('topUp'), creditCents: v.number() })
 );
 
 export type CheckoutPurchase = Infer<typeof vCheckoutPurchase>;
@@ -54,16 +42,9 @@ export const vPublicPricingPlan = v.object({
 
 export type PublicPricingPlan = Infer<typeof vPublicPricingPlan>;
 
-export const vPublicCreditPack = v.object({
-	productId: v.string(),
-	usageDollars: v.number(),
-	expiresAfter: vCreditPackExpiry,
-	price: v.union(vPackPrice, v.null())
-});
-
 export const vPublicPricingCatalog = v.object({
 	plans: v.array(vPublicPricingPlan),
-	creditPacks: v.array(vPublicCreditPack)
+	topUpsAvailable: v.boolean()
 });
 
 export type PublicPricingCatalog = Infer<typeof vPublicPricingCatalog>;

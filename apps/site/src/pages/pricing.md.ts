@@ -1,14 +1,15 @@
 import type { APIRoute } from 'astro';
+import { MIN_TOP_UP_CENTS } from '@convex/lib/topUps';
 import { fetchPricingCatalog } from '@/lib/pricing/billing';
 import {
-	buildCreditPackCards,
 	buildPlanCards,
-	CREDIT_PACKS_INTRO,
+	CREDITS_INTRO,
 	PRICING_DESCRIPTION,
 	PRICING_INTRO,
 	PRICING_TITLE,
 	planLineup,
 	pricingFaqs,
+	usdCents,
 	type PlanCard
 } from '@/lib/pricing/catalog';
 import { markdownDocument, SITE_URL } from '@/lib/seo';
@@ -48,10 +49,7 @@ export const GET: APIRoute = async () => {
 		].join('\n\n')
 	);
 
-	const packs = buildCreditPackCards(catalog).map(
-		({ price, usage, expiresAfter }) =>
-			`- ${price}: ${usage} of AI usage. Expires ${expiresAfter} after purchase.`
-	);
+	const credits = `${CREDITS_INTRO} Add any amount from ${usdCents(MIN_TOP_UP_CENTS)}, plus a payment processing fee and tax.`;
 
 	const faqs = pricingFaqs.map(({ question, answer }) => `### ${question}\n\n${answer}`);
 
@@ -59,7 +57,7 @@ export const GET: APIRoute = async () => {
 		'# Pricing',
 		PRICING_INTRO,
 		...plans,
-		...(packs.length > 0 ? ['## Credit packs', CREDIT_PACKS_INTRO, packs.join('\n')] : []),
+		...(catalog.topUpsAvailable ? ['## Add credits', credits] : []),
 		'## Frequently asked questions',
 		...faqs
 	].join('\n\n');

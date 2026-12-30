@@ -1,0 +1,34 @@
+import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/usageMeters';
+
+export const MIN_TOP_UP_CENTS = 500;
+
+export const TOP_UP_EXPIRY = { count: 1, unit: 'year' } as const;
+
+const UNITS_PER_CENT = MODEL_USAGE_UNITS_PER_DOLLAR / 100;
+
+export function isTopUpAmount(creditCents: number): boolean {
+	return (
+		Number.isInteger(creditCents) &&
+		creditCents >= MIN_TOP_UP_CENTS &&
+		Number.isSafeInteger(topUpUnits(creditCents))
+	);
+}
+
+// 4%, plus 1.5% outside the US. Dodo takes these on the total including tax, plus 40¢.
+// PayPal would add another 3%.
+const DODO_PERCENT = 0.055;
+const HIGHEST_TAX_RATE = 0.27;
+
+/** 40¢, plus up to 2¢ because Dodo rounds each of the two percentages up. */
+const DODO_FIXED_CENTS = 42;
+
+/** Grossed up so that what's left of the charge after Dodo's fee is never less than the credits. */
+export function topUpFeeCents(creditCents: number): number {
+	const chargeShareKept = 1 - DODO_PERCENT * (1 + HIGHEST_TAX_RATE);
+
+	return Math.ceil((creditCents + DODO_FIXED_CENTS) / chargeShareKept) - creditCents;
+}
+
+export function topUpUnits(creditCents: number): number {
+	return creditCents * UNITS_PER_CENT;
+}

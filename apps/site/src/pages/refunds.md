@@ -1,13 +1,13 @@
 ---
 layout: ../layouts/policy.astro
 title: Refund policy
-updated: December 20, 2026
-description: How to cancel a Sprocket subscription, request a refund for a plan or credit pack, or report an incorrect charge.
+updated: December 30, 2026
+description: How to cancel a Sprocket subscription, when plans and credit top-ups can be refunded, and how to report an incorrect charge.
 ---
 
-> Bought a plan or pack you haven't used? You have 7 days to ask for a full refund. Canceling stops the next bill. It doesn't undo the last one.
+> We don't refund plans or credits unless we billed you by mistake or the law requires it. Canceling stops the next bill. It doesn't undo the last one.
 
-Canceling stops the next renewal. It doesn't automatically refund a payment. This policy covers Sprocket subscriptions and credit packs purchased through Dodo Payments.
+Canceling stops the next renewal. It doesn't refund a payment. This policy covers Sprocket subscriptions and credit top-ups purchased through Dodo Payments.
 
 ## Cancel a subscription
 
@@ -21,13 +21,12 @@ You normally keep access through the period you paid for. For annual subscriptio
 
 ## When you can get a refund
 
-> The 7-day rule covers unused subscriptions, renewals and credit packs. It doesn't limit reports of billing errors or missing access. Tell us about those even if it's day 8.
+> If you see a charge you don't recognize or didn't get what you paid for, contact us so we can investigate.
 
-- **New subscriptions and renewals.** Request a full refund within 7 days of the charge if you haven't used any paid features or included AI usage in that billing period. This applies to monthly and annual plans.
-- **Credit packs.** Request a full refund within 7 days of purchase if the pack is unused. Packs don't renew. You can check your balance and expiration dates in **Settings → Account**.
-- **Billing errors or missing access.** If you were charged twice, charged after canceling, don't recognize a payment or didn't receive what you paid for, contact us promptly. We'll investigate and correct confirmed errors. The 7-day limit doesn't apply to these issues.
+Payments for subscriptions, renewals and credit top-ups are non-refundable, including processing fees, unused time on a plan, and unused or expired credits. We make two exceptions:
 
-Otherwise, we generally don't refund used or expired credits, unused time on a plan or individual AI responses. If a service failure prevented you from using your purchase, tell us what happened so we can review it.
+- **Billing errors.** Contact us promptly about duplicate, incorrect or unrecognized charges, charges after cancellation, or purchases you didn't receive. We'll investigate and correct confirmed errors.
+- **Legal requirements.** We refund a payment when applicable law requires it.
 
 ## Request a refund
 

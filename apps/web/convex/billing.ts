@@ -12,9 +12,10 @@ import type { UserIdentity } from 'convex/server';
 import { vSignup } from '@convex/acquisition';
 import { ensureCurrentUser, getUserBySubject, getUserId, requireIdentity } from '@convex/lib/auth';
 import { grantForPayment } from '@convex/lib/credits';
-import { readDodoEnvironment } from '@convex/lib/dodoProducts';
+import { readDodoEnvironment, topUpProductId } from '@convex/lib/dodoProducts';
 import type { CheckoutPurchase } from '@convex/lib/pricingValidators';
 import { resolvePlan } from '@convex/lib/tiers';
+import { isTopUpAmount, MIN_TOP_UP_CENTS } from '@convex/lib/topUps';
 import {
 	vBillingInterval,
 	vCheckoutAttemptStatus,
@@ -163,20 +164,23 @@ export const checkout = action({
 	}
 });
 
-export const buyCredits = action({
-	args: { productId: v.string() },
+export const checkoutTopUp = action({
+	args: { creditCents: v.number() },
 	returns: vCheckoutStart,
-	handler: async (ctx, { productId }): Promise<CheckoutStart> => {
+	handler: async (ctx, { creditCents }): Promise<CheckoutStart> => {
 		const identity = await requireIdentity(ctx);
+		const productId = topUpProductId(env);
 
-		const creditPack = await ctx.runQuery(internal.credits.getSellablePack, { productId });
+		if (!productId) throw new ConvexError('Credits are not available right now.');
 
-		if (!creditPack) throw new ConvexError('Unknown credit pack.');
+		if (!isTopUpAmount(creditCents)) {
+			throw new ConvexError(`Add at least $${MIN_TOP_UP_CENTS / 100} of credits.`);
+		}
 
 		return await startCheckout(ctx, identity, {
 			productId,
-			purchase: { kind: 'creditPack', terms: creditPack },
-			pageParams: { pack: productId }
+			purchase: { kind: 'topUp', creditCents },
+			pageParams: { credits: String(creditCents / 100) }
 		});
 	}
 });

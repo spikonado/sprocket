@@ -1,17 +1,16 @@
 import { v } from 'convex/values';
-import { internalMutation, internalQuery, query } from '@convex/_generated/server';
+import { env, internalMutation, internalQuery, query } from '@convex/_generated/server';
+import { topUpProductId } from '@convex/lib/dodoProducts';
 import {
 	vPrice,
 	vPublicPricingCatalog,
+	type Price,
 	type PublicPricingCatalog
 } from '@convex/lib/pricingValidators';
 import { assertSingleTierSells, getTierRow, MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/tiers';
 import { vBillingInterval } from '@convex/lib/validators';
 
-export function priceForProduct<T extends { productId: string }>(
-	productId: string | undefined,
-	price: T | undefined
-): T | null {
+function priceForProduct(productId: string | undefined, price: Price | undefined): Price | null {
 	return price && price.productId === productId ? price : null;
 }
 
@@ -49,20 +48,7 @@ export const getPublicCatalog = query({
 				left.id.localeCompare(right.id)
 		);
 
-		const packs = await ctx.db.query('creditPacks').collect();
-
-		packs.sort(
-			(left, right) => left.units - right.units || left.productId.localeCompare(right.productId)
-		);
-
-		const creditPacks = packs.map((pack) => ({
-			productId: pack.productId,
-			usageDollars: pack.units / MODEL_USAGE_UNITS_PER_DOLLAR,
-			expiresAfter: pack.expiresAfter,
-			price: priceForProduct(pack.productId, pack.price)
-		}));
-
-		return { plans, creditPacks };
+		return { plans, topUpsAvailable: topUpProductId(env) !== undefined };
 	}
 });
 

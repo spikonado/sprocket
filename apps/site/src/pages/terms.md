@@ -1,7 +1,7 @@
 ---
 layout: ../layouts/policy.astro
 title: Terms of service
-updated: December 20, 2026
+updated: December 30, 2026
 description: Your agreement with Spikonado for using Sprocket, including agent permissions, project ownership, acceptable use and billing.
 ---
 
@@ -56,13 +56,15 @@ Don't use Sprocket to:
 
 ## Plans, credits and other services
 
-> Plans renew until you cancel. Credit packs expire and don't renew. AI usage counts even if you scrap the design. [Here's how to cancel or request a refund.](/refunds)
+> Paid plans renew until you cancel. Credit top-ups expire after a year and don't renew. AI usage counts even if you scrap the design. [See how to cancel and when you can get a refund.](/refunds)
 
 The [pricing page](/pricing) and checkout show the price, billing period, limits and applicable taxes for your purchase. You authorize recurring charges for a subscription at the selected monthly or yearly interval until you cancel. Annual plans are billed for the year, with AI usage resetting monthly. We'll notify you of subscription price increases before they apply to a renewal so you can cancel first.
 
-Credit packs are one-time purchases. Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
+Credit top-ups are one-time purchases. You pay for the credits, a processing fee and any applicable tax.
 
-To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
+Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
+
+To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Payments are non-refundable except for billing errors or where the law requires a refund. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
 
 External services, including model accounts you connect, integrations and stores, have their own terms and fees. You're responsible for following those terms. We don't control their availability, prices or fulfillment of orders.
 

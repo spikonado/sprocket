@@ -116,6 +116,10 @@ Released clients read `archivedAt` and pass `state` instead of `section` to `inb
 
 Once those clients age out, drop the `state` argument, stop writing `archivedAt` and run a migration to unset it. When that migration finishes, remove the field, the `storedInbox` fallback and both migrations.
 
+### Retired credit packs
+
+`creditPacks` is an untyped table kept only so the schema accepts its old rows. `migrations:clearCreditPacks` deletes them, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the table and the migration.
+
 ### Dodo webhook ledger
 
 `dodoWebhookEvents` keeps the retired webhook ledger so an operator can find customers it may have double-charged with `bunx convex run --prod billingAudit:listDoubleCharges`. Before running it, rerun by hand any `dodo:syncCustomer` run from the subscription resync that failed in the dashboard logs. After those refunds, run `bunx convex run --prod billingAudit:deleteWebhookEvents` on each deployment, then remove the table, `billingAudit.ts`, and the `billingAudit` assertions in `subscriptions.test.ts`.
