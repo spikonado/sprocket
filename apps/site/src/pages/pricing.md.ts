@@ -57,7 +57,7 @@ export const GET: APIRoute = async () => {
 		'# Pricing',
 		PRICING_INTRO,
 		...plans,
-		...(catalog.topUpsAvailable ? ['## Add credits', credits] : []),
+		...(catalog.topUpsAvailable ? ['## Top-up AI credits', credits] : []),
 		'## Frequently asked questions',
 		...faqs
 	].join('\n\n');

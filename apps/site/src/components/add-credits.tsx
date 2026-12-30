@@ -46,7 +46,7 @@ export default function AddCredits({
 			data-ph-capture-attribute-section="pricing_credits"
 		>
 			<h2 id="add-credits-heading" className="section-title">
-				Add credits
+				Top-up AI credits
 			</h2>
 			<p className="text-muted-foreground mt-3 text-base leading-relaxed">{CREDITS_INTRO}</p>
 			<form
