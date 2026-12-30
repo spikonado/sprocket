@@ -4,32 +4,38 @@ import Footer from '@/components/footer.astro';
 import PricingPlans from '@/components/pricing-plans';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchPricingCatalog } from '@/lib/pricing/billing';
-import { planLineup, pricingFaqs } from '@/lib/pricing/catalog';
-import { faqSchema, ORGANIZATION_NAME, SITE_URL } from '@/lib/seo';
+import {
+	PRICING_DESCRIPTION,
+	PRICING_INTRO,
+	PRICING_TITLE,
+	planLineup,
+	pricingFaqs
+} from '@/lib/pricing/catalog';
+import { faqSchema, SITE_URL, SOFTWARE_LD } from '@/lib/seo';
 
 export const prerender = false;
-
-const description =
-	'Compare Sprocket Free and Go. Bring your own AI subscription or API key, get monthly AI usage with Go, or buy one-time credit packs.';
 
 const catalog = await fetchPricingCatalog().catch(() => null);
 
 const monthly = planLineup(catalog)?.go.prices.monthly;
 
-const productLd = {
-	'@type': 'Product',
-	name: 'Sprocket',
-	description,
-	brand: { '@type': 'Brand', name: ORGANIZATION_NAME },
-	url: `${SITE_URL}/pricing`,
+const softwareLd = {
+	...SOFTWARE_LD,
 	offers: [
-		{ '@type': 'Offer', name: 'Sprocket Free', price: 0, priceCurrency: 'USD' },
+		{
+			'@type': 'Offer',
+			name: 'Sprocket Free',
+			price: 0,
+			priceCurrency: 'USD',
+			url: `${SITE_URL}/pricing`
+		},
 		...(monthly?.currency === 'USD'
 			? [{
 				'@type': 'Offer',
 				name: 'Sprocket Go (monthly)',
 				price: monthly.amountMinor / 100,
-				priceCurrency: monthly.currency
+				priceCurrency: monthly.currency,
+				url: `${SITE_URL}/pricing`
 			}]
 			: [])
 	]
@@ -37,9 +43,9 @@ const productLd = {
 ---
 
 <BaseLayout
-	title="Pricing | Sprocket"
-	description={description}
-	jsonLd={[productLd, faqSchema(pricingFaqs)]}
+	title={PRICING_TITLE}
+	description={PRICING_DESCRIPTION}
+	jsonLd={[softwareLd, faqSchema(pricingFaqs)]}
 >
 	<main id="main" class="sky min-h-svh pt-28 wrap-anywhere sm:pt-32">
 		<article class="wrap-site max-w-5xl">
@@ -49,7 +55,7 @@ const productLd = {
 				Pricing
 			</h1>
 			<p class="mx-auto mt-4 mb-6 max-w-xl text-center text-lg text-balance">
-				Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.
+				{PRICING_INTRO}
 			</p>
 			<PricingPlans client:load {catalog} />
 

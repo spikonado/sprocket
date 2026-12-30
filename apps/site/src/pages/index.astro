@@ -13,7 +13,7 @@ import Suppliers from '@/components/sprocket/suppliers.astro';
 import StormHero from '@/components/storm/storm';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
-import { DEFAULT_DESCRIPTION, faqSchema, ORGANIZATION_ID, SITE_URL } from '@/lib/seo';
+import { DEFAULT_DESCRIPTION, faqSchema, PRODUCT_HUNT_URL, SITE_URL, SOFTWARE_LD } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 import {
 	marketingButtonPrimaryClass,
@@ -110,18 +110,14 @@ const faqs = [
 ];
 
 const softwareLd = {
-	'@type': 'SoftwareApplication',
-	name: 'Sprocket',
-	applicationCategory: 'DeveloperApplication',
-	operatingSystem: 'Windows, macOS, Linux',
-	url: `${SITE_URL}/`,
+	...SOFTWARE_LD,
 	description: DEFAULT_DESCRIPTION,
 	downloadUrl: release.htmlUrl,
 	installUrl: `${SITE_URL}/#download`,
 	codeRepository: SPROCKET_GITHUB_URL,
+	sameAs: [SPROCKET_GITHUB_URL, PRODUCT_HUNT_URL],
 	featureList: capabilities.map(({ name, body }) => `${name}: ${body}`),
 	softwareVersion: release.version,
-	publisher: { '@id': ORGANIZATION_ID },
 	offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD', url: `${SITE_URL}/pricing` }
 };
 

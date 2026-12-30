@@ -1,0 +1,29 @@
+# Sprocket
+
+> Sprocket is an open source AI agent for building real products. It designs circuit boards and 3D parts, writes firmware, apps, websites and games, animates 3D models, and orders parts once you approve.
+
+Sprocket works in a folder on your computer through a desktop app (macOS on Apple Silicon or Intel, Windows, Linux), a CLI, or a web app. It runs tools like KiCad, SolidCraft, Blender and compilers on your machine. Use your own AI subscription such as ChatGPT, Claude or Grok, an API key from OpenAI, Anthropic, Google, xAI, OpenRouter and others, or a Sprocket plan. The source is at https://github.com/spikonado/sprocket under AGPL-3.0. Spikonado (https://spikonado.com) makes it.
+
+Install the CLI on macOS or Linux with `curl -fsSL https://usesprocket.dev/install.sh | sh`, or on Windows with `irm https://usesprocket.dev/install.ps1 | iex`.
+
+## Product
+
+- [Overview](https://usesprocket.dev/index.md): What Sprocket builds, the tools and services it works with, example projects and FAQs
+- [Pricing](https://usesprocket.dev/pricing.md): Free and Go plans, credit packs and billing FAQs
+- [Desktop downloads](https://github.com/spikonado/sprocket/releases/latest): Installers for macOS, Windows and Linux
+
+## Docs
+
+- [Documentation index](https://usesprocket.dev/docs/llms.txt): Every docs page, with a Markdown link and summary
+- [Get started](https://usesprocket.dev/docs/index.md): Install Sprocket and run your first task
+- [Installation](https://usesprocket.dev/docs/install.md): Install and update the CLI, web app or desktop app
+- [Hardware development](https://usesprocket.dev/docs/use/hardware.md): Mechanical parts, PCBs, wiring, components, firmware and manufacturing files
+- [AI models and providers](https://usesprocket.dev/docs/use/models-and-providers.md): Models, subscriptions, API keys and provider fallback
+- [Integrations](https://usesprocket.dev/docs/use/integrations.md): Design tools, deployment services, databases and work accounts
+- [Docs MCP server](https://usesprocket.dev/docs/api/mcp): Search and read the docs as tools over streamable HTTP, no sign-in needed
+
+## Optional
+
+- [Full documentation](https://usesprocket.dev/docs/llms-full.txt): Every docs page in one file
+- [Terms](https://usesprocket.dev/terms.md), [Privacy policy](https://usesprocket.dev/privacy.md), [Refund policy](https://usesprocket.dev/refunds.md)
+- [Release notes](https://github.com/spikonado/sprocket/releases)

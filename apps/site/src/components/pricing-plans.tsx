@@ -16,6 +16,7 @@ import {
 import {
 	buildCreditPackCards,
 	buildPlanCards,
+	CREDIT_PACKS_INTRO,
 	readPurchase,
 	type PlanCard,
 	type Purchase
@@ -591,7 +592,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 						Credit packs
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-						Buy AI usage without a subscription on Free, or top up Go. Packs are one-time purchases.{' '}
+						{CREDIT_PACKS_INTRO}{' '}
 						<a className={linkClass} href="/refunds">
 							Refund policy
 						</a>

@@ -8,14 +8,14 @@ import {
 	DEFAULT_TITLE,
 	OG_IMAGE_HEIGHT,
 	OG_IMAGE_WIDTH,
-	ORGANIZATION_DESCRIPTION,
 	ORGANIZATION_ID,
 	ORGANIZATION_NAME,
 	ORGANIZATION_SOCIALS,
 	ORGANIZATION_URL,
 	SITE_NAME,
 	SITE_URL,
-	TWITTER_HANDLE
+	TWITTER_HANDLE,
+	markdownPath
 } from '@/lib/seo';
 
 interface Props {
@@ -29,15 +29,13 @@ const { title = DEFAULT_TITLE, description = DEFAULT_DESCRIPTION, jsonLd = [] } 
 const canonicalURL = new URL(Astro.url.pathname.replace(/\/$/, ''), SITE_URL).href;
 const imageURL = `${SITE_URL}/og.png`;
 
+// spikonado.com describes the organization in full. This node only identifies it.
 const organizationLd = {
 	'@type': 'Organization',
 	'@id': ORGANIZATION_ID,
 	name: ORGANIZATION_NAME,
 	url: ORGANIZATION_URL,
-	logo: new URL(logoSvg.src, SITE_URL).href,
-	description: ORGANIZATION_DESCRIPTION,
-	sameAs: ORGANIZATION_SOCIALS.map(({ href }) => href),
-	email: 'privacy@usesprocket.dev'
+	sameAs: ORGANIZATION_SOCIALS.map(({ href }) => href)
 };
 
 const websiteLd = {
@@ -69,6 +67,7 @@ const jsonLdDocument = {
 		<link rel="icon" type="image/svg+xml" href={logoSvg.src} />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="canonical" href={canonicalURL} />
+		<link rel="alternate" type="text/markdown" href={markdownPath(Astro.url.pathname)} />
 		<link rel="sitemap" type="application/xml" href="/sitemap-index.xml" />
 
 		<title>{title}</title>
