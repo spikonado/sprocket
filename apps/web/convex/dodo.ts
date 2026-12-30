@@ -41,6 +41,7 @@ const dodoPayment = z.object({
 	customer: z.object({ customer_id: z.string() }),
 	metadata: z.record(z.string(), z.unknown()),
 	product_cart: z.array(z.object({ product_id: z.string(), quantity: z.number() })).nullish(),
+	refund_status: z.string().nullish(),
 	refunds: z.array(z.object({ status: z.string() })),
 	disputes: z.array(z.unknown())
 });
@@ -126,14 +127,16 @@ async function syncPayment(
 
 	if (!item || creditUnits === undefined || count === undefined || unit === undefined) return;
 
+	const refundEvent = event.type === 'refund.succeeded';
+	const hasRefund = payment.refunds.some(({ status }) => status === 'succeeded');
+	const disputed = event.type.startsWith('dispute.') || payment.disputes.length > 0;
+	const fullRefund = refundEvent && hasRefund && payment.refund_status === 'full' && !disputed;
+	const revoked = refundEvent || disputed || hasRefund;
+
 	await ctx.runMutation(internal.credits.syncPayment, {
 		paymentId: payment.payment_id,
 		succeeded: payment.status === 'succeeded',
-		revoked:
-			event.type === 'refund.succeeded' ||
-			event.type.startsWith('dispute.') ||
-			payment.disputes.length > 0 ||
-			payment.refunds.some(({ status }) => status === 'succeeded'),
+		grantAction: fullRefund ? 'revokeAndRecover' : revoked ? 'revoke' : 'grant',
 		paidAt: toEpochMs(payment.created_at),
 		dodoCustomerId: payment.customer.customer_id,
 		metadataUserId: userId,

@@ -188,7 +188,8 @@ export default defineSchema({
 		units: v.number(),
 		used: v.number(),
 		expiresAt: v.number(),
-		revokedAt: v.optional(v.number())
+		revokedAt: v.optional(v.number()),
+		refundRecovery: v.optional(v.union(v.literal('pending'), v.literal('recovered')))
 	})
 		.index('by_paymentId', ['paymentId'])
 		.index('by_userId_and_expiresAt', ['userId', 'expiresAt']),

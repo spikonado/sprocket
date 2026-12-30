@@ -4,6 +4,7 @@ import { resolveCustomerOwner } from '@convex/billingCustomers';
 import { posthog } from '@convex/lib/analytics';
 import { creditExpiresAt, grantForPayment } from '@convex/lib/credits';
 import { vCreditPackExpiry, vCreditPackTerms, vPackPrice } from '@convex/lib/pricingValidators';
+import { chargeUsage } from '@convex/lib/quota';
 import { priceForProduct } from '@convex/pricing';
 
 function getPackRow(ctx: QueryCtx, productId: string) {
@@ -29,7 +30,7 @@ export const syncPayment = internalMutation({
 	args: {
 		paymentId: v.string(),
 		succeeded: v.boolean(),
-		revoked: v.boolean(),
+		grantAction: v.union(v.literal('grant'), v.literal('revoke'), v.literal('revokeAndRecover')),
 		paidAt: v.number(),
 		dodoCustomerId: v.string(),
 		metadataUserId: v.optional(v.string()),
@@ -40,10 +41,27 @@ export const syncPayment = internalMutation({
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		const existing = await grantForPayment(ctx, args.paymentId);
+		const revoked = args.grantAction !== 'grant';
 
 		if (existing) {
-			if (args.revoked && existing.revokedAt === undefined) {
-				await ctx.db.patch('creditGrants', existing._id, { revokedAt: Date.now() });
+			if (!revoked) return null;
+
+			const firstRevocation = existing.revokedAt === undefined;
+			const recover = args.grantAction === 'revokeAndRecover';
+
+			// Replays must not charge grants revoked before we tracked recovery.
+			if (!firstRevocation && (!recover || existing.refundRecovery !== 'pending')) return null;
+
+			await ctx.db.patch('creditGrants', existing._id, {
+				revokedAt: existing.revokedAt ?? Date.now(),
+				refundRecovery: recover ? 'recovered' : 'pending'
+			});
+
+			if (recover && existing.used > 0) {
+				await chargeUsage(ctx, existing.userId, existing.used);
+			}
+
+			if (firstRevocation) {
 				const pack = await getPackRow(ctx, args.productId);
 				await posthog.capture(ctx, {
 					distinctId: existing.userId,
@@ -80,10 +98,10 @@ export const syncPayment = internalMutation({
 			units: args.units,
 			used: 0,
 			expiresAt: creditExpiresAt(args.paidAt, args.expiresAfter),
-			revokedAt: args.revoked ? Date.now() : undefined
+			revokedAt: revoked ? Date.now() : undefined
 		});
 
-		if (!args.revoked) {
+		if (!revoked) {
 			const pack = await getPackRow(ctx, args.productId);
 			await posthog.capture(ctx, {
 				distinctId: userId,
