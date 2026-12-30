@@ -1,6 +1,6 @@
 ---
 name: using-the-signed-in-browser
-description: Use when a website needs the user signed in, or shows a captcha or bot check.
+description: Use when a website is inaccessible to you due to CAPTCHAs, bot checks, a sign-in, or any other reason.
 ---
 
 # Using the signed-in browser
