@@ -14,12 +14,17 @@ const { POSTHOG_PERSONAL_API_KEY, POSTHOG_PROJECT_ID, GITHUB_SHA } = process.env
 const posthogSourceMaps =
 	POSTHOG_PERSONAL_API_KEY && POSTHOG_PROJECT_ID
 		? [
-				posthog({
-					personalApiKey: POSTHOG_PERSONAL_API_KEY,
-					projectId: POSTHOG_PROJECT_ID,
-					host: 'https://eu.i.posthog.com',
-					sourcemaps: { releaseName: 'usesprocket.dev', releaseVersion: GITHUB_SHA }
-				})
+				{
+					...posthog({
+						personalApiKey: POSTHOG_PERSONAL_API_KEY,
+						projectId: POSTHOG_PROJECT_ID,
+						host: 'https://eu.i.posthog.com',
+						sourcemaps: { releaseName: 'usesprocket.dev', releaseVersion: GITHUB_SHA }
+					}),
+					// Astro's build-time image bundle has no source map, and the upload fails on that.
+					applyToEnvironment: (/** @type {{ name: string }} */ environment) =>
+						environment.name !== 'astroImageService'
+				}
 			]
 		: [];
 
