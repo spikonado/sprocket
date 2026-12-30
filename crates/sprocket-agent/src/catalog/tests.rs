@@ -229,3 +229,30 @@ fn subagent_model_choices_filter_by_enabled_providers_and_parent_model() {
     );
     assert!(ids(&[CompletionProvider::Openai], Some("long-context-model")).is_empty());
 }
+
+#[tokio::test]
+async fn saved_catalog_survives_failed_fetches() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const CATALOG: &str = r#"{"sprocket":{"protocolVersion":1,"defaultModelId":"m","models":[]}}"#;
+    let requests = Arc::new(AtomicUsize::new(0));
+    let served = Arc::clone(&requests);
+    // Only the second request succeeds.
+    let router = axum::Router::new().route(
+        "/api/v1/models",
+        axum::routing::get(move || async move {
+            match served.fetch_add(1, Ordering::SeqCst) {
+                1 => (axum::http::StatusCode::OK, CATALOG),
+                _ => (axum::http::StatusCode::SERVICE_UNAVAILABLE, ""),
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gateway = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    saved_catalog(&gateway).await.unwrap();
+    assert!(refresh_catalog(&gateway).await.is_err());
+    saved_catalog(&gateway).await.unwrap();
+    assert_eq!(requests.load(Ordering::SeqCst), 2 + FETCH_ATTEMPTS as usize);
+}

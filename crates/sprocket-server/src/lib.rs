@@ -248,6 +248,9 @@ pub async fn run(config: ServerConfig, options: RunOptions) -> anyhow::Result<()
     }
 
     let host_tasks = host.start();
+    if let Ok(gateway_url) = routes::run_settings::gateway_url() {
+        tokio::spawn(sprocket_agent::keep_catalog_fresh(gateway_url));
+    }
     let router = build_router(state, static_dir);
 
     let lifetime = Arc::clone(&host.lifetime);

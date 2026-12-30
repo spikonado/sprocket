@@ -1,9 +1,13 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 use rig::catalog::{Catalog, ModelFacts};
 use rig::providers::registry::ProviderId;
 use serde::Deserialize;
+use serde_json::Value;
+use tokio::sync::Mutex;
 
 use crate::types::{
     CatalogModelCapabilities, CompletionProvider, ContextBudget, DirectApiPricing, ModelRoute,
@@ -11,7 +15,12 @@ use crate::types::{
 };
 
 const GATEWAY_PROTOCOL_VERSION: u64 = 1;
-const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
+const FETCH_ATTEMPTS: u32 = 3;
+const REFRESH_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// Gateway URL to its last good `/models` response.
+static SAVED: Mutex<BTreeMap<String, Arc<Value>>> = Mutex::const_new(BTreeMap::new());
 
 /// Rig reads a model's limits and features by the name a request sends, so a provider that
 /// names `model` differently carries its catalog entry under `id`.
@@ -20,30 +29,6 @@ pub(crate) fn facts_under_id(vendor: &str, model: &str, id: &str) -> Option<Mode
     let mut spec = found.spec.clone();
     spec.id = id.to_string();
     Some(ModelFacts::new(spec))
-}
-
-fn catalog_client(gateway_url: &str) -> anyhow::Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder().timeout(CATALOG_TIMEOUT);
-    if let Some(host) = reqwest::Url::parse(gateway_url)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
-    {
-        builder = builder.retry(reqwest::retry::for_host(host).classify_fn(|req_rep| {
-            if *req_rep.method() != reqwest::Method::GET {
-                return req_rep.success();
-            }
-            if req_rep.error().is_some() {
-                return req_rep.retryable();
-            }
-            match req_rep.status().map(|status| status.as_u16()) {
-                Some(429 | 502 | 503 | 504) => req_rep.retryable(),
-                _ => req_rep.success(),
-            }
-        }));
-    }
-    builder
-        .build()
-        .context("failed to build AI gateway catalog HTTP client")
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -203,40 +188,88 @@ fn subagent_model_choices(
         .collect()
 }
 
-async fn fetch_catalog(gateway_url: &str) -> anyhow::Result<GatewaySprocketCatalog> {
-    let url = format!("{}/models", gateway_api_v1_url(gateway_url));
-    let response = catalog_client(gateway_url)?
-        .get(url)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .send()
-        .await
-        .context("failed to fetch AI gateway catalog")?;
-    if !response.status().is_success() {
-        anyhow::bail!("AI gateway catalog returned {}", response.status());
-    }
-    let mut payload: GatewayModelsResponse = response
-        .json()
-        .await
-        .context("AI gateway catalog was not valid JSON")?;
+fn parse_catalog(catalog: &Value) -> anyhow::Result<GatewaySprocketCatalog> {
+    let payload =
+        GatewayModelsResponse::deserialize(catalog).context("AI gateway catalog was not valid")?;
     if payload.sprocket.protocol_version != GATEWAY_PROTOCOL_VERSION {
         anyhow::bail!(
             "unsupported AI gateway protocol version {}",
             payload.sprocket.protocol_version
         );
     }
-    crate::models_dev::resolve(
-        payload
-            .sprocket
-            .models
-            .iter_mut()
-            .map(|model| &mut model.route),
-    )
-    .await;
     Ok(payload.sprocket)
 }
 
+/// Each attempt opens its own connection, so a stalled one isn't reused.
+async fn request_catalog(gateway_url: &str) -> anyhow::Result<Value> {
+    let catalog = reqwest::Client::builder()
+        .timeout(FETCH_TIMEOUT)
+        .build()?
+        .get(format!("{}/models", gateway_api_v1_url(gateway_url)))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    parse_catalog(&catalog)?;
+    Ok(catalog)
+}
+
+async fn download_catalog(gateway_url: &str) -> anyhow::Result<Arc<Value>> {
+    let mut attempt = 1;
+    loop {
+        match request_catalog(gateway_url).await {
+            Ok(catalog) => return Ok(Arc::new(catalog)),
+            Err(error) if attempt < FETCH_ATTEMPTS => {
+                tracing::warn!("AI gateway catalog fetch failed; retrying: {error:#}");
+                attempt += 1;
+            }
+            // Runs report only the outermost message, so it carries the cause.
+            Err(error) => anyhow::bail!("failed to fetch AI gateway catalog: {error:#}"),
+        }
+    }
+}
+
+/// Only downloads when nothing is saved, holding the lock so concurrent callers share it.
+async fn saved_catalog(gateway_url: &str) -> anyhow::Result<Arc<Value>> {
+    let mut saved = SAVED.lock().await;
+    if let Some(catalog) = saved.get(gateway_url) {
+        return Ok(Arc::clone(catalog));
+    }
+    let catalog = download_catalog(gateway_url).await?;
+    saved.insert(gateway_url.to_owned(), Arc::clone(&catalog));
+    Ok(catalog)
+}
+
+async fn refresh_catalog(gateway_url: &str) -> anyhow::Result<()> {
+    let catalog = download_catalog(gateway_url).await?;
+    SAVED.lock().await.insert(gateway_url.to_owned(), catalog);
+    Ok(())
+}
+
+/// Saves the catalog ahead of the first run, then keeps it current.
+pub async fn keep_catalog_fresh(gateway_url: String) {
+    let mut result = saved_catalog(&gateway_url).await.map(drop);
+    loop {
+        if let Err(error) = result {
+            tracing::warn!("{error:#}");
+        }
+        // Also renews the models.dev lookup here rather than during a run.
+        crate::models_dev::resolve([]).await;
+        tokio::time::sleep(REFRESH_EVERY).await;
+        result = refresh_catalog(&gateway_url).await;
+    }
+}
+
+async fn current_catalog(gateway_url: &str) -> anyhow::Result<GatewaySprocketCatalog> {
+    let mut catalog = parse_catalog(&*saved_catalog(gateway_url).await?)?;
+    crate::models_dev::resolve(catalog.models.iter_mut().map(|model| &mut model.route)).await;
+    Ok(catalog)
+}
+
 pub async fn model_catalog(gateway_url: &str) -> anyhow::Result<ModelCatalog> {
-    let catalog = fetch_catalog(gateway_url).await?;
+    let catalog = current_catalog(gateway_url).await?;
     Ok(ModelCatalog {
         default_model_id: catalog.default_model_id,
         models: catalog
@@ -256,11 +289,13 @@ pub async fn model_catalog(gateway_url: &str) -> anyhow::Result<ModelCatalog> {
     })
 }
 
-/// Adds `servedBy` to each model in the gateway's catalog JSON, keeping its other fields.
-pub async fn add_served_by(catalog: &mut serde_json::Value) -> anyhow::Result<()> {
+/// The gateway's catalog JSON with `servedBy` added to each model, keeping the fields this
+/// crate doesn't read.
+pub async fn served_catalog(gateway_url: &str) -> anyhow::Result<Value> {
+    let mut catalog = Value::clone(&*saved_catalog(gateway_url).await?);
     let models = catalog
         .pointer_mut("/sprocket/models")
-        .and_then(serde_json::Value::as_array_mut)
+        .and_then(Value::as_array_mut)
         .context("AI gateway catalog has no models")?;
     let mut routes = models
         .iter()
@@ -278,7 +313,7 @@ pub async fn add_served_by(catalog: &mut serde_json::Value) -> anyhow::Result<()
             .context("AI gateway catalog model is not an object")?
             .insert("servedBy".to_owned(), serde_json::to_value(served_by)?);
     }
-    Ok(())
+    Ok(catalog)
 }
 
 fn select_catalog_model(
@@ -321,7 +356,7 @@ pub(crate) async fn catalog_models_for_run(
     anyhow::Result<Option<(ProviderHandoff, CatalogModelCapabilities)>>,
     Vec<SubagentModelChoice>,
 )> {
-    let catalog = fetch_catalog(gateway_url).await?;
+    let catalog = current_catalog(gateway_url).await?;
     let selected = select_catalog_model(&catalog, &run.selected_model)?;
     let handoff = match handoff {
         Some(handoff) => select_handoff_model(
