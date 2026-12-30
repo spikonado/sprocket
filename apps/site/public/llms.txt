@@ -12,6 +12,14 @@ Install the CLI on macOS or Linux with `curl -fsSL https://usesprocket.dev/insta
 - [Pricing](https://usesprocket.dev/pricing.md): Free and Go plans, credit packs and billing FAQs
 - [Desktop downloads](https://github.com/spikonado/sprocket/releases/latest): Installers for macOS, Windows and Linux
 
+## Use cases
+
+- [PCB design in KiCad](https://usesprocket.dev/pcb-design.md): How Sprocket picks parts, draws schematics, routes boards, runs ERC and DRC and exports fabrication files
+- [Enclosures and 3D-printed parts](https://usesprocket.dev/cad-design.md): Parametric parts, enclosures and assemblies in SolidCraft, fit checks and STEP, STL and 3MF exports
+- [Firmware and electronics](https://usesprocket.dev/firmware.md): Firmware builds and flashing, datasheet research and checked wiring diagrams for dev-board builds
+- [Hardware products end to end](https://usesprocket.dev/hardware-products.md): Parts, PCB, enclosure, firmware, app, renders and ordering in one project
+- [Sprocket vs general coding agents](https://usesprocket.dev/compare/coding-agents.md): Sprocket compared with Claude Code, OpenAI Codex and Grok Build (formerly Cursor) for hardware work
+
 ## Docs
 
 - [Documentation index](https://usesprocket.dev/docs/llms.txt): Every docs page, with a Markdown link and summary

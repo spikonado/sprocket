@@ -1,0 +1,121 @@
+---
+import type { MarkdownLayoutProps } from 'astro';
+import Faq from '@/components/faq.astro';
+import Footer from '@/components/footer.astro';
+import BaseLayout from '@/layouts/base-layout.astro';
+import { type FaqEntry, faqSchema, SOFTWARE_ID, SOFTWARE_LD } from '@/lib/seo';
+import { marketingButtonPrimaryClass, marketingTextLinkClass } from '@/styles/marketing';
+
+type Props = MarkdownLayoutProps<{
+	title: string;
+	description: string;
+	heading: string;
+	intro: string;
+	faqs: FaqEntry[];
+}>;
+
+const { title, description, heading, intro, faqs } = Astro.props.frontmatter;
+
+const faqLd = { ...faqSchema(faqs), about: { '@id': SOFTWARE_ID } };
+const downloadClass = [marketingButtonPrimaryClass, 'h-12 px-6 text-[15px]'];
+---
+
+<BaseLayout title={`${title} | Sprocket`} {description} jsonLd={[SOFTWARE_LD, faqLd]}>
+	<main id="main" class="wrap-anywhere">
+		<div class="sky pt-32 pb-12 sm:pt-40 md:pb-16">
+			<header class="wrap-site max-w-3xl">
+				<h1 class="font-display text-5xl leading-[1.02] tracking-[-0.03em] text-balance sm:text-6xl">{heading}</h1>
+				<p class="mt-5 text-lg leading-relaxed text-pretty md:text-xl">{intro}</p>
+				<div class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+					<a href="/#download" class:list={downloadClass}>Download Sprocket</a>
+					<a href="/docs" class={marketingTextLinkClass}>Read the docs</a>
+				</div>
+			</header>
+		</div>
+
+		<article class="guide wrap-site max-w-3xl pb-4 text-[1.0625rem] leading-relaxed">
+			<slot />
+		</article>
+
+		<div class="wrap-site max-w-5xl"><Faq entries={faqs} /></div>
+
+		<section class="bg-accent px-5 py-16 text-center md:py-24" aria-labelledby="start-heading">
+			<h2 id="start-heading" class="section-title">Start building with Sprocket</h2>
+			<p class="mx-auto mt-5 max-w-2xl text-lg leading-relaxed">
+				Free and open source. Use the desktop app, the CLI or the web app with your own AI subscription or API key, or a <a class={marketingTextLinkClass} href="/pricing">Sprocket plan</a>.
+			</p>
+			<div class="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+				<a href="/#download" class:list={downloadClass}>Download Sprocket</a>
+				<a href="/docs/install" class={marketingTextLinkClass}>Installation guide</a>
+			</div>
+		</section>
+	</main>
+	<Footer />
+</BaseLayout>
+
+<style>
+	.guide :global(h2) {
+		margin-top: 3.5rem;
+		font-family: var(--font-display);
+		font-size: clamp(1.875rem, 3.4vw, 2.5rem);
+		line-height: 1.1;
+		letter-spacing: -0.025em;
+		text-wrap: balance;
+	}
+	.guide :global(h3) {
+		margin-top: 2rem;
+		font-size: 1.25rem;
+		font-weight: 600;
+		letter-spacing: -0.015em;
+	}
+	.guide :global(:is(h2, h3) + *) {
+		margin-top: 1rem;
+	}
+	.guide :global(:is(p, ul, ol, table) + :is(p, ul, ol, table)) {
+		margin-top: 1rem;
+	}
+	.guide :global(:is(ul, ol)) {
+		padding-left: 1.25rem;
+		list-style: revert;
+	}
+	.guide :global(li + li) {
+		margin-top: 0.5rem;
+	}
+	.guide :global(:is(p, li, td)) {
+		color: var(--muted-foreground);
+	}
+	.guide :global(:is(strong, a, td:first-child)) {
+		font-weight: 500;
+		color: var(--foreground);
+	}
+	.guide :global(a) {
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, var(--foreground) 30%, transparent);
+		text-underline-offset: 0.2em;
+	}
+	.guide :global(a:hover) {
+		text-decoration-color: var(--foreground);
+	}
+	.guide :global(code) {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+	}
+	.guide :global(table) {
+		display: block;
+		overflow-x: auto;
+		border-collapse: collapse;
+		font-size: 0.9375rem;
+		line-height: 1.5;
+	}
+	.guide :global(:is(th, td)) {
+		min-width: 8rem;
+		padding: 0.75rem 1.25rem 0.75rem 0;
+		border-bottom: 1px solid var(--border);
+		overflow-wrap: normal;
+		text-align: left;
+		vertical-align: top;
+	}
+	.guide :global(th) {
+		font-weight: 600;
+	}
+</style>
