@@ -5,7 +5,7 @@ updated: December 27, 2026
 description: How to cancel a Sprocket subscription, when plans and credit top-ups can be refunded, and how to report an incorrect charge.
 ---
 
-> We don't refund plans or credits unless we billed you by mistake or the law requires it. Canceling stops the next bill. It doesn't undo the last one.
+> We don't refund plans or credits unless we billed you by mistake or the law requires it. Some earlier purchases [keep a 7-day window](#when-you-can-get-a-refund). Canceling stops the next bill. It doesn't undo the last one.
 
 Canceling stops the next renewal. It doesn't refund a payment. This policy covers Sprocket subscriptions and credit top-ups purchased through Dodo Payments, including top-ups charged to your saved payment method.
 
