@@ -223,7 +223,7 @@ fn results_pair_with_their_calls_and_unmatched_results_stand_in_for_them() {
     );
     assert!(tools.iter().all(|row| status(row) == ToolStatus::Completed));
     assert!(
-        matches!(&tools[2].body, TranscriptRowBody::Tool { display, .. } if display.action == Some(ToolDisplayAction::OpenFile { path: "saved.txt".into() }))
+        matches!(&tools[2].body, TranscriptRowBody::Tool { display, .. } if display.action.as_deref() == Some(&ToolDisplayAction::OpenFile { name: "saved.txt".into(), path: "saved.txt".into(), fallback_path: None }))
     );
     let exec = rows
         .iter()

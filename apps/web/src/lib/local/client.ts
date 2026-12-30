@@ -235,7 +235,12 @@ const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind
 		error: z.string().optional(),
 		action: z
 			.discriminatedUnion('kind', [
-				z.object({ kind: z.literal('openFile'), path: z.string() }),
+				z.object({
+					kind: z.literal('openFile'),
+					name: z.string(),
+					path: z.string(),
+					fallbackPath: z.string().optional()
+				}),
 				z.object({ kind: z.literal('openUrl'), url: z.string() }),
 				z.object({ kind: z.literal('saveCard') })
 			])

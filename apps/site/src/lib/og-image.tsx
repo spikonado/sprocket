@@ -2,17 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import satori from 'satori';
 import sharp from 'sharp';
-import { SITE_URL, TAGLINE } from '@/lib/seo';
-
-export const OG_IMAGE_WIDTH = 1200;
-export const OG_IMAGE_HEIGHT = 630;
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, TAGLINE } from '@/lib/seo';
 
 const INK = '#0b1d30';
 
 export async function renderOgImagePng() {
 	const assets = join(process.cwd(), 'src/assets');
 
-	const [font, lockup, storm] = await Promise.all([
+	const [font, lockup, app] = await Promise.all([
 		readFile(
 			join(
 				process.cwd(),
@@ -20,7 +17,7 @@ export async function renderOgImagePng() {
 			)
 		),
 		readFile(join(assets, 'sprocket-lockup.svg'), 'utf8'),
-		sharp(join(assets, 'og-storm.webp')).png().toBuffer()
+		sharp(join(assets, 'og-app.webp')).png().toBuffer()
 	]);
 
 	const logo = Buffer.from(lockup.replace('currentColor', INK).replace('#8cc0e7', '#fff')).toString(
@@ -31,38 +28,35 @@ export async function renderOgImagePng() {
 		<div
 			style={{
 				display: 'flex',
+				justifyContent: 'space-between',
+				boxSizing: 'border-box',
 				width: '100%',
 				height: '100%',
-				boxSizing: 'border-box',
-				padding: 64,
-				backgroundImage: 'linear-gradient(#7db7e3, #cfe5f5)',
+				padding: '46px 60px',
+				backgroundImage: 'linear-gradient(#6fb0e2, #b9daf2)',
 				color: INK,
 				fontFamily: 'Geist Serif'
 			}}
 		>
+			<div style={{ width: 700, fontSize: 70, letterSpacing: '-0.035em', lineHeight: 1 }}>
+				{TAGLINE}.
+			</div>
+			<img src={`data:image/svg+xml;base64,${logo}`} height={50} style={{ marginTop: 10 }} />
 			<div
 				style={{
 					display: 'flex',
-					width: 560,
-					height: 502,
-					flexDirection: 'column',
-					justifyContent: 'space-between'
+					position: 'absolute',
+					left: 60,
+					top: 222,
+					width: 1080,
+					height: 440,
+					overflow: 'hidden',
+					borderRadius: 18,
+					boxShadow: '0 20px 60px rgba(11, 29, 48, 0.4)'
 				}}
 			>
-				<img
-					src={`data:image/svg+xml;base64,${logo}`}
-					height={52}
-					style={{ alignSelf: 'flex-start' }}
-				/>
-				<div style={{ fontSize: 80, letterSpacing: '-0.03em', lineHeight: 1 }}>{TAGLINE}.</div>
-				<div style={{ fontSize: 28 }}>{new URL(SITE_URL).host}</div>
+				<img src={`data:image/png;base64,${app.toString('base64')}`} width={1080} height={465} />
 			</div>
-			<img
-				src={`data:image/png;base64,${storm.toString('base64')}`}
-				width={OG_IMAGE_WIDTH}
-				height={OG_IMAGE_HEIGHT}
-				style={{ position: 'absolute', left: 0, top: 0 }}
-			/>
 		</div>,
 		{
 			width: OG_IMAGE_WIDTH,

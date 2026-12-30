@@ -37,6 +37,8 @@ pub(crate) trait Cli: Send + Sync + 'static {
     const NAME: &'static str;
     const ERROR_CODE: &'static str;
     const TOOL_PREFIX: &'static str = "";
+    /// Whether the model sees a mid-turn prompt with the pending tool results.
+    const PROMPTS_MID_TURN: bool;
 
     fn spawn(&self, spawn: Spawn<'_>) -> anyhow::Result<Self::Process>;
 }
@@ -284,7 +286,10 @@ fn digest(value: &Value) -> Digest32 {
 
 #[derive(Debug, PartialEq)]
 enum Plan {
-    AnswerTools(Vec<(String, Value)>),
+    AnswerTools {
+        results: Vec<(String, Value)>,
+        prompt: Vec<Value>,
+    },
     Continue(Vec<Value>),
     Resume {
         session_id: String,
@@ -293,12 +298,12 @@ enum Plan {
     Fresh,
 }
 
-fn plan(turn: &Turn, live: Option<&LiveSession>, resume: Option<&ResumePoint>) -> Plan {
+fn plan<C: Cli>(turn: &Turn, live: Option<&LiveSession>, resume: Option<&ResumePoint>) -> Plan {
     if let Some(live) = live.filter(|live| live.launch == turn.launch)
         && let Some(tail) = continuation(turn, &live.messages)
     {
         let planned = match &live.awaiting {
-            Awaiting::ToolResults(ids) => tool_results(tail, ids).map(Plan::AnswerTools),
+            Awaiting::ToolResults(ids) => tool_answers::<C>(tail, ids),
             Awaiting::TurnEnd => new_user_content(tail).map(Plan::Continue),
         };
         if let Some(planned) = planned {
@@ -340,17 +345,23 @@ fn blocks(messages: &[Value]) -> impl Iterator<Item = &Value> {
         .flat_map(|message| message["content"].as_array().into_iter().flatten())
 }
 
-fn tool_results(tail: &[Value], awaited: &[String]) -> Option<Vec<(String, Value)>> {
-    let results: Vec<(String, Value)> = blocks(tail)
-        .map(|block| {
-            (block["type"] == "tool_result")
-                .then(|| Some((block["tool_use_id"].as_str()?.to_string(), block.clone())))
-                .flatten()
-        })
-        .collect::<Option<_>>()?;
-    let answered: HashSet<&str> = results.iter().map(|(id, _)| id.as_str()).collect();
-    let awaited: HashSet<&str> = awaited.iter().map(String::as_str).collect();
-    (answered == awaited && answered.len() == results.len()).then_some(results)
+fn tool_answers<C: Cli>(tail: &[Value], awaited: &[String]) -> Option<Plan> {
+    let mut pending: HashSet<&str> = awaited.iter().map(String::as_str).collect();
+    let mut results = Vec::with_capacity(awaited.len());
+    let mut prompt = Vec::new();
+    for block in blocks(tail) {
+        if block["type"] == "tool_result" {
+            let id = pending.take(block["tool_use_id"].as_str()?)?;
+            results.push((id.to_string(), block.clone()));
+        } else if C::PROMPTS_MID_TURN {
+            prompt.push(block.clone());
+        } else {
+            return None;
+        }
+    }
+    pending
+        .is_empty()
+        .then_some(Plan::AnswerTools { results, prompt })
 }
 
 fn new_user_content(tail: &[Value]) -> Option<Vec<Value>> {
@@ -630,19 +641,23 @@ impl<C: Cli> TurnStream<C> {
         turn: Turn,
     ) -> anyhow::Result<Self> {
         let resume = state.resume.take();
-        let planned = plan(
+        let planned = plan::<C>(
             &turn,
             state.session.as_ref().map(|session| &session.live),
             resume.as_ref(),
         );
         let resumed = matches!(planned, Plan::Resume { .. });
-        let answered_tools = matches!(planned, Plan::AnswerTools(_));
+        let answered_tools = matches!(planned, Plan::AnswerTools { .. });
         match planned {
-            Plan::AnswerTools(results) => {
+            Plan::AnswerTools { results, prompt } => {
                 let session = state
                     .session
                     .as_mut()
                     .expect("a planned answer has a live session");
+                // The CLI calls the model as soon as it has every result.
+                if !prompt.is_empty() {
+                    session.process.send_user(prompt);
+                }
                 for (tool_use_id, result) in results {
                     session
                         .process

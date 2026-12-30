@@ -57,9 +57,9 @@ async function postPricingAuth<T>(path: string): Promise<T> {
 		REQUEST_TIMEOUT_MS
 	);
 
-	// Proxies, Vercel's edge and Astro's origin check can answer with text or HTML.
+	// Proxies, Cloudflare's edge and Astro's origin check can answer with text or HTML.
 	const body = response.headers.get('content-type')?.includes('application/json')
-		? await response.json()
+		? await response.json<T>()
 		: null;
 
 	if (!response.ok || body === null) {

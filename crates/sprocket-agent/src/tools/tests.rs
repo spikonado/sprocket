@@ -34,6 +34,7 @@ async fn text_only_models_do_not_replay_cached_image_results() {
             items: vec![AgentHistoryToolResultItem::Text {
                 text: "old output".into(),
             }],
+            is_error: false,
         }],
     }];
     hydrate_tool_history(&mut history, &[part], false).await;

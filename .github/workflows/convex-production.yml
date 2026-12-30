@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   # Builds that won't deploy get their own group so they can't replace a pending deploy.
@@ -34,25 +35,20 @@ jobs:
       - name: Validate secrets
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PRODUCTION_DEPLOY_KEY }}
-          DEPLOY_HOOK_URL: ${{ secrets.VERCEL_SITE_DEPLOY_HOOK_URL }}
         run: |
           if [[ -z "$CONVEX_DEPLOY_KEY" ]]; then
             echo "::error::Add a Convex production deployment deploy key as the CONVEX_PRODUCTION_DEPLOY_KEY repository or organization secret."
             exit 1
           fi
-          if [[ -z "$DEPLOY_HOOK_URL" ]]; then
-            echo "::error::Add the usesprocket.dev Vercel deploy hook URL as the VERCEL_SITE_DEPLOY_HOOK_URL repository secret."
-            exit 1
-          fi
 
-      # Vercel doesn't build main on push, and the hook builds main's tip, so it only fires while
-      # that tip is the commit just deployed. A newer commit's own run fires it after its deploy.
+      # The Site workflow deploys main's tip, so it's only dispatched while that tip is the commit
+      # just deployed. A newer commit's own run dispatches it after its deploy.
       - name: Deploy Convex production and rebuild usesprocket.dev
         working-directory: apps/web
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PRODUCTION_DEPLOY_KEY }}
           CONVEX_DEPLOY_MESSAGE: Production deploy for ${{ github.event.workflow_run.head_sha }}
-          DEPLOY_HOOK_URL: ${{ secrets.VERCEL_SITE_DEPLOY_HOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           tested_is_main() {
@@ -75,4 +71,4 @@ jobs:
             echo "main moved during the deploy, so its own run rebuilds usesprocket.dev."
             exit 0
           fi
-          curl --fail-with-body --silent --show-error -X POST "$DEPLOY_HOOK_URL"
+          gh workflow run site.yml --ref main

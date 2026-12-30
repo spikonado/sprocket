@@ -207,7 +207,12 @@ describe('tool rows', () => {
 			tool({
 				name: 'parse_file',
 				hasMore: true,
-				action: { kind: 'openFile', path: '/repo/docs/design.pdf' }
+				action: {
+					kind: 'openFile',
+					name: 'design.pdf',
+					path: '/repo/docs/design.pdf',
+					fallbackPath: '/cache/copy.md'
+				}
 			})
 		);
 
@@ -224,7 +229,14 @@ describe('tool rows', () => {
 		expect(open).toHaveBeenCalledWith({
 			workspacePath: '/repo',
 			path: 'docs/design.pdf',
-			knownDirectory: false
+			name: 'design.pdf',
+			knownDirectory: false,
+			fallback: {
+				workspacePath: '/cache',
+				path: 'copy.md',
+				knownDirectory: false,
+				readOnly: true
+			}
 		});
 	});
 

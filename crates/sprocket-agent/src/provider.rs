@@ -44,6 +44,7 @@ use crate::neon::neon_model;
 use crate::openai::stateless_responses_model;
 use crate::request_compression::ZstdResponsesRequests;
 use crate::responses_gateway::{ResponsesGateway, gateway_responses_model, xai_subscription_model};
+use crate::secret_redaction::redact_secrets;
 use crate::stream_recovery::{StreamRecovery, is_provider_failure};
 use crate::tools::{agent_tools, max_yield_ms};
 use crate::types::{
@@ -937,39 +938,28 @@ pub(crate) fn native_web_search_params(
 }
 
 #[derive(Clone, Default)]
-struct CompletionMetadata(Arc<Mutex<Option<CompletedTurn>>>);
+struct CompletionOrigin(Arc<Mutex<Option<(usize, rig::message::Origin)>>>);
 
-struct CompletedTurn {
-    turn: usize,
-    origin: rig::message::Origin,
-    sources: String,
-}
-
-impl CompletionMetadata {
-    fn take_for(&self, turn: usize) -> Option<CompletedTurn> {
+impl CompletionOrigin {
+    fn take_for(&self, turn: usize) -> Option<rig::message::Origin> {
         let mut saved = self.0.lock().ok()?;
-        if saved.as_ref()?.turn != turn {
+        if saved.as_ref()?.0 != turn {
             return None;
         }
-        saved.take()
+        saved.take().map(|(_, origin)| origin)
     }
 }
 
-impl AgentHook for CompletionMetadata {
+impl AgentHook for CompletionOrigin {
     fn observes(&self, kind: StepEventKind) -> bool {
         kind == StepEventKind::CompletionDispatch
     }
 
     async fn on_outcome(&self, _context: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
         if let Some(response) = event.completion()
-            && let Ok(mut completed) = self.0.lock()
+            && let Ok(mut origin) = self.0.lock()
         {
-            // Gemini can send grounding metadata after the cited text block has closed.
-            *completed = Some(CompletedTurn {
-                turn: event.turn,
-                origin: response.origin.clone(),
-                sources: transcript_sink::cited_sources(&response.choice),
-            });
+            *origin = Some((event.turn, response.origin.clone()));
         }
         OutcomeAction::Proceed
     }
@@ -1237,7 +1227,7 @@ async fn run_with_completion_model(
             }
             let mut final_response_received = false;
             let mut pending_turn = None;
-            let completion_metadata = CompletionMetadata::default();
+            let completion_origin = CompletionOrigin::default();
             let ready_at = tokio::time::Instant::now() + recovery_delay;
             recovery_delay = Duration::ZERO;
             let mut params = service_tier_params(source.provider, &source.service_tier);
@@ -1263,7 +1253,7 @@ async fn run_with_completion_model(
                 .merge_additional_params(params)
                 .history(history)
                 .max_turns(AGENT_MAX_TURNS)
-                .add_hook(completion_metadata.clone())
+                .add_hook(completion_origin.clone())
                 .add_hook(context_handoff_hook.clone())
                 .add_hook(ImageLimit::new(source.provider, &route.vendor))
                 .add_hook(prompt_hook.clone())
@@ -1300,9 +1290,9 @@ async fn run_with_completion_model(
                         tokio::time::sleep_until(ready_at).await;
                         stream.next().await
                     } => {
-                        if let Some(completed) = pending_turn.and_then(|turn| completion_metadata.take_for(turn))
+                        if let Some(origin) = pending_turn.and_then(|turn| completion_origin.take_for(turn))
                         {
-                            transcript.record_completion(completed);
+                            transcript.record_origin(&origin);
                             pending_turn = None;
                         }
                         if matches!(
@@ -1409,6 +1399,7 @@ async fn run_with_completion_model(
                                         error: anyhow!("Context handoff failed: no valid document was submitted."),
                                     };
                                 };
+                                let summary = redact_secrets(&summary);
                                 drop(stream);
                                 let next_model = async {
                                     match provider_switch.take() {

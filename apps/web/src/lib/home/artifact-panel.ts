@@ -10,6 +10,7 @@ import {
 	renamedPath,
 	type DropSide,
 	type FileDraft,
+	type OpenFile,
 	type SidePanelContentView,
 	type SidePanelLayout,
 	type SidePanelPane,
@@ -350,7 +351,7 @@ export class ArtifactPanel implements Store<number> {
 		this.#emit();
 	}
 
-	openFile(file: WorkspaceFileTarget) {
+	openFile(file: OpenFile) {
 		const existing = this.tabs.find(
 			(tab) =>
 				tab.view === 'file' &&
@@ -358,7 +359,6 @@ export class ArtifactPanel implements Store<number> {
 				tab.file.path === file.path
 		);
 
-		if (existing && this.activeTab === existing) return;
 		this.#show(existing, { view: 'file', file });
 	}
 

@@ -559,6 +559,7 @@ pub enum AgentHistoryContent {
         #[serde(skip_serializing_if = "Option::is_none")]
         call_id: Option<String>,
         items: Vec<AgentHistoryToolResultItem>,
+        is_error: bool,
     },
     Image {
         image_json: String,
@@ -730,7 +731,12 @@ impl AgentHistoryContent {
     ) -> anyhow::Result<UserContent> {
         match self {
             Self::Text { text, .. } => Ok(UserContent::Text(Text::new(text))),
-            Self::ToolResult { id, call_id, items } => {
+            Self::ToolResult {
+                id,
+                call_id,
+                items,
+                is_error,
+            } => {
                 let indexed = tool_calls
                     .get(&id)
                     .or_else(|| call_id.as_ref().and_then(|call| tool_calls.get(call)))
@@ -738,7 +744,7 @@ impl AgentHistoryContent {
                 Ok(UserContent::ToolResult(ToolResult {
                     call: indexed.call.clone(),
                     name: indexed.name.clone(),
-                    is_error: false,
+                    is_error,
                     content: require_non_empty(
                         items
                             .into_iter()
