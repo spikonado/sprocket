@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import othello from '@/assets/demo/othello.webp';
 import robotArm from '@/assets/demo/robot-arm.webp';
 import rp2350 from '@/assets/demo/rp2350.webp';
@@ -30,7 +31,7 @@ const projects = [
 				aria-current={index === 0 ? 'true' : undefined}
 				class="flex shrink-0 snap-center items-center gap-3 rounded-2xl bg-foreground/5 p-2 pr-4 transition-colors hover:bg-foreground/10 aria-[current]:bg-foreground aria-[current]:text-background"
 			>
-				<img src={image.src} width={image.width} height={image.height} alt="" loading="lazy" decoding="async" class="h-14 w-[5.6rem] shrink-0 rounded-lg object-cover" />
+				<Image src={image} width={90} densities={[1, 2]} alt="" class="h-14 w-[5.6rem] shrink-0 rounded-lg object-cover" />
 				<span class="leading-tight">
 					<span class="block text-[0.9375rem] font-medium">{name}</span>
 					<span class="mt-1 block text-[0.8125rem] opacity-70">{detail}</span>

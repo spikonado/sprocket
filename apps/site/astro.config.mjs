@@ -51,7 +51,13 @@ export default defineConfig({
 			// surveys, and the PostHog toolbar all load.
 			directives: ["worker-src 'self' blob: data:"],
 			scriptDirective: {
-				resources: ["'self'", 'https://kpg.spikonado.com', 'https://*.posthog.com']
+				resources: [
+					"'self'",
+					'https://kpg.spikonado.com',
+					'https://*.posthog.com',
+					// Cloudflare Web Analytics, which Cloudflare injects into pages at the edge.
+					'https://static.cloudflareinsights.com'
+				]
 			},
 			// Surveys and the toolbar inject <style> elements, which hashes can't cover.
 			styleDirective: {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import poster from '@/assets/storm/poster.webp';
 import type {
 	PointerPhase,
 	Product,
@@ -7,6 +6,7 @@ import type {
 	StormReply,
 	StormView
 } from '@/components/storm/protocol';
+import type { ResponsiveImage } from '@/lib/responsive-image';
 import { captureException, track } from '@/lib/analytics/client';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 
@@ -166,7 +166,11 @@ function connect(
 	};
 }
 
-export default function StormHero() {
+/** The poster's rendered width, which the hero's CSS derives from its height. */
+const POSTER_SIZES =
+	'(min-width: 64rem) calc((clamp(42rem, 100vh - 2rem, 60rem) - 2.5rem) * 1.24), 615px';
+
+export default function StormHero({ poster }: { poster: ResponsiveImage }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const client = useRef<StormClient>(undefined);
 	const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -241,6 +245,8 @@ export default function StormHero() {
 		<div className="storm" data-status={status}>
 			<img
 				src={poster.src}
+				srcSet={poster.srcSet}
+				sizes={POSTER_SIZES}
 				width={poster.width}
 				height={poster.height}
 				alt=""

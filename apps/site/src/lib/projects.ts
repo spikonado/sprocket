@@ -21,12 +21,12 @@ const amronos = { name: '@amronos', href: 'https://github.com/Amronos' };
 const daksh = { name: '@kermitsgonnakermicide', href: 'https://github.com/kermitsgonnakermicide' };
 const ishaan = { name: '@TTF-fog', href: 'https://github.com/TTF-fog' };
 
-export type Project = {
+export type Project<Image = ImageMetadata> = {
 	name: string;
 	description: string;
 	creator: { name: string; href: string };
 	href?: string;
-	views: { image: ImageMetadata; label: string; video?: string; motion?: 'inspect' | 'traces' }[];
+	views: { image: Image; label: string; video?: string; motion?: 'inspect' | 'traces' }[];
 };
 
 export const projects: Project[] = [

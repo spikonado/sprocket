@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { projects, type Project } from '@/lib/projects';
+import type { Project } from '@/lib/projects';
+import type { ResponsiveImage } from '@/lib/responsive-image';
 import './project-gallery.css';
 
-function ProjectPreview({ project, playing }: { project: Project; playing: boolean }) {
+type GalleryProject = Project<ResponsiveImage>;
+
+function ProjectPreview({ project, playing }: { project: GalleryProject; playing: boolean }) {
 	const [index, setIndex] = useState(0);
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const { views, name } = project;
@@ -35,6 +38,10 @@ function ProjectPreview({ project, playing }: { project: Project; playing: boole
 	) : (
 		<img
 			src={image.src}
+			srcSet={image.srcSet}
+			sizes="(min-width: 64rem) 384px, (min-width: 40rem) 50vw, 100vw"
+			width={image.width}
+			height={image.height}
 			alt={`${name}: ${label}`}
 			loading="lazy"
 			className="project-view size-full object-contain"
@@ -77,7 +84,7 @@ function move(list: HTMLUListElement, direction: number) {
 	list.scrollTo({ left: target > last + 1 ? 0 : target < -1 ? last : target });
 }
 
-export default function ProjectGallery() {
+export default function ProjectGallery({ projects }: { projects: GalleryProject[] }) {
 	const rail = useRef<HTMLUListElement>(null);
 	const [visible, setVisible] = useState(false);
 	const [paused, setPaused] = useState(true);
