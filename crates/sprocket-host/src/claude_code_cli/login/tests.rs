@@ -40,3 +40,19 @@ fn reads_the_oauth_error() {
         Some("That code wasn't accepted.")
     );
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn reads_the_sign_in_link_through_a_pseudoconsole() {
+    let dir = tempfile::tempdir().unwrap();
+    let executable = dir.path().join("claude.cmd");
+    std::fs::write(
+        &executable,
+        "@echo https://claude.ai/oauth/authorize?state=abc\r\n@pause >nul\r\n",
+    )
+    .unwrap();
+
+    let login = Logins::default().start(&executable).await.unwrap();
+
+    assert_eq!(login.url, "https://claude.ai/oauth/authorize?state=abc");
+}
