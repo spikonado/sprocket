@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@convex/_generated/api';
+import { mintGatewayToken, signGatewayCall } from '@convex/lib/gatewayToken';
 import { createQueuedRun, initConvexTest, seedOwnedThread, seedTiers } from './test.setup';
 
 const gatewayUrl = 'https://preview.gateway.example';
 
 const tokenSecret = 'test-gateway-token-secret';
+
+async function authorize(t: ReturnType<typeof initConvexTest>, credential: string) {
+	const signature = await signGatewayCall(tokenSecret, 'authorize', credential);
+
+	return await t.mutation(api.gateway.authorize, { credential, signature });
+}
 
 describe('gateway quota', () => {
 	beforeEach(() => {
@@ -52,6 +59,7 @@ describe('gateway quota', () => {
 
 		const quota = await t.mutation(api.gateway.checkQuota, { token: credential.token });
 		expect(quota).toMatchObject({ userId: subject, tier: 'free', exhausted: false });
+		expect(await authorize(t, credential.token)).toEqual(quota);
 
 		const debit = { token: credential.token, units: 12, requestId: 'request-1' };
 		await expect(t.mutation(api.gateway.consumeQuota, debit)).resolves.toBeNull();
@@ -64,6 +72,69 @@ describe('gateway quota', () => {
 			'Invalid gateway token.'
 		);
 	}, 15_000);
+
+	it('charges only what the gateway signed, once per request', async () => {
+		const t = initConvexTest();
+		await seedTiers(t);
+		const charge = { userId: 'user_alice', requestId: 'request-1', units: 12 };
+		const signature = await signGatewayCall(tokenSecret, 'charge', 'request-1', 12, 'user_alice');
+
+		await t.mutation(api.gateway.charge, { ...charge, signature });
+		await t.mutation(api.gateway.charge, { ...charge, signature });
+
+		for (const forged of [{ userId: 'user_bob' }, { requestId: 'request-2' }, { units: 13 }]) {
+			await expect(
+				t.mutation(api.gateway.charge, { ...charge, ...forged, signature })
+			).rejects.toThrow('Invalid gateway signature.');
+		}
+
+		const usage = await t
+			.withIdentity({ subject: 'user_alice' })
+			.query(api.usage.getMyUsage, { now: Date.now() });
+
+		expect(usage.meters[0]?.used).toBe(12);
+	});
+
+	it('authorizes a key until it is revoked, only for the gateway', async () => {
+		const t = initConvexTest();
+		await seedTiers(t);
+		const alice = t.withIdentity({ subject: 'user_alice' });
+		const { id, secret } = await alice.mutation(api.apiKeys.create, { name: 'Server' });
+		const invalid = { data: { code: 'INVALID_CREDENTIAL' } };
+
+		expect(await authorize(t, secret)).toEqual({
+			userId: 'user_alice',
+			tier: 'free',
+			exhausted: false
+		});
+		await expect(
+			t.mutation(api.gateway.authorize, { credential: secret, signature: 'forged' })
+		).rejects.toThrow('Invalid gateway signature.');
+		await expect(authorize(t, `${secret}x`)).rejects.toMatchObject(invalid);
+		await expect(t.mutation(api.gateway.checkQuota, { token: secret })).rejects.toMatchObject(
+			invalid
+		);
+		await expect(
+			t.mutation(api.gateway.consumeQuota, { token: secret, units: 1 })
+		).rejects.toMatchObject(invalid);
+
+		await alice.mutation(api.apiKeys.revoke, { id });
+		await expect(authorize(t, secret)).rejects.toMatchObject(invalid);
+	});
+
+	it('reports an expired app token as an invalid credential', async () => {
+		const t = initConvexTest();
+
+		const token = await mintGatewayToken(tokenSecret, {
+			v: 1,
+			userId: 'user_alice',
+			exp: Date.now() - 1
+		});
+
+		await expect(authorize(t, token)).rejects.toMatchObject({
+			data: { code: 'INVALID_CREDENTIAL' }
+		});
+	});
 
 	it('refuses a credential once usage is exhausted', async () => {
 		const t = initConvexTest();
