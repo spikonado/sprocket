@@ -98,16 +98,18 @@ function PollTargetsDetail({ targets }: { targets: PollTargetDisplay[] }) {
 						) : (
 							target.summary
 						)}
-						<span
-							className={
-								target.state === 'failed'
-									? POLL_TARGET_STATE_CLASSES.failed
-									: 'text-muted-foreground'
-							}
-						>
-							{' · '}
-							{target.outcome ?? 'waiting'}
-						</span>
+						{target.outcome || target.state === 'waiting' ? (
+							<span
+								className={
+									target.state === 'failed'
+										? POLL_TARGET_STATE_CLASSES.failed
+										: 'text-muted-foreground'
+								}
+							>
+								{' · '}
+								{target.outcome ?? 'waiting'}
+							</span>
+						) : null}
 					</span>
 				</li>
 			))}

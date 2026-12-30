@@ -57,10 +57,11 @@ impl ZeroPollCooldown {
         on_cooldown: impl FnOnce(ZeroPollCooldownError) -> E,
         read: impl Future<Output = Result<T, E>>,
     ) -> Result<T, E> {
+        let now = Instant::now();
         self.last_success
-            .retain(|_, success| success.elapsed() < ZERO_POLL_COOLDOWN);
+            .retain(|_, success| now.duration_since(*success) < ZERO_POLL_COOLDOWN);
         if let Some(success) = self.last_success.get(&key) {
-            let remaining = ZERO_POLL_COOLDOWN - success.elapsed();
+            let remaining = ZERO_POLL_COOLDOWN - now.duration_since(*success);
             return Err(on_cooldown(ZeroPollCooldownError {
                 remaining_seconds: remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0),
             }));

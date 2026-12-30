@@ -789,6 +789,9 @@ fn command_outcome(entry: &Value) -> (bool, String) {
     }
     match entry.get("exitCode").and_then(Value::as_i64) {
         Some(code) => (code != 0, format!("exited {code}")),
+        None if entry.get("success").and_then(Value::as_bool) == Some(false) => {
+            (true, "failed".into())
+        }
         None => (false, "finished".into()),
     }
 }
