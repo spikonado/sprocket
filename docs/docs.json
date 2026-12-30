@@ -19,6 +19,12 @@
 	"contextual": {
 		"options": ["copy", "view", "chatgpt", "claude"]
 	},
+	"integrations": {
+		"posthog": {
+			"apiKey": "phc_6otru7GFr544mGORophVDyGoVkOMPyfA9opQlShKx37",
+			"apiHost": "https://eu.i.posthog.com"
+		}
+	},
 	"navbar": {
 		"links": [
 			{ "label": "Pricing", "href": "https://usesprocket.dev/pricing" },
