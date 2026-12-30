@@ -17,7 +17,6 @@ pub enum ConvexErrorCode {
     UsageLimitReached,
     ProviderNotConfigured,
     FileTooLarge,
-    StorageLimitReached,
 }
 
 /// A Convex function failure. Its `Display` is the cleaned message, prefixed with the function

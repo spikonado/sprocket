@@ -22,7 +22,7 @@ export type PaidTerm = Pick<PaidSubscription, 'billingPeriodStart' | 'billingPer
 export type Plan = {
 	tier: SubscriptionTier;
 	label: string;
-	limits: Pick<Doc<'tiers'>, 'storageBytes'> & { modelUsage: number };
+	limits: { modelUsage: number };
 	subscription: (PaidSubscription & PaidTerm) | null;
 };
 
@@ -100,10 +100,7 @@ async function planForTier(
 	return {
 		tier: tierId,
 		label: row?.label ?? tierId,
-		limits: {
-			modelUsage: limitsRow.monthly,
-			storageBytes: limitsRow.storageBytes
-		}
+		limits: { modelUsage: limitsRow.monthly }
 	};
 }
 

@@ -43,6 +43,15 @@ export const clearArtifactRegistries = deleteEveryRow('artifactRegistries');
 
 export const clearCreditPacks = deleteEveryRow('creditPacks');
 
+export const clearStorageUsage = deleteEveryRow('storageUsage');
+
+export const dropTierStorageBytes = migrations.define({
+	table: 'tiers',
+	migrateOne: (_ctx, tier) => {
+		if (tier.storageBytes !== undefined) return { storageBytes: undefined };
+	}
+});
+
 export const dropShareConversationContent = migrations.define({
 	table: 'uiPreferences',
 	migrateOne: (_ctx, preferences) => {
@@ -210,5 +219,7 @@ export const run = migrations.runner([
 	internal.migrations.prefixMcpServerIds,
 	internal.migrations.prefixIntegrationPreferences,
 	internal.migrations.backfillInbox,
-	internal.migrations.clearCreditPacks
+	internal.migrations.clearCreditPacks,
+	internal.migrations.clearStorageUsage,
+	internal.migrations.dropTierStorageBytes
 ]);

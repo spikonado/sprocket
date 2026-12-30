@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from '@convex/_generated/api';
 import { internalAction, internalMutation, mutation } from '@convex/_generated/server';
 import { getExecutionRunRecord, getUserId } from '@convex/lib/auth';
-import { addStorageBytes, deleteFile, firstFileWithBlob, storageUsage } from '@convex/lib/files';
+import { deleteFile, firstFileWithBlob } from '@convex/lib/files';
 import { FILE_TOO_LARGE_MESSAGE, MAX_FILE_BYTES } from '@convex/lib/fileLimits';
 import {
 	deleteObject,
@@ -13,7 +13,6 @@ import {
 	SHA256_HEX,
 	vUpload
 } from '@convex/lib/r2';
-import { resolvePlan } from '@convex/lib/tiers';
 import { registeredFileUploadError } from '@convex/lib/validators';
 
 const DRAFT_RETENTION_MS = 24 * 60 * 60 * 1_000;
@@ -47,20 +46,6 @@ export const createUpload = mutation({
 		}
 
 		const sameBlob = await firstFileWithBlob(ctx, userId, args.sha256);
-
-		if (!sameBlob) {
-			const { limits } = await resolvePlan(ctx, userId, Date.now());
-			const used = (await storageUsage(ctx, userId))?.bytes ?? 0;
-
-			if (limits.storageBytes !== undefined && used + args.size > limits.storageBytes) {
-				throw new ConvexError({
-					code: 'STORAGE_LIMIT_REACHED',
-					message: 'File storage limit reached.'
-				});
-			}
-
-			await addStorageBytes(ctx, userId, args.size);
-		}
 
 		const metadata = {
 			name,

@@ -18,30 +18,6 @@ export async function firstFileWithBlob(
 		.first();
 }
 
-export async function storageUsage(
-	ctx: QueryCtx,
-	userId: string
-): Promise<Doc<'storageUsage'> | null> {
-	return await ctx.db
-		.query('storageUsage')
-		.withIndex('by_userId', (query) => query.eq('userId', userId))
-		.unique();
-}
-
-export async function addStorageBytes(
-	ctx: MutationCtx,
-	userId: string,
-	bytes: number
-): Promise<void> {
-	const usage = await storageUsage(ctx, userId);
-
-	if (usage) {
-		await ctx.db.patch('storageUsage', usage._id, { bytes: usage.bytes + bytes });
-	} else {
-		await ctx.db.insert('storageUsage', { userId, bytes });
-	}
-}
-
 /**
  * Deletes the blob too once no file of its user references it. The delete waits until upload
  * URLs for the blob expire, so a late PUT can't leave an untracked object behind.
@@ -50,7 +26,6 @@ export async function deleteFile(ctx: MutationCtx, file: Doc<'files'>): Promise<
 	await ctx.db.delete('files', file._id);
 
 	if (await firstFileWithBlob(ctx, file.userId, file.sha256)) return;
-	await addStorageBytes(ctx, file.userId, -file.size);
 	await ctx.scheduler.runAfter(OBJECT_DELETE_DELAY_MS, internal.files.deleteBlob, {
 		userId: file.userId,
 		blobId: file.blobId

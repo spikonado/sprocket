@@ -4,6 +4,12 @@ Clients older than v0.5.0 are unsupported. Each shim below is temporary code wit
 
 ## Convex API shims
 
+### Retired attachment storage quota
+
+The `tiers.storageBytes` field and `storageUsage` table stay in the schema so `migrations:dropTierStorageBytes` and `migrations:clearStorageUsage` can remove their data. Remove both, and the two migrations, once they finish on production.
+
+A usesprocket.dev build from before the quota was removed crashes its pricing page without `storageBytes`, so `pricing:getPublicCatalog` returns it as `null`. Remove it once the site is deployed without it.
+
 ### Gateway quota checks and debits
 
 Keep the app-token endpoints `gateway:checkQuota` and `gateway:consumeQuota` until every deployed gateway and rollback target uses the signed `gateway:authorize` and `gateway:charge` calls.

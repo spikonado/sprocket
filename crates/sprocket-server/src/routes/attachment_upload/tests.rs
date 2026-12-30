@@ -4,11 +4,11 @@ use convex::{ConvexError, FunctionResult};
 use tokio::io::AsyncReadExt;
 
 #[test]
-fn storage_limit_rejections_keep_the_plain_message() {
+fn file_size_rejections_keep_the_plain_message() {
     let data = Value::Object(
         [
-            ("code", "STORAGE_LIMIT_REACHED"),
-            ("message", "File storage limit reached."),
+            ("code", "FILE_TOO_LARGE"),
+            ("message", "Files can be at most 5 GiB."),
         ]
         .into_iter()
         .map(|(key, value)| (key.to_string(), value.into()))
@@ -23,8 +23,8 @@ fn storage_limit_rejections_keep_the_plain_message() {
     )
     .unwrap_err();
     let error = upload_error(error);
-    assert_eq!(error.status(), StatusCode::INSUFFICIENT_STORAGE);
-    assert_eq!(error.to_string(), "File storage limit reached.");
+    assert_eq!(error.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(error.to_string(), "Files can be at most 5 GiB.");
 }
 
 #[tokio::test]
