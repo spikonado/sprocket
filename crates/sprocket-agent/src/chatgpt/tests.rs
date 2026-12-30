@@ -646,6 +646,7 @@ async fn siwc_http_replays_reloaded_reasoning_and_tool_result_on_the_second_turn
     assert_eq!(replay[2]["id"], "fc_1");
     assert_eq!(replay[2]["call_id"], "call_1");
     assert_eq!(replay[2]["name"], "exec_command");
+    assert_eq!(replay[2]["namespace"], SIWC_TOOL_NAMESPACE);
     assert_eq!(replay[2]["arguments"], "{\"cmd\":\"pwd\"}");
     assert_eq!(replay[3]["type"], "function_call_output");
     assert_eq!(replay[3]["call_id"], replay[2]["call_id"]);
