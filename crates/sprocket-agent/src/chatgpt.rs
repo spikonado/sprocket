@@ -594,6 +594,20 @@ fn namespace_function_tools(
             )));
         }
     }
+    // Replayed calls can arrive unqualified, which OpenAI rejects for namespaced tools.
+    if let Some(input) = object
+        .get_mut("input")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for item in input {
+            if item["type"] == "function_call"
+                && item["namespace"].is_null()
+                && functions.iter().any(|tool| tool["name"] == item["name"])
+            {
+                item["namespace"] = SIWC_TOOL_NAMESPACE.into();
+            }
+        }
+    }
     if !functions.is_empty() {
         top_level.push(serde_json::json!({
             "type": "namespace",
