@@ -7,6 +7,7 @@ import {
 	PRICING_DESCRIPTION,
 	PRICING_INTRO,
 	PRICING_TITLE,
+	planLineup,
 	pricingFaqs,
 	type PlanCard
 } from '@/lib/pricing/catalog';
@@ -31,7 +32,7 @@ function planPrice({ isFree, prices, annualPerMonth, annualDiscountPercent }: Pl
 export const GET: APIRoute = async () => {
 	const catalog = await fetchPricingCatalog().catch(() => null);
 
-	if (!catalog) {
+	if (!catalog || !planLineup(catalog)) {
 		return new Response('Pricing is temporarily unavailable.', {
 			status: 503,
 			headers: { 'Retry-After': '60' }
