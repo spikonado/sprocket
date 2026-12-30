@@ -95,18 +95,23 @@ impl ToolDisplay {
     pub fn shorten(&mut self) -> bool {
         let dropped_command = !std::mem::take(&mut self.commands).is_empty();
         let dropped_mcp = self.mcp.as_deref_mut().is_some_and(McpToolDisplay::shorten);
-        let preview: String = self
-            .summary
-            .split(['\r', '\n'])
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(ROW_SUMMARY_CHARS)
-            .collect();
-        let has_more = dropped_command || dropped_mcp || preview != self.summary;
-        self.summary = preview;
-        has_more
+        let cut_summary = keep_preview(&mut self.summary);
+        let cut_title = self.title.as_mut().is_some_and(keep_preview);
+        dropped_command || dropped_mcp || cut_summary || cut_title
     }
+}
+
+fn keep_preview(text: &mut String) -> bool {
+    let preview: String = text
+        .split(['\r', '\n'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(ROW_SUMMARY_CHARS)
+        .collect();
+    let cut = preview != *text;
+    *text = preview;
+    cut
 }
 
 pub struct ToolDisplayInput<'a> {
