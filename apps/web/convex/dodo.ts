@@ -17,14 +17,11 @@ import {
 	type BillingInterval
 } from '@convex/lib/dodoProducts';
 import { vCheckoutPurchase, type Price } from '@convex/lib/pricingValidators';
-import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits } from '@convex/lib/topUps';
+import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits, UNRESOLVED_CHARGE_MS } from '@convex/lib/topUps';
 import { vCheckoutAttemptStatus, vPendingTopUp, type PaymentOutcome } from '@convex/lib/validators';
 
 export const LIVE_SUBSCRIPTION_CHECKOUT_ERROR =
 	'You already have a subscription. Use "Manage billing" to change it.';
-
-// Dodo creates a payment while answering the charge request, so one missing for this long was never made.
-const UNRECORDED_CHARGE_MS = 10 * 60_000;
 
 const CLOCK_SKEW_MS = 60_000;
 
@@ -427,19 +424,10 @@ export const reconcileTopUp = internalAction({
 	returns: v.null(),
 	handler: async (ctx, { topUpId, dodoSubscriptionId, paymentId, createdAt }) => {
 		const client = createDodoClient();
-		let payment;
 
-		if (paymentId) {
-			payment = await client.payments.retrieve(paymentId);
-		} else {
-			const { items } = await client.payments.list({
-				subscription_id: dodoSubscriptionId,
-				created_at_gte: new Date(createdAt - CLOCK_SKEW_MS).toISOString(),
-				page_size: 100
-			});
-
-			payment = items.find(({ metadata }) => metadata.topUpId === topUpId);
-		}
+		const payment = paymentId
+			? await client.payments.retrieve(paymentId)
+			: await findTopUpPayment(client, dodoSubscriptionId, topUpId, createdAt);
 
 		if (payment) {
 			await ctx.runMutation(internal.topUps.settle, {
@@ -447,13 +435,36 @@ export const reconcileTopUp = internalAction({
 				status: paymentOutcome(payment.status),
 				paymentId: payment.payment_id
 			});
-		} else if (createdAt + UNRECORDED_CHARGE_MS < Date.now()) {
-			await ctx.runMutation(internal.topUps.settle, { topUpId, status: 'failed' });
+		} else if (createdAt + UNRESOLVED_CHARGE_MS <= Date.now()) {
+			console.error(
+				`Top-up ${topUpId} on Dodo mandate ${dodoSubscriptionId} has no payment. Check Dodo, and only if it was never charged, run topUps:settle with status "failed".`
+			);
 		}
 
 		return null;
 	}
 });
+
+// The SDK's auto-pagination assumes pages start at 1. Dodo's start at 0, so it skips the second page.
+async function findTopUpPayment(
+	client: DodoPayments,
+	dodoSubscriptionId: string,
+	topUpId: string,
+	createdAt: number
+) {
+	const query = {
+		subscription_id: dodoSubscriptionId,
+		created_at_gte: new Date(createdAt - CLOCK_SKEW_MS).toISOString(),
+		page_size: 100
+	};
+
+	for (let page_number = 0; ; page_number++) {
+		const { items } = await client.payments.list({ ...query, page_number });
+		const payment = items.find(({ metadata }) => metadata.topUpId === topUpId);
+
+		if (payment || items.length < query.page_size) return payment;
+	}
+}
 
 async function fetchPrice(
 	client: DodoPayments,

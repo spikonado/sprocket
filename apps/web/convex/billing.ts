@@ -15,7 +15,7 @@ import { grantForPayment } from '@convex/lib/credits';
 import { readDodoEnvironment, topUpProductId } from '@convex/lib/dodoProducts';
 import type { CheckoutPurchase } from '@convex/lib/pricingValidators';
 import { resolvePlan } from '@convex/lib/tiers';
-import { isTopUpAmount, MIN_TOP_UP_CENTS } from '@convex/lib/topUps';
+import { isTopUpAmount, MIN_TOP_UP_CENTS, PENDING_TOP_UP_ERROR } from '@convex/lib/topUps';
 import {
 	vBillingInterval,
 	vCheckoutAttemptStatus,
@@ -57,6 +57,12 @@ function requireTopUp(creditCents: number): string {
 	}
 
 	return productId;
+}
+
+async function reconcilePendingTopUp(ctx: ActionCtx, userId: string): Promise<void> {
+	const pending = await ctx.runQuery(internal.topUps.getPending, { userId });
+
+	if (pending) await ctx.runAction(internal.dodo.reconcileTopUp, pending);
 }
 
 function pricingPageUrls(params: Record<string, string>) {
@@ -187,9 +193,17 @@ export const checkoutTopUp = action({
 	returns: vCheckoutStart,
 	handler: async (ctx, { creditCents }): Promise<CheckoutStart> => {
 		const identity = await requireIdentity(ctx);
+		const productId = requireTopUp(creditCents);
+
+		// A second purchase could double charge while a saved-method charge is unresolved.
+		await reconcilePendingTopUp(ctx, identity.subject);
+
+		if (await ctx.runQuery(internal.topUps.getPending, { userId: identity.subject })) {
+			throw new ConvexError(PENDING_TOP_UP_ERROR);
+		}
 
 		return await startCheckout(ctx, identity, {
-			productId: requireTopUp(creditCents),
+			productId,
 			purchase: { kind: 'topUp', creditCents },
 			pageParams: { credits: String(creditCents / 100) }
 		});
@@ -205,9 +219,7 @@ export const chargeTopUp = action({
 		paymentsMode();
 		requireTopUp(creditCents);
 
-		const pending = await ctx.runQuery(internal.topUps.getPending, { userId });
-
-		if (pending) await ctx.runAction(internal.dodo.reconcileTopUp, pending);
+		await reconcilePendingTopUp(ctx, userId);
 
 		const topUp = await ctx.runMutation(internal.topUps.begin, { userId, attemptId, creditCents });
 

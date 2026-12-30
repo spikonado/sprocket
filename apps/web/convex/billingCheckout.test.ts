@@ -48,7 +48,13 @@ function stubDodo({
 
 		if (path === '/subscriptions/sub_mandate/charge') return charge();
 
-		if (path === '/payments') return Response.json({ items: payments });
+		if (path === '/payments') {
+			const query = new URL(request.url).searchParams;
+			const size = Number(query.get('page_size'));
+			const start = Number(query.get('page_number')) * size;
+
+			return Response.json({ items: payments.slice(start, start + size) });
+		}
 
 		if (path.startsWith('/payments/')) {
 			return Response.json(payments.find((payment) => path.endsWith(payment.payment_id)));
@@ -304,19 +310,40 @@ describe('charging the saved payment method', () => {
 		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'succeeded' });
 	});
 
-	it('allows a new charge once Dodo has had time to record a missing payment', async () => {
-		const { charge, readStatus } = await setup();
+	it('keeps a missing payment pending, blocks another purchase, and reports it', async () => {
+		const { t, charge, readStatus } = await setup();
+		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const payments: { payment_id: string; status: string; metadata: Record<string, string> }[] = [];
 
 		const requests = stubDodo({
-			charge: () => Response.json({ message: 'Unavailable' }, { status: 500 })
+			charge: () => Response.json({ message: 'Unavailable' }, { status: 500 }),
+			payments
 		});
 
 		await charge('attempt');
-		vi.advanceTimersByTime(11 * 60_000);
-		await charge('second');
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-		expect(chargeCount(requests)).toBe(2);
-		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'failed' });
+		expect(report).toHaveBeenCalledWith(expect.stringContaining('has no payment'));
+		await expect(charge('second')).rejects.toThrow('still being processed');
+		await expect(
+			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
+		).rejects.toThrow('still being processed');
+		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'pending' });
+		expect(chargeCount(requests)).toBe(1);
+		expect(paths(requests)).not.toContain('POST /checkouts');
+
+		// The payment turns up late, behind a full page of others.
+		const { metadata } = await requests[0]!.json();
+		payments.push(
+			...Array.from({ length: 100 }, (_, index) => ({
+				payment_id: `pay_${index}`,
+				status: 'failed',
+				metadata: {}
+			})),
+			{ payment_id: 'pay_late', status: 'succeeded', metadata }
+		);
+		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'succeeded' });
+		report.mockRestore();
 	});
 
 	it('reports a refused charge without repeating it', async () => {

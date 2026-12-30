@@ -188,7 +188,8 @@ export default defineSchema({
 	})
 		.index('by_userId_and_usable', ['userId', 'usable'])
 		.index('by_dodoSubscriptionId', ['dodoSubscriptionId']),
-	// Charges to a mandate. A pending row without a `paymentId` has an unknown outcome.
+	// Charges to a mandate. A pending row without a `paymentId` has an unknown outcome and is never
+	// failed automatically, because Dodo may still record the payment.
 	topUps: defineTable({
 		userId: v.string(),
 		attemptId: v.string(),
