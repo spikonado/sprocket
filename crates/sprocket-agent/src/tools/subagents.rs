@@ -1,6 +1,5 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::Arc;
 use std::time::Duration;
 
 use convex::Value;
@@ -13,13 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_convex::RunStatus;
 use sprocket_workspace::WorkspaceCancellation;
-use sprocket_workspace::async_tools::{PollWindow, ZeroPollCooldown};
-use tokio::sync::Mutex;
+use sprocket_workspace::async_tools::PollWindow;
 use tokio::time::{sleep, timeout};
 
-use super::async_tools::{
-    YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
-};
+use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
 use super::context::{AgentToolContext, cancelled_error, cancelled_read, tool_error, tool_failure};
 use super::job::execute_tool_job_with_id;
 use crate::catalog::{ModelCatalog, SubagentModelChoice, model_catalog};
@@ -53,48 +49,6 @@ pub(crate) struct ControlSubagentTool {
     pub(super) context: AgentToolContext,
 }
 
-#[derive(Clone)]
-pub(crate) struct PollSubagentTool {
-    pub(super) context: AgentToolContext,
-}
-
-#[derive(Clone, Default)]
-pub(super) struct SubagentPolls {
-    threads: Arc<Mutex<HashMap<String, Arc<Mutex<ZeroPollCooldown>>>>>,
-}
-
-impl SubagentPolls {
-    async fn observe_pending<F, Fut, R, Read>(
-        &self,
-        thread_id: &str,
-        fetch: F,
-        read: R,
-    ) -> Result<serde_json::Value, ToolExecutionError>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<SubagentMonitorInfo, ToolExecutionError>>,
-        R: FnOnce(SubagentMonitorInfo) -> Read,
-        Read: Future<Output = Result<serde_json::Value, ToolExecutionError>>,
-    {
-        let poll = self
-            .threads
-            .lock()
-            .await
-            .entry(thread_id.to_string())
-            .or_default()
-            .clone();
-        let mut cooldown = poll.lock().await;
-        let info = fetch().await?;
-        cooldown
-            .observe(
-                info.active,
-                |error| tool_failure(error.message("Subagent is still active.")),
-                read(info),
-            )
-            .await
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SpawnSubagentArgs {
@@ -121,22 +75,6 @@ struct SubagentRequest {
     overrides: SettingsOverrides,
     yield_time_ms: u64,
     timeout_ms: Option<u64>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PollSubagentArgs {
-    /// Descendant threads to observe.
-    #[schemars(length(min = 1))]
-    pub(crate) threads: Vec<PolledThread>,
-    /// Maximum time to wait for completion before returning the tool call. Zero returns an immediate status/output snapshot.
-    #[serde(
-        rename = "yieldTimeMs",
-        default = "default_yield_ms",
-        skip_serializing_if = "is_default_yield_ms"
-    )]
-    #[schemars(default = "default_yield_ms")]
-    pub(crate) yield_time_ms: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -250,16 +188,6 @@ fn spawn_subagent_parameters(
         YieldMode::Action,
         max_yield_ms,
         "Maximum time to wait for completion before returning the tool call.",
-    );
-    schema
-}
-
-fn poll_subagent_parameters(max_yield_ms: u64) -> serde_json::Value {
-    let mut schema = json!(schemars::schema_for!(PollSubagentArgs));
-    schema["properties"]["yieldTimeMs"] = yield_time_schema(
-        YieldMode::Poll,
-        max_yield_ms,
-        "Maximum time to wait for completion before returning the tool call. Zero returns an immediate status/output snapshot.",
     );
     schema
 }
@@ -599,86 +527,22 @@ async fn launch_queued_child(
     Ok(())
 }
 
-impl rig::tool::Tool for PollSubagentTool {
-    const NAME: &'static str = "poll_subagent";
-    type Error = ToolExecutionError;
-    type Args = PollSubagentArgs;
-    type Output = serde_json::Value;
-
-    fn description(&self) -> String {
-        "Read subagents' status and their prompts, replies, and patches. Returns once any of them settles or the wait ends."
-            .to_string()
+pub(super) async fn poll_subagent(
+    context: &AgentToolContext,
+    thread: &PolledThread,
+    window: &PollWindow,
+    cancellation: &WorkspaceCancellation,
+) -> Result<serde_json::Value, ToolExecutionError> {
+    let thread_id = &thread.thread_id;
+    if thread_id.trim().is_empty() {
+        return Err(tool_failure("threadId cannot be empty"));
     }
-
-    fn parameters(&self) -> serde_json::Value {
-        poll_subagent_parameters(self.context.max_yield_ms)
-    }
-
-    async fn call(
-        &self,
-        _context: &mut rig::tool::ToolContext,
-        args: Self::Args,
-    ) -> Result<Self::Output, Self::Error> {
-        let payload = serde_json::to_value(&args).map_err(|e| tool_error(e.into()))?;
-        execute_tool_job_with_id(
-            &self.context,
-            Self::NAME,
-            payload,
-            |cancellation, _job_id| {
-                let tool = self.clone();
-                async move { tool.run(args, cancellation).await }
-            },
-        )
-        .await
-    }
-}
-
-impl PollSubagentTool {
-    async fn run(
-        &self,
-        args: PollSubagentArgs,
-        cancellation: WorkspaceCancellation,
-    ) -> Result<serde_json::Value, ToolExecutionError> {
-        let window = &PollWindow::after_ms(
-            YieldMode::Poll.normalize(args.yield_time_ms, self.context.max_yield_ms),
-        );
-        poll_targets(
-            window,
-            &args.threads,
-            |thread| json!({ "threadId": thread.thread_id }),
-            |thread| self.poll_thread(thread, window, &cancellation),
-        )
-        .await
-    }
-
-    async fn poll_thread(
-        &self,
-        thread: &PolledThread,
-        window: &PollWindow,
-        cancellation: &WorkspaceCancellation,
-    ) -> Result<serde_json::Value, ToolExecutionError> {
-        let thread_id = &thread.thread_id;
-        if thread_id.trim().is_empty() {
-            return Err(tool_failure("threadId cannot be empty"));
-        }
-        let cursor = thread.cursor.as_deref();
-        cancelled_read(cancellation, async {
-            if window.is_immediate() {
-                return self
-                    .context
-                    .subagent_polls
-                    .observe_pending(
-                        thread_id,
-                        || fetch_monitor_info(&self.context, thread_id, None),
-                        |info| read_transcript_snapshot(&self.context, info, cursor, None),
-                    )
-                    .await;
-            }
-            let info = wait_for_settlement(&self.context, thread_id, window, cancellation).await?;
-            read_transcript_snapshot(&self.context, info, cursor, None).await
-        })
-        .await
-    }
+    let cursor = thread.cursor.as_deref();
+    cancelled_read(cancellation, async {
+        let info = wait_for_settlement(context, thread_id, window, cancellation).await?;
+        read_transcript_snapshot(context, info, cursor, None).await
+    })
+    .await
 }
 
 impl rig::tool::Tool for ControlSubagentTool {

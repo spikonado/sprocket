@@ -35,6 +35,7 @@ export function toolKindIcon(kind: string): LucideIcon {
 		case 'ask_question':
 			return CircleQuestionMark;
 		case 'await_question':
+		case 'poll':
 		case 'poll_question':
 		case 'poll_checkout':
 			return Hourglass;

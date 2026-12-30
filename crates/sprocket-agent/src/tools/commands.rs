@@ -7,11 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_transcript::TranscriptPart;
 use sprocket_workspace::async_tools::PollWindow;
-use sprocket_workspace::{CommandAction, ShellCommand};
+use sprocket_workspace::{CommandAction, ShellCommand, WorkspaceCancellation};
 
-use super::async_tools::{
-    YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
-};
+use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
 use super::context::{AgentToolContext, tool_error};
 use super::job::execute_serialized_tool_job;
 
@@ -35,17 +33,27 @@ impl CommandCursors {
             let Some((name, input)) = calls.tool_details(part) else {
                 continue;
             };
-            if tool.status == "completed"
-                && matches!(name, "exec_cmd" | "poll_cmd" | "control_cmd")
-                && let Some(output) = &tool.output
-            {
-                cursors.record_output(output, input);
+            let Some(output) = tool.output.as_ref().filter(|_| tool.status == "completed") else {
+                continue;
+            };
+            match name {
+                "exec_cmd" | "poll_cmd" | "control_cmd" => cursors.record_output(output, input),
+                "poll" => {
+                    if let Some(commands) = output.get("commands") {
+                        cursors.record_output(commands, None);
+                    }
+                }
+                _ => {}
             }
         }
         cursors
     }
 
-    fn record_output(&self, output: &serde_json::Value, input: Option<&serde_json::Value>) {
+    pub(super) fn record_output(
+        &self,
+        output: &serde_json::Value,
+        input: Option<&serde_json::Value>,
+    ) {
         match output {
             serde_json::Value::Array(entries) => {
                 for entry in entries {
@@ -96,9 +104,6 @@ pub(crate) struct ExecCmdTool(pub(super) AgentToolContext);
 #[derive(Clone)]
 pub(crate) struct ControlCmdTool(pub(super) AgentToolContext);
 
-#[derive(Clone)]
-pub(crate) struct PollCmdTool(pub(super) AgentToolContext);
-
 pub(super) fn exec_command_parameters(max_yield_ms: u64) -> serde_json::Value {
     let mut schema = json!(schemars::schema_for!(ExecCommandArgs));
     schema["properties"]["yieldTimeMs"] = yield_time_schema(
@@ -141,16 +146,6 @@ pub(super) fn control_command_parameters(max_yield_ms: u64) -> serde_json::Value
             }
         }
     ]);
-    schema
-}
-
-pub(super) fn poll_command_parameters(max_yield_ms: u64) -> serde_json::Value {
-    let mut schema = json!(schemars::schema_for!(PollCommandArgs));
-    schema["properties"]["yieldTimeMs"] = yield_time_schema(
-        YieldMode::Poll,
-        max_yield_ms,
-        "Maximum time to wait for completion before returning the tool call. Zero returns an immediate status/output snapshot.",
-    );
     schema
 }
 
@@ -217,19 +212,29 @@ pub(crate) struct ControlCommandArgs {
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PollCommandArgs {
-    /// Sessions returned by exec_cmd.
-    #[serde(rename = "sessionIds")]
-    #[schemars(length(min = 1))]
-    pub(crate) session_ids: Vec<String>,
-    /// Maximum time to wait for completion before returning the tool call. Zero returns an immediate status/output snapshot.
-    #[serde(
-        rename = "yieldTimeMs",
-        default = "default_yield_ms",
-        skip_serializing_if = "is_default_yield_ms"
-    )]
-    #[schemars(default = "default_yield_ms")]
-    pub(crate) yield_time_ms: u64,
+pub(crate) struct PolledCommand {
+    #[serde(rename = "sessionId")]
+    pub(crate) session_id: String,
+}
+
+pub(super) async fn poll_command(
+    context: &AgentToolContext,
+    command: &PolledCommand,
+    window: &PollWindow,
+    cancellation: &WorkspaceCancellation,
+) -> Result<serde_json::Value, ToolExecutionError> {
+    let session_id = &command.session_id;
+    let polled = context
+        .command_sessions
+        .poll_command(
+            cancellation.clone(),
+            session_id,
+            window,
+            context.command_cursors.offset(session_id),
+        )
+        .await
+        .map_err(tool_error)?;
+    serde_json::to_value(polled).map_err(|error| tool_error(error.into()))
 }
 
 impl rig::tool::Tool for ExecCmdTool {
@@ -326,57 +331,6 @@ impl rig::tool::Tool for ControlCmdTool {
                 )
             })
             .await
-    }
-}
-
-impl rig::tool::Tool for PollCmdTool {
-    const NAME: &'static str = "poll_cmd";
-    type Error = ToolExecutionError;
-    type Args = PollCommandArgs;
-    type Output = serde_json::Value;
-
-    fn description(&self) -> String {
-        "Read the status and new output of commands. Returns once any of them finishes or the wait ends."
-            .to_string()
-    }
-
-    fn parameters(&self) -> serde_json::Value {
-        poll_command_parameters(self.0.max_yield_ms)
-    }
-
-    async fn call(
-        &self,
-        _context: &mut rig::tool::ToolContext,
-        args: Self::Args,
-    ) -> Result<Self::Output, Self::Error> {
-        let cursors = &self.0.command_cursors;
-        let yield_time_ms = YieldMode::Poll.normalize(args.yield_time_ms, self.0.max_yield_ms);
-        let session_ids = &args.session_ids;
-        let result =
-            execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
-                let window = &PollWindow::after_ms(yield_time_ms);
-                poll_targets(
-                    window,
-                    session_ids,
-                    |session_id| json!({ "sessionId": session_id }),
-                    |session_id| {
-                        let polled = self.0.command_sessions.poll_command(
-                            cancellation.clone(),
-                            session_id,
-                            window,
-                            cursors.offset(session_id),
-                        );
-                        async move {
-                            serde_json::to_value(polled.await.map_err(tool_error)?)
-                                .map_err(|error| tool_error(error.into()))
-                        }
-                    },
-                )
-                .await
-            })
-            .await?;
-        cursors.record_output(&result, None);
-        Ok(result)
     }
 }
 

@@ -1036,7 +1036,7 @@ async fn run_with_completion_model(
         .tool(tools.read_skill)
         .tool(tools.scrape_url)
         .tool(tools.lookup_parts)
-        .tool(tools.poll_cmd)
+        .tool(tools.poll)
         .tool(tools.bind_artifact)
         .tool(tools.list_artifacts)
         .tool(tools.save_artifact)
@@ -1044,7 +1044,6 @@ async fn run_with_completion_model(
         .tool(tools.parse_file)
         .tool(tools.spawn_subagent)
         .tool(tools.control_subagent)
-        .tool(tools.poll_subagent)
         .tool(tools.list_threads)
         .tool(tools.download_threads)
         .tool(tools.set_cwd)
@@ -1052,12 +1051,10 @@ async fn run_with_completion_model(
         .tool(tools.service_describe)
         .tool(tools.service_tool_describe)
         .tool(tools.service_call)
-        .tool(tools.link_prs)
-        .tool(tools.poll_pr);
+        .tool(tools.link_prs);
     let agent = if request.offers_questions() {
         agent
             .tool(tools.ask_question)
-            .tool(tools.poll_question)
             .tool(tools.request_integration)
     } else {
         agent
@@ -1065,12 +1062,9 @@ async fn run_with_completion_model(
     let agent = if request.is_child {
         agent
     } else if request.allow_interaction {
-        agent
-            .tool(tools.card_checkout)
-            .tool(tools.poll_checkout)
-            .tool(tools.report_order)
+        agent.tool(tools.card_checkout).tool(tools.report_order)
     } else {
-        agent.tool(tools.poll_checkout).tool(tools.report_order)
+        agent.tool(tools.report_order)
     };
     let mut agent = agent.build();
 

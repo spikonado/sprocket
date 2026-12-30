@@ -94,6 +94,15 @@ export type McpToolDisplay = {
 	result?: string;
 };
 
+export type PollTargetKind = 'command' | 'subagent' | 'pullRequest' | 'question' | 'checkout';
+
+export type PollTargetDisplay = {
+	kind: PollTargetKind;
+	summary: string;
+	state: 'waiting' | 'done' | 'failed';
+	outcome?: string;
+};
+
 export type TranscriptRow = { id: string; runId: string } & (
 	| { kind: 'prompt'; text: string; attachments: MessageAttachment[] }
 	| { kind: 'text'; text: string; running: boolean }
@@ -114,6 +123,7 @@ export type TranscriptRow = { id: string; runId: string } & (
 				| { kind: 'openUrl'; url: string }
 				| { kind: 'saveCard' };
 			mcp?: McpToolDisplay;
+			targets?: PollTargetDisplay[];
 	  }
 );
 

@@ -14,20 +14,14 @@ use sprocket_workspace::github::pull_requests::activity::{
 use sprocket_workspace::github::pull_requests::{PullRequestRef, fetch_states};
 use tokio::time::sleep;
 
-use super::async_tools::{
-    YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
-};
-use super::context::{AgentToolContext, cancelled_error, tool_error};
-use super::job::{execute_serialized_tool_job, execute_tool_job};
+use super::context::{AgentToolContext, tool_error};
+use super::job::execute_tool_job;
 
 const POLL_PR_INTERVAL: Duration = Duration::from_secs(30);
 const LISTED_COMMENTS: usize = 10;
 
 #[derive(Clone)]
 pub(crate) struct LinkPrsTool(pub(super) AgentToolContext);
-
-#[derive(Clone)]
-pub(crate) struct PollPrTool(pub(super) AgentToolContext);
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -130,79 +124,30 @@ fn pull_request_ref(repository: &str, number: u32) -> PullRequestRef {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct PollPrArgs {
-    #[schemars(length(min = 1))]
-    pull_requests: Vec<PolledPr>,
-    #[serde(
-        default = "default_yield_ms",
-        skip_serializing_if = "is_default_yield_ms"
-    )]
-    #[schemars(default = "default_yield_ms")]
-    yield_time_ms: u64,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PolledPr {
     /// Repository the PR was opened against, as `github.com/owner/name`. For GitHub Enterprise, use its host instead of `github.com`.
     repository: String,
     number: u32,
-    /// From your last poll_pr of this PR.
+    /// From your last poll of this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cursor: Option<String>,
 }
 
-fn poll_pr_parameters(max_yield_ms: u64) -> serde_json::Value {
-    let mut schema = json!(schemars::schema_for!(PollPrArgs));
-    schema["properties"]["yieldTimeMs"] = yield_time_schema(
-        YieldMode::Poll,
-        max_yield_ms,
-        "Maximum time to wait for news before returning the tool call. Zero returns an immediate snapshot.",
-    );
-    schema
-}
-
-impl rig::tool::Tool for PollPrTool {
-    const NAME: &'static str = "poll_pr";
-    type Error = ToolExecutionError;
-    type Args = PollPrArgs;
-    type Output = serde_json::Value;
-
-    fn description(&self) -> String {
-        "Wait for news on PRs' checks, comments, or state. Returns once any of them has news or the wait ends."
-            .to_string()
-    }
-
-    fn parameters(&self) -> serde_json::Value {
-        poll_pr_parameters(self.0.max_yield_ms)
-    }
-
-    async fn call(
-        &self,
-        _context: &mut rig::tool::ToolContext,
-        args: Self::Args,
-    ) -> Result<Self::Output, Self::Error> {
-        let yield_time_ms = YieldMode::Poll.normalize(args.yield_time_ms, self.0.max_yield_ms);
-        let pull_requests = &args.pull_requests;
-        execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
-            let window = &PollWindow::after_ms(yield_time_ms);
-            tokio::select! {
-                biased;
-                _ = cancellation.cancelled() => Err(cancelled_error()),
-                result = poll_targets(
-                    window,
-                    pull_requests,
-                    |pr| json!({ "repository": pr.repository, "number": pr.number }),
-                    |pr| async move { poll_pr(pr, window).await.map_err(tool_error) },
-                ) => result,
-            }
-        })
-        .await
+impl PolledPr {
+    pub(super) fn id(&self) -> serde_json::Value {
+        json!({ "repository": self.repository, "number": self.number })
     }
 }
 
-async fn poll_pr(pr: &PolledPr, window: &PollWindow) -> anyhow::Result<serde_json::Value> {
+pub(super) async fn poll_pr(
+    pr: &PolledPr,
+    window: &PollWindow,
+) -> Result<serde_json::Value, ToolExecutionError> {
+    watch_pr(pr, window).await.map_err(tool_error)
+}
+
+async fn watch_pr(pr: &PolledPr, window: &PollWindow) -> anyhow::Result<serde_json::Value> {
     let pull_request = pull_request_ref(&pr.repository, pr.number);
     let mut seen = pr.cursor.as_deref().map(decode_cursor).transpose()?;
     let mut reader = ActivityReader::connect(&pull_request).await?;
@@ -271,5 +216,5 @@ fn decode_cursor(cursor: &str) -> anyhow::Result<Seen> {
     hex::decode(cursor)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .ok_or_else(|| anyhow::anyhow!("That cursor is not from poll_pr. Omit it to start over."))
+        .ok_or_else(|| anyhow::anyhow!("That cursor is not from a PR poll. Omit it to start over."))
 }

@@ -1,8 +1,12 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::future::{Future, ready};
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashSet};
+use std::future::Future;
 use std::time::Duration;
 
+use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
+use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
+use super::job::execute_tool_job_with_id;
+use crate::convex::RuntimeClient;
+use crate::services::{CustomMcpServer, IntegrationAccess, IntegrationRequest, ServiceHub};
 use anyhow::Context;
 use convex::Value;
 use futures::{Stream, StreamExt};
@@ -11,16 +15,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_transcript::{TranscriptAttachmentMeta, TranscriptPromptBody, cache_attachments};
-use sprocket_workspace::WorkspaceSkill;
-use sprocket_workspace::async_tools::ZeroPollCooldown;
-use tokio::sync::Mutex;
-use tokio::time::{Instant, sleep_until};
-
-use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
-use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
-use super::job::{execute_serialized_tool_job, execute_tool_job_with_id};
-use crate::convex::RuntimeClient;
-use crate::services::{CustomMcpServer, IntegrationAccess, IntegrationRequest, ServiceHub};
+use sprocket_workspace::async_tools::PollWindow;
+use sprocket_workspace::{WorkspaceCancellation, WorkspaceSkill};
 
 pub(super) const MAX_QUESTION_CHARS: usize = 2000;
 pub(super) const MAX_OPTION_ID_CHARS: usize = 20;
@@ -32,9 +28,6 @@ const GET_QUESTION_FUNCTION: &str = "agentQuestions:getForExecutor";
 
 #[derive(Clone)]
 pub(crate) struct AskQuestionTool(pub(super) AgentToolContext);
-
-#[derive(Clone)]
-pub(crate) struct PollQuestionTool(pub(super) AgentToolContext);
 
 fn ask_question_parameters(max_yield_ms: u64) -> serde_json::Value {
     with_question_waits(json!(schemars::schema_for!(AskQuestionArgs)), max_yield_ms)
@@ -54,16 +47,6 @@ pub(super) fn with_question_waits(
         "minimum": 0,
         "description": "Close the question unanswered after this long."
     });
-    schema
-}
-
-fn poll_question_parameters(max_yield_ms: u64) -> serde_json::Value {
-    let mut schema = json!(schemars::schema_for!(PollQuestionArgs));
-    schema["properties"]["yieldTimeMs"] = yield_time_schema(
-        YieldMode::Poll,
-        max_yield_ms,
-        "Maximum time to wait for an answer. Zero reads the current status without waiting for an answer.",
-    );
     schema
 }
 
@@ -97,18 +80,10 @@ pub(crate) struct AskQuestionArgs {
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PollQuestionArgs {
-    /// From ask_question or request_integration.
+pub(crate) struct PolledQuestion {
     #[serde(rename = "questionId")]
     #[schemars(length(min = 1))]
     pub(crate) question_id: String,
-    #[serde(
-        rename = "yieldTimeMs",
-        default = "default_yield_ms",
-        skip_serializing_if = "is_default_yield_ms"
-    )]
-    #[schemars(default = "default_yield_ms")]
-    pub(crate) yield_time_ms: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -148,40 +123,6 @@ struct CreateQuestionResponse {
     question_id: String,
 }
 
-#[derive(Clone, Default)]
-pub(super) struct QuestionPolls {
-    questions: Arc<Mutex<HashMap<String, Arc<Mutex<ZeroPollCooldown>>>>>,
-}
-
-impl QuestionPolls {
-    async fn fetch_with_cooldown<F, Fut>(
-        &self,
-        question_id: &str,
-        fetch: F,
-    ) -> Result<QuestionSnapshot, ToolExecutionError>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<QuestionSnapshot, ToolExecutionError>>,
-    {
-        let poll = self
-            .questions
-            .lock()
-            .await
-            .entry(question_id.to_string())
-            .or_default()
-            .clone();
-        let mut cooldown = poll.lock().await;
-        let snapshot = fetch().await?;
-        cooldown
-            .observe(
-                snapshot.status == "pending",
-                |error| tool_failure(error.message("Question is still awaiting an answer.")),
-                ready(Ok(snapshot)),
-            )
-            .await
-    }
-}
-
 impl rig::tool::Tool for AskQuestionTool {
     const NAME: &'static str = "ask_question";
     type Error = ToolExecutionError;
@@ -219,56 +160,22 @@ impl rig::tool::Tool for AskQuestionTool {
     }
 }
 
-impl rig::tool::Tool for PollQuestionTool {
-    const NAME: &'static str = "poll_question";
-    type Error = ToolExecutionError;
-    type Args = PollQuestionArgs;
-    type Output = serde_json::Value;
-
-    fn description(&self) -> String {
-        "Read the current status of a question or an integration request.".to_string()
-    }
-
-    fn parameters(&self) -> serde_json::Value {
-        poll_question_parameters(self.0.max_yield_ms)
-    }
-
-    async fn call(
-        &self,
-        _context: &mut rig::tool::ToolContext,
-        args: Self::Args,
-    ) -> Result<Self::Output, Self::Error> {
-        if args.question_id.trim().is_empty() {
-            return Err(tool_failure("questionId cannot be empty"));
-        }
-        let yield_time_ms = YieldMode::Poll.normalize(args.yield_time_ms, self.0.max_yield_ms);
-        let question_id = &args.question_id;
-        execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async move {
-            cancelled_read(
-                &cancellation,
-                poll_question(&self.0, question_id, yield_time_ms),
-            )
-            .await
-        })
-        .await
-    }
-}
-
-async fn poll_question(
+pub(super) async fn poll_question(
     context: &AgentToolContext,
-    question_id: &str,
-    yield_time_ms: u64,
+    question: &PolledQuestion,
+    window: &PollWindow,
+    cancellation: &WorkspaceCancellation,
 ) -> Result<serde_json::Value, ToolExecutionError> {
-    let fetch = || fetch_question_snapshot(&context.runtime, &context.run_id, question_id);
-    let snapshot = if yield_time_ms == 0 {
-        context
-            .question_polls
-            .fetch_with_cooldown(question_id, fetch)
-            .await?
-    } else {
-        fetch().await?
-    };
-    observe_question(context, &snapshot, yield_time_ms).await
+    let question_id = &question.question_id;
+    if question_id.trim().is_empty() {
+        return Err(tool_failure("questionId cannot be empty"));
+    }
+    cancelled_read(cancellation, async {
+        let snapshot =
+            fetch_question_snapshot(&context.runtime, &context.run_id, question_id).await?;
+        observe_question(context, &snapshot, window).await
+    })
+    .await
 }
 
 #[derive(Clone, Debug)]
@@ -347,7 +254,7 @@ pub(super) async fn ask_and_observe(
     yield_time_ms: u64,
 ) -> Result<serde_json::Value, ToolExecutionError> {
     let snapshot = create_agent_question(context, job_id, question).await?;
-    let result = observe_question(context, &snapshot, yield_time_ms).await?;
+    let result = observe_question(context, &snapshot, &PollWindow::after_ms(yield_time_ms)).await?;
     Ok(question_creation_result(
         result,
         &snapshot.question_id,
@@ -445,7 +352,7 @@ async fn question_result_from_snapshot(
                     .await
                     .with_context(|| {
                         format!(
-                            "Could not verify integration access. Retry with poll_question and questionId '{}'",
+                            "Could not verify integration access. Retry with poll and questionId '{}'",
                             snapshot.question_id,
                         )
                     })
@@ -490,11 +397,10 @@ async fn verify_integration_access(
 async fn observe_question(
     context: &AgentToolContext,
     snapshot: &QuestionSnapshot,
-    yield_time_ms: u64,
+    window: &PollWindow,
 ) -> Result<serde_json::Value, ToolExecutionError> {
-    let snapshot = if yield_time_ms != 0 && snapshot.status == "pending" {
-        let deadline = Instant::now() + Duration::from_millis(yield_time_ms);
-        settle_question(&context.runtime, &context.run_id, snapshot, Some(deadline)).await?
+    let snapshot = if !window.is_immediate() && snapshot.status == "pending" {
+        settle_question(&context.runtime, &context.run_id, snapshot, Some(window)).await?
     } else {
         snapshot.clone()
     };
@@ -538,12 +444,12 @@ async fn with_answer_attachment_paths(
     Ok(snapshot)
 }
 
-/// Waits until the question leaves `pending`, or for the deadline's authoritative read.
+/// Waits until the question leaves `pending`, or for the closed window's authoritative read.
 async fn settle_question(
     runtime: &RuntimeClient,
     run_id: &str,
     snapshot: &QuestionSnapshot,
-    deadline: Option<Instant>,
+    window: Option<&PollWindow>,
 ) -> Result<QuestionSnapshot, ToolExecutionError> {
     if snapshot.status != "pending" {
         return Ok(snapshot.clone());
@@ -567,7 +473,7 @@ async fn settle_question(
         .map_err(tool_error)
     });
     tokio::pin!(decoded);
-    wait_for_question_updates(&mut decoded, snapshot, deadline, || {
+    wait_for_question_updates(&mut decoded, snapshot, window, || {
         fetch_question_snapshot(runtime, run_id, &snapshot.question_id)
     })
     .await
@@ -576,7 +482,7 @@ async fn settle_question(
 async fn wait_for_question_updates<S, F, Fut>(
     updates: &mut S,
     initial: &QuestionSnapshot,
-    deadline: Option<Instant>,
+    window: Option<&PollWindow>,
     fetch: F,
 ) -> Result<QuestionSnapshot, ToolExecutionError>
 where
@@ -584,21 +490,18 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<QuestionSnapshot, ToolExecutionError>>,
 {
-    let deadline_reached = async {
-        match deadline {
-            Some(deadline) => sleep_until(deadline).await,
+    let closed = async {
+        match window {
+            Some(window) => window.closed().await,
             None => std::future::pending().await,
         }
     };
-    tokio::pin!(deadline_reached);
+    tokio::pin!(closed);
     loop {
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            return fetch().await;
-        }
         let update = tokio::select! {
             biased;
+            _ = &mut closed => return fetch().await,
             update = updates.next() => update,
-            _ = &mut deadline_reached => return fetch().await,
         };
 
         let Some(update) = update else {

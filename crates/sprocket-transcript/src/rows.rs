@@ -639,6 +639,9 @@ fn tool_display(
     let output = result.and_then(|tool| tool.output.as_ref());
     let status = ToolStatus::from_result(result.map(|tool| tool.status.as_str()));
     let display_input = ToolDisplayInput::new(name, input, output, status);
+    if name == "poll" {
+        return display_input.poll_display(commands);
+    }
     let Some(targets) = polled_targets(name, input, output, status) else {
         return command_display(name, &display_input, commands);
     };

@@ -1,5 +1,5 @@
 use super::*;
-use crate::tools::async_tools::{DEFAULT_YIELD_MS, MIN_POLL_YIELD_MS};
+use crate::tools::async_tools::DEFAULT_YIELD_MS;
 
 const MAX_YIELD_MS: u64 = 1_770_000;
 
@@ -123,43 +123,6 @@ fn control_action_and_chars_are_validated_before_dispatch() {
         .action()
         .validate(&terminate_with_chars.chars)
         .expect_err("terminate requires empty chars");
-}
-
-#[test]
-fn poll_schema_only_takes_sessions_and_a_yield_window() {
-    let schema = poll_command_parameters(MAX_YIELD_MS);
-    assert_eq!(schema["required"], json!(["sessionIds"]));
-    assert_eq!(schema["properties"]["sessionIds"]["minItems"], json!(1));
-    assert_eq!(schema["additionalProperties"], json!(false));
-    let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), 2);
-    let yield_time = &properties["yieldTimeMs"];
-    assert_eq!(yield_time["default"], json!(DEFAULT_YIELD_MS));
-    assert_eq!(
-        yield_time["anyOf"],
-        json!([
-            { "type": "integer", "enum": [0] },
-            { "type": "integer", "minimum": MIN_POLL_YIELD_MS, "maximum": MAX_YIELD_MS }
-        ])
-    );
-    assert_eq!(
-        yield_time["description"],
-        "Maximum time to wait for completion before returning the tool call. Zero returns an immediate status/output snapshot."
-    );
-}
-
-#[test]
-fn poll_args_deserialize_strictly() {
-    let poll: PollCommandArgs =
-        serde_json::from_value(json!({"sessionIds": ["42", "43"]})).unwrap();
-    assert_eq!(poll.session_ids, ["42", "43"]);
-    assert_eq!(poll.yield_time_ms, DEFAULT_YIELD_MS);
-
-    assert!(
-        serde_json::from_value::<PollCommandArgs>(json!({"sessionIds": ["42"], "chars": "x"}))
-            .is_err(),
-        "poll takes no action fields"
-    );
 }
 
 #[test]
@@ -309,11 +272,22 @@ async fn cursors_resume_from_the_furthest_recorded_read_of_each_session() {
                 {"sessionId": "c", "error": "unknown command session: c"}
             ]),
         ),
+        command_part(
+            8,
+            "poll",
+            "completed",
+            json!({"commands": [{"sessionId": "e"}], "pullRequests": [{"repository": "github.com/o/r", "number": 1}]}),
+            json!({
+                "commands": [{"sessionId": "e", "nextOffset": 4}],
+                "pullRequests": [{"repository": "github.com/o/r", "number": 1, "error": "offline"}]
+            }),
+        ),
     ];
     let cursors = CommandCursors::from_parts(&parts);
     assert_eq!(read_from(&cursors, "a", 6).await, 5);
     assert_eq!(read_from(&cursors, "b", 4).await, 3);
     assert_eq!(read_from(&cursors, "d", 8).await, 7);
+    assert_eq!(read_from(&cursors, "e", 5).await, 4);
     assert_eq!(read_from(&cursors, "c", 1).await, 0);
     assert_eq!(read_from(&cursors, "new", 1).await, 0);
 }

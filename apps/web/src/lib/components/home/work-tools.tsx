@@ -1,4 +1,12 @@
-import { ChevronRight } from 'lucide-react';
+import {
+	Bot,
+	ChevronRight,
+	CircleQuestionMark,
+	CreditCard,
+	GitPullRequest,
+	SquareTerminal,
+	type LucideIcon
+} from 'lucide-react';
 import { createElement, memo, use, useEffect, useLayoutEffect, useState } from 'react';
 import { isCommandToolKind } from '@convex/lib/commandToolKinds';
 import { fileLinkTarget, MarkdownFileLinksContext } from '$lib/chat/markdown-file-links';
@@ -6,7 +14,7 @@ import { resolveMcpServer } from '$lib/chat/mcp-display';
 import { toolKindIcon } from '$lib/chat/tool-icons';
 import { useTranscriptExpanded, type TranscriptStore } from '$lib/home/transcript-store';
 import { useTranscriptRunRow } from '$lib/home/transcript-run';
-import type { McpToolDisplay } from '$lib/types/sprocket';
+import type { McpToolDisplay, PollTargetDisplay, PollTargetKind } from '$lib/types/sprocket';
 import HighlightedCommand from './highlighted-command';
 import { IntegrationLogo } from './integration-logo';
 import SaveCardButton from './save-card-button';
@@ -20,6 +28,7 @@ const EXPANDING_TOOLS = new Set([
 	'ask_question',
 	'spawn_subagent',
 	'control_subagent',
+	'poll',
 	'poll_subagent',
 	'poll_pr',
 	'apply_patch',
@@ -30,6 +39,80 @@ const EXPANDING_TOOLS = new Set([
 
 function expands(name: string) {
 	return isCommandToolKind(name) || EXPANDING_TOOLS.has(name);
+}
+
+const POLL_TARGET_ICONS: Record<PollTargetKind, LucideIcon> = {
+	command: SquareTerminal,
+	subagent: Bot,
+	pullRequest: GitPullRequest,
+	question: CircleQuestionMark,
+	checkout: CreditCard
+};
+
+const POLL_TARGET_STATE_CLASSES: Record<PollTargetDisplay['state'], string> = {
+	waiting: 'text-muted-foreground/70',
+	done: '',
+	failed: 'text-destructive'
+};
+
+function PollTargetIcon({ kind, className }: { kind: PollTargetKind; className: string }) {
+	return createElement(POLL_TARGET_ICONS[kind], { className, 'aria-hidden': true });
+}
+
+function PollTargetsInline({ targets }: { targets: PollTargetDisplay[] }) {
+	return (
+		<span className="flex min-w-0 items-start gap-2.5 overflow-hidden">
+			{targets.map((target, index) => (
+				<span
+					key={index}
+					className={`flex min-w-0 items-start gap-1 ${POLL_TARGET_STATE_CLASSES[target.state]}`}
+				>
+					<PollTargetIcon kind={target.kind} className="mt-1.5 size-3 shrink-0" />
+					<span className="truncate">{target.summary}</span>
+				</span>
+			))}
+		</span>
+	);
+}
+
+function PollTargetsDetail({ targets }: { targets: PollTargetDisplay[] }) {
+	return (
+		<ul
+			data-work-detail
+			className="bg-muted/50 ml-5 max-h-80 space-y-1 overflow-y-auto rounded-md px-2 py-1.5 text-xs leading-5"
+		>
+			{targets.map((target, index) => (
+				<li
+					key={index}
+					className={`flex min-w-0 items-start gap-1.5 ${target.state === 'waiting' ? POLL_TARGET_STATE_CLASSES.waiting : 'text-foreground'}`}
+				>
+					<PollTargetIcon
+						kind={target.kind}
+						className="text-muted-foreground mt-1 size-3 shrink-0"
+					/>
+					<span className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap">
+						{target.kind === 'command' ? (
+							<span className="font-mono">
+								<HighlightedCommand command={target.summary} />
+							</span>
+						) : (
+							target.summary
+						)}
+						<span
+							className={
+								target.state === 'failed'
+									? POLL_TARGET_STATE_CLASSES.failed
+									: 'text-muted-foreground'
+							}
+						>
+							{' · '}
+							{target.outcome ?? 'waiting'}
+						</span>
+					</span>
+				</li>
+			))}
+		</ul>
+	);
 }
 
 function ToolRowIcon({ name, integrationId }: { name: string; integrationId?: string }) {
@@ -120,10 +203,16 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 	const mcp = row.mcp;
 	const mcpServer = mcp?.server ? resolveMcpServer(mcp.server) : null;
 	const hasMcpDetail = Boolean(mcp?.arguments || mcp?.result);
+	const targets = row.targets?.length ? row.targets : undefined;
 
 	const hasDetail = mcp
 		? expanded || row.hasMore || hasMcpDetail
-		: expanded || row.title !== undefined || row.hasMore || truncated || summary.includes('\n');
+		: expanded ||
+			row.title !== undefined ||
+			row.hasMore ||
+			truncated ||
+			summary.includes('\n') ||
+			targets !== undefined;
 
 	const commands = row.commands;
 
@@ -206,6 +295,11 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 						</span>
 					) : null}
 				</>
+			) : targets ? (
+				<>
+					{row.label ? <span className="shrink-0">{row.label}</span> : null}
+					<PollTargetsInline targets={targets} />
+				</>
 			) : (
 				<>
 					{row.label ? (
@@ -272,7 +366,9 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 					{content}
 				</div>
 			)}
-			{showsDetail && mcp && hasMcpDetail ? (
+			{showsDetail && targets ? (
+				<PollTargetsDetail targets={targets} />
+			) : showsDetail && mcp && hasMcpDetail ? (
 				<McpToolDetail name={row.name} mcp={mcp} />
 			) : showsDetail && !mcp ? (
 				<p

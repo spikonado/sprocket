@@ -1075,7 +1075,10 @@ export async function beginToolJobHandler(
 			throw agentError('COMPLETION_STREAM_SUPERSEDED');
 		}
 
-		if (paymentToolJobKinds.has(args.kind)) {
+		if (
+			paymentToolJobKinds.has(args.kind) ||
+			(args.kind === 'poll' && 'checkouts' in args.payload && args.payload.checkouts?.length)
+		) {
 			const thread = await ctx.db.get('threadRecords', run.threadId);
 
 			if (thread?.parentThreadId !== undefined) {

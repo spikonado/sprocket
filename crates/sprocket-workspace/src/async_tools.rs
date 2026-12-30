@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
 
@@ -41,41 +42,32 @@ impl PollWindow {
     }
 }
 
+/// Zero-wait polls of the same targets, keyed by those targets.
 #[derive(Debug, Default)]
 pub struct ZeroPollCooldown {
-    last_success: Option<Instant>,
+    last_success: HashMap<String, Instant>,
 }
 
 impl ZeroPollCooldown {
-    /// Runs `read`, rejecting it while `pending` reads are on cooldown. Only a
-    /// successful pending read starts the cooldown.
+    /// Runs `read`, rejecting it while `key` is on cooldown. Only a successful
+    /// read starts the cooldown.
     pub async fn observe<T, E>(
         &mut self,
-        pending: bool,
+        key: String,
         on_cooldown: impl FnOnce(ZeroPollCooldownError) -> E,
         read: impl Future<Output = Result<T, E>>,
     ) -> Result<T, E> {
-        if !pending {
-            return read.await;
+        self.last_success
+            .retain(|_, success| success.elapsed() < ZERO_POLL_COOLDOWN);
+        if let Some(success) = self.last_success.get(&key) {
+            let remaining = ZERO_POLL_COOLDOWN - success.elapsed();
+            return Err(on_cooldown(ZeroPollCooldownError {
+                remaining_seconds: remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0),
+            }));
         }
-        self.check().map_err(on_cooldown)?;
         let value = read.await?;
-        self.last_success = Some(Instant::now());
+        self.last_success.insert(key, Instant::now());
         Ok(value)
-    }
-
-    fn check(&self) -> Result<(), ZeroPollCooldownError> {
-        if let Some(last_success) = self.last_success {
-            let elapsed = last_success.elapsed();
-            if elapsed < ZERO_POLL_COOLDOWN {
-                let remaining = ZERO_POLL_COOLDOWN - elapsed;
-                return Err(ZeroPollCooldownError {
-                    remaining_seconds: remaining.as_secs()
-                        + u64::from(remaining.subsec_nanos() > 0),
-                });
-            }
-        }
-        Ok(())
     }
 }
 
@@ -94,7 +86,5 @@ impl ZeroPollCooldownError {
     }
 }
 
-#[cfg(test)]
-mod test_support;
 #[cfg(test)]
 mod tests;

@@ -86,6 +86,10 @@ Released UIs call `githubCredentials:saveToken` and `removeToken`, and released 
 
 Released agents start `list_subagents` jobs and call `subagents:listChildren` for them, and read subagent transcripts through `subagents:transcriptPartsPage`. Current agents use `list_threads` with `threads:listForRun`, and `transcript:getPartsPageForRun` with `threadId`. Once those agents age out, delete both mutations and move `list_subagents` from `vCurrentExecutorJobKind` to the retired kinds in `vExecutorJobKind`. Stored `list_subagents` jobs stay readable, see the permanent list.
 
+### Per-kind poll tools
+
+Released agents start `poll_cmd`, `poll_subagent`, `poll_pr`, `poll_question` and `poll_checkout` jobs. Current agents start one `poll` job with a list per kind. Once those agents age out, move the five kinds from `vCurrentExecutorJobKind` to the retired kinds in `vExecutorJobKind`, along with their payloads and results. Stored jobs stay readable, see the permanent list.
+
 ### Tool image URLs
 
 Released agents send `parse_file` and `scrape_url` images to models as Convex storage URLs. They look each image up with `imageUploads:toolImageUrlsForRun` and upload missing ones through `registerToolImageForRun`, and v0.5.x agents fail the image when either call fails. Current agents send images inline or by Sprocket gateway file ID and call neither. `migrations:deleteToolImages` deletes the tool-image rows, which are the ones with `sha256`, and their files, skipping threads with an active run because released agents reuse an image's URL until their run ends. The Convex Production workflow runs it after each deploy, and released agents upload an image again on their next turn. Once those agents age out, delete both mutations, the `by_threadId_and_sha256_and_storageDeletedAt` index, the `sha256` field and the migration, after deleting the tool-image rows added since. Remove the "Convex storage image URLs" shim in spikonado/ai-gateway's `BACKWARDS_COMPATIBILITY.md` at the same time.
@@ -198,6 +202,7 @@ Stored executor jobs, transcripts and local data files keep accepting these hist
 - `purchases` rows without `runId`, from before checkouts recorded their run. They never count as waiting for input.
 - `numResults` on `web_search` payloads, which released agents still send. Search ignores it.
 - Single-target `poll_cmd` (`sessionId`), `poll_subagent` (`threadId`, `cursor`) and `poll_pr` (`repository`, `number`, `cursor`) payloads and their single-object results, from before each poll took a list of targets. Released agents still send them.
+- The retired `poll_cmd`, `poll_subagent`, `poll_pr`, `poll_question` and `poll_checkout` tool kinds, with their payloads, results and transcript display, from before `poll` replaced them.
 - The retired `list_subagent_models` tool kind, including `defaultModelId`, `defaultFast`, and model `label`, `vendor` and `supportsImages` on its results.
 - `lastError: null`, empty `pendingQuestions`, `settings.fast` and `settings.completionProvider` on subagent tool results, and `hasMore` on `list_subagents` results. Historical subagent tool inputs and job results can use `fast` without `serviceTier`.
 - The retired `list_subagents` tool kind, with its payloads and results.

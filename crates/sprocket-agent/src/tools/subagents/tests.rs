@@ -264,66 +264,6 @@ async fn cancellation_aborts_a_stalled_transcript_read() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn immediate_polls_share_a_thread_cooldown_and_terminal_reads_stay_available() {
-    let polls = SubagentPolls::default();
-    let observe = |info: SubagentMonitorInfo| async move { Ok(json!({"status": info.status})) };
-    polls
-        .observe_pending("child", || async { Ok(monitor_info(true)) }, observe)
-        .await
-        .unwrap();
-    let error = polls
-        .clone()
-        .observe_pending(
-            "child",
-            || async { Ok(monitor_info(true)) },
-            |_| async { panic!("cooldown must be checked before reading output") },
-        )
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("Check again after"));
-    let completed = polls
-        .observe_pending("child", || async { Ok(monitor_info(false)) }, observe)
-        .await
-        .unwrap();
-    assert_eq!(completed["status"], "completed");
-    polls
-        .observe_pending(
-            "another-child",
-            || async { Ok(monitor_info(true)) },
-            observe,
-        )
-        .await
-        .unwrap();
-    tokio::time::advance(Duration::from_secs(10)).await;
-    polls
-        .observe_pending("child", || async { Ok(monitor_info(true)) }, observe)
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn unsuccessful_output_reads_leave_immediate_poll_available() {
-    let polls = SubagentPolls::default();
-    polls
-        .observe_pending(
-            "child",
-            || async { Ok(monitor_info(true)) },
-            |_| async { Err(tool_failure("transcript unavailable")) },
-        )
-        .await
-        .unwrap_err();
-    let result = polls
-        .observe_pending(
-            "child",
-            || async { Ok(monitor_info(true)) },
-            |_| async { Ok(json!({"entries": ["output"]})) },
-        )
-        .await
-        .unwrap();
-    assert_eq!(result["entries"], json!(["output"]));
-}
-
-#[tokio::test(start_paused = true)]
 async fn timed_out_creation_recovers_the_committed_child() {
     let committed = std::cell::Cell::new(None);
     let child = submit_or_recover(
