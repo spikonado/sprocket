@@ -17,13 +17,16 @@ import {
 	type BillingInterval
 } from '@convex/lib/dodoProducts';
 import { vCheckoutPurchase, type Price } from '@convex/lib/pricingValidators';
-import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits, UNRESOLVED_CHARGE_MS } from '@convex/lib/topUps';
+import { TOP_UP_EXPIRY, topUpFeeCents, topUpUnits } from '@convex/lib/topUps';
 import { vCheckoutAttemptStatus, vPendingTopUp, type PaymentOutcome } from '@convex/lib/validators';
 
 export const LIVE_SUBSCRIPTION_CHECKOUT_ERROR =
 	'You already have a subscription. Use "Manage billing" to change it.';
 
 const CLOCK_SKEW_MS = 60_000;
+
+/** A charge whose payment is still missing after this long needs someone to check it in Dodo. */
+const UNRESOLVED_CHARGE_MS = 10 * 60_000;
 
 const LIVE_SUBSCRIPTION_STATUSES: ReadonlySet<SubscriptionStatus> = new Set([
 	'active',

@@ -1,5 +1,4 @@
 import { ConvexError, v } from 'convex/values';
-import { internal } from '@convex/_generated/api';
 import {
 	internalMutation,
 	internalQuery,
@@ -9,7 +8,7 @@ import {
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { resolveCustomerOwner } from '@convex/billingCustomers';
 import { grantForPayment } from '@convex/lib/credits';
-import { PENDING_TOP_UP_ERROR, UNRESOLVED_CHARGE_MS } from '@convex/lib/topUps';
+import { PENDING_TOP_UP_ERROR } from '@convex/lib/topUps';
 import {
 	vPaymentOutcome,
 	vPendingTopUp,
@@ -154,27 +153,7 @@ export const begin = internalMutation({
 			status: 'pending'
 		});
 
-		// One check, not a poll, in case the buyer never returns. The extra second keeps it from
-		// running before `reconcileTopUp` considers the charge old enough to report.
-		await ctx.scheduler.runAfter(UNRESOLVED_CHARGE_MS + 1_000, internal.topUps.checkUnresolved, {
-			topUpId
-		});
-
 		return { topUpId, dodoSubscriptionId };
-	}
-});
-
-export const checkUnresolved = internalMutation({
-	args: { topUpId: v.id('topUps') },
-	returns: v.null(),
-	handler: async (ctx, { topUpId }) => {
-		const topUp = await ctx.db.get('topUps', topUpId);
-
-		if (topUp?.status === 'pending' && !topUp.paymentId) {
-			await ctx.scheduler.runAfter(0, internal.dodo.reconcileTopUp, paymentLookup(topUp));
-		}
-
-		return null;
 	}
 });
 

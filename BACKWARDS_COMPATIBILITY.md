@@ -118,7 +118,7 @@ Once those clients age out, drop the `state` argument, stop writing `archivedAt`
 
 ### Retired credit packs
 
-`creditPacks` is an untyped table kept only so the schema accepts its old rows. `migrations:clearCreditPacks` deletes them, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --component migrations lib:getStatus` reports it done on production, remove the table and the migration.
+`creditPacks` is an untyped table kept only so the schema accepts its old rows. `migrations:clearCreditPacks` deletes them, and the Convex Production workflow runs it after each deploy. Once `bunx convex run --prod --component migrations lib:getStatus` reports it done, remove the table and the migration.
 
 ### Dodo webhook ledger
 

@@ -321,10 +321,10 @@ describe('charging the saved payment method', () => {
 		});
 
 		await charge('attempt');
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		vi.advanceTimersByTime(11 * 60_000);
 
-		expect(report).toHaveBeenCalledWith(expect.stringContaining('has no payment'));
 		await expect(charge('second')).rejects.toThrow('still being processed');
+		expect(report).toHaveBeenCalledWith(expect.stringContaining('has no payment'));
 		await expect(
 			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
 		).rejects.toThrow('still being processed');
