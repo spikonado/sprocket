@@ -529,26 +529,15 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 									)}
 								</svg>
 								<h2 className="text-3xl font-[550] tracking-tight">{card.name}</h2>
-								<div>
-									<p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-										<span className="text-5xl font-[550] tracking-[-0.05em]">
-											{(yearly ? card.annualPerMonth : price) ?? '$5'}
-										</span>
-										<span className="text-muted-foreground text-sm">
-											{card.isFree ? 'No credit card required' : 'per month'}
-											{!card.isFree && yearly && `, billed ${price} yearly`}
-										</span>
-									</p>
-									<p className="mt-4">{card.description}</p>
-									{!card.isFree && (
-										<p className="text-muted-foreground mt-2 text-sm">
-											Renews automatically until canceled.{' '}
-											<a className={linkClass} href="/refunds">
-												Cancellation and refunds
-											</a>
-										</p>
-									)}
-								</div>
+								<p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+									<span className="text-5xl font-[550] tracking-[-0.05em]">
+										{(yearly ? card.annualPerMonth : price) ?? '$5'}
+									</span>
+									<span className="text-muted-foreground text-sm">
+										{card.isFree ? 'No credit card required' : 'per month'}
+										{!card.isFree && yearly && `, billed ${price} yearly`}
+									</span>
+								</p>
 								<button
 									type="button"
 									className={cn(
@@ -562,16 +551,19 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 								>
 									{buttonLabel(card)}
 								</button>
-								<ul className="space-y-3 pt-2 text-[15px]">
-									{card.features.map((label) => (
-										<li key={label} className="flex gap-2.5">
-											<span className="text-accent-strong shrink-0" aria-hidden="true">
-												✓
-											</span>
-											<span>{label}</span>
-										</li>
-									))}
-								</ul>
+								<div className="space-y-3 pt-2 text-[15px]">
+									{card.featuresHeading && <p className="font-medium">{card.featuresHeading}</p>}
+									<ul className="space-y-3">
+										{card.features.map((label) => (
+											<li key={label} className="flex gap-2.5">
+												<span className="text-accent-strong shrink-0" aria-hidden="true">
+													✓
+												</span>
+												<span>{label}</span>
+											</li>
+										))}
+									</ul>
+								</div>
 							</article>
 						);
 					})}
@@ -592,7 +584,6 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 					disabled={loading || !!busy}
 					busyLabel={busy?.buttonFor === CREDITS_BUTTON ? busy.label : null}
 					onSubmit={addCredits}
-					linkClass={linkClass}
 					buttonClass={cn(ctaClass, primaryCtaClass)}
 				/>
 			)}

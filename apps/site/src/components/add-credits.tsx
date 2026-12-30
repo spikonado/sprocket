@@ -20,7 +20,6 @@ export default function AddCredits({
 	disabled,
 	busyLabel,
 	onSubmit,
-	linkClass,
 	buttonClass
 }: {
 	amount: string;
@@ -28,7 +27,6 @@ export default function AddCredits({
 	disabled: boolean;
 	busyLabel: string | null;
 	onSubmit: (creditCents: number) => void;
-	linkClass: string;
 	buttonClass: string;
 }) {
 	const creditCents = parseCreditCents(amount);
@@ -50,12 +48,7 @@ export default function AddCredits({
 			<h2 id="add-credits-heading" className="section-title">
 				Add credits
 			</h2>
-			<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-				{CREDITS_INTRO}{' '}
-				<a className={linkClass} href="/refunds">
-					Refund policy
-				</a>
-			</p>
+			<p className="text-muted-foreground mt-3 text-base leading-relaxed">{CREDITS_INTRO}</p>
 			<form
 				className="border-border mt-6 grid grid-cols-1 gap-6 border-y py-6 sm:grid-cols-2 sm:gap-12"
 				onSubmit={submit}

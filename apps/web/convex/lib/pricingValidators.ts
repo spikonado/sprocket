@@ -31,7 +31,7 @@ export const vPublicPricingPlan = v.object({
 	monthlyUsageDollars: v.number(),
 	description: v.union(v.string(), v.null()),
 	features: v.array(v.string()),
-	storageBytes: v.union(v.number(), v.null()),
+	storageBytes: v.null(),
 	displayOrder: v.number(),
 	highlighted: v.boolean(),
 	prices: v.object({

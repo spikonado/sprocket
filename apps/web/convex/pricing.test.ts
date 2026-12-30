@@ -38,8 +38,7 @@ describe('public pricing catalog', () => {
 			await ctx.db.insert('tiers', {
 				tierId: 'free',
 				label: 'Free',
-				monthly: 15 * MODEL_USAGE_UNITS_PER_DOLLAR,
-				storageBytes: 1024 ** 3
+				monthly: 15 * MODEL_USAGE_UNITS_PER_DOLLAR
 			});
 			await ctx.db.insert('tiers', {
 				tierId: 'pro',
@@ -56,7 +55,7 @@ describe('public pricing catalog', () => {
 					monthlyUsageDollars: 15,
 					description: null,
 					features: [],
-					storageBytes: 1024 ** 3,
+					storageBytes: null,
 					displayOrder: 0,
 					highlighted: false,
 					prices: { monthly: null, annual: null }

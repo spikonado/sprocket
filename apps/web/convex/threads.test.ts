@@ -229,7 +229,6 @@ describe('thread deletion', () => {
 			}
 
 			await ctx.db.patch('files', await insertDraftFile(ctx, subject), { threadId: grandchild });
-			await ctx.db.insert('storageUsage', { userId: subject, bytes: 5 });
 		});
 
 		await asUser.mutation(api.threads.remove, { threadId });
@@ -255,8 +254,7 @@ describe('thread deletion', () => {
 			runs: (await ctx.db.query('runs').collect()).map((run) => run.threadId),
 			runStates: (await ctx.db.query('runExecutionStates').collect()).length,
 			modelCalls: (await ctx.db.query('modelCallUsage').collect()).length,
-			files: (await ctx.db.query('files').collect()).length,
-			storageUsage: (await ctx.db.query('storageUsage').unique())?.bytes
+			files: (await ctx.db.query('files').collect()).length
 		}));
 
 		expect(remaining).toEqual({
@@ -264,8 +262,7 @@ describe('thread deletion', () => {
 			runs: [other],
 			runStates: 1,
 			modelCalls: 0,
-			files: 0,
-			storageUsage: 0
+			files: 0
 		});
 	});
 

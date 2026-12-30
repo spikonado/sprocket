@@ -77,12 +77,13 @@ fn upload_error(error: anyhow::Error) -> ApiError {
     let Some(failure) = convex_function_error(&error) else {
         return ApiError::internal_with("attachment upload failed", error);
     };
-    let status = match failure.code {
-        Some(ConvexErrorCode::FileTooLarge) => StatusCode::PAYLOAD_TOO_LARGE,
-        Some(ConvexErrorCode::StorageLimitReached) => StatusCode::INSUFFICIENT_STORAGE,
-        _ => return ApiError::internal_with("attachment upload failed", error),
-    };
-    ApiError::with_status(status, anyhow!("{}", failure.message()))
+    if failure.code != Some(ConvexErrorCode::FileTooLarge) {
+        return ApiError::internal_with("attachment upload failed", error);
+    }
+    ApiError::with_status(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        anyhow!("{}", failure.message()),
+    )
 }
 
 async fn upload(

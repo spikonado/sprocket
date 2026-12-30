@@ -27,8 +27,8 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 		label: 'Free',
 		monthlyUsageDollars: 0,
 		description: null,
-		features: [' 1 GB of file storage ', '1 GB of attachment storage', 'Profile storage'],
-		storageBytes: 1024 ** 3,
+		features: [' Profile storage ', 'Web search where your provider supports it'],
+		storageBytes: null,
 		displayOrder: 0,
 		highlighted: false,
 		prices: { monthly: null, annual: null }
@@ -40,7 +40,7 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 		monthlyUsageDollars: 2.5,
 		description: null,
 		features: [],
-		storageBytes: 1.5 * 1024 ** 4,
+		storageBytes: null,
 		displayOrder: 1,
 		highlighted: true,
 		prices: { monthly: usdPrice(500), annual: usdPrice(5000) }
@@ -54,9 +54,10 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 	expect(cards.map((card) => card.id)).toEqual(['free', 'go']);
 	const [free, go] = cards;
 	expect(free.prices).toEqual({ monthly: '$0', annual: '$0' });
-	expect(free.features.filter((label) => label.includes('storage'))).toEqual([
-		'1 GB of attachment storage',
-		'1 GB of file storage',
+	expect(free.features).toEqual([
+		'Use your own AI subscription or API key.',
+		'Web search where your provider supports it',
+		'Threads are backed up in the cloud for up to 3 months',
 		'Profile storage'
 	]);
 	expect(go).toMatchObject({
@@ -65,18 +66,6 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 		annualDiscountPercent: 17
 	});
 	expect(go.features).toContain('$2.50 of AI usage each month');
-	expect(go.features).toContain('1.5 TB of attachment storage');
-
-	const [zero, unlimited] = buildPlanCards({
-		topUpsAvailable: false,
-		plans: [
-			{ ...freePlan, storageBytes: 0, features: [] },
-			{ ...goPlan, storageBytes: null }
-		]
-	});
-
-	expect(zero.features).toContain('0 bytes of attachment storage');
-	expect(unlimited.features).toContain('Unlimited attachment storage');
 
 	const missingFree = { topUpsAvailable: false, plans: [goPlan] };
 	expect(planLineup(missingFree)).toBeNull();

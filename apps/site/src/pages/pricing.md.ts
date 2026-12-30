@@ -43,8 +43,8 @@ export const GET: APIRoute = async () => {
 	const plans = buildPlanCards(catalog).map((plan) =>
 		[
 			`## ${plan.name}`,
-			plan.description,
 			planPrice(plan),
+			...(plan.featuresHeading ? [plan.featuresHeading] : []),
 			plan.features.map((feature) => `- ${feature}`).join('\n')
 		].join('\n\n')
 	);

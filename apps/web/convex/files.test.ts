@@ -41,17 +41,6 @@ async function seed(t: ConvexTestInstance) {
 	return await seedOwnedThread(t);
 }
 
-async function storedBytes(t: ConvexTestInstance, userId: string) {
-	return await t.run(async (ctx) => {
-		const usage = await ctx.db
-			.query('storageUsage')
-			.withIndex('by_userId', (query) => query.eq('userId', userId))
-			.unique();
-
-		return usage?.bytes;
-	});
-}
-
 async function send(
 	t: ConvexTestInstance,
 	owned: Awaited<ReturnType<typeof seed>>,
@@ -108,10 +97,9 @@ describe('files', () => {
 			'content-length': '5',
 			'x-amz-checksum-sha256': Buffer.from(sha256, 'hex').toString('base64')
 		});
-		expect(await storedBytes(t, owned.subject)).toBe(5);
 	});
 
-	it('stores bytes once per user and skips uploads of sent files', async () => {
+	it('skips uploads of sent files', async () => {
 		const t = initConvexTest();
 		const owned = await seed(t);
 		const { file: first } = await createUpload(owned);
@@ -119,25 +107,6 @@ describe('files', () => {
 		expect((await createUpload(owned)).upload).not.toBeNull();
 		await send(t, owned, first.fileId);
 		expect((await createUpload(owned)).upload).toBeNull();
-		expect(await storedBytes(t, owned.subject)).toBe(5);
-	});
-
-	it('refuses uploads over the plan storage limit', async () => {
-		const t = initConvexTest();
-		const owned = await seed(t);
-		await t.run(async (ctx) => {
-			const free = await ctx.db
-				.query('tiers')
-				.withIndex('by_tierId', (query) => query.eq('tierId', 'free'))
-				.unique();
-
-			await ctx.db.patch('tiers', free!._id, { storageBytes: 8 });
-		});
-		await createUpload(owned);
-
-		await expect(
-			owned.asUser.mutation(api.files.createUpload, { ...upload, sha256: 'cd'.repeat(32) })
-		).rejects.toThrow('File storage limit reached.');
 	});
 
 	it('deletes the blob after its upload URLs expire once its last file is discarded, retrying failures', async () => {
@@ -149,7 +118,6 @@ describe('files', () => {
 
 		expect(await owned.asUser.mutation(api.files.discard, { fileId: first.fileId })).toBe(true);
 		await owned.asUser.mutation(api.files.discard, { fileId: second.fileId });
-		expect(await storedBytes(t, owned.subject)).toBe(0);
 
 		const { file: reupload } = await createUpload(owned);
 		expect(await blobPath(t, reupload.fileId)).not.toBe(path);
@@ -182,6 +150,5 @@ describe('files', () => {
 
 		expect(await t.run((ctx) => ctx.db.get('files', draft.fileId))).toBeNull();
 		expect(await t.run((ctx) => ctx.db.get('files', sent.fileId))).not.toBeNull();
-		expect(await storedBytes(t, owned.subject)).toBe(5);
 	});
 });
