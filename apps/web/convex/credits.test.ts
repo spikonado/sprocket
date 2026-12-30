@@ -22,6 +22,7 @@ type DodoPayment = {
 	customer: { customer_id: string };
 	metadata: Record<string, string>;
 	product_cart: { product_id: string; quantity: number }[] | null;
+	refund_status?: 'partial' | 'full';
 	refunds: { status: string }[];
 	disputes: object[];
 };
@@ -137,6 +138,52 @@ describe('credit pack grants', () => {
 			}
 		]);
 		expect(grants[0]?.revokedAt).toBeUndefined();
+	});
+
+	it.each([
+		['refund.succeeded', undefined, 'succeeded', false],
+		['refund.succeeded', 'full', 'pending', false],
+		['dispute.won', 'full', 'succeeded', false],
+		['refund.succeeded', 'full', 'succeeded', true]
+	] as const)('revokes without charging: %s %s %s', async (type, aggregate, status, disputed) => {
+		const t = await setup();
+		await insertGrant(t, 'pay_pack');
+		await t.run((ctx) => chargeUsage(ctx, 'owner', 21 * DOLLAR));
+		const disputes = disputed ? [{ dispute_status: 'dispute_opened' }] : [];
+		stubPayments([dodoPayment({ refund_status: aggregate, refunds: [{ status }], disputes })]);
+
+		expect((await sendDodoWebhook(t, type, { payment_id: 'pay_pack' })).status).toBe(204);
+		const owner = t.withIdentity({ subject: 'owner' });
+		const usage = await owner.query(api.usage.getMyUsage, { now: Date.now() });
+		expect(usage.meters[0]?.used).toBe(15 * DOLLAR);
+		expect(usage.credits).toBeUndefined();
+	});
+
+	it.each(['partial', 'full'] as const)('recovers usage once starting with %s', async (initial) => {
+		const t = await setup();
+		await t.run((ctx) => chargeUsage(ctx, 'owner', 21 * DOLLAR));
+		await insertGrant(t, 'pay_pack');
+		await t.run((ctx) => chargeUsage(ctx, 'owner', 0));
+		await insertGrant(t, 'pay_other', { units: 2 * DOLLAR });
+
+		const payment = dodoPayment({ refund_status: initial, refunds: [{ status: 'succeeded' }] });
+		stubPayments([payment]);
+		const owner = t.withIdentity({ subject: 'owner' });
+
+		const refund = async () => {
+			const response = await sendDodoWebhook(t, 'refund.succeeded', { payment_id: 'pay_pack' });
+			expect(response.status).toBe(204);
+
+			return owner.query(api.usage.getMyUsage, { now: Date.now() });
+		};
+
+		if (initial === 'partial') {
+			expect(await refund()).toMatchObject({ credits: { remaining: 2 * DOLLAR } });
+			payment.refund_status = 'full';
+		}
+
+		expect(await refund()).toMatchObject({ meters: [{ used: 19 * DOLLAR }] });
+		expect(await refund()).toMatchObject({ meters: [{ used: 19 * DOLLAR }] });
 	});
 
 	it('revokes a pack on any refund or dispute, whatever the event order, and keeps it revoked', async () => {

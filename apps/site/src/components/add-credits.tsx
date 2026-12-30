@@ -1,7 +1,7 @@
 import type { SubmitEvent } from 'react';
 import { MIN_TOP_UP_CENTS, topUpFeeCents } from '@convex/lib/topUps';
 import { observeSection } from '@/lib/analytics/client';
-import { parseCreditCents, usdCents } from '@/lib/pricing/catalog';
+import { CREDITS_INTRO, parseCreditCents, usdCents } from '@/lib/pricing/catalog';
 import { cn } from '@/utils';
 
 function observeCredits(section: HTMLElement | null) {
@@ -51,8 +51,7 @@ export default function AddCredits({
 				Add credits
 			</h2>
 			<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-				Use credits on Free or after you use up your Go allowance. Credits never refill
-				automatically and expire one year after payment.{' '}
+				{CREDITS_INTRO}{' '}
 				<a className={linkClass} href="/refunds">
 					Refund policy
 				</a>

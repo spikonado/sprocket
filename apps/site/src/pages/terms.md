@@ -64,7 +64,7 @@ Credit top-ups are one-time purchases. You pay for the credits, a processing fee
 
 Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
 
-To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Payments are non-refundable except for billing errors, where the law requires a refund, or within the refund policy's window for earlier purchases. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
+To stop renewal, go to [pricing](/pricing) and choose **Manage billing** before your next charge. Payments are non-refundable except for billing errors or where the law requires a refund. Our [refund policy](/refunds) is part of these terms and explains cancellations, refunds and billing errors.
 
 External services, including model accounts you connect, integrations and stores, have their own terms and fees. You're responsible for following those terms. We don't control their availability, prices or fulfillment of orders.
 

@@ -14,6 +14,17 @@ export type PlanCard = {
 
 export type Purchase = { tier: string; interval: BillingInterval } | { creditCents: number };
 
+export const PRICING_TITLE = 'Sprocket Pricing: Free Plan, Go Plan and Credits';
+
+export const PRICING_DESCRIPTION =
+	'Sprocket is free and open source. Use your own ChatGPT or Claude subscription or API key on Free, get a monthly AI allowance with Go, or add credits.';
+
+export const PRICING_INTRO =
+	'Ask Sprocket to build anything on any plan. Paid plans include a monthly AI allowance and some extra features.';
+
+export const CREDITS_INTRO =
+	'Use credits on Free or after you use up your Go allowance. Credits never refill automatically and expire one year after payment.';
+
 function usd(dollars: number): string {
 	return usdCents(Math.round(dollars * 100));
 }

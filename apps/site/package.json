@@ -24,6 +24,8 @@
 		"astro": "7.5.3",
 		"clsx": "catalog:",
 		"convex": "catalog:",
+		"node-html-markdown": "^2.0.0",
+		"node-html-parser": "^9.0.22",
 		"posthog-js": "catalog:",
 		"posthog-node": "^5.56.2",
 		"react": "catalog:",
