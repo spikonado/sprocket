@@ -1,5 +1,6 @@
 ---
 import githubLogo from '@/assets/github_logo.svg';
+import poster from '@/assets/storm/poster.webp';
 import Faq from '@/components/faq.astro';
 import Footer from '@/components/footer.astro';
 import LineIcon, { type LineIconName } from '@/components/line-icon.astro';
@@ -13,6 +14,8 @@ import Suppliers from '@/components/sprocket/suppliers.astro';
 import StormHero from '@/components/storm/storm';
 import BaseLayout from '@/layouts/base-layout.astro';
 import { fetchLatestSprocketRelease } from '@/lib/latest-sprocket-release';
+import { projects } from '@/lib/projects';
+import { responsiveImage } from '@/lib/responsive-image';
 import { DEFAULT_DESCRIPTION, faqSchema, PRODUCT_HUNT_URL, SITE_URL, SOFTWARE_LD } from '@/lib/seo';
 import { SPROCKET_GITHUB_URL } from '@/lib/sprocket-releases';
 import {
@@ -22,6 +25,22 @@ import {
 } from '@/styles/marketing';
 
 const release = await fetchLatestSprocketRelease();
+
+const stormPoster = await responsiveImage(poster, [1080, poster.width]);
+
+const galleryProjects = await Promise.all(
+	projects.map(async (project) => ({
+		...project,
+		views: await Promise.all(
+			project.views.map(async (view) => {
+				// Views that zoom in need every pixel of the original.
+				const widths = view.motion ? [view.image.width] : [480, 800, 1200];
+
+				return { ...view, image: await responsiveImage(view.image, widths) };
+			})
+		)
+	}))
+);
 
 const capabilities = [
 	{
@@ -151,7 +170,7 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 						<a href="#download" class={linkClass}><span class="sm:hidden">Desktop app</span><span class="hidden sm:inline">Other platforms</span> and CLI</a>
 					</p>
 				</div>
-				<StormHero client:load />
+				<StormHero client:load poster={stormPoster} />
 			</section>
 			<LivePreview />
 		</div>
@@ -163,12 +182,12 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 				<h2 id="features-heading" class="section-title">What will you build?</h2>
 				<dl class="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 md:mt-14 lg:grid-cols-3">
 					{capabilities.map(({ icon, name, body }) => (
-						<div class="flex gap-4">
-							<LineIcon name={icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground/80" />
-							<div>
-								<dt class="text-[1.0625rem] font-medium">{name}</dt>
-								<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
-							</div>
+						<div class="relative pl-9">
+							<dt class="text-[1.0625rem] font-medium">
+								<LineIcon name={icon} class="absolute top-0.5 left-0 size-5 text-muted-foreground/80" />
+								{name}
+							</dt>
+							<dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{body}</dd>
 						</div>
 					))}
 				</dl>
@@ -176,7 +195,7 @@ const linkClass = 'underline decoration-foreground/35 underline-offset-4 hover:d
 		</section>
 
 		<section id="projects" class="wrap-site py-16 md:py-28" aria-labelledby="projects-heading" data-ph-capture-attribute-section="sprocket_projects">
-			<ProjectGallery client:visible />
+			<ProjectGallery client:visible projects={galleryProjects} />
 		</section>
 
 		<Suppliers />
