@@ -644,28 +644,37 @@ fn tool_display(
     };
     let mut display = display_input.display(None);
     let mut command_offset = 0;
+    let mut titles = Vec::new();
+    let mut titled = false;
     display.summary = targets
         .iter()
         .map(|target| {
             let target_display = command_display(name, target, commands);
+            titled |= target_display.title.is_some();
             display
                 .commands
                 .extend(target_display.commands.into_iter().map(|mut command| {
                     command.start += command_offset;
                     command
                 }));
-            let summary = match target_display.error {
-                Some(error) if display.error.is_none() => {
-                    format!("{}: {error}", target_display.summary)
-                }
-                _ => target_display.summary,
-            };
+            let error = target_display
+                .error
+                .filter(|_| display.error.is_none())
+                .map(|error| format!(": {error}"))
+                .unwrap_or_default();
+            let title = target_display
+                .title
+                .as_ref()
+                .unwrap_or(&target_display.summary);
+            titles.push(format!("{title}{error}"));
+            let summary = format!("{}{error}", target_display.summary);
             // JavaScript string positions count UTF-16 code units.
             command_offset += summary.encode_utf16().count() + 1;
             summary
         })
         .collect::<Vec<_>>()
         .join("\n");
+    display.title = titled.then(|| titles.join("\n"));
     display
 }
 

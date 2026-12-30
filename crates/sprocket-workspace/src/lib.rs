@@ -43,7 +43,7 @@ pub use command_output::CommandOutputLimits;
 pub use command_shell::default_command_shell;
 pub use commands::{
     CommandAction, CommandExecOutput, CommandOutput, CommandSessionManager, CommandStdinOutput,
-    RunningCommand,
+    RunningCommand, ShellCommand,
 };
 pub use git_pull::pull_fast_forward;
 pub use git_repository::{

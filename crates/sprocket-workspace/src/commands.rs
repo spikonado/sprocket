@@ -72,8 +72,21 @@ struct CommandObservation {
 pub struct RunningCommand {
     pub session_id: String,
     pub command: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub workdir: String,
     pub started_at: u64,
+}
+
+pub struct ShellCommand<'a> {
+    pub cmd: &'a str,
+    pub title: Option<&'a str>,
+}
+
+impl<'a> From<&'a str> for ShellCommand<'a> {
+    fn from(cmd: &'a str) -> Self {
+        Self { cmd, title: None }
+    }
 }
 
 type CommandLifetimeGuard = Box<dyn Send + Sync>;
@@ -145,6 +158,7 @@ impl CommandSessionManager {
         };
         Ok(CommandStdinOutput {
             command: history.command,
+            title: history.title,
             workdir: history.workdir,
             next_offset: unreturned.next_offset,
             result: CommandOutput {
@@ -209,12 +223,17 @@ impl CommandSessionManager {
     pub async fn exec_command(
         &self,
         cancellation: WorkspaceCancellation,
-        command: &str,
+        command: impl Into<ShellCommand<'_>>,
         workdir: &str,
         shell: &str,
         timeout_ms: Option<u64>,
         yield_time_ms: u64,
     ) -> Result<CommandExecOutput> {
+        let ShellCommand {
+            cmd: command,
+            title,
+        } = command.into();
+        let title = title.map(str::to_owned);
         cancellation.ensure_active()?;
         self.prune_completed().await;
         if command.trim().is_empty() {
@@ -254,6 +273,7 @@ impl CommandSessionManager {
         let preview = output.lock().await.preview_metadata();
         let history = CommandHistory {
             command: command.to_string(),
+            title: title.clone(),
             workdir: cwd.to_string_lossy().to_string(),
             max_output_chars,
             result: CommandOutput {
@@ -328,6 +348,7 @@ impl CommandSessionManager {
         let session = Arc::new(CommandSession {
             id: session_id.clone(),
             command: command.to_string(),
+            title,
             workdir: cwd.to_string_lossy().to_string(),
             started_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -390,6 +411,7 @@ impl CommandSessionManager {
             .await?;
         Ok(CommandStdinOutput {
             command: session.command.clone(),
+            title: session.title.clone(),
             workdir: session.workdir.clone(),
             next_offset,
             result,
@@ -420,6 +442,7 @@ impl CommandSessionManager {
             .await?;
         Ok(CommandStdinOutput {
             command: session.command.clone(),
+            title: session.title.clone(),
             workdir: session.workdir.clone(),
             next_offset,
             result,
@@ -434,6 +457,7 @@ impl CommandSessionManager {
             .map(|session| RunningCommand {
                 session_id: session.id.clone(),
                 command: session.command.clone(),
+                title: session.title.clone(),
                 workdir: session.workdir.clone(),
                 started_at: session.started_at,
             })
@@ -590,6 +614,7 @@ impl CommandSessionManager {
 struct CommandSession {
     id: String,
     command: String,
+    title: Option<String>,
     workdir: String,
     started_at: u64,
     control: mpsc::UnboundedSender<()>,
@@ -756,6 +781,8 @@ pub struct CommandExecOutput {
 #[serde(rename_all = "camelCase")]
 pub struct CommandStdinOutput {
     pub command: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub workdir: String,
     pub next_offset: u64,
     #[serde(flatten, serialize_with = "serialize_for_model")]

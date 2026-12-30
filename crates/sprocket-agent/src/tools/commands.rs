@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_transcript::TranscriptPart;
-use sprocket_workspace::CommandAction;
 use sprocket_workspace::async_tools::PollWindow;
+use sprocket_workspace::{CommandAction, ShellCommand};
 
 use super::async_tools::{
     YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
@@ -101,6 +101,7 @@ pub(crate) struct PollCmdTool(pub(super) AgentToolContext);
 
 pub(super) fn exec_command_parameters(max_yield_ms: u64) -> serde_json::Value {
     let mut schema = json!(schemars::schema_for!(ExecCommandArgs));
+    schema["properties"]["title"]["pattern"] = json!(format!("^{TITLE_PREFIX}\\S"));
     schema["properties"]["yieldTimeMs"] = yield_time_schema(
         YieldMode::Action,
         max_yield_ms,
@@ -154,8 +155,30 @@ pub(super) fn poll_command_parameters(max_yield_ms: u64) -> serde_json::Value {
     schema
 }
 
+const TITLE_PREFIX: &str = "Run ";
+
+fn deserialize_title<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let title = String::deserialize(deserializer)?;
+    if title
+        .strip_prefix(TITLE_PREFIX)
+        .is_some_and(|rest| rest.starts_with(|first: char| !first.is_whitespace()))
+    {
+        Ok(title)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "title must start with \"{TITLE_PREFIX}\""
+        )))
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 pub(crate) struct ExecCommandArgs {
+    /// What the command does. Should start with "Run".
+    #[serde(deserialize_with = "deserialize_title")]
+    #[schemars(length(max = 80))]
+    pub(crate) title: String,
     /// Shell command to execute.
     pub(crate) cmd: String,
     /// Shell binary to launch, e.g. bash or pwsh. Defaults to the machine's shell.
@@ -255,7 +278,10 @@ impl rig::tool::Tool for ExecCmdTool {
                     .command_sessions
                     .exec_command(
                         cancellation,
-                        &args.cmd,
+                        ShellCommand {
+                            cmd: &args.cmd,
+                            title: Some(&args.title),
+                        },
                         &cwd.to_string_lossy(),
                         &args
                             .shell

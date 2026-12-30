@@ -303,7 +303,12 @@ fn command_aliases_and_fallbacks() {
     ] {
         let input = json!({"sessionId": "7", "action": "terminate"});
         let tool = ToolDisplayInput::new(name, &input, None, ToolStatus::Completed);
-        let known = tool.display(Some("bun run build"));
+        let session = SessionCommand {
+            command: "bun run build".into(),
+            title: Some("Run the build".into()),
+        };
+        let known = tool.display(Some(&session));
+        assert_eq!(known.title.as_deref(), Some("Run the build"));
         assert_eq!(known.summary, "bun run build");
         assert_eq!(
             serde_json::to_value(&known.commands).unwrap(),

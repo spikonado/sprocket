@@ -57,10 +57,10 @@ function ScopedRunningCommands({ api, scope, collapseWhen = false }: RunningComm
 									/>
 									<div className="min-w-0 flex-1">
 										<p
-											className="text-foreground truncate font-mono text-xs"
+											className={`text-foreground truncate text-xs ${command.title ? '' : 'font-mono'}`}
 											title={command.command}
 										>
-											{command.command}
+											{command.title ?? command.command}
 										</p>
 										<p
 											className="text-muted-foreground mt-0.5 truncate text-[11px]"
@@ -71,7 +71,7 @@ function ScopedRunningCommands({ api, scope, collapseWhen = false }: RunningComm
 									</div>
 									<button
 										type="button"
-										aria-label={`Stop command: ${command.command}`}
+										aria-label={`Stop command: ${command.title ?? command.command}`}
 										title="Stop command"
 										disabled={stopping.includes(command.sessionId)}
 										onClick={() => void terminate(command.sessionId)}
