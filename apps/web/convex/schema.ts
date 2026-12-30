@@ -166,6 +166,15 @@ export default defineSchema({
 		userId: v.string(),
 		requestId: v.string()
 	}).index('by_userId_and_requestId', ['userId', 'requestId']),
+	apiKeys: defineTable({
+		userId: v.string(),
+		name: v.string(),
+		hash: v.string(),
+		displayPrefix: v.string(),
+		revokedAt: v.optional(v.number())
+	})
+		.index('by_userId_and_revokedAt', ['userId', 'revokedAt'])
+		.index('by_hash', ['hash']),
 	creditPacks: defineTable({
 		productId: v.string(),
 		units: v.number(),
