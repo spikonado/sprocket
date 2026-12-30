@@ -12,7 +12,7 @@ use sprocket_workspace::{CommandAction, ShellCommand};
 use super::async_tools::{
     YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
 };
-use super::context::{AgentToolContext, tool_error};
+use super::context::{AgentToolContext, tool_error, tool_failure};
 use super::job::execute_serialized_tool_job;
 
 #[derive(Clone, Default)]
@@ -157,17 +157,15 @@ pub(super) fn poll_command_parameters(max_yield_ms: u64) -> serde_json::Value {
 
 const TITLE_PREFIX: &str = "Run ";
 
-fn deserialize_title<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<String, D::Error> {
-    let title = String::deserialize(deserializer)?;
+/// Checked inside the tool job, so a rejected call still saves a result.
+fn check_title(title: &str) -> Result<(), ToolExecutionError> {
     if title
         .strip_prefix(TITLE_PREFIX)
         .is_some_and(|rest| rest.starts_with(|first: char| !first.is_whitespace()))
     {
-        Ok(title)
+        Ok(())
     } else {
-        Err(serde::de::Error::custom(format!(
+        Err(tool_failure(format!(
             "title must start with \"{TITLE_PREFIX}\""
         )))
     }
@@ -176,7 +174,6 @@ fn deserialize_title<'de, D: serde::Deserializer<'de>>(
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 pub(crate) struct ExecCommandArgs {
     /// What the command does. Should start with "Run".
-    #[serde(deserialize_with = "deserialize_title")]
     #[schemars(length(max = 80))]
     pub(crate) title: String,
     /// Shell command to execute.
@@ -273,6 +270,7 @@ impl rig::tool::Tool for ExecCmdTool {
     ) -> Result<Self::Output, Self::Error> {
         let result =
             execute_serialized_tool_job(&self.0, Self::NAME, &args, |cancellation| async {
+                check_title(&args.title)?;
                 let cwd = self.0.cwd.get();
                 self.0
                     .command_sessions

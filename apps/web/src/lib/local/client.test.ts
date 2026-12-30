@@ -251,6 +251,7 @@ describe('transcript protocol', () => {
 				label: 'Run command',
 				summary: 'bun test\nFull command summary',
 				commands: [{ start: 0, text: 'bun test' }],
+				title: 'Run the tests',
 				hasMore: false,
 				action:
 					status === 'completed'
@@ -874,7 +875,16 @@ describe('grok local sign-in', () => {
 
 describe('running command controls', () => {
 	it('watches the thread scope and sends scoped termination requests', async () => {
-		const commands = [{ sessionId: '7', command: 'bun run dev', workdir: '/work', startedAt: 100 }];
+		const commands = [
+			{
+				sessionId: '7',
+				command: 'bun run dev',
+				title: 'Run the dev server',
+				workdir: '/work',
+				startedAt: 100
+			}
+		];
+
 		const sockets = stubWebSocket();
 		const fetch = vi.fn().mockResolvedValueOnce(Response.json({ terminated: true }));
 		vi.stubGlobal('fetch', fetch);

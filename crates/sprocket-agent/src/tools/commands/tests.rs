@@ -17,9 +17,9 @@ fn exec_command_schema_does_not_expose_the_preview_limit() {
 #[test]
 fn exec_command_rejects_titles_that_do_not_say_what_runs() {
     for title in ["Build the app", "Run ", "Run  "] {
-        let args = json!({"title": title, "cmd": "pwd"});
-        assert!(serde_json::from_value::<ExecCommandArgs>(args).is_err());
+        assert!(check_title(title).is_err());
     }
+    assert!(check_title("Run the app").is_ok());
 }
 
 #[test]
