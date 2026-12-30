@@ -202,7 +202,7 @@ describe('checkout', () => {
 		expect(await requests[0]?.json()).toMatchObject({
 			product_cart: [{ product_id: 'prod_top_up', quantity: 1 }],
 			subscription_data: {
-				on_demand: { mandate_only: false, product_price: 1_100, product_currency: 'USD' }
+				on_demand: { mandate_only: false, product_price: 1_130, product_currency: 'USD' }
 			},
 			metadata: {
 				userId: 'owner',
@@ -269,7 +269,7 @@ describe('charging the saved payment method', () => {
 
 		expect(chargeCount(requests)).toBe(1);
 		expect(await requests[0]?.json()).toMatchObject({
-			product_price: 2_690,
+			product_price: 2_753,
 			product_currency: 'USD',
 			metadata: {
 				userId: 'owner',

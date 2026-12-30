@@ -20,9 +20,19 @@ export function isTopUpAmount(creditCents: number): boolean {
 	);
 }
 
-/** 6% + $0.40. */
+// Dodo's worst case for a card subscription charge: 4%, plus 1.5% outside the US and 0.5% for
+// subscriptions, taken on the total including tax, plus 40¢. PayPal would add another 3%.
+const DODO_PERCENT = 0.06;
+const HIGHEST_TAX_RATE = 0.27;
+
+/** 40¢, plus up to 3¢ because Dodo rounds each of the three percentages up. */
+const DODO_FIXED_CENTS = 43;
+
+/** Grossed up so that what's left of the charge after Dodo's fee is never less than the credits. */
 export function topUpFeeCents(creditCents: number): number {
-	return Math.round((creditCents * 6) / 100) + 40;
+	const chargeShareKept = 1 - DODO_PERCENT * (1 + HIGHEST_TAX_RATE);
+
+	return Math.ceil((creditCents + DODO_FIXED_CENTS) / chargeShareKept) - creditCents;
 }
 
 export function topUpUnits(creditCents: number): number {
