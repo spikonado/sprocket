@@ -336,10 +336,6 @@ impl Host {
         environment.extend(python_install::certificate_environment());
         environment.extend(self.blender.environment());
         environment.extend(self.google_cloud.environment());
-        // The pcb-sim launcher runs this binary's `pcb-sim` command.
-        if let Ok(executable) = std::env::current_exe() {
-            environment.push(("SPROCKET_EXECUTABLE".into(), executable.into()));
-        }
         // Sprocket pins and updates the Slack CLI and hog.
         environment.push(("SLACK_SKIP_UPDATE".into(), "1".into()));
         environment.push(("HOG_NO_UPDATE_CHECK".into(), "1".into()));

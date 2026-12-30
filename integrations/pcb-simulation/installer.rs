@@ -20,7 +20,7 @@ impl PcbSimulationIntegration {
                 "pcb-simulation",
                 include_str!("releases.json"),
                 unpack::unpack,
-                unpack::LAUNCHER,
+                unpack::EXECUTABLE,
             )?,
         })
     }

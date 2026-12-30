@@ -57,13 +57,6 @@ enum Commands {
     /// Update a global npm, bun, pnpm, or yarn installation on its current channel
     #[command(visible_alias = "upgrade")]
     Update(UpdateArgs),
-
-    /// Run circuit simulations. The PCB Simulation integration's `pcb-sim` runs this
-    #[command(hide = true)]
-    PcbSim {
-        #[command(subcommand)]
-        command: sprocket_simulation::Command,
-    },
 }
 
 #[derive(Debug, Args)]
@@ -153,17 +146,6 @@ fn entry() -> anyhow::Result<u8> {
         }
         Some(Commands::Update(_)) => {
             anyhow::bail!("`sprocket update` requires the usesprocket package launcher")
-        }
-        Some(Commands::PcbSim { command }) => {
-            anyhow::ensure!(
-                !cli.web && workspace_path.is_none(),
-                "pcb-sim does not accept app launch arguments"
-            );
-            Ok(if sprocket_simulation::run(command)? {
-                0
-            } else {
-                1
-            })
         }
         None => {
             let server = ServerConfig::try_parse_from(["sprocket"])?;

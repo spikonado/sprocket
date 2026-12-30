@@ -8,7 +8,6 @@ members = [
     "crates/sprocket-server",
     "crates/sprocket-cli",
     "crates/sprocket-kicad",
-    "crates/sprocket-simulation",
 ]
 resolver = "3"
 
@@ -55,7 +54,6 @@ sprocket-convex = { path = "crates/sprocket-convex" }
 sprocket-host = { path = "crates/sprocket-host" }
 sprocket-kicad = { path = "crates/sprocket-kicad" }
 sprocket-server = { path = "crates/sprocket-server" }
-sprocket-simulation = { path = "crates/sprocket-simulation" }
 sprocket-transcript = { path = "crates/sprocket-transcript" }
 sprocket-workspace = { path = "crates/sprocket-workspace" }
 tempfile = "3.27.0"
