@@ -53,7 +53,7 @@ function requireTopUp(creditCents: number): string {
 	if (!productId) throw new ConvexError('Credits are not available right now.');
 
 	if (!isTopUpAmount(creditCents)) {
-		throw new ConvexError(`Add at least $${(MIN_TOP_UP_CENTS / 100).toFixed(2)} of credits.`);
+		throw new ConvexError(`Add at least $${MIN_TOP_UP_CENTS / 100} of credits.`);
 	}
 
 	return productId;

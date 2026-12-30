@@ -1,7 +1,6 @@
 import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/usageMeters';
 
-// Dodo refuses subscription charges under $1, and 50¢ of credits is $1.01 with the fee.
-export const MIN_TOP_UP_CENTS = 50;
+export const MIN_TOP_UP_CENTS = 500;
 
 export const TOP_UP_EXPIRY = { count: 1, unit: 'year' } as const;
 
