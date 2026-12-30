@@ -46,6 +46,6 @@
 		"@types/react-dom": "catalog:",
 		"@types/three": "catalog:",
 		"cf": "^1.3.0",
-		"typescript": "^6.0.0"
+		"typescript": "^7.0.0"
 	}
 }
