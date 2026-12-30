@@ -188,9 +188,9 @@ describe('checkout', () => {
 		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
 		const requests = stubDodo({ subscriptionStatuses: ['active'] });
 
-		for (const creditCents of [499, 1000.5]) {
+		for (const creditCents of [49, 1000.5]) {
 			await expect(owner(t).action(api.billing.checkoutTopUp, { creditCents })).rejects.toThrow(
-				'Add at least $5 of credits.'
+				'Add at least $0.50 of credits.'
 			);
 		}
 

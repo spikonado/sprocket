@@ -84,9 +84,11 @@ test('compares Free and Go even when the catalog also contains older tiers', () 
 });
 
 test('parseCreditCents accepts whole cents from the minimum up', () => {
-	expect(['5', ' 19.99 ', '8.1', '1000'].map(parseCreditCents)).toEqual([500, 1_999, 810, 100_000]);
+	expect(['0.5', ' 19.99 ', '8.1', '1000'].map(parseCreditCents)).toEqual([
+		50, 1_999, 810, 100_000
+	]);
 
-	for (const amount of ['', '4.99', '10.001', '-10', '1e3', '1,000', '$10', '999999999']) {
+	for (const amount of ['', '0.49', '10.001', '-10', '1e3', '1,000', '$10', '999999999']) {
 		expect(parseCreditCents(amount)).toBeNull();
 	}
 });
