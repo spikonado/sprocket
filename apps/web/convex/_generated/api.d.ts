@@ -118,7 +118,6 @@ import type * as subagents from "../subagents.js";
 import type * as subscriptions from "../subscriptions.js";
 import type * as threadTitles from "../threadTitles.js";
 import type * as threads from "../threads.js";
-import type * as topUps from "../topUps.js";
 import type * as transcript from "../transcript.js";
 import type * as transcriptBlobs from "../transcriptBlobs.js";
 import type * as uiPreferences from "../uiPreferences.js";
@@ -246,7 +245,6 @@ declare const fullApi: ApiFromModules<{
   subscriptions: typeof subscriptions;
   threadTitles: typeof threadTitles;
   threads: typeof threads;
-  topUps: typeof topUps;
   transcript: typeof transcript;
   transcriptBlobs: typeof transcriptBlobs;
   uiPreferences: typeof uiPreferences;

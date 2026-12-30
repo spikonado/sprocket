@@ -7,7 +7,7 @@
 - `pricing-catalog` renders plan cards from `pricing:getPublicCatalog` in the server HTML.
 - `pricing-interval` switches `Monthly` and `Yearly`.
 - `pricing-free` sends `Start free` to `/#download`.
-- `pricing-credits` prices a credit amount, then opens checkout or charges the saved payment method.
+- `pricing-credits` prices a credit amount, then opens a one-time checkout for it.
 - `pricing-faq` expands each question.
 - `pricing-checkout` signs in through `/api/pricing/sign-in`, then starts a Dodo checkout.
 

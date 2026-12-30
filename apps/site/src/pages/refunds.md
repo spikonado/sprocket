@@ -1,13 +1,13 @@
 ---
 layout: ../layouts/policy.astro
 title: Refund policy
-updated: December 27, 2026
+updated: December 30, 2026
 description: How to cancel a Sprocket subscription, when plans and credit top-ups can be refunded, and how to report an incorrect charge.
 ---
 
 > We don't refund plans or credits unless we billed you by mistake or the law requires it. Some earlier purchases [keep a 7-day window](#when-you-can-get-a-refund). Canceling stops the next bill. It doesn't undo the last one.
 
-Canceling stops the next renewal. It doesn't refund a payment. This policy covers Sprocket subscriptions and credit top-ups purchased through Dodo Payments, including top-ups charged to your saved payment method.
+Canceling stops the next renewal. It doesn't refund a payment. This policy covers Sprocket subscriptions and credit top-ups purchased through Dodo Payments.
 
 ## Cancel a subscription
 
@@ -28,7 +28,7 @@ Payments for subscriptions, renewals and credit top-ups are non-refundable, incl
 - **Billing errors.** Contact us promptly about duplicate, incorrect or unrecognized charges, charges after cancellation, or purchases you didn't receive. We'll investigate and correct confirmed errors.
 - **Legal requirements.** We refund a payment when applicable law requires it.
 
-This policy applies to payments made on or after December 27, 2026. For earlier payments, you can request a full refund within 7 days of the charge. Credit packs must be unused. For subscriptions and renewals, you must not have used paid features or included AI usage during that billing period.
+This policy applies to payments made on or after December 30, 2026. For earlier payments, you can request a full refund within 7 days of the charge. Credit packs must be unused. For subscriptions and renewals, you must not have used paid features or included AI usage during that billing period.
 
 ## Request a refund
 

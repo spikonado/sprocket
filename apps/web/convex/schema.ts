@@ -23,7 +23,6 @@ import {
 	vMcpServerStatus,
 	vMcpToolPolicy,
 	vModelCallUsage,
-	vPaymentOutcome,
 	vPurchaseStatus,
 	vReasoningEffort,
 	vRunFailureKind,
@@ -180,7 +179,7 @@ export default defineSchema({
 	creditGrants: defineTable({
 		userId: v.string(),
 		paymentId: v.string(),
-		productId: v.optional(v.string()),
+		productId: v.string(),
 		units: v.number(),
 		used: v.number(),
 		expiresAt: v.number(),
@@ -188,27 +187,6 @@ export default defineSchema({
 	})
 		.index('by_paymentId', ['paymentId'])
 		.index('by_userId_and_expiresAt', ['userId', 'expiresAt']),
-	// Dodo's on-demand subscriptions authorize charges but never grant a plan.
-	creditMandates: defineTable({
-		userId: v.string(),
-		dodoSubscriptionId: v.string(),
-		usable: v.boolean(),
-		syncedAt: v.number()
-	})
-		.index('by_userId_and_usable', ['userId', 'usable'])
-		.index('by_dodoSubscriptionId', ['dodoSubscriptionId']),
-	// Charges to a mandate. A pending row without a `paymentId` has an unknown outcome and is never
-	// failed automatically, because Dodo may still record the payment.
-	topUps: defineTable({
-		userId: v.string(),
-		attemptId: v.string(),
-		creditCents: v.number(),
-		dodoSubscriptionId: v.string(),
-		status: vPaymentOutcome,
-		paymentId: v.optional(v.string())
-	})
-		.index('by_userId_and_attemptId', ['userId', 'attemptId'])
-		.index('by_userId_and_status', ['userId', 'status']),
 	dodoWebhookEvents: defineTable({
 		seq: v.number(),
 		environment: v.string(),

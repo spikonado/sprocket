@@ -20,7 +20,6 @@ type DodoSubscription = {
 	cancel_at_next_billing_date: boolean;
 	customer: { customer_id: string };
 	metadata: Record<string, string>;
-	on_demand: boolean;
 };
 
 function dodoSubscription(overrides: Partial<DodoSubscription> = {}): DodoSubscription {
@@ -35,7 +34,6 @@ function dodoSubscription(overrides: Partial<DodoSubscription> = {}): DodoSubscr
 		cancel_at_next_billing_date: false,
 		customer: { customer_id: 'cus_owner' },
 		metadata: {},
-		on_demand: false,
 		...overrides
 	};
 }
@@ -108,36 +106,6 @@ describe('Dodo subscription mirror', () => {
 		await expect(
 			t.withIdentity({ subject: 'owner' }).query(api.billing.getMySubscription, {})
 		).resolves.toMatchObject({ tier: 'pro', billingManaged: true, accessPhase: 'active' });
-	});
-
-	it('keeps the credits mandate out of plans and stops using it once it is cancelled', async () => {
-		const t = initConvexTest();
-		await seedTiers(t);
-		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
-
-		const mandate = dodoSubscription({
-			subscription_id: 'sub_mandate',
-			product_id: 'prod_pro',
-			on_demand: true
-		});
-
-		stubDodo([mandate]);
-
-		const readBilling = () =>
-			t.withIdentity({ subject: 'owner' }).query(api.billing.getMySubscription, {});
-
-		await sendWebhook(t, 'subscription.active', { subscription_id: 'sub_mandate' });
-		expect(await readBilling()).toMatchObject({ tier: 'free', hasSavedPaymentMethod: true });
-
-		mandate.cancel_at_next_billing_date = true;
-		await t.action(internal.dodo.syncCustomer, { dodoCustomerId: 'cus_owner' });
-		expect(await readBilling()).toMatchObject({ tier: 'free', hasSavedPaymentMethod: false });
-
-		mandate.cancel_at_next_billing_date = false;
-		mandate.status = 'expired';
-		await sendWebhook(t, 'subscription.expired', { subscription_id: 'sub_mandate' });
-		expect(await readBilling()).toMatchObject({ tier: 'free', hasSavedPaymentMethod: false });
-		expect(await readMirror(t)).toEqual([]);
 	});
 
 	it('links a new customer through the checkout userId metadata', async () => {

@@ -15,16 +15,12 @@ afterEach(() => {
 
 function stubDodo({
 	subscriptionStatuses = [],
-	onDemand = false,
 	session = { payment_id: null, payment_status: null },
-	charge = () => Response.json({ payment_id: 'pay_charge' }),
-	payments = []
+	topUpPrice = { type: 'one_time_price', pay_what_you_want: true }
 }: {
 	subscriptionStatuses?: string[];
-	onDemand?: boolean;
 	session?: { payment_id: string | null; payment_status: string | null } | null;
-	charge?: () => Response;
-	payments?: { payment_id: string; status: string; metadata: Record<string, string> }[];
+	topUpPrice?: { type: string; pay_what_you_want?: boolean };
 } = {}): Request[] {
 	vi.stubEnv('DODO_PAYMENTS_API_KEY', 'test_key');
 	vi.stubEnv('DODO_PAYMENTS_ENVIRONMENT', 'test_mode');
@@ -41,24 +37,10 @@ function stubDodo({
 		if (path === '/customers') return Response.json({ customer_id: 'cus_new' });
 
 		if (path === '/subscriptions') {
-			return Response.json({
-				items: subscriptionStatuses.map((status) => ({ status, on_demand: onDemand }))
-			});
+			return Response.json({ items: subscriptionStatuses.map((status) => ({ status })) });
 		}
 
-		if (path === '/subscriptions/sub_mandate/charge') return charge();
-
-		if (path === '/payments') {
-			const query = new URL(request.url).searchParams;
-			const size = Number(query.get('page_size'));
-			const start = Number(query.get('page_number')) * size;
-
-			return Response.json({ items: payments.slice(start, start + size) });
-		}
-
-		if (path.startsWith('/payments/')) {
-			return Response.json(payments.find((payment) => path.endsWith(payment.payment_id)));
-		}
+		if (path === '/products/prod_top_up') return Response.json({ price: topUpPrice });
 
 		if (path === '/checkouts') {
 			return Response.json({ session_id: 'cks_1', checkout_url: 'https://checkout.example/cks_1' });
@@ -151,25 +133,21 @@ describe('checkout', () => {
 	});
 
 	it.each([
-		[['cancelled', 'paused'], false, false],
-		[['active'], true, true],
-		[['cancelled', 'expired', 'failed'], false, true]
-	])(
-		'with subscriptions %j (mandate: %s), starts a session: %s',
-		async (subscriptionStatuses, onDemand, allowed) => {
-			const t = initConvexTest();
-			await seedTiers(t);
-			await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
-			const requests = stubDodo({ subscriptionStatuses, onDemand });
-			const result = owner(t).action(api.billing.checkout, { tier: 'pro', interval: 'monthly' });
+		[['cancelled', 'paused'], false],
+		[['cancelled', 'expired', 'failed'], true]
+	])('with Dodo subscriptions %j, starts a session: %s', async (subscriptionStatuses, allowed) => {
+		const t = initConvexTest();
+		await seedTiers(t);
+		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
+		const requests = stubDodo({ subscriptionStatuses });
+		const result = owner(t).action(api.billing.checkout, { tier: 'pro', interval: 'monthly' });
 
-			if (allowed) await expect(result).resolves.toMatchObject({ attemptId: 'cks_1' });
-			else await expect(result).rejects.toThrow(LIVE_SUBSCRIPTION_CHECKOUT_ERROR);
+		if (allowed) await expect(result).resolves.toMatchObject({ attemptId: 'cks_1' });
+		else await expect(result).rejects.toThrow(LIVE_SUBSCRIPTION_CHECKOUT_ERROR);
 
-			expect(new URL(requests[0]?.url ?? '').searchParams.get('customer_id')).toBe('cus_owner');
-			expect(paths(requests).includes('POST /checkouts')).toBe(allowed);
-		}
-	);
+		expect(new URL(requests[0]?.url ?? '').searchParams.get('customer_id')).toBe('cus_owner');
+		expect(paths(requests).includes('POST /checkouts')).toBe(allowed);
+	});
 
 	it('refuses checkout before calling Dodo when payments are not configured', async () => {
 		const t = initConvexTest();
@@ -183,7 +161,7 @@ describe('checkout', () => {
 		expect(requests).toEqual([]);
 	});
 
-	it('sells credits plus the processing fee and saves the payment method, even to a subscriber', async () => {
+	it('sells credits plus the processing fee in a one-time checkout, even to a subscriber', async () => {
 		const t = initConvexTest();
 		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
 		const requests = stubDodo({ subscriptionStatuses: ['active'] });
@@ -198,12 +176,9 @@ describe('checkout', () => {
 			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
 		).resolves.toMatchObject({ attemptId: 'cks_1' });
 
-		expect(paths(requests)).toEqual(['POST /checkouts']);
-		expect(await requests[0]?.json()).toMatchObject({
-			product_cart: [{ product_id: 'prod_top_up', quantity: 1 }],
-			subscription_data: {
-				on_demand: { mandate_only: false, product_price: 1_130, product_currency: 'USD' }
-			},
+		expect(paths(requests)).toEqual(['GET /products/prod_top_up', 'POST /checkouts']);
+		expect(await requests[1]?.json()).toMatchObject({
+			product_cart: [{ product_id: 'prod_top_up', quantity: 1, amount: 1_130 }],
 			metadata: {
 				userId: 'owner',
 				creditUnits: String(10 * MODEL_USAGE_UNITS_PER_DOLLAR),
@@ -220,150 +195,16 @@ describe('checkout', () => {
 			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
 		).rejects.toThrow('Credits are not available right now.');
 	});
-});
 
-describe('charging the saved payment method', () => {
-	const chargePath = 'POST /subscriptions/sub_mandate/charge';
-
-	async function setup(usable = true) {
+	it('refuses to sell credits through a product that would ignore the amount', async () => {
 		const t = initConvexTest();
-		await t.run(async (ctx) => {
-			await insertUser(ctx, 'owner', 'cus_owner');
-			await ctx.db.insert('creditMandates', {
-				userId: 'owner',
-				dodoSubscriptionId: 'sub_mandate',
-				usable,
-				syncedAt: Date.now()
-			});
-		});
+		await t.run((ctx) => insertUser(ctx, 'owner', 'cus_owner'));
+		const requests = stubDodo({ topUpPrice: { type: 'one_time_price' } });
 
-		const charge = (attemptId: string, creditCents = 2_500) =>
-			owner(t).action(api.billing.chargeTopUp, { creditCents, attemptId });
-
-		const readStatus = (attemptId: string) =>
-			owner(t).action(api.billing.getTopUpStatus, { attemptId });
-
-		return { t, charge, readStatus };
-	}
-
-	function chargeCount(requests: Request[]) {
-		return paths(requests).filter((path) => path === chargePath).length;
-	}
-
-	it('charges the credits plus the fee once per attempt, with metadata for this charge', async () => {
-		const { t, charge, readStatus } = await setup();
-
-		const requests = stubDodo({
-			payments: [{ payment_id: 'pay_charge', status: 'succeeded', metadata: {} }]
-		});
-
-		await charge('attempt');
-		const pending = await t.query(internal.topUps.getPending, { userId: 'owner' });
-
-		if (!pending) throw new Error('Expected a pending charge');
-
-		// A lookup started before the charge returned its payment ID and found no payment.
-		await t.mutation(internal.topUps.settle, { topUpId: pending.topUpId, status: 'failed' });
-		await charge('attempt');
-		await expect(charge('attempt', 5_000)).rejects.toThrow('different amount');
-
-		expect(chargeCount(requests)).toBe(1);
-		expect(await requests[0]?.json()).toMatchObject({
-			product_price: 2_753,
-			product_currency: 'USD',
-			metadata: {
-				userId: 'owner',
-				creditUnits: String(25 * MODEL_USAGE_UNITS_PER_DOLLAR),
-				topUpId: pending.topUpId
-			}
-		});
-		await expect(readStatus('attempt')).resolves.toEqual({
-			status: 'succeeded',
-			creditsAdded: false
-		});
 		await expect(
-			t
-				.withIdentity({ subject: 'other' })
-				.action(api.billing.getTopUpStatus, { attemptId: 'attempt' })
-		).resolves.toBeNull();
-	});
-
-	it('never repeats a charge with an unknown outcome, and finds its payment by metadata', async () => {
-		const { charge, readStatus } = await setup();
-		const payments: { payment_id: string; status: string; metadata: Record<string, string> }[] = [];
-
-		const requests = stubDodo({
-			charge: () => Response.json({ message: 'Unavailable' }, { status: 500 }),
-			payments
-		});
-
-		await charge('attempt');
-		await expect(charge('second')).rejects.toThrow('still being processed');
-		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'pending' });
-		expect(chargeCount(requests)).toBe(1);
-
-		const { metadata } = await requests[0]!.json();
-		payments.push(
-			{ payment_id: 'pay_other', status: 'failed', metadata: {} },
-			{ payment_id: 'pay_found', status: 'succeeded', metadata }
-		);
-		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'succeeded' });
-	});
-
-	it('keeps a missing payment pending, blocks another purchase, and reports it', async () => {
-		const { t, charge, readStatus } = await setup();
-		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const payments: { payment_id: string; status: string; metadata: Record<string, string> }[] = [];
-
-		const requests = stubDodo({
-			charge: () => Response.json({ message: 'Unavailable' }, { status: 500 }),
-			payments
-		});
-
-		await charge('attempt');
-		vi.advanceTimersByTime(11 * 60_000);
-
-		await expect(charge('second')).rejects.toThrow('still being processed');
-		expect(report).toHaveBeenCalledWith(expect.stringContaining('has no payment'));
-		await expect(
-			owner(t).action(api.billing.checkoutTopUp, { creditCents: 1_000 })
-		).rejects.toThrow('still being processed');
-		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'pending' });
-		expect(chargeCount(requests)).toBe(1);
+			owner(t).action(api.billing.checkoutTopUp, { creditCents: 10_000 })
+		).rejects.toThrow('Pay What You Want');
 		expect(paths(requests)).not.toContain('POST /checkouts');
-
-		// The payment turns up late, behind a full page of others.
-		const { metadata } = await requests[0]!.json();
-		payments.push(
-			...Array.from({ length: 100 }, (_, index) => ({
-				payment_id: `pay_${index}`,
-				status: 'failed',
-				metadata: {}
-			})),
-			{ payment_id: 'pay_late', status: 'succeeded', metadata }
-		);
-		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'succeeded' });
-		report.mockRestore();
-	});
-
-	it('reports a refused charge without repeating it', async () => {
-		const { charge, readStatus } = await setup();
-
-		const requests = stubDodo({
-			charge: () => Response.json({ message: 'Payment pending' }, { status: 409 })
-		});
-
-		await expect(charge('attempt')).rejects.toThrow('Another payment is still being processed.');
-		expect(chargeCount(requests)).toBe(1);
-		await expect(readStatus('attempt')).resolves.toMatchObject({ status: 'failed' });
-	});
-
-	it('sends a top-up back to checkout when the mandate cannot be charged', async () => {
-		const { charge } = await setup(false);
-		const requests = stubDodo();
-
-		await expect(charge('attempt')).rejects.toThrow('Continue to checkout');
-		expect(requests).toEqual([]);
 	});
 });
 

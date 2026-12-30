@@ -1,7 +1,7 @@
 ---
 layout: ../layouts/policy.astro
 title: Terms of service
-updated: December 27, 2026
+updated: December 30, 2026
 description: Your agreement with Spikonado for using Sprocket, including agent permissions, project ownership, acceptable use and billing.
 ---
 
@@ -60,7 +60,7 @@ Don't use Sprocket to:
 
 The [pricing page](/pricing) and checkout show the price, billing period, limits and applicable taxes for your purchase. You authorize recurring charges for a subscription at the selected monthly or yearly interval until you cancel. Annual plans are billed for the year, with AI usage resetting monthly. We'll notify you of subscription price increases before they apply to a renewal so you can cancel first.
 
-Credit top-ups are one-time purchases. You pay for the credits, a processing fee and any applicable tax. Dodo Payments saves your payment method at checkout. When you confirm a top-up with a saved payment method, we charge it immediately.
+Credit top-ups are one-time purchases. You pay for the credits, a processing fee and any applicable tax.
 
 Sprocket uses your monthly allowance first, then unexpired credits. Credits expire as shown at purchase and can't be exchanged for cash except where required by law. Usage pays for model processing, even when the answer isn't useful. Cost estimates in the app aren't invoices.
 

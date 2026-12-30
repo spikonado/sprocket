@@ -6,28 +6,22 @@ import * as z from 'zod/mini';
 import { convexClientWithTimeout, fetchWithTimeout, NetworkError } from '@/lib/convex-client';
 import type { PricingSession } from './auth-server';
 import { purchaseParams, type Purchase } from './catalog';
-import type {
-	CheckoutStatus,
-	MySubscription,
-	PublicPricingCatalog,
-	TopUpStatus
-} from './convex-types';
+import type { CheckoutStatus, MySubscription, PublicPricingCatalog } from './convex-types';
 
 const REQUEST_TIMEOUT_MS = 12_000;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const ATTEMPT_KEY = 'sprocket_pricing_attempt';
 
-const purchaseAttemptSchema = z.object({
+const checkoutAttemptSchema = z.object({
 	userId: z.string(),
 	attemptId: z.string(),
-	method: z.enum(['checkout', 'saved']),
 	purchase: z.union([
 		z.object({ tier: z.string(), interval: z.enum(['monthly', 'annual']) }),
 		z.object({ creditCents: z.number() })
 	])
 });
 
-type PurchaseAttempt = z.infer<typeof purchaseAttemptSchema>;
+export type CheckoutAttempt = z.infer<typeof checkoutAttemptSchema>;
 
 /** A failed pricing API response. The routes report their own server errors. */
 export class PricingRequestError extends Error {}
@@ -101,7 +95,7 @@ export function signInForCheckout(purchase: Purchase): void {
 }
 
 export async function signOutOfPricing(): Promise<void> {
-	clearPurchaseAttempt();
+	clearCheckoutAttempt();
 	session = null;
 
 	const { logoutUrl } = await postPricingAuth<{ logoutUrl: string | null }>(
@@ -124,42 +118,19 @@ export async function startCheckout(purchase: Purchase): Promise<string> {
 		? convex.action(api.billing.checkoutTopUp, purchase)
 		: convex.action(api.billing.checkout, purchase));
 
-	savePurchaseAttempt({ userId, attemptId: result.attemptId, method: 'checkout', purchase });
+	try {
+		sessionStorage.setItem(
+			ATTEMPT_KEY,
+			JSON.stringify({ userId, attemptId: result.attemptId, purchase } satisfies CheckoutAttempt)
+		);
+	} catch {}
 
 	return result.checkout_url;
 }
 
-export async function chargeSavedPaymentMethod(creditCents: number): Promise<void> {
-	const { convex, userId } = await signedIn();
-	const previous = readPurchaseAttempt(userId);
-	const retry = previous?.method === 'saved' ? previous : null;
-
-	// Recover the original charge before accepting a different amount.
-	if (retry && !('creditCents' in retry.purchase && retry.purchase.creditCents === creditCents)) {
-		return;
-	}
-
-	const attemptId = retry?.attemptId ?? crypto.randomUUID();
-
-	savePurchaseAttempt({ userId, attemptId, method: 'saved', purchase: { creditCents } });
-	await convex.action(api.billing.chargeTopUp, { creditCents, attemptId });
-}
-
-function savePurchaseAttempt(attempt: PurchaseAttempt): void {
+export function readCheckoutAttempt(userId: string): CheckoutAttempt | null {
 	try {
-		sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
-	} catch {
-		if (attempt.method === 'saved') {
-			throw new PricingRequestError(
-				'Enable browser storage to pay with your saved payment method.'
-			);
-		}
-	}
-}
-
-export function readPurchaseAttempt(userId: string): PurchaseAttempt | null {
-	try {
-		const attempt = purchaseAttemptSchema.safeParse(
+		const attempt = checkoutAttemptSchema.safeParse(
 			JSON.parse(sessionStorage.getItem(ATTEMPT_KEY) ?? 'null')
 		).data;
 
@@ -169,21 +140,16 @@ export function readPurchaseAttempt(userId: string): PurchaseAttempt | null {
 	}
 }
 
-export function clearPurchaseAttempt(): void {
+export function clearCheckoutAttempt(): void {
 	try {
 		sessionStorage.removeItem(ATTEMPT_KEY);
 	} catch {}
 }
 
-export async function fetchPurchaseStatus({
-	attemptId,
-	method
-}: PurchaseAttempt): Promise<CheckoutStatus | TopUpStatus> {
+export async function fetchCheckoutStatus(attemptId: string): Promise<CheckoutStatus> {
 	const { convex } = await signedIn();
 
-	return method === 'saved'
-		? convex.action(api.billing.getTopUpStatus, { attemptId })
-		: convex.action(api.billing.getCheckoutStatus, { attemptId });
+	return convex.action(api.billing.getCheckoutStatus, { attemptId });
 }
 
 export async function fetchCustomerPortalUrl(): Promise<string> {

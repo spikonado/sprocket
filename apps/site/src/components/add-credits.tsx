@@ -17,7 +17,6 @@ function creditSummary(cents: number) {
 export default function AddCredits({
 	amount,
 	onAmountChange,
-	chargesSavedMethod,
 	disabled,
 	busyLabel,
 	onSubmit,
@@ -26,7 +25,6 @@ export default function AddCredits({
 }: {
 	amount: string;
 	onAmountChange: (amount: string) => void;
-	chargesSavedMethod: boolean;
 	disabled: boolean;
 	busyLabel: string | null;
 	onSubmit: (creditCents: number) => void;
@@ -35,7 +33,6 @@ export default function AddCredits({
 }) {
 	const creditCents = parseCreditCents(amount);
 	const summary = creditCents === null ? null : creditSummary(creditCents);
-	const payLabel = summary ? `Pay ${summary.total} now` : 'Pay now';
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -54,8 +51,8 @@ export default function AddCredits({
 				Add credits
 			</h2>
 			<p className="text-muted-foreground mt-3 text-base leading-relaxed">
-				Use credits on Free or after you use up your Go allowance. Credits expire one year after
-				payment.{' '}
+				Use credits on Free or after you use up your Go allowance. Credits never refill
+				automatically and expire one year after payment.{' '}
 				<a className={linkClass} href="/refunds">
 					Refund policy
 				</a>
@@ -109,16 +106,10 @@ export default function AddCredits({
 					<button
 						type="submit"
 						className={cn(buttonClass, 'mt-5 w-full')}
-						aria-describedby="credit-payment-method"
 						disabled={disabled || creditCents === null}
 					>
-						{busyLabel ?? (chargesSavedMethod ? payLabel : 'Continue to checkout')}
+						{busyLabel ?? 'Continue to checkout'}
 					</button>
-					<p id="credit-payment-method" className="text-muted-foreground mt-3 text-sm">
-						{chargesSavedMethod
-							? 'Pay now charges your saved payment method immediately. To change it first, choose Manage billing.'
-							: 'Checkout saves your payment method for future top-ups. Credits never refill automatically.'}
-					</p>
 				</div>
 			</form>
 		</section>

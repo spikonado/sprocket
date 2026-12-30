@@ -4,9 +4,6 @@ export const MIN_TOP_UP_CENTS = 500;
 
 export const TOP_UP_EXPIRY = { count: 1, unit: 'year' } as const;
 
-export const PENDING_TOP_UP_ERROR =
-	'Your last top-up is still being processed. Wait for it to finish before adding more credits. If it stays unconfirmed, contact support.';
-
 const UNITS_PER_CENT = MODEL_USAGE_UNITS_PER_DOLLAR / 100;
 
 export function isTopUpAmount(creditCents: number): boolean {
@@ -17,8 +14,8 @@ export function isTopUpAmount(creditCents: number): boolean {
 	);
 }
 
-// Dodo's worst case for a card subscription charge: 4%, plus 1.5% outside the US and 0.5% for
-// subscriptions, taken on the total including tax, plus 40¢. PayPal would add another 3%.
+// 4%, plus 1.5% outside the US, plus Dodo's 0.5% subscription surcharge, which one-time top-ups
+// don't pay. Dodo takes these on the total including tax, plus 40¢. PayPal would add another 3%.
 const DODO_PERCENT = 0.06;
 const HIGHEST_TAX_RATE = 0.27;
 

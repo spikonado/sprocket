@@ -18,11 +18,7 @@ export type AnalyticsEvents = {
 	install_command_copied: { command: string };
 	pricing_interval_selected: { interval: BillingInterval };
 	pricing_plan_selected: { plan: string; interval: BillingInterval; signed_in: boolean };
-	pricing_credits_selected: {
-		credits_usd: number;
-		method: 'checkout' | 'saved';
-		signed_in: boolean;
-	};
+	pricing_credits_selected: { credits_usd: number; signed_in: boolean };
 	pricing_checkout_started: Checkout;
 	pricing_checkout_redirected: Checkout;
 	pricing_checkout_failed: Checkout;

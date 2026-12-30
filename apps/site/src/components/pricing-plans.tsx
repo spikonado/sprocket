@@ -3,14 +3,13 @@ import AddCredits from '@/components/add-credits';
 import { captureException, setAnalyticsUser, track } from '@/lib/analytics/client';
 import {
 	billingRefusalMessage,
-	chargeSavedPaymentMethod,
-	clearPurchaseAttempt,
+	clearCheckoutAttempt,
+	fetchCheckoutStatus,
 	fetchCustomerPortalUrl,
 	fetchMySubscription,
-	fetchPurchaseStatus,
 	isTransientFailure,
 	loadPricingSession,
-	readPurchaseAttempt,
+	readCheckoutAttempt,
 	signInForCheckout,
 	signOutOfPricing,
 	startCheckout
@@ -26,8 +25,7 @@ import type {
 	BillingInterval,
 	CheckoutStatus,
 	MySubscription,
-	PublicPricingCatalog,
-	TopUpStatus
+	PublicPricingCatalog
 } from '@/lib/pricing/convex-types';
 import { cn } from '@/utils';
 
@@ -107,30 +105,26 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		if (!message) captureException(cause, fallback);
 	}
 
-	async function loadAccount() {
+	async function loadAccount(): Promise<User | null> {
 		const { user: current } = await loadPricingSession({ reload: true });
 		setAnalyticsUser(current);
 		setUser(current);
-		const currentSubscription = current ? await fetchMySubscription() : null;
-		setSubscription(currentSubscription);
+		setSubscription(current ? await fetchMySubscription() : null);
 
-		return { user: current, subscription: currentSubscription };
+		return current;
 	}
 
 	async function purchaseConfirmedNotice(
 		purchase: Purchase,
-		status: CheckoutStatus | NonNullable<TopUpStatus>
+		status: CheckoutStatus
 	): Promise<string | null> {
 		if ('creditCents' in purchase) {
 			if (!status.creditsAdded) return null;
-			await fetchMySubscription()
-				.then(setSubscription)
-				.catch(() => {});
 
 			return `We added ${usdCents(purchase.creditCents)} in credits to your account. They expire one year after payment.`;
 		}
 
-		if (!('activated' in status) || !status.activated) return null;
+		if (!status.activated) return null;
 		const current = await fetchMySubscription();
 		setSubscription(current);
 
@@ -140,7 +134,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 	}
 
 	async function recoverAttempt(signedInUser: User | null): Promise<boolean> {
-		const attempt = signedInUser && readPurchaseAttempt(signedInUser.id);
+		const attempt = signedInUser && readCheckoutAttempt(signedInUser.id);
 
 		if (!attempt) return false;
 		const { purchase } = attempt;
@@ -157,7 +151,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		const deadline = Date.now() + ACTIVATION_TIMEOUT_MS;
 
 		while (Date.now() < deadline) {
-			const status = await fetchPurchaseStatus(attempt).catch(() => null);
+			const status = await fetchCheckoutStatus(attempt.attemptId).catch(() => null);
 
 			if (status?.status === 'awaiting_payment') {
 				setBusy(null);
@@ -167,17 +161,13 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 			}
 
 			if (status?.status === 'failed') {
-				clearPurchaseAttempt();
+				clearCheckoutAttempt();
 				setPending(false);
 				setBusy(null);
 				setNotice({
-					text:
-						attempt.method === 'saved'
-							? 'The payment did not go through, so no credits were added. Try again, or update your payment method in Manage billing.'
-							: 'Your previous checkout did not complete. You can start a new checkout below.',
-					error: attempt.method === 'saved'
+					text: 'Your previous checkout did not complete. You can start a new checkout below.',
+					error: false
 				});
-				await loadAccount().catch(() => {});
 
 				return true;
 			}
@@ -185,7 +175,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 			const confirmed = status && (await purchaseConfirmedNotice(purchase, status));
 
 			if (confirmed) {
-				clearPurchaseAttempt();
+				clearCheckoutAttempt();
 				setPending(false);
 				setBusy(null);
 				setNotice({ text: confirmed, error: false });
@@ -233,41 +223,10 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		} catch (error) {
 			track('pricing_checkout_failed', props);
 			fail(error, 'Could not start checkout.');
-			setPending(readPurchaseAttempt(signedInUser.id) !== null);
+			setPending(readCheckoutAttempt(signedInUser.id) !== null);
 
 			if (billingRefusalMessage(error)) await loadAccount().catch(() => {});
 		}
-	}
-
-	async function chargeSavedMethod(creditCents: number, signedInUser: User) {
-		setNotice(null);
-		setBusy({ buttonFor: CREDITS_BUTTON, label: 'Charging your payment method…' });
-
-		try {
-			await chargeSavedPaymentMethod(creditCents);
-		} catch (error) {
-			const refused = billingRefusalMessage(error);
-
-			if (refused || !readPurchaseAttempt(signedInUser.id)) {
-				if (refused) clearPurchaseAttempt();
-				track('pricing_checkout_failed', { credits_usd: creditCents / 100 });
-				fail(error, 'Could not add credits.');
-
-				if (refused) await loadAccount().catch(() => {});
-
-				return;
-			}
-
-			// The charge may have gone through, so find out below instead of offering to pay again.
-			if (!isTransientFailure(error)) captureException(error, 'Could not confirm a top-up charge.');
-		}
-
-		if (await recoverAttempt(signedInUser)) return;
-		setBusy(null);
-		setNotice({
-			text: 'Could not confirm the payment. Check your credit balance before trying again.',
-			error: true
-		});
 	}
 
 	async function manageBilling(buttonFor: string | null = null) {
@@ -326,17 +285,9 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		else void checkout({ tier: card.id, interval }, user);
 	}
 
-	const chargesSavedMethod = user !== null && subscription?.hasSavedPaymentMethod === true;
-
 	function addCredits(creditCents: number) {
-		track('pricing_credits_selected', {
-			credits_usd: creditCents / 100,
-			method: chargesSavedMethod ? 'saved' : 'checkout',
-			signed_in: user !== null
-		});
-
-		if (chargesSavedMethod) void chargeSavedMethod(creditCents, user);
-		else void checkout({ creditCents }, user);
+		track('pricing_credits_selected', { credits_usd: creditCents / 100, signed_in: user !== null });
+		void checkout({ creditCents }, user);
 	}
 
 	function buttonLabel(card: PlanCard): string {
@@ -367,7 +318,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 		setLoading(true);
 
 		try {
-			const { user: signedInUser, subscription: current } = await loadAccount();
+			const signedInUser = await loadAccount();
 			const purchase = readPurchase(params);
 
 			if (params.get('checkout') === 'resume' && purchase) {
@@ -376,15 +327,6 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				// Never send the user back to sign-in from here, which would loop if the session cookie is lost.
 				if (!signedInUser)
 					throw new Error('Your sign-in could not be restored. Choose your purchase to try again.');
-
-				if ('creditCents' in purchase && current?.hasSavedPaymentMethod) {
-					setNotice({
-						text: 'You are signed in. Review the total under Add credits, then pay with your saved payment method.',
-						error: false
-					});
-
-					return;
-				}
 
 				await checkout(purchase, signedInUser);
 
@@ -398,7 +340,7 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				track('pricing_sign_in_failed', { reason: 'error' });
 				setNotice({ text: 'Sign-in could not be completed. Try again.', error: true });
 			} else if (params.get('checkout') === 'cancel') {
-				clearPurchaseAttempt();
+				clearCheckoutAttempt();
 				track('pricing_checkout_cancelled', {});
 				setNotice({ text: 'Checkout was cancelled. You can try again anytime.', error: false });
 
@@ -647,7 +589,6 @@ export default function PricingPlans({ catalog }: { catalog: PublicPricingCatalo
 				<AddCredits
 					amount={creditAmount}
 					onAmountChange={setCreditAmount}
-					chargesSavedMethod={chargesSavedMethod}
 					disabled={loading || !!busy}
 					busyLabel={busy?.buttonFor === CREDITS_BUTTON ? busy.label : null}
 					onSubmit={addCredits}

@@ -5,8 +5,6 @@ import { posthog } from '@convex/lib/analytics';
 import { creditExpiresAt, grantForPayment } from '@convex/lib/credits';
 import { vCreditExpiry } from '@convex/lib/pricingValidators';
 import { MODEL_USAGE_UNITS_PER_DOLLAR } from '@convex/lib/usageMeters';
-import { vPaymentOutcome } from '@convex/lib/validators';
-import { settleTopUp } from '@convex/topUps';
 
 function creditProperties(units: number, paymentId: string) {
 	return {
@@ -20,22 +18,17 @@ function creditProperties(units: number, paymentId: string) {
 export const syncPayment = internalMutation({
 	args: {
 		paymentId: v.string(),
-		status: vPaymentOutcome,
+		succeeded: v.boolean(),
 		revoked: v.boolean(),
 		paidAt: v.number(),
 		dodoCustomerId: v.string(),
 		metadataUserId: v.optional(v.string()),
-		productId: v.optional(v.string()),
-		topUpId: v.optional(v.string()),
+		productId: v.string(),
 		units: v.number(),
 		expiresAfter: vCreditExpiry
 	},
 	returns: v.null(),
 	handler: async (ctx, args) => {
-		const topUpId = args.topUpId && ctx.db.normalizeId('topUps', args.topUpId);
-
-		if (topUpId) await settleTopUp(ctx, topUpId, args);
-
 		const existing = await grantForPayment(ctx, args.paymentId);
 
 		if (existing) {
@@ -51,7 +44,7 @@ export const syncPayment = internalMutation({
 			return null;
 		}
 
-		if (args.status !== 'succeeded') return null;
+		if (!args.succeeded) return null;
 
 		const userId = await resolveCustomerOwner(ctx, args.dodoCustomerId, args.metadataUserId);
 
