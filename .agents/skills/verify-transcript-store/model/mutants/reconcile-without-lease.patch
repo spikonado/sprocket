@@ -1,0 +1,16 @@
+Breaks: CopyTruthful
+Mirrors deleting `let _lease = self.hold_thread(user, thread).await;` from reconcile_local_copy.
+
+--- a/TranscriptStore.tla
++++ b/TranscriptStore.tla
+@@ -128,7 +128,9 @@ RecQuery ==
+                      [] cloud = "deleted" -> "rmArc")
+     /\ UNCHANGED <<disk, cloud, entry, slot, lease, arc, rec, crashed, removedSlots, resurrected>>
+
+-RecLease == pc["clean"] = "lease" /\ TakeLease("rec", "clean", "readCopy")
++RecLease ==
++    /\ pc["clean"] = "lease" /\ Goto("clean", "readCopy")
++    /\ UNCHANGED <<disk, cloud, entry, slot, lease, arc, ticks, rec, crashed, removedSlots, resurrected>>
+
+ \* `self.local_copy(..)` reads thread.json without the slot lock.
+ RecReadCopy ==

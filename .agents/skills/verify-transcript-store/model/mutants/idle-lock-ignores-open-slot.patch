@@ -1,0 +1,14 @@
+Breaks: SingleLiveSlot IndexTruthful
+Mirrors lock_idle_thread dropping its `slot.strong_count() != 0` check.
+
+--- a/TranscriptStore.tla
++++ b/TranscriptStore.tla
+@@ -258,7 +258,7 @@ DelRmBody == pc["del"] = "rmBody" /\ RemoveBody("del", "done") /\ UNCHANGED rec
+ \* for a thread cached_thread_ids lists, after sync_statuses returns.
+ RetLockIdle ==
+     /\ pc["clean"] = "retLock"
+-    /\ IF disk.exists /\ ~LiveEntry
++    /\ IF disk.exists /\ \E t \in Slots : ~Live(t)
+        THEN LET s == CHOOSE t \in Slots : ~Live(t) IN
+             /\ slot' = [slot EXCEPT ![s] = [FreshSlot EXCEPT !.retLocked = TRUE]]
+             /\ entry' = s
