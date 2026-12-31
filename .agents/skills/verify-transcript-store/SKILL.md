@@ -5,7 +5,7 @@ description: Model-check the local transcript store's concurrency with TLA+. Use
 
 # Verify the transcript store
 
-[`model/TranscriptStore.tla`](model/TranscriptStore.tla) models one user's cached copy of one root thread. Reconcile, local retention, an open, a run's append, and a local-copy delete run concurrently. The cloud can expire or delete the thread at any time. TLC checks every interleaving of their steps. Each action in the model is one step the Rust code takes between two `.await`s or lock acquisitions, and each action's comment names that code.
+[`model/TranscriptStore.tla`](model/TranscriptStore.tla) models one user's cached copy of one root thread. Cleanup ticks, an open, a run's append, and a local-copy delete run concurrently, and the cloud can expire or delete the thread at any time. Each action is one step the Rust code takes between two `.await`s or lock acquisitions, and its comment names that code.
 
 ## Properties
 
@@ -34,34 +34,36 @@ Run `git diff c4f52741..HEAD -- crates/sprocket-transcript/src crates/sprocket-h
 | `sprocket-agent/src/output.rs`            | `RunOutput::record_parts`                                                                                                                                                        | `RunArc`, `RunApBody`                                                                                |
 | `sprocket-server/src/routes/threads.rs`   | `delete_local_copy_handler`                                                                                                                                                      | `DelArc`, `DelRmBody`                                                                                |
 
-No covered hunk means the check still holds. Run it anyway when the change is near these functions. It takes under 30 seconds.
+No covered hunk means the check still holds. Run it anyway when the change is near these functions, since it takes under 30 seconds.
 
 ## Run
 
-From inside the worktree, run `.agents/skills/verify-transcript-store/scripts/check.sh`. It runs TLC from the repo's pinned nixpkgs, so it needs only `nix`. Expected output:
+Run `.agents/skills/verify-transcript-store/scripts/check.sh`. Expected output:
 
 ```text
 ok    code: pass
 ok    crash: CopyTruthful
 ```
 
-The `crash` line is finding F1 below. That config lets the machine lose power once. Any other result prints `FAIL` with the path of TLC's trace and exits 1.
+The `crash` line is finding F1 below.
 
-`scripts/check.sh --mutants` applies each patch in `model/mutants/` to a copy of the model. It expects every invariant on the patch's `Breaks:` line to fail. All lines must read `ok`. This proves the invariants can still fail.
+Then run `scripts/check.sh --mutants`. Every line must read `ok`, which shows that each patch in `model/mutants/` still breaks the invariants on its `Breaks:` line.
 
-Read every trace with `/statechart`. It turns each violation into its shortest path in plain words.
+Read every trace with `/statechart`.
 
 ## Real bug or modeling error?
 
 Before reporting a violation, replay every step of the trace in the Rust code. For each action, open the function its comment names and confirm three things. The code can take that step in that state. Nothing the model leaves out, such as a lock, a lease, or a caller's ordering, prevents it. The step's effect matches the code.
 
-A real bug survives the replay. Report it in the code's words, with a scratch test that reproduces it if you can. Leave product code alone unless the user asks you to change it. A modeling error fails the replay, so fix the model and say what was wrong. An early version of this model ran reconcile and retention as two concurrent tasks and produced a false `CopyTruthful` trace. In the code, `local_copies::reconcile` runs `sync_statuses` and then `expire_local_copies` in one `transcript_cleanup` tick, so the model now has one `clean` process.
+A real bug survives the replay. Report it in the code's words, with a scratch test that reproduces it if you can. Leave product code alone unless the user asks you to change it.
+
+A modeling error fails the replay, so fix the model and say what was wrong. For example, an early model ran reconcile and retention as two concurrent tasks and produced a false `CopyTruthful` trace. In the code, `local_copies::reconcile` runs `sync_statuses` and then `expire_local_copies` in one `transcript_cleanup` tick, so the model has one `clean` process.
 
 Never weaken an invariant or remove an interleaving to make a real bug pass.
 
 ## When the code changes on purpose
 
-1. Change the matching actions so the model takes the same steps as the new code. Keep one action per step between awaits, and keep the comment that names the code.
+1. Change the matching actions so the model takes the same steps as the new code, one action per step, each with a comment naming its code.
 2. Run `scripts/check.sh`. Treat a new violation as described above.
 3. Run `scripts/check.sh --mutants`. When a patch no longer applies, rebuild it against the new model. Make the same break and keep its `Breaks:` line, then save it with `git diff --no-index`, using `a/TranscriptStore.tla` and `b/TranscriptStore.tla` paths. When a mutant now passes, the model lost the step that guarded it. Find out why before you go on.
 4. Update the coverage record above for renamed, moved, or new functions.
@@ -81,10 +83,10 @@ Any chunk that `load_index` can't read does the same, such as one that fails to 
 
 ## Bounds and gaps
 
-TLC checks N=3 parts, 3 cleanup ticks, one open, one run append, one local-copy delete, at most one crash, and 3 slot ids that are reused once dead. Mutex order is free, which covers tokio's FIFO order. A pass says nothing about:
+TLC checks the part count `N` and cleanup `Ticks` that `model/TranscriptStore.cfg` sets, one open, one run append, one local-copy delete, at most one crash, and 3 slot ids that are reused once dead. Mutex order is free, which covers tokio's FIFO order. A pass says nothing about:
 
-- attachment file I/O. Only the failure is modeled, which sets `saved_parts = part.number`.
-- the `ensure_parts` downloads that opening a thread starts, and monitor repair
-- more than one thread, user, or host process
-- Windows removal, which fails while a file is open
-- partial I/O failures, loss of the format marker, and Convex-side behavior
+- Attachment file I/O. Only its failure is modeled, which sets `saved_parts = part.number`.
+- The `ensure_parts` downloads that opening a thread starts, and monitor repair.
+- More than one thread, user, or host process.
+- Windows removal, which fails while a file is open.
+- Partial I/O failures, loss of the format marker, and Convex-side behavior.

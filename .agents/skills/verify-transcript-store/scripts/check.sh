@@ -51,7 +51,7 @@ if [ "${1:-}" = "--mutants" ]; then
 	done
 else
 	expect code "pass" "$model" "$model/TranscriptStore.cfg"
-	# Known finding: atomic_write never syncs, so a crash can leave thread.json claiming lost parts.
+	# Finding F1 in SKILL.md.
 	expect crash "CopyTruthful" "$model" "$model/TranscriptStoreCrash.cfg"
 fi
 
