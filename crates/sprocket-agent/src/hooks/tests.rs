@@ -91,21 +91,24 @@ fn tracker_associates_parallel_calls_by_dispatch_identity() {
         "exec_cmd",
         "internal-2",
         Some("call-2"),
-        r#"{"cmd":"same","shell":"bash"}"#,
+        r#"{"title":"Run same","cmd":"same","shell":"bash"}"#,
     );
     tracker.prepare_dispatch(
         "exec_cmd",
         "internal-1",
         Some("call-1"),
-        r#"{"cmd":"same","shell":null}"#,
+        r#"{"title":"Run same","cmd":"same","shell":null}"#,
     );
     let first_dispatch = tracker
-        .claim_dispatch("exec_cmd", &serde_json::json!({"cmd":"same"}))
+        .claim_dispatch(
+            "exec_cmd",
+            &serde_json::json!({"title":"Run same","cmd":"same"}),
+        )
         .unwrap();
     let second_dispatch = tracker
         .claim_dispatch(
             "exec_cmd",
-            &serde_json::json!({"cmd":"same","shell":"bash"}),
+            &serde_json::json!({"title":"Run same","cmd":"same","shell":"bash"}),
         )
         .unwrap();
     assert_eq!(second_dispatch.call_id, "call-2");

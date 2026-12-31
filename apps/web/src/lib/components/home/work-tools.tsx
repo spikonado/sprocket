@@ -123,7 +123,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 
 	const hasDetail = mcp
 		? expanded || row.hasMore || hasMcpDetail
-		: expanded || row.hasMore || truncated || summary.includes('\n');
+		: expanded || row.title !== undefined || row.hasMore || truncated || summary.includes('\n');
 
 	const commands = row.commands;
 
@@ -215,7 +215,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 						</span>
 					) : null}
 					<span ref={setSummaryElement} className="min-w-0 truncate">
-						{summary}
+						{row.title ?? summary}
 					</span>
 				</>
 			)}

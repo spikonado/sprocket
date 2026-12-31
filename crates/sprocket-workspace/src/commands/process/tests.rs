@@ -29,6 +29,7 @@ async fn capture_failure_terminates_the_command_and_reports_failure() {
     let history_path = history_path(&root.join("logs"), &uuid::Uuid::new_v4().to_string()).unwrap();
     let history = CommandHistory {
         command: command.into(),
+        title: None,
         workdir: root.to_string_lossy().into_owned(),
         max_output_chars: 100,
         result: completion_output(&CommandCompletion::default(), output.preview_metadata()),

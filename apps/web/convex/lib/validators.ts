@@ -120,6 +120,7 @@ export const vApplyPatchPayload = v.object({
 });
 
 export const vExecCommandPayload = v.object({
+	title: v.optional(v.string()),
 	cmd: v.string(),
 	workdir: v.optional(v.string()),
 	shell: v.optional(v.string()),
@@ -637,6 +638,7 @@ export const vCommandExecResult = vCommandOutput.extend({
 
 export const vCommandStdinResult = vCommandOutput.extend({
 	command: v.string(),
+	title: v.optional(v.string()),
 	workdir: v.string()
 });
 

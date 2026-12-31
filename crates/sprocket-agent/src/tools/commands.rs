@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sprocket_transcript::TranscriptPart;
-use sprocket_workspace::CommandAction;
 use sprocket_workspace::async_tools::PollWindow;
+use sprocket_workspace::{CommandAction, ShellCommand};
 
 use super::async_tools::{
     YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
@@ -156,6 +156,9 @@ pub(super) fn poll_command_parameters(max_yield_ms: u64) -> serde_json::Value {
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 pub(crate) struct ExecCommandArgs {
+    /// What the command does.
+    #[schemars(length(min = 1, max = 80))]
+    pub(crate) title: String,
     /// Shell command to execute.
     pub(crate) cmd: String,
     /// Shell binary to launch, e.g. bash or pwsh. Defaults to the machine's shell.
@@ -255,7 +258,10 @@ impl rig::tool::Tool for ExecCmdTool {
                     .command_sessions
                     .exec_command(
                         cancellation,
-                        &args.cmd,
+                        ShellCommand {
+                            cmd: &args.cmd,
+                            title: Some(&args.title),
+                        },
                         &cwd.to_string_lossy(),
                         &args
                             .shell

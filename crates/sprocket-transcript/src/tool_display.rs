@@ -76,6 +76,8 @@ impl McpToolDisplay {
 pub struct ToolDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub summary: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<CommandHighlight>,
@@ -93,18 +95,23 @@ impl ToolDisplay {
     pub fn shorten(&mut self) -> bool {
         let dropped_command = !std::mem::take(&mut self.commands).is_empty();
         let dropped_mcp = self.mcp.as_deref_mut().is_some_and(McpToolDisplay::shorten);
-        let preview: String = self
-            .summary
-            .split(['\r', '\n'])
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(ROW_SUMMARY_CHARS)
-            .collect();
-        let has_more = dropped_command || dropped_mcp || preview != self.summary;
-        self.summary = preview;
-        has_more
+        let cut_summary = keep_preview(&mut self.summary);
+        let cut_title = self.title.as_mut().is_some_and(keep_preview);
+        dropped_command || dropped_mcp || cut_summary || cut_title
     }
+}
+
+fn keep_preview(text: &mut String) -> bool {
+    let preview: String = text
+        .split(['\r', '\n'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(ROW_SUMMARY_CHARS)
+        .collect();
+    let cut = preview != *text;
+    *text = preview;
+    cut
 }
 
 pub struct ToolDisplayInput<'a> {
@@ -178,15 +185,23 @@ impl<'a> ToolDisplayInput<'a> {
             })
     }
 
-    pub fn display(&self, session_command: Option<&str>) -> ToolDisplay {
+    pub fn display(&self, session: Option<&SessionCommand>) -> ToolDisplay {
         let command = match self.name {
             "exec_cmd" | "exec_command" => string(self.input, "cmd"),
-            name if is_session_command(name) => {
-                session_command.or_else(|| self.output.and_then(|output| string(output, "command")))
-            }
+            name if is_session_command(name) => session
+                .map(|session| session.command.as_str())
+                .or_else(|| self.output.and_then(|output| string(output, "command"))),
             _ => None,
         }
         .filter(|command| !command.is_empty());
+        let title = match self.name {
+            "exec_cmd" | "exec_command" => string(self.input, "title"),
+            name if is_session_command(name) => session
+                .and_then(|session| session.title.as_deref())
+                .or_else(|| self.output.and_then(|output| string(output, "title"))),
+            _ => None,
+        }
+        .filter(|title| !title.is_empty());
         let (status, error) = self.failure();
         let action = match self.name {
             "parse_file" => self.output.and_then(parsed_file_action),
@@ -207,6 +222,7 @@ impl<'a> ToolDisplayInput<'a> {
         let mcp = self.mcp_display(error.as_deref()).map(Box::new);
         ToolDisplay {
             label: self.label(),
+            title: title.map(str::to_owned),
             summary: self.summary(command),
             commands: command
                 .into_iter()
@@ -571,11 +587,17 @@ pub fn is_session_command(name: &str) -> bool {
     )
 }
 
+#[derive(Debug, PartialEq)]
+pub struct SessionCommand {
+    pub command: String,
+    pub title: Option<String>,
+}
+
 /// Reads session commands from `command-logs/sessions`. Misses are read again, since a
 /// session's file can appear after its first call.
 pub struct SessionCommands {
     transcript_dir: PathBuf,
-    found: HashMap<String, Option<String>>,
+    found: HashMap<String, Option<SessionCommand>>,
 }
 
 impl SessionCommands {
@@ -586,22 +608,25 @@ impl SessionCommands {
         }
     }
 
-    pub fn get(&mut self, session: &str) -> Option<&str> {
+    pub fn get(&mut self, session: &str) -> Option<&SessionCommand> {
         if !self.found.contains_key(session) {
             let command = self.read(session);
             self.found.insert(session.to_owned(), command);
         }
-        self.found.get(session)?.as_deref()
+        self.found.get(session)?.as_ref()
     }
 
-    fn read(&self, session: &str) -> Option<String> {
+    fn read(&self, session: &str) -> Option<SessionCommand> {
         let id = uuid::Uuid::parse_str(session).ok()?;
         let path = self
             .transcript_dir
             .join("command-logs/sessions")
             .join(format!("{id}.json"));
         let history: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-        Some(string(&history, "command")?.to_owned())
+        Some(SessionCommand {
+            command: string(&history, "command")?.to_owned(),
+            title: string(&history, "title").map(str::to_owned),
+        })
     }
 }
 

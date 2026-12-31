@@ -119,6 +119,7 @@ async fn stub_session(root: &Path) -> StubSession {
     let id = uuid::Uuid::new_v4().to_string();
     let history = super::CommandHistory {
         command: "test".into(),
+        title: None,
         workdir: root.to_string_lossy().into_owned(),
         max_output_chars: 20_000,
         result: CommandOutput {
@@ -138,6 +139,7 @@ async fn stub_session(root: &Path) -> StubSession {
         session: Arc::new(CommandSession {
             id,
             command: "test".into(),
+            title: None,
             workdir: root.to_string_lossy().into_owned(),
             started_at: 0,
             control,

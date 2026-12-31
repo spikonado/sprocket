@@ -56,15 +56,12 @@ const projects = [
 	const fullDemo = document.querySelector<HTMLAnchorElement>('[data-full-demo]');
 
 	if (frame && fullDemo) {
-		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (!entry.isIntersecting) return;
+		const observer = new IntersectionObserver(([entry]) => {
+			if (!entry.isIntersecting) return;
 
-				frame.src = fullDemo.href;
-				observer.disconnect();
-			},
-			{ rootMargin: '200px' }
-		);
+			frame.src = fullDemo.href;
+			observer.disconnect();
+		});
 
 		observer.observe(frame);
 
