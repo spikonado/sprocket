@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -231,14 +231,17 @@ async fn download_catalog(gateway_url: &str) -> anyhow::Result<Arc<Value>> {
     }
 }
 
-/// Only downloads when nothing is saved, holding the lock so concurrent callers share it.
+/// Only downloads when nothing is saved. The lock is released meanwhile, so callers don't
+/// queue behind each other's failing attempts.
 async fn saved_catalog(gateway_url: &str) -> anyhow::Result<Arc<Value>> {
-    let mut saved = SAVED.lock().await;
-    if let Some(catalog) = saved.get(gateway_url) {
+    if let Some(catalog) = SAVED.lock().await.get(gateway_url) {
         return Ok(Arc::clone(catalog));
     }
     let catalog = download_catalog(gateway_url).await?;
-    saved.insert(gateway_url.to_owned(), Arc::clone(&catalog));
+    SAVED
+        .lock()
+        .await
+        .insert(gateway_url.to_owned(), Arc::clone(&catalog));
     Ok(catalog)
 }
 
@@ -248,17 +251,23 @@ async fn refresh_catalog(gateway_url: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Saves the catalog ahead of the first run, then keeps it current.
+/// Saves the catalog ahead of the first run, then keeps every saved one current. Runs take
+/// their gateway URL from Convex, which can differ from `gateway_url`.
 pub async fn keep_catalog_fresh(gateway_url: String) {
-    let mut result = saved_catalog(&gateway_url).await.map(drop);
+    if let Err(error) = saved_catalog(&gateway_url).await {
+        tracing::warn!("{error:#}");
+    }
     loop {
-        if let Err(error) = result {
-            tracing::warn!("{error:#}");
-        }
         // Also renews the models.dev lookup here rather than during a run.
         crate::models_dev::resolve([]).await;
         tokio::time::sleep(REFRESH_EVERY).await;
-        result = refresh_catalog(&gateway_url).await;
+        let mut urls: BTreeSet<String> = SAVED.lock().await.keys().cloned().collect();
+        urls.insert(gateway_url.clone());
+        for url in urls {
+            if let Err(error) = refresh_catalog(&url).await {
+                tracing::warn!("{error:#}");
+            }
+        }
     }
 }
 
