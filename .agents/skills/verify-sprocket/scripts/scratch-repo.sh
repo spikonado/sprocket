@@ -3,7 +3,8 @@
 set -euo pipefail
 
 dir="${1:-/tmp/verify-sprocket-scratch}"
-if [[ ! -d "$dir/.git" ]]; then
+# An emptied .git directory has no HEAD, so this rebuilds it instead of reusing a broken repo.
+if ! git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1; then
 	mkdir -p "$dir/src"
 	printf '# Scratch\n' >"$dir/README.md"
 	printf 'export const answer = 42;\n' >"$dir/src/index.ts"
