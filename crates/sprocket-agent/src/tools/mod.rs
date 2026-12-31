@@ -214,7 +214,7 @@ pub(crate) fn agent_tools(
         workspace_root: request.workspace_root.clone(),
         cwd: WorkingDirectory::new(request.cwd.clone()),
         transcript_dir: request.transcript_dir.clone(),
-        gateway_url: request.gateway_url.clone(),
+        gateway: std::sync::Arc::clone(&request.gateway),
         transcript_store: request.transcript_store.clone(),
         artifact_bindings: request.artifact_bindings.clone(),
         supports_images: request.supports_images,

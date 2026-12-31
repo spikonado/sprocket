@@ -124,6 +124,7 @@ pub(crate) async fn run_to_completion<T: Send + 'static>(
 pub struct HostConfig {
     pub data_dir: PathBuf,
     pub convex_deployment_url: String,
+    pub model_gateway_url: String,
     pub native_login_callback_url: String,
     pub browser_sessions: Option<Arc<dyn BrowserSessions>>,
     pub temporary: bool,
@@ -152,6 +153,7 @@ pub struct Host {
     pub live_completions: Arc<LiveCompletionHub>,
     pub command_sessions: Arc<ThreadCommandSessions>,
     pub convex: Arc<ConvexClients>,
+    pub gateway: Arc<sprocket_agent::ModelGateway>,
     pub machine_identity: Arc<MachineIdentity>,
     pub run_recovery: Arc<RunRecovery>,
     pub package_updates: Arc<PackageUpdateManager>,
@@ -188,16 +190,19 @@ impl Host {
             native_auth,
             &config.data_dir,
             config.convex_deployment_url,
+            config.model_gateway_url,
             ChatGptService::load_or_unavailable(&config.data_dir)?,
             GrokService::load_or_unavailable(&config.data_dir)?,
             PackageUpdateManager::from_env(config.temporary),
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn assemble(
         native_auth: Arc<NativeAuthManager>,
         data_dir: &Path,
         convex_deployment_url: String,
+        model_gateway_url: String,
         chatgpt_credentials: Arc<ChatGptService>,
         grok_credentials: Arc<GrokService>,
         package_updates: Arc<PackageUpdateManager>,
@@ -258,6 +263,7 @@ impl Host {
             live_completions: Arc::new(LiveCompletionHub::new()),
             command_sessions: Arc::new(ThreadCommandSessions::new()),
             convex,
+            gateway: Arc::new(sprocket_agent::ModelGateway::new(model_gateway_url)),
             machine_identity,
             run_recovery: RunRecovery::load(data_dir)?,
             package_updates,
@@ -393,6 +399,7 @@ impl Host {
             native_auth,
             data_dir,
             "https://example.convex.cloud".to_string(),
+            "http://127.0.0.1:9".to_string(),
             ChatGptService::load_or_unavailable(data_dir).expect("ChatGPT credential service"),
             GrokService::load_or_unavailable(data_dir).expect("Grok credential service"),
             package_updates,
@@ -499,7 +506,9 @@ impl Host {
                 command_sessions.prune().await;
             }
         });
+        let gateway = Arc::clone(&self.gateway);
         HostTasks {
+            catalog_refresh: tokio::spawn(async move { gateway.keep_catalog_fresh().await }),
             artifact_sync: self.artifact_watchers.start(),
             recovery: run_recovery::spawn(self.clone()),
             checkout_pulls: checkout_pulls::spawn(self.clone()),
@@ -515,6 +524,7 @@ pub struct HostTasks {
     host: Host,
     transcript_cleanup: JoinHandle<()>,
     command_cleanup: JoinHandle<()>,
+    catalog_refresh: JoinHandle<()>,
     recovery: JoinHandle<()>,
     checkout_pulls: JoinHandle<()>,
 }
@@ -528,6 +538,7 @@ impl HostTasks {
             self.recovery,
             self.command_cleanup,
             self.checkout_pulls,
+            self.catalog_refresh,
         ] {
             task.abort();
             let _ = task.await;

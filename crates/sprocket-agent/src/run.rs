@@ -57,7 +57,6 @@ pub struct AgentRun {
     user_id: String,
     claim_id: String,
     workspace_root: std::path::PathBuf,
-    gateway_url: String,
 }
 
 impl AgentRun {
@@ -572,7 +571,6 @@ pub async fn start_agent_run(request: RunAgentRequest) -> anyhow::Result<AgentRu
         user_id: created_run.user_id,
         claim_id,
         workspace_root,
-        gateway_url: created_run.gateway_url,
     })
 }
 
@@ -753,7 +751,6 @@ pub async fn run_agent(
         run_id,
         claim_id,
         workspace_root,
-        gateway_url,
         ..
     } = run;
 
@@ -766,7 +763,7 @@ pub async fn run_agent(
     let cwd = restore_cwd(&workspace_root, context.cwd.as_deref());
 
     let (capabilities, handoff_model, subagent_models) = match catalog_models_for_run(
-        &gateway_url,
+        &request.gateway,
         &context.run,
         context.provider_handoff.take(),
         &context.provider_preferences.enabled_providers,
@@ -819,7 +816,6 @@ pub async fn run_agent(
     let provider = AgentProvider::default_for_run(
         &context,
         &capabilities,
-        &gateway_url,
         &request,
         chatgpt_client,
         cwd.clone(),
@@ -1017,7 +1013,7 @@ pub async fn run_agent(
                 context_tokens: context.context_tokens,
                 defer_prompt_for_context_handoff: !continue_without_prompt,
                 provider_switch,
-                gateway_url: gateway_url.clone(),
+                gateway: Arc::clone(&request.gateway),
                 subagent_models: Arc::new(subagent_models),
                 subagent_launcher: request.subagent_launcher.clone(),
                 service_hub: request.service_hub.clone(),

@@ -207,7 +207,7 @@ pub(crate) struct LocalClis {
 pub(crate) struct AgentProvider {
     completion_provider: CompletionProvider,
     fallback_providers: VecDeque<CompletionProvider>,
-    gateway_url: String,
+    gateway: Arc<crate::ModelGateway>,
     user_id: Option<String>,
     thread_id: String,
     model: String,
@@ -275,7 +275,7 @@ pub(crate) struct AgentProviderRequest {
     pub(crate) context_tokens: u64,
     pub(crate) defer_prompt_for_context_handoff: bool,
     pub(crate) provider_switch: ProviderSwitch,
-    pub(crate) gateway_url: String,
+    pub(crate) gateway: Arc<crate::ModelGateway>,
     pub(crate) subagent_models: Arc<Vec<crate::catalog::SubagentModelChoice>>,
     pub(crate) subagent_launcher: Option<crate::subagents::SharedSubagentLauncher>,
     pub(crate) service_hub: Option<crate::services::SharedServiceHub>,
@@ -316,7 +316,6 @@ impl AgentProvider {
         enabled_providers: &[CompletionProvider],
         service_tier: &str,
         model: &crate::catalog::CatalogModel,
-        gateway_url: String,
         session_id: String,
         providers: crate::ThreadTitleProviders,
     ) -> Self {
@@ -329,7 +328,7 @@ impl AgentProvider {
                     *fallback != provider && model.supports_tier(*fallback, service_tier)
                 })
                 .collect(),
-            gateway_url,
+            gateway: providers.gateway,
             user_id: None,
             thread_id: session_id,
             model: model.id.clone(),
@@ -352,7 +351,6 @@ impl AgentProvider {
     pub(crate) fn default_for_run(
         context: &RunContextResponse,
         capabilities: &CatalogModelCapabilities,
-        gateway_url: &str,
         request: &RunAgentRequest,
         chatgpt_client: Option<ChatGptClient>,
         cwd: PathBuf,
@@ -377,7 +375,7 @@ impl AgentProvider {
         Self {
             completion_provider,
             fallback_providers,
-            gateway_url: gateway_url.to_string(),
+            gateway: Arc::clone(&request.gateway),
             user_id: Some(context.run.user_id.clone()),
             thread_id: context.run.thread_id.clone(),
             model: capabilities.model_id.clone(),
@@ -498,7 +496,7 @@ impl AgentProvider {
         let mut source = Self {
             completion_provider: switch.handoff.completion_provider,
             fallback_providers: VecDeque::new(),
-            gateway_url: self.gateway_url.clone(),
+            gateway: Arc::clone(&self.gateway),
             user_id: self.user_id.clone(),
             thread_id: self.thread_id.clone(),
             model: switch.handoff.selected_model.clone(),
@@ -695,7 +693,7 @@ impl AgentProvider {
             CompletionProvider::Spikonado => {
                 let credential = credentials.gateway().await?;
                 let completion_client =
-                    GatewayClient::new(gateway_api_v1_url(&self.gateway_url), credential, {
+                    GatewayClient::new(gateway_api_v1_url(self.gateway.url()), credential, {
                         let credentials = credentials.clone();
                         move || {
                             let credentials = credentials.clone();

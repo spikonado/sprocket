@@ -22,7 +22,7 @@ use super::async_tools::{
 };
 use super::context::{AgentToolContext, cancelled_error, cancelled_read, tool_error, tool_failure};
 use super::job::execute_tool_job_with_id;
-use crate::catalog::{ModelCatalog, SubagentModelChoice, model_catalog};
+use crate::catalog::{ModelCatalog, SubagentModelChoice};
 use crate::convex::{MutationFailure, RuntimeClient};
 use crate::run_settings::{ModelSettings, SettingsOverrides, resolve_settings};
 use crate::secret_redaction::redact_secrets;
@@ -1013,9 +1013,7 @@ async fn resolve_child_settings(
     let restrict_to_parent_model = run_context
         .restrict_subagents_to_parent_model
         .then_some(run_context.run.selected_model.as_str());
-    let catalog = model_catalog(&context.gateway_url)
-        .await
-        .map_err(tool_error)?;
+    let catalog = context.gateway.model_catalog().await.map_err(tool_error)?;
     // Saved settings pass as explicit overrides so stale choices fail instead of falling
     // back to catalog defaults the agent never chose.
     let (overrides, saved, hint) = match thread_id {

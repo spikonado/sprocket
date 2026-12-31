@@ -7,6 +7,7 @@ fn host(data_dir: &Path) -> Host {
     Host::load(crate::HostConfig {
         data_dir: data_dir.into(),
         convex_deployment_url: "https://example.convex.cloud".into(),
+        model_gateway_url: "http://127.0.0.1:9".to_owned(),
         native_login_callback_url: "http://localhost/auth/callback".into(),
         browser_sessions: None,
         temporary: true,

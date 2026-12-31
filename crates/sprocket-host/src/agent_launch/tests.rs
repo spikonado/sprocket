@@ -56,6 +56,7 @@ async fn commands_pick_up_blender_installed_during_a_run() {
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
         convex_deployment_url: "https://example.convex.cloud".into(),
+        model_gateway_url: "http://127.0.0.1:9".to_owned(),
         native_login_callback_url: "http://localhost/auth/callback".into(),
         browser_sessions: None,
         temporary: true,

@@ -153,12 +153,14 @@ async fn require_loopback_peer(
 
 pub async fn run(config: ServerConfig, options: RunOptions) -> anyhow::Result<()> {
     let convex_deployment_url = config.resolve_convex_deployment_url()?;
+    let model_gateway_url = config.resolve_model_gateway_url()?;
     let data_dir = config.resolve_data_dir();
     let profile = ProfileLock::acquire(&data_dir)?;
     let auth = auth::AuthState::load(&data_dir)?;
     let host = Host::load(HostConfig {
         data_dir: data_dir.clone(),
         convex_deployment_url,
+        model_gateway_url,
         native_login_callback_url: auth::desktop_login_callback_url(config.port),
         browser_sessions: Some(
             Arc::clone(&auth) as Arc<dyn sprocket_host::native_auth::BrowserSessions>

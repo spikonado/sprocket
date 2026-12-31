@@ -5,7 +5,7 @@ use anyhow::Context;
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use sprocket_agent::{SettingsOverrides, model_catalog};
+use sprocket_agent::SettingsOverrides;
 
 use super::client_session;
 use crate::AppState;
@@ -13,7 +13,7 @@ use crate::cli_protocol::*;
 use crate::cli_sessions::{CliSession, StartedRun, Submission};
 use crate::routes::agent::launch_run;
 use crate::routes::api_error::ApiError;
-use crate::routes::run_settings::{self, convex_client, gateway_url, thread_settings};
+use crate::routes::run_settings::{self, convex_client, thread_settings};
 use sprocket_host::agent_launch::{AgentLaunchRequest, WorkspaceAccess};
 use sprocket_host::project_attachments::repository_key_matches;
 
@@ -36,8 +36,10 @@ pub(super) async fn list_models(
         .bind_session_user(&client.session_token, &user.id)
         .await
         .map_err(ApiError::internal)?;
-    let gateway_url = gateway_url().map_err(ApiError::internal)?;
-    let catalog = model_catalog(&gateway_url)
+    let catalog = state
+        .host
+        .gateway
+        .model_catalog()
         .await
         .map_err(ApiError::internal)?;
     Ok(Json(CliModelsResponse {
@@ -162,7 +164,8 @@ async fn prepare_run(
         reasoning: request.reasoning.clone(),
         service_tier: request.service_tier.clone(),
     };
-    let settings = run_settings::resolve(&rpc, saved.as_ref(), &overrides).await?;
+    let settings =
+        run_settings::resolve(&state.host.gateway, &rpc, saved.as_ref(), &overrides).await?;
     let is_new_thread = request.thread_id.is_none();
     let mut cli_event = posthog_rs::Event::new("cli_command", user.id.as_str());
     let _ = cli_event.insert_prop("command", "run");
