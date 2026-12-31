@@ -99,8 +99,10 @@ export type PollTargetKind = 'command' | 'subagent' | 'pullRequest' | 'question'
 export type PollTargetDisplay = {
 	kind: PollTargetKind;
 	summary: string;
-	state: 'waiting' | 'done' | 'failed';
+	state: 'waiting' | 'changed' | 'unchanged' | 'failed';
 	outcome?: string;
+	detail?: string;
+	url?: string;
 };
 
 export type TranscriptRow = { id: string; runId: string } & (

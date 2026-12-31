@@ -49,75 +49,136 @@ const POLL_TARGET_ICONS: Record<PollTargetKind, LucideIcon> = {
 	checkout: CreditCard
 };
 
-const POLL_TARGET_STATE_CLASSES: Record<PollTargetDisplay['state'], string> = {
-	waiting: 'text-muted-foreground/70',
-	done: '',
-	failed: 'text-destructive'
+type PollTargetState = PollTargetDisplay['state'];
+
+const POLL_TARGET_ORDER: Record<PollTargetState, number> = {
+	failed: 0,
+	changed: 1,
+	unchanged: 2,
+	waiting: 3
 };
+
+const POLL_INLINE_TARGETS = 3;
+
+const POLL_NAME_CLASSES: Record<PollTargetState, string> = {
+	failed: '',
+	changed: '',
+	unchanged: 'text-muted-foreground/60',
+	waiting: 'text-muted-foreground/60'
+};
+
+const POLL_OUTCOME_CLASSES: Record<PollTargetState, string> = {
+	failed: 'text-destructive',
+	changed: 'text-foreground',
+	unchanged: 'text-muted-foreground',
+	waiting: 'text-muted-foreground'
+};
+
+function byImportance(targets: PollTargetDisplay[]) {
+	return targets.toSorted((a, b) => POLL_TARGET_ORDER[a.state] - POLL_TARGET_ORDER[b.state]);
+}
 
 function PollTargetIcon({ kind, className }: { kind: PollTargetKind; className: string }) {
 	return createElement(POLL_TARGET_ICONS[kind], { className, 'aria-hidden': true });
 }
 
+function PollTargetName({ target }: { target: PollTargetDisplay }) {
+	return target.kind === 'command' ? (
+		<span className="font-mono text-[0.92em]">
+			<HighlightedCommand command={target.summary} />
+		</span>
+	) : (
+		target.summary
+	);
+}
+
 function PollTargetsInline({ targets }: { targets: PollTargetDisplay[] }) {
+	const shown = byImportance(targets).slice(0, POLL_INLINE_TARGETS);
+	const hidden = targets.length - shown.length;
+
 	return (
-		<span className="flex min-w-0 items-start gap-2.5 overflow-hidden">
-			{targets.map((target, index) => (
+		<span className="flex min-w-0 items-start gap-3 overflow-hidden">
+			{shown.map((target, index) => (
 				<span
 					key={index}
-					className={`flex min-w-0 items-start gap-1 ${POLL_TARGET_STATE_CLASSES[target.state]}`}
+					className={`flex items-start gap-1 ${index === shown.length - 1 ? 'min-w-0' : 'shrink-0'} ${POLL_NAME_CLASSES[target.state]}`}
 				>
 					<PollTargetIcon kind={target.kind} className="mt-1.5 size-3 shrink-0" />
-					<span className="truncate">{target.summary}</span>
+					<span className="max-w-[24ch] truncate">
+						<PollTargetName target={target} />
+					</span>
+					{target.outcome ? (
+						<span
+							className={`shrink-0 ${target.state === 'failed' ? POLL_OUTCOME_CLASSES.failed : ''}`}
+						>
+							{target.outcome}
+						</span>
+					) : null}
 				</span>
 			))}
+			{hidden > 0 ? <span className="text-muted-foreground/60 shrink-0">+{hidden}</span> : null}
 		</span>
 	);
 }
 
 function PollTargetsDetail({ targets }: { targets: PollTargetDisplay[] }) {
 	return (
-		<ul
-			data-work-detail
-			className="bg-muted/50 ml-5 max-h-80 space-y-1 overflow-y-auto rounded-md px-2 py-1.5 text-xs leading-5"
-		>
-			{targets.map((target, index) => (
-				<li
-					key={index}
-					className={`flex min-w-0 items-start gap-1.5 ${target.state === 'waiting' ? POLL_TARGET_STATE_CLASSES.waiting : 'text-foreground'}`}
-				>
-					<PollTargetIcon
-						kind={target.kind}
-						className="text-muted-foreground mt-1 size-3 shrink-0"
-					/>
-					<span className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap">
-						{target.kind === 'command' ? (
-							<span className="font-mono">
-								<HighlightedCommand command={target.summary} />
-							</span>
-						) : (
-							target.summary
-						)}
-						{target.outcome || target.state === 'waiting' ? (
-							<span
-								className={
-									target.state === 'failed'
-										? POLL_TARGET_STATE_CLASSES.failed
-										: 'text-muted-foreground'
-								}
-							>
-								{' · '}
+		<div data-work-detail className="ml-5 max-h-80 overflow-y-auto">
+			<table className="text-xs leading-5">
+				<tbody>
+					{byImportance(targets).map((target, index) => (
+						<tr key={index} className="align-top">
+							<td className="py-0.5 pr-6">
+								<div className="flex min-w-0 items-start gap-1.5">
+									<PollTargetIcon
+										kind={target.kind}
+										className="text-muted-foreground mt-1 size-3 shrink-0"
+									/>
+									<div className="min-w-0">
+										<div
+											className={`[overflow-wrap:anywhere] whitespace-pre-wrap ${target.state === 'waiting' ? 'text-muted-foreground' : 'text-foreground'}`}
+										>
+											{target.url ? (
+												<a
+													href={target.url}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="hover:underline"
+												>
+													{target.summary}
+												</a>
+											) : (
+												<PollTargetName target={target} />
+											)}
+										</div>
+										{target.detail ? (
+											<div className="text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
+												{target.detail}
+											</div>
+										) : null}
+									</div>
+								</div>
+							</td>
+							<td className={`py-0.5 whitespace-nowrap ${POLL_OUTCOME_CLASSES[target.state]}`}>
 								{target.outcome ?? 'waiting'}
-							</span>
-						) : null}
-					</span>
-				</li>
-			))}
-		</ul>
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
 	);
 }
 
-function ToolRowIcon({ name, integrationId }: { name: string; integrationId?: string }) {
+function ToolRowIcon({
+	name,
+	integrationId,
+	waiting
+}: {
+	name: string;
+	integrationId?: string;
+	waiting?: boolean;
+}) {
 	if (integrationId) {
 		return (
 			<span className="mt-1 flex size-3.5 shrink-0 [&>*]:size-full">
@@ -127,7 +188,7 @@ function ToolRowIcon({ name, integrationId }: { name: string; integrationId?: st
 	}
 
 	return createElement(toolKindIcon(name), {
-		className: 'mt-1 size-3.5 shrink-0',
+		className: `mt-1 size-3.5 shrink-0 ${waiting ? 'motion-safe:animate-pulse' : ''}`,
 		'aria-hidden': true
 	});
 }
@@ -259,7 +320,11 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 
 	const content = (
 		<>
-			<ToolRowIcon name={row.name} integrationId={mcpServer?.integrationId} />
+			<ToolRowIcon
+				name={row.name}
+				integrationId={mcpServer?.integrationId}
+				waiting={targets !== undefined && row.status === 'running'}
+			/>
 			{isServiceCall ? (
 				<>
 					{mcpServer ? <span className="shrink-0">{mcpServer.name}</span> : null}

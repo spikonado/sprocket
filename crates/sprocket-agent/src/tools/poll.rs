@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use futures::FutureExt;
 use rig::tool::ToolExecutionError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -174,7 +175,9 @@ impl PollTool {
                 window,
                 &args.subagents,
                 |thread| json!({ "threadId": thread.thread_id }),
-                |thread| poll_subagent(context, thread, window, cancellation),
+                // Type-erased because the transcript download inside nests too deep for the
+                // compiler's `Send` check.
+                |thread| poll_subagent(context, thread, window, cancellation).boxed(),
             ),
             poll_targets(window, &args.pull_requests, PolledPr::id, |pr| poll_pr(
                 pr, window

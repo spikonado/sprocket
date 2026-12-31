@@ -1120,6 +1120,9 @@ where
 
 fn subagent_metadata(info: &SubagentMonitorInfo) -> serde_json::Value {
     let mut metadata = json!({ "status": info.status });
+    if let Some(title) = &info.title {
+        metadata["title"] = json!(title);
+    }
     if let Some(last_error) = &info.last_error {
         metadata["lastError"] = json!(last_error);
     }

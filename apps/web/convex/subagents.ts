@@ -528,6 +528,7 @@ export const threadMonitorInfo = mutation({
 	args: vDescendantCaller.extend({ targetRunId: v.optional(v.id('runs')) }).fields,
 	returns: v.object({
 		status: vRunStatus,
+		title: v.optional(v.string()),
 		transcript: vTranscriptStateResult,
 		lastError: v.optional(v.string()),
 		active: v.boolean(),
@@ -547,6 +548,7 @@ export const threadMonitorInfo = mutation({
 			return {
 				transcript,
 				status: latest?.status ?? thread.status,
+				title: thread.title,
 				lastError: latest?.lastError,
 				active: (latest !== null && !isRunFinalStatus(latest.status)) || pending.length > 0,
 				pendingQuestions,

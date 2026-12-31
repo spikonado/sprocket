@@ -69,29 +69,32 @@ fn multi_target_polls_keep_labels_commands_and_errors() {
 fn polls_list_each_target_with_its_outcome() {
     let input = json!({
         "commands": [{"sessionId": "s1"}],
+        "subagents": [{"threadId": "child"}],
         "pullRequests": [{"repository": "github.com/acme/repo", "number": 7}],
         "questions": [{"questionId": "q1"}],
     });
     let output = json!({
         "commands": [{"sessionId": "s1", "command": "bun test", "running": false, "exitCode": 1}],
-        "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": [], "checks": {"passed": 2, "pending": [{"name": "ci"}]}}],
+        "subagents": [{"threadId": "child", "title": "Review PR", "status": "running"}],
+        "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": ["newComments", "checksFailed"], "checks": {"passed": 2, "failed": [{"name": "clippy"}], "pending": []}, "newComments": [{}, {}]}],
         "questions": [{"questionId": "q1", "error": "Question not found."}],
     });
     let mut commands = SessionCommands::new(PathBuf::new());
-    let target = |kind, summary: &str, state, outcome: Option<&str>| PollTargetDisplay {
-        kind,
-        summary: summary.into(),
-        state,
-        outcome: outcome.map(Into::into),
-    };
+    let target =
+        |kind, summary: &str, state, outcome: &str, detail: Option<&str>| PollTargetDisplay {
+            kind,
+            summary: summary.into(),
+            state,
+            outcome: Some(outcome.into()),
+            detail: detail.map(Into::into),
+            url: (kind == PollTargetKind::PullRequest)
+                .then(|| "https://github.com/acme/repo/pull/7".into()),
+        };
 
     let waiting = ToolDisplayInput::new("poll", &input, None, ToolStatus::Running)
         .poll_display(&mut commands);
-    assert_eq!(waiting.label.as_deref(), Some("Waited on"));
-    assert_eq!(
-        waiting.summary,
-        "Session s1, github.com/acme/repo#7, Question"
-    );
+    assert_eq!(waiting.label.as_deref(), Some("Waiting on"));
+    assert_eq!(waiting.summary, "Session s1, child, repo#7, Question");
     assert!(
         waiting
             .targets
@@ -101,6 +104,7 @@ fn polls_list_each_target_with_its_outcome() {
 
     let done = ToolDisplayInput::new("poll", &input, Some(&output), ToolStatus::Completed)
         .poll_display(&mut commands);
+    assert_eq!(done.label.as_deref(), Some("Waited on"));
     assert_eq!(
         done.targets,
         [
@@ -108,18 +112,28 @@ fn polls_list_each_target_with_its_outcome() {
                 PollTargetKind::Command,
                 "bun test",
                 PollTargetState::Failed,
-                Some("exited 1")
+                "exited 1",
+                None
+            ),
+            target(
+                PollTargetKind::Subagent,
+                "Review PR",
+                PollTargetState::Unchanged,
+                "still working",
+                None
             ),
             target(
                 PollTargetKind::PullRequest,
-                "github.com/acme/repo#7",
-                PollTargetState::Done,
-                Some("1 check pending")
+                "repo#7",
+                PollTargetState::Failed,
+                "checks failed, 2 new comments",
+                Some("Failed: clippy")
             ),
             target(
                 PollTargetKind::Question,
                 "Question",
                 PollTargetState::Failed,
+                "couldn't poll",
                 Some("Question not found.")
             ),
         ]

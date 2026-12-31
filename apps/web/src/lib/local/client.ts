@@ -260,8 +260,10 @@ const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind
 				z.object({
 					kind: z.enum(['command', 'subagent', 'pullRequest', 'question', 'checkout']),
 					summary: z.string(),
-					state: z.enum(['waiting', 'done', 'failed']),
-					outcome: z.string().optional()
+					state: z.enum(['waiting', 'changed', 'unchanged', 'failed']),
+					outcome: z.string().optional(),
+					detail: z.string().optional(),
+					url: z.string().optional()
 				})
 			)
 			.optional()

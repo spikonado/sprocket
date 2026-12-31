@@ -136,6 +136,7 @@ fn monitor_info(active: bool) -> SubagentMonitorInfo {
         } else {
             RunStatus::Completed
         },
+        title: None,
         last_error: None,
         active,
         pending_questions: Vec::new(),

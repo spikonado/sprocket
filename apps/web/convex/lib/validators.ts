@@ -966,6 +966,7 @@ const vSubagentMonitorEntry = v.union(
 
 export const vSubagentActionResult = v.object({
 	status: vRunStatus,
+	title: v.optional(v.string()),
 	lastError: v.optional(v.union(v.string(), v.null())),
 	pendingQuestions: v.optional(v.array(vSubagentPendingQuestion))
 });
