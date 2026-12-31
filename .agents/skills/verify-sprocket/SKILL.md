@@ -61,13 +61,13 @@ APP=$($V/app-url.sh)
 export AGENT_BROWSER_SESSION=${AGENT_BROWSER_SESSION:-verify-sprocket} AGENT_BROWSER_RESTORE=verify-sprocket
 agent-browser open "$APP"
 agent-browser set viewport 1440 900
-agent-browser wait --text "New thread" --timeout 15000 || agent-browser wait --text "Sign in to continue"
+agent-browser wait '[aria-label="New thread"]' --timeout 15000 || agent-browser wait --text "Sign in to continue"
 agent-browser snapshot -i
 ```
 
 - Sprocket gives each thread its own `AGENT_BROWSER_SESSION`, so parallel verifications get separate browsers. `AGENT_BROWSER_RESTORE` is the restore key they share, so a sign-in carries over. Keep both exports for every call: after an hour idle the browser closes, and the next command relaunches it with the cookie restored.
-- Wait with `wait --text`. A `wait --fn` that reads `document.body.innerText` fails after `open` with a CDP `Object reference chain is too long` error, even when the page is up.
-- `button "New thread"` in the snapshot means signed in. `heading "Sign in to continue"` means follow [features/sign-in.md](features/sign-in.md) first. Use the same `wait` after every reload, since `New thread` shows about a second before the rest of the shell. Signed-in reloads hit the first wait; the signed-out gate hits the second.
+- `New thread` is an icon-only button, so `wait --text "New thread"` never matches. Wait on its selector. A `wait --fn` that reads `document.body.innerText` fails after `open` with a CDP `Object reference chain is too long` error, even when the page is up.
+- `button "New thread"` in the snapshot means signed in. `heading "Sign in to continue"` means follow [features/sign-in.md](features/sign-in.md) first. Use the same two waits after every reload. Signed-in reloads hit the first; the signed-out gate hits the second.
 
 ## Drive
 
@@ -77,7 +77,7 @@ agent-browser snapshot -i
 - `snapshot -i` gives refs. Plain `snapshot` also shows alerts, banners and errors.
 - `snapshot` doesn't print `aria-pressed`. Read it with `agent-browser get attr <ref> aria-pressed`.
 - Take refs with `$V/ref.sh`, for example `agent-browser click $($V/ref.sh 'button "Files"')`. Dialogs show in plain `snapshot` only, while `snapshot -i` lists their controls.
-- `click` has no right button. For a context menu, read the target's center from `agent-browser get box @eN`, round that center to integers, then run `mouse move <x> <y>`, `mouse down right` and `mouse up right`. Floats fail with "Missing arguments". This also reaches rows inside shadow roots, such as the Files tree. `matchMedia('(hover: hover)')` is false in this headless session, so CSS that reveals controls only inside `@media (hover: hover)` never applies; use the row's context menu instead of hovering.
+- Open a context menu with `agent-browser click <ref> --button right`. It also reaches rows inside shadow roots, such as the Files tree. `matchMedia('(hover: hover)')` is false in this headless session, so controls revealed only inside `@media (hover: hover)` never show; use the row's context menu instead of hovering.
 - A hot reload resets UI state such as workspace tabs and splits. Re-open them and re-take refs after each source edit.
 - API checks go through the signed-in page: `fetch` in `agent-browser eval --stdin`, or `agent-browser network requests --filter /api/`. Plain `curl` to `/api/*` gets 403 or 401.
 
@@ -99,7 +99,8 @@ Stop only what this run started, by PID.
 1. `agent-browser close`, which saves the restore state.
 2. Terminate the launch command session, then run `$V/stop.sh`, which kills the `vite dev` that terminating leaves behind.
 3. In `/tmp/verify-sprocket-scratch` and any other `$V/scratch-repo.sh` directory the run touched, revert only the files this run changed with `git -C <dir> checkout -- <paths>`, and delete only the files it created. Other agents share these directories, so `checkout -- .` and `git clean` destroy their work. Keep the directories. Removing a project from the list detaches it (see [features/projects.md](features/projects.md)); deleting a directory that is still attached leaves a dangling project in `~/.sprocket-dev-verify`.
-4. Keep the shared state listed in Machine facts and the evidence in `/tmp/verify-sprocket/`. Keep the 5173 serve mapping too, since the stored sign-in belongs to that origin.
+4. `convex dev` rewrites the tracked `apps/web/AGENTS.md` and `apps/web/CLAUDE.md` at launch. Revert both with `git checkout -- apps/web/AGENTS.md apps/web/CLAUDE.md` and leave them out of commits.
+5. Keep the shared state listed in Machine facts and the evidence in `/tmp/verify-sprocket/`. Keep the 5173 serve mapping too, since the stored sign-in belongs to that origin.
 
 Run cleanup after failed attempts too, so the next launch finds free ports.
 

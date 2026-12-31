@@ -6,7 +6,7 @@ The main workspace holds split panes of tabs for each thread and for each projec
 
 Precondition: an existing scratch thread is open, with the sidebar visible.
 
-- **Thread tab.** `snapshot -i` shows `tab "Thread" [selected]` and the composer. There is no `Close Thread tab` button. Focus the tab and press Delete; it stays open.
+- **Thread tab.** `snapshot -i` shows `tab "Thread" [selected]` and the composer, with no `Close Thread tab` button.
 - **New tab.** Click `button "New tab"`. `tab "New tab" [selected]` offers `button "Artifacts"`, `button "Files"` and `button "Browser"`. Click Artifacts. The tab becomes `tab "Artifacts" [selected]` with `button "Close Artifacts tab"`. Select Thread to return to the conversation and composer.
 - **Split.** Click `button "Split right"`. A second `tablist` appears with a view picker and `separator "Resize panes side by side"`. Split down adds `separator "Resize stacked panes"`. Drag a separator, or focus it and press arrow keys, to resize. Close a pane's last tab to remove that pane and its separator. Closing other tabs leaves Thread and its pane intact.
 - **Thread restore.** In one existing scratch thread, open Files and split right, then resize the divider. Select a second scratch thread in the same project. It starts with only Thread. Open Artifacts there. Return to the first thread and check its Files tab, split, active tabs and divider position. Return to the second thread and check Artifacts. Reload and confirm the layout resets to Thread.

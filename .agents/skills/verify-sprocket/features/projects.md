@@ -25,7 +25,8 @@ Preconditions:
 
 - On the new-thread screen.
 - For adding, a directory made with `$V/scratch-repo.sh /tmp/verify-sprocket-projects`. Reuse that path. Re-adding an attached path reuses its entry. Removing it from the list, then adding the same path, creates a new attachment.
-- The empty state needs a profile with no projects. The shared profile already has the user's real projects, so `project-add-empty` is unreachable without a fresh `SPROCKET_VERIFY_DATA_DIR` and a new sign-in. Do not remove `sprocket`, `ai-gateway`, or `verify-sprocket-scratch` from the shared profile.
+- The empty state needs a profile with no projects. The shared profile already has projects, so `project-add-empty` is unreachable without a fresh `SPROCKET_VERIFY_DATA_DIR` and a new sign-in. Remove only projects this run added, and never `verify-sprocket-scratch`.
+- `$V/scratch-repo.sh` only creates the directory. Attach it with the Enter path and Add steps below before using it as a project, such as the Move target in [threads.md](./threads.md).
 
 - **Open menu.** Click `button "Select project. Current project: <name>"`. The menu has `textbox "Search projects"`, which filters the project rows, one button per project with its `button "Remove <name> from project list"`, and a bottom `button "Add project"`.
 - **Open picker.** Click `button "Add project"`. `dialog "Add project"` has `combobox "Find a folder"`, buttons `Browse`, `Clone a repo` and `New GitHub repo`, and `listbox "Folders"` with the Git repos that aren't added yet. Repos under `/tmp` aren't listed.
