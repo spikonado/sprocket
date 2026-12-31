@@ -63,7 +63,7 @@ pub(crate) async fn resolve<'a>(routes: impl IntoIterator<Item = &'a mut ModelRo
     }
 }
 
-async fn cached_index() -> Option<Arc<Index>> {
+pub(crate) async fn cached_index() -> Option<Arc<Index>> {
     let mut cache = CACHE.lock().await;
     if let Some(cache) = cache
         .as_ref()

@@ -269,17 +269,15 @@ impl ModelGateway {
             if let Err(error) = result {
                 tracing::warn!("{error:#}");
             }
-            // Also renews the models.dev lookup here rather than during a run.
-            crate::models_dev::resolve([]).await;
+            // Renews the models.dev lookup here rather than during a run.
+            crate::models_dev::cached_index().await;
             tokio::time::sleep(REFRESH_EVERY).await;
             result = self.refresh_catalog().await;
         }
     }
 
     async fn current_catalog(&self) -> anyhow::Result<GatewaySprocketCatalog> {
-        let mut catalog = parse_catalog(&*self.saved_catalog().await?)?;
-        crate::models_dev::resolve(catalog.models.iter_mut().map(|model| &mut model.route)).await;
-        Ok(catalog)
+        resolve_catalog(&*self.saved_catalog().await?).await
     }
 
     pub async fn model_catalog(&self) -> anyhow::Result<ModelCatalog> {
@@ -306,21 +304,17 @@ impl ModelGateway {
     /// The gateway's catalog JSON with `servedBy` added to each model, keeping the fields this
     /// crate doesn't read.
     pub async fn served_catalog(&self) -> anyhow::Result<Value> {
-        let mut catalog = Value::clone(&*self.saved_catalog().await?);
+        let saved = self.saved_catalog().await?;
+        let resolved = resolve_catalog(&saved).await?;
+        let mut catalog = Value::clone(&saved);
         let models = catalog
             .pointer_mut("/sprocket/models")
             .and_then(Value::as_array_mut)
             .context("AI gateway catalog has no models")?;
-        let mut routes = models
-            .iter()
-            .map(ModelRoute::deserialize)
-            .collect::<Result<Vec<_>, _>>()
-            .context("AI gateway catalog has an invalid model route")?;
-        crate::models_dev::resolve(&mut routes).await;
-        for (model, route) in models.iter_mut().zip(&routes) {
+        for (model, resolved) in models.iter_mut().zip(&resolved.models) {
             let served_by: Vec<_> = CompletionProvider::ALL
                 .into_iter()
-                .filter(|provider| provider.serves(route))
+                .filter(|provider| provider.serves(&resolved.route))
                 .collect();
             model
                 .as_object_mut()
@@ -329,6 +323,12 @@ impl ModelGateway {
         }
         Ok(catalog)
     }
+}
+
+async fn resolve_catalog(saved: &Value) -> anyhow::Result<GatewaySprocketCatalog> {
+    let mut catalog = parse_catalog(saved)?;
+    crate::models_dev::resolve(catalog.models.iter_mut().map(|model| &mut model.route)).await;
+    Ok(catalog)
 }
 
 fn select_catalog_model(
