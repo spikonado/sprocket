@@ -102,6 +102,7 @@ export type PollTargetDisplay = {
 	state: 'waiting' | 'changed' | 'unchanged' | 'failed';
 	outcome?: string;
 	detail?: string;
+	command?: string;
 	url?: string;
 };
 

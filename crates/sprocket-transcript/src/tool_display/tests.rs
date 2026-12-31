@@ -74,7 +74,7 @@ fn polls_list_each_target_with_its_outcome() {
         "questions": [{"questionId": "q1"}],
     });
     let output = json!({
-        "commands": [{"sessionId": "s1", "command": "bun test", "running": false, "exitCode": 1}],
+        "commands": [{"sessionId": "s1", "command": "bun test", "title": "Run tests", "running": false, "exitCode": 1}],
         "subagents": [{"threadId": "child", "title": "Review PR", "status": "running"}],
         "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": ["newComments", "checksFailed"], "checks": {"passed": 2, "failed": [{"name": "clippy"}], "pending": []}, "newComments": [{}, {}]}],
         "questions": [{"questionId": "q1", "error": "Question not found."}],
@@ -87,6 +87,7 @@ fn polls_list_each_target_with_its_outcome() {
             state,
             outcome: Some(outcome.into()),
             detail: detail.map(Into::into),
+            command: (kind == PollTargetKind::Command).then(|| "bun test".into()),
             url: (kind == PollTargetKind::PullRequest)
                 .then(|| "https://github.com/acme/repo/pull/7".into()),
         };
@@ -110,7 +111,7 @@ fn polls_list_each_target_with_its_outcome() {
         [
             target(
                 PollTargetKind::Command,
-                "bun test",
+                "Run tests",
                 PollTargetState::Failed,
                 "exited 1",
                 None

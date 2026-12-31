@@ -111,6 +111,9 @@ pub struct PollTargetDisplay {
     pub outcome: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// A titled command's text, since its summary is the title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
@@ -123,6 +126,7 @@ impl PollTargetDisplay {
             state,
             outcome: None,
             detail: None,
+            command: None,
             url: None,
         }
     }
@@ -142,6 +146,7 @@ impl PollTargetDisplay {
         preview(&mut self.summary)
             | self.outcome.as_mut().is_some_and(preview)
             | self.detail.take().is_some()
+            | self.command.take().is_some()
     }
 }
 
@@ -345,7 +350,7 @@ impl<'a> ToolDisplayInput<'a> {
                     Some(_) => poll_target_outcome(kind, entry),
                     None => PollTargetDisplay::new(kind, unpolled),
                 };
-                target.summary = poll_target_summary(kind, entry, commands);
+                name_poll_target(&mut target, entry, commands);
                 target.url = (kind == PollTargetKind::PullRequest)
                     .then(|| pull_request_ref(entry))
                     .flatten()
@@ -759,19 +764,26 @@ fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-fn poll_target_summary(
-    kind: PollTargetKind,
-    entry: &Value,
-    commands: &mut SessionCommands,
-) -> String {
-    match kind {
+fn name_poll_target(target: &mut PollTargetDisplay, entry: &Value, commands: &mut SessionCommands) {
+    target.summary = match target.kind {
         PollTargetKind::Command => {
-            let session = string(entry, "sessionId").unwrap_or_default();
-            string(entry, "command")
+            let session_id = string(entry, "sessionId").unwrap_or_default();
+            let session = commands.get(session_id);
+            let command = string(entry, "command")
                 .filter(|command| !command.is_empty())
-                .or_else(|| commands.get(session))
+                .or_else(|| session.map(|session| session.command.as_str()))
                 .map(str::to_owned)
-                .unwrap_or_else(|| format!("Session {session}"))
+                .unwrap_or_else(|| format!("Session {session_id}"));
+            let title = string(entry, "title")
+                .or_else(|| session.and_then(|session| session.title.as_deref()))
+                .filter(|title| !title.is_empty());
+            match title {
+                Some(title) => {
+                    target.command = Some(command);
+                    title.to_owned()
+                }
+                None => command,
+            }
         }
         PollTargetKind::Subagent => string(entry, "title")
             .or_else(|| string(entry, "threadId"))
@@ -786,7 +798,7 @@ fn poll_target_summary(
         },
         PollTargetKind::Question => "Question".into(),
         PollTargetKind::Checkout => "Checkout".into(),
-    }
+    };
 }
 
 fn poll_target_outcome(kind: PollTargetKind, entry: &Value) -> PollTargetDisplay {

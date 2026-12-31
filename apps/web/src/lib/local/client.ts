@@ -263,6 +263,7 @@ const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind
 					state: z.enum(['waiting', 'changed', 'unchanged', 'failed']),
 					outcome: z.string().optional(),
 					detail: z.string().optional(),
+					command: z.string().optional(),
 					url: z.string().optional()
 				})
 			)

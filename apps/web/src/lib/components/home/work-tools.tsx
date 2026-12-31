@@ -58,7 +58,7 @@ const POLL_TARGET_ORDER: Record<PollTargetState, number> = {
 	waiting: 3
 };
 
-const POLL_INLINE_TARGETS = 3;
+const POLL_INLINE_TARGETS = 2;
 
 const POLL_NAME_CLASSES: Record<PollTargetState, string> = {
 	failed: '',
@@ -82,13 +82,11 @@ function PollTargetIcon({ kind, className }: { kind: PollTargetKind; className: 
 	return createElement(POLL_TARGET_ICONS[kind], { className, 'aria-hidden': true });
 }
 
-function PollTargetName({ target }: { target: PollTargetDisplay }) {
-	return target.kind === 'command' ? (
+function PollCommand({ command }: { command: string }) {
+	return (
 		<span className="font-mono text-[0.92em]">
-			<HighlightedCommand command={target.summary} />
+			<HighlightedCommand command={command} />
 		</span>
-	) : (
-		target.summary
 	);
 }
 
@@ -97,25 +95,25 @@ function PollTargetsInline({ targets }: { targets: PollTargetDisplay[] }) {
 	const hidden = targets.length - shown.length;
 
 	return (
-		<span className="flex min-w-0 items-start gap-3 overflow-hidden">
-			{shown.map((target, index) => (
-				<span
-					key={index}
-					className={`flex items-start gap-1 ${index === shown.length - 1 ? 'min-w-0' : 'shrink-0'} ${POLL_NAME_CLASSES[target.state]}`}
-				>
-					<PollTargetIcon kind={target.kind} className="mt-1.5 size-3 shrink-0" />
-					<span className="max-w-[24ch] truncate">
-						<PollTargetName target={target} />
+		<span className="flex min-w-0 items-start gap-3">
+			<span className="flex min-w-0 items-start gap-3 overflow-hidden">
+				{shown.map((target, index) => (
+					<span
+						key={index}
+						className={`flex items-start gap-1 ${index === shown.length - 1 ? 'min-w-0' : 'shrink-0'} ${POLL_NAME_CLASSES[target.state]}`}
+					>
+						<PollTargetIcon kind={target.kind} className="mt-1.5 size-3 shrink-0" />
+						<span className="max-w-[28ch] min-w-[6ch] truncate">{target.summary}</span>
+						{target.outcome ? (
+							<span
+								className={`shrink-0 ${target.state === 'failed' ? POLL_OUTCOME_CLASSES.failed : ''}`}
+							>
+								{target.outcome}
+							</span>
+						) : null}
 					</span>
-					{target.outcome ? (
-						<span
-							className={`shrink-0 ${target.state === 'failed' ? POLL_OUTCOME_CLASSES.failed : ''}`}
-						>
-							{target.outcome}
-						</span>
-					) : null}
-				</span>
-			))}
+				))}
+			</span>
 			{hidden > 0 ? <span className="text-muted-foreground/60 shrink-0">+{hidden}</span> : null}
 		</span>
 	);
@@ -147,10 +145,17 @@ function PollTargetsDetail({ targets }: { targets: PollTargetDisplay[] }) {
 												>
 													{target.summary}
 												</a>
+											) : target.kind === 'command' && !target.command ? (
+												<PollCommand command={target.summary} />
 											) : (
-												<PollTargetName target={target} />
+												target.summary
 											)}
 										</div>
+										{target.command ? (
+											<div className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+												<PollCommand command={target.command} />
+											</div>
+										) : null}
 										{target.detail ? (
 											<div className="text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
 												{target.detail}
