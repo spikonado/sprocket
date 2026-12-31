@@ -250,7 +250,11 @@ impl ModelGateway {
         if let Some(catalog) = self.saved.lock().await.clone() {
             return Ok(catalog);
         }
-        self.refresh_catalog().await
+        match self.refresh_catalog().await {
+            // Another caller may have saved one while this download was failing.
+            Err(error) => self.saved.lock().await.clone().ok_or(error),
+            downloaded => downloaded,
+        }
     }
 
     async fn refresh_catalog(&self) -> anyhow::Result<Arc<Value>> {

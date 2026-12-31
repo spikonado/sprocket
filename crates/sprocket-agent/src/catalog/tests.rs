@@ -234,7 +234,8 @@ fn subagent_model_choices_filter_by_enabled_providers_and_parent_model() {
 async fn saved_catalog_survives_failed_fetches() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    const CATALOG: &str = r#"{"sprocket":{"protocolVersion":1,"defaultModelId":"m","models":[]}}"#;
+    const CATALOG: &str =
+        r#"{"sprocket":{"protocolVersion":1,"defaultModelId":"m","models":[],"uiOnly":true}}"#;
     let requests = Arc::new(AtomicUsize::new(0));
     let served = Arc::clone(&requests);
     // Only the second request succeeds.
@@ -253,7 +254,8 @@ async fn saved_catalog_survives_failed_fetches() {
 
     let gateway = ModelGateway::new(gateway);
 
-    gateway.saved_catalog().await.unwrap();
+    let saved = gateway.saved_catalog().await.unwrap();
+    assert_eq!(saved["sprocket"]["uiOnly"], true);
     assert!(gateway.refresh_catalog().await.is_err());
     gateway.saved_catalog().await.unwrap();
     assert_eq!(requests.load(Ordering::SeqCst), 2 + FETCH_ATTEMPTS as usize);
