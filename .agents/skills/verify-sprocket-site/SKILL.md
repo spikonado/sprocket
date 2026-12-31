@@ -1,6 +1,6 @@
 ---
 name: verify-sprocket-site
-description: Verify changes to Sprocket's marketing site, `apps/site` (home, pricing, share images), in its Astro dev server against the dev Convex deployment with analytics off, driven with agent-browser. Use to prove a site change works, or when the user asks for site screenshots or a tailnet URL for the site.
+description: Verify changes to Sprocket's marketing site, `apps/site` (home, pricing, policies, share images, agent-readable files), in its Astro dev server against the dev Convex deployment with analytics off, driven with agent-browser. Use to prove a site change works, or when the user asks for site screenshots or a tailnet URL for the site.
 ---
 
 # Verify the Sprocket site
@@ -25,6 +25,7 @@ export AGENT_BROWSER_SESSION=verify-sprocket-site
 | `$S/net-check.sh <OUT>`  | Turns `<OUT>/browser.har` and the server's request log into request lists in `<OUT>`. Exit 1 on any prod request. |
 | `$S/site-url.sh`         | Prints a tailnet URL for the dev server.                                                                          |
 | `$S/stop.sh`             | Stops this worktree's server and removes its tailnet mapping.                                                     |
+| `$S/mac-safari.js`       | `agent-browser --init-script` that makes the browser report Safari on a Mac.                                      |
 | `$R '<text>'`            | Prints the `@ref` of the first `snapshot -i` line containing the text.                                            |
 
 ## Machine facts
@@ -32,7 +33,8 @@ export AGENT_BROWSER_SESSION=verify-sprocket-site
 - One site instance runs per machine. While another worktree's instance is up, `launch.sh` prints `Ports in use` and waits. Keep that session running and poll it every few minutes, and leave the other instance running. Ask the user only when it stays taken for over an hour.
 - Ports `4321` and `17731` and their tailscale serve mappings belong to the user, and `5173` and `7731` belong to `verify-sprocket`. Leave them all alone.
 - The shell exports the prod `PUBLIC_POSTHOG_KEY` and `PUBLIC_CONVEX_URL`, and `launch.sh` overrides them. A gitignored `apps/site/.env` overrides `launch.sh` in turn, so look there when `doctor.sh` reports prod values.
-- The server request log normally holds `api.github.com` (latest release), the dev Convex host, and `registry.npmjs.org` (Astro's update check).
+- `astro dev` runs `src/worker.ts` and every `prerender = false` route in workerd through the Cloudflare Vite plugin, and prerendered pages in Node. `net-log.cjs` logs both, and tags workerd's requests `(workerd)`. Without that tag on the dev Convex `api/query` after a `/pricing` load, the workerd log is broken, so restart the server before trusting `net-check.sh`.
+- The server request log normally holds `api.github.com` (latest release), the dev Convex host, `spikonado.manicule.dev` (the `/docs` proxy), `ai-gateway.spikonado.com` (the demo's model list), `js.images.cloudflare.com` (image transforms), `workers.cloudflare.com/cf.json` and `registry.npmjs.org`.
 
 ## Launch
 
@@ -85,5 +87,5 @@ Run cleanup after failed attempts too, so the next launch finds the port and loc
 
 ## Known limits
 
-- `/sitemap-index.xml`, the CSP headers and the Vercel adapter's output exist only in `astro build` output, so dev lacks them. Checking them needs `bun run --cwd apps/site build` with the same environment as `launch.sh`, which this skill does not cover.
-- The redirects and rewrites in `apps/site/vercel.json`, such as `/docs`, run only on Vercel, as do `scripts/vercel-build.sh` and the preview and production deployments.
+- `/sitemap-index.xml`, the CSP headers, `public/_headers` and the Markdown copies of prerendered pages such as `/index.md` and `/terms.md` exist only in `astro build` output, so dev lacks them. Checking them needs `bun run --cwd apps/site build` with the same environment as `launch.sh`, which this skill does not cover.
+- The Worker proxies `/oauth/mcp/*` to Convex only on the `usesprocket.dev` host. Cloudflare preview and production deployments are not covered.

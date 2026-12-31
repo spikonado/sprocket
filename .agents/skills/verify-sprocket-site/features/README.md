@@ -14,7 +14,9 @@ Proof follows Evidence in `SKILL.md`. Report an unreachable path as a failure wi
 
 ## Features
 
-- [Home](./home.md): hero, download button and platform links, copy command, embedded demo threads, integrations marquee, project gallery, suppliers, source code, FAQ, the closing install section.
-- [Navigation](./navigation.md): desktop navbar, mobile menu, footer links, skip link.
+- [Home](./home.md): hero, download button, Mac download dialog and platform links, copy command, embedded demo threads, integrations marquee, project gallery, suppliers, source code, FAQ, the closing install section.
+- [Navigation](./navigation.md): desktop navbar, mobile menu, footer links, policy pages, skip link.
 - [Pricing](./pricing.md): the live plan catalog from Convex, the billing interval, plan CTAs, credit top-ups, FAQ, sign-in and checkout.
 - [Share images](./share-images.md): `/og.png`, `/apple-touch-icon.png`, and the meta tags that point at them.
+- [Agent-readable files](./agent-files.md): `llms.txt`, the `Link` header, Markdown negotiation, `/pricing.md`, and the docs proxy.
+- [Signed-in page](./signed-in.md): the `/signed-in` page the desktop sign-in lands on.

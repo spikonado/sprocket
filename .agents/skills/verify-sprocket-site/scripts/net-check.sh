@@ -20,8 +20,9 @@ EOF
 
 echo "== off-site browser requests"
 { grep -v " $site_origin/" "$out/browser-requests.log" || true; } | cut -d'?' -f1 | sort | uniq -c
-echo "== server requests"
-cut -d' ' -f3- "$out/server-requests.log" | cut -d'?' -f1 | sort | uniq -c
+echo "== off-machine server requests"
+cut -d' ' -f3- "$out/server-requests.log" | { grep -vE ' https?://(127\.0\.0\.1|localhost)[:/]' || true; } |
+	cut -d'?' -f1 | sort | uniq -c
 
 prod=$(grep -hE "$(prod_hosts_pattern)" "$out/browser-requests.log" "$out/server-requests.log" || true)
 if [[ -n "$prod" ]]; then
