@@ -83,6 +83,66 @@ impl PollTool {
         }
         Ok(())
     }
+
+    async fn poll_targets(
+        &self,
+        args: &PollArgs,
+        window: &PollWindow,
+        cancellation: &WorkspaceCancellation,
+    ) -> Result<Value, ToolExecutionError> {
+        let context = &self.context;
+        let (commands, subagents, pull_requests, questions, checkouts) = tokio::try_join!(
+            poll_targets(
+                window,
+                &args.commands,
+                |command| json!({ "sessionId": command.session_id }),
+                |command| poll_command(context, command, window, cancellation),
+            ),
+            poll_targets(
+                window,
+                &args.subagents,
+                |thread| json!({ "threadId": thread.thread_id }),
+                // Type-erased because the transcript download inside nests too deep for the
+                // compiler's `Send` check.
+                |thread| poll_subagent(context, thread, window, cancellation).boxed(),
+            ),
+            poll_targets(
+                window,
+                &args.pull_requests,
+                |pr| json!({ "repository": pr.repository, "number": pr.number }),
+                |pr| async move { poll_pr(pr, window).await.map_err(tool_error) },
+            ),
+            poll_targets(
+                window,
+                &args.questions,
+                |question| json!({ "questionId": question.question_id }),
+                |question| poll_question(context, question, window, cancellation),
+            ),
+            poll_targets(
+                window,
+                &args.checkouts,
+                |checkout| json!({ "purchaseId": checkout.purchase_id }),
+                |checkout| poll_checkout(context, checkout, window, cancellation),
+            ),
+        )?;
+        Ok(Value::Object(
+            [
+                ("commands", commands),
+                ("subagents", subagents),
+                ("pullRequests", pull_requests),
+                ("questions", questions),
+                ("checkouts", checkouts),
+            ]
+            .into_iter()
+            .filter(|(_, entries)| {
+                entries
+                    .as_array()
+                    .is_some_and(|entries| !entries.is_empty())
+            })
+            .map(|(kind, entries)| (kind.to_string(), entries))
+            .collect::<Map<_, _>>(),
+        ))
+    }
 }
 
 fn poll_parameters(max_yield_ms: u64, unavailable: &[&str]) -> Value {
@@ -153,65 +213,6 @@ impl rig::tool::Tool for PollTool {
             context.command_cursors.record_output(commands, None);
         }
         Ok(result)
-    }
-}
-
-impl PollTool {
-    async fn poll_targets(
-        &self,
-        args: &PollArgs,
-        window: &PollWindow,
-        cancellation: &WorkspaceCancellation,
-    ) -> Result<Value, ToolExecutionError> {
-        let context = &self.context;
-        let (commands, subagents, pull_requests, questions, checkouts) = tokio::try_join!(
-            poll_targets(
-                window,
-                &args.commands,
-                |command| json!({ "sessionId": command.session_id }),
-                |command| poll_command(context, command, window, cancellation),
-            ),
-            poll_targets(
-                window,
-                &args.subagents,
-                |thread| json!({ "threadId": thread.thread_id }),
-                // Type-erased because the transcript download inside nests too deep for the
-                // compiler's `Send` check.
-                |thread| poll_subagent(context, thread, window, cancellation).boxed(),
-            ),
-            poll_targets(window, &args.pull_requests, PolledPr::id, |pr| poll_pr(
-                pr, window
-            )),
-            poll_targets(
-                window,
-                &args.questions,
-                |question| json!({ "questionId": question.question_id }),
-                |question| poll_question(context, question, window, cancellation),
-            ),
-            poll_targets(
-                window,
-                &args.checkouts,
-                |checkout| json!({ "purchaseId": checkout.purchase_id }),
-                |checkout| poll_checkout(context, checkout, window, cancellation),
-            ),
-        )?;
-        Ok(Value::Object(
-            [
-                ("commands", commands),
-                ("subagents", subagents),
-                ("pullRequests", pull_requests),
-                ("questions", questions),
-                ("checkouts", checkouts),
-            ]
-            .into_iter()
-            .filter(|(_, entries)| {
-                entries
-                    .as_array()
-                    .is_some_and(|entries| !entries.is_empty())
-            })
-            .map(|(kind, entries)| (kind.to_string(), entries))
-            .collect::<Map<_, _>>(),
-        ))
     }
 }
 

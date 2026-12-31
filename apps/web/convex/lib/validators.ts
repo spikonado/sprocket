@@ -509,12 +509,14 @@ export const vPollSubagentsPayload = vPollSubagentPayload.pick('yieldTimeMs').ex
 	threads: v.array(vPollSubagentPayload.pick('cursor').extend(vPolledSubagentTarget))
 });
 
+const vPolledCommandTarget = { sessionId: v.string() };
+
 const vPolledQuestionTarget = { questionId: v.string() };
 
 const vPolledCheckoutTarget = { purchaseId: v.string() };
 
 export const vPollPayload = v.object({
-	commands: v.optional(v.array(v.object({ sessionId: v.string() }))),
+	commands: v.optional(v.array(v.object(vPolledCommandTarget))),
 	subagents: v.optional(vPollSubagentsPayload.fields.threads),
 	pullRequests: v.optional(vPollPrsPayload.fields.pullRequests),
 	questions: v.optional(v.array(v.object(vPolledQuestionTarget))),
@@ -656,7 +658,7 @@ export const vCommandStdinResult = vCommandOutput.extend({
 	workdir: v.string()
 });
 
-export const vPollCommandsResult = vPollEntries({ sessionId: v.string() }, vCommandStdinResult);
+export const vPollCommandsResult = vPollEntries(vPolledCommandTarget, vCommandStdinResult);
 
 export const vPageOutline = v.object({
 	title: v.optional(v.string()),

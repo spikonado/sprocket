@@ -127,27 +127,17 @@ fn pull_request_ref(repository: &str, number: u32) -> PullRequestRef {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PolledPr {
     /// Repository the PR was opened against, as `github.com/owner/name`. For GitHub Enterprise, use its host instead of `github.com`.
-    repository: String,
-    number: u32,
+    pub(super) repository: String,
+    pub(super) number: u32,
     /// From your last poll of this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cursor: Option<String>,
 }
 
-impl PolledPr {
-    pub(super) fn id(&self) -> serde_json::Value {
-        json!({ "repository": self.repository, "number": self.number })
-    }
-}
-
 pub(super) async fn poll_pr(
     pr: &PolledPr,
     window: &PollWindow,
-) -> Result<serde_json::Value, ToolExecutionError> {
-    watch_pr(pr, window).await.map_err(tool_error)
-}
-
-async fn watch_pr(pr: &PolledPr, window: &PollWindow) -> anyhow::Result<serde_json::Value> {
+) -> anyhow::Result<serde_json::Value> {
     let pull_request = pull_request_ref(&pr.repository, pr.number);
     let mut seen = pr.cursor.as_deref().map(decode_cursor).transpose()?;
     let mut reader = ActivityReader::connect(&pull_request).await?;

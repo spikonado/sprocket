@@ -271,7 +271,7 @@ const WorkTools = memo(function WorkTools({ store, rowId }: Props) {
 	const mcp = row.mcp;
 	const mcpServer = mcp?.server ? resolveMcpServer(mcp.server) : null;
 	const hasMcpDetail = Boolean(mcp?.arguments || mcp?.result);
-	const targets = row.targets?.length ? row.targets : undefined;
+	const targets = row.targets;
 
 	const hasDetail = mcp
 		? expanded || row.hasMore || hasMcpDetail
