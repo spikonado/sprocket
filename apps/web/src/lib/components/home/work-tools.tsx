@@ -165,7 +165,7 @@ function PollTargetsDetail({ targets }: { targets: PollTargetDisplay[] }) {
 								</div>
 							</td>
 							<td className={`py-0.5 whitespace-nowrap ${POLL_OUTCOME_CLASSES[target.state]}`}>
-								{target.outcome ?? 'waiting'}
+								{target.outcome ?? (target.state === 'waiting' ? 'waiting' : null)}
 							</td>
 						</tr>
 					))}

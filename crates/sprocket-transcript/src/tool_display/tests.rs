@@ -74,7 +74,7 @@ fn polls_list_each_target_with_its_outcome() {
         "questions": [{"questionId": "q1"}],
     });
     let output = json!({
-        "commands": [{"sessionId": "s1", "command": "bun test", "title": "Run tests", "running": false, "exitCode": 1}],
+        "commands": [{"sessionId": "s1", "command": "bun test", "title": "Run tests", "running": false, "exitCode": 1, "error": "failed to save command result"}],
         "subagents": [{"threadId": "child", "title": "Review PR", "status": "running"}],
         "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": ["newComments", "checksFinished"], "checks": {"passed": 2, "failed": [{"name": "clippy"}], "pending": []}, "newComments": [{}, {}], "moreNewComments": 13}],
         "questions": [{"questionId": "q1", "error": "Question not found."}],
@@ -114,7 +114,7 @@ fn polls_list_each_target_with_its_outcome() {
                 "Run tests",
                 PollTargetState::Failed,
                 "exited 1",
-                None
+                Some("failed to save command result")
             ),
             target(
                 PollTargetKind::Subagent,

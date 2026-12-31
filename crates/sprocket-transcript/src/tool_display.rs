@@ -804,7 +804,8 @@ fn name_poll_target(target: &mut PollTargetDisplay, entry: &Value, commands: &mu
 fn poll_target_outcome(kind: PollTargetKind, entry: &Value) -> PollTargetDisplay {
     use PollTargetState::{Changed, Failed, Unchanged};
     let target = |state| PollTargetDisplay::new(kind, state);
-    if let Some(error) = string(entry, "error") {
+    let command_result = kind == PollTargetKind::Command && entry.get("running").is_some();
+    if let Some(error) = string(entry, "error").filter(|_| !command_result) {
         return target(Failed).with("couldn't poll", Some(summarize_error(error)));
     }
     match kind {
@@ -858,17 +859,20 @@ fn command_outcome(
     if flag("running") {
         return target(Unchanged).with("still running", None);
     }
-    if flag("timedOut") {
-        return target(Failed).with("timed out", None);
-    }
-    match entry.get("exitCode").and_then(Value::as_i64) {
-        Some(0) => target(Changed).with("finished", None),
-        Some(code) => target(Failed).with(&format!("exited {code}"), None),
-        None if entry.get("success").and_then(Value::as_bool) == Some(false) => {
-            target(Failed).with("stopped", None)
-        }
-        None => target(Changed).with("finished", None),
-    }
+    let unsuccessful = entry.get("success").and_then(Value::as_bool) == Some(false);
+    let outcome = match entry.get("exitCode").and_then(Value::as_i64) {
+        _ if flag("timedOut") => "timed out".into(),
+        Some(0) => "finished".into(),
+        Some(code) => format!("exited {code}"),
+        None if unsuccessful => "stopped".into(),
+        None => "finished".into(),
+    };
+    let state = if unsuccessful || outcome != "finished" {
+        Failed
+    } else {
+        Changed
+    };
+    target(state).with(&outcome, string(entry, "error").map(summarize_error))
 }
 
 fn pull_request_outcome(
