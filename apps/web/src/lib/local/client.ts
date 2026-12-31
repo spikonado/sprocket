@@ -1,15 +1,14 @@
 import { convexId } from '$lib/convex-id';
 import { schematicNets } from '$lib/kicad-viewer/scene';
-import type {
-	LocalApi,
-	ProjectAttachment,
-	TranscriptRow,
-	TranscriptSnapshot,
-	TranscriptEvent,
-	WorkspaceFileTarget
-} from '$lib/types/sprocket';
+import type { LocalApi, ProjectAttachment, WorkspaceFileTarget } from '$lib/types/sprocket';
 import { z } from 'zod';
 import { localSocket } from './socket';
+import {
+	localTranscriptAttachmentSchema,
+	transcriptEventSchema,
+	transcriptRowSchema,
+	transcriptSnapshotSchema
+} from './transcript-schema';
 import { createLocalTransport } from './transport';
 
 const errorPayloadSchema = z.object({ error: z.string().optional() });
@@ -158,13 +157,6 @@ const agentRunStartSchema = z.object({
 	threadId: convexId<'threadRecords'>()
 });
 
-const localTranscriptAttachmentSchema = z.object({
-	fileId: convexId<'files'>().optional(),
-	name: z.string(),
-	mediaType: z.string(),
-	size: z.int()
-});
-
 const transcriptUploadSuccessSchema = localTranscriptAttachmentSchema.required();
 
 const localThreadCopiesSchema = z.object({
@@ -193,98 +185,7 @@ function transcriptUploadPath(args: { userId: string; name: string; threadId?: s
 	return `/api/transcript/upload?${query}`;
 }
 
-const transcriptRowBase = {
-	id: z.string(),
-	runId: z.string()
-};
-
-const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind', [
-	z.object({
-		...transcriptRowBase,
-		kind: z.literal('prompt'),
-		text: z.string(),
-		attachments: z.array(localTranscriptAttachmentSchema)
-	}),
-	z.object({
-		...transcriptRowBase,
-		kind: z.literal('text'),
-		text: z.string(),
-		running: z.boolean()
-	}),
-	z.object({
-		...transcriptRowBase,
-		kind: z.literal('work'),
-		toolCounts: z.record(z.string(), z.int().nonnegative()),
-		running: z.boolean()
-	}),
-	z.object({
-		...transcriptRowBase,
-		kind: z.literal('reasoning'),
-		label: z.string(),
-		running: z.boolean(),
-		text: z.string().optional()
-	}),
-	z.object({
-		...transcriptRowBase,
-		kind: z.literal('tool'),
-		name: z.string(),
-		label: z.string().optional(),
-		title: z.string().optional(),
-		summary: z.string(),
-		commands: z.array(z.object({ start: z.int().nonnegative(), text: z.string() })).optional(),
-		hasMore: z.boolean(),
-		status: z.enum(['running', 'completed', 'failed', 'cancelled']),
-		error: z.string().optional(),
-		action: z
-			.discriminatedUnion('kind', [
-				z.object({
-					kind: z.literal('openFile'),
-					name: z.string(),
-					path: z.string(),
-					fallbackPath: z.string().optional()
-				}),
-				z.object({ kind: z.literal('openUrl'), url: z.string() }),
-				z.object({ kind: z.literal('saveCard') })
-			])
-			.optional(),
-		mcp: z
-			.object({
-				server: z.string().optional(),
-				tool: z.string().optional(),
-				arguments: z.string().optional(),
-				result: z.string().optional()
-			})
-			.optional()
-	})
-]);
-
-const transcriptSnapshotSchema: z.ZodType<TranscriptSnapshot> = z.object({
-	type: z.literal('snapshot'),
-	rows: z.array(transcriptRowSchema),
-	nextBefore: z.int().nonnegative().nullable(),
-	stale: z.boolean()
-});
-
 const transcriptRowResponseSchema = z.object({ row: transcriptRowSchema });
-
-const transcriptEventSchema: z.ZodType<TranscriptEvent> = z.union([
-	transcriptSnapshotSchema,
-	z.object({ type: z.literal('downloading') }),
-	z.object({
-		type: z.literal('batch'),
-		updates: z.array(
-			z.discriminatedUnion('type', [
-				z.object({ type: z.literal('row'), row: transcriptRowSchema }),
-				z.object({
-					type: z.literal('append'),
-					rowId: z.string(),
-					offset: z.int().nonnegative(),
-					text: z.string()
-				})
-			])
-		)
-	})
-]);
 
 const chatGptStatusSchema = z.object({
 	accounts: z.array(

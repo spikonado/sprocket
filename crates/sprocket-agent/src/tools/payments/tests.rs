@@ -83,7 +83,10 @@ fn fulfilled_headers_allow_the_requesting_origin() {
 #[tokio::test(start_paused = true)]
 async fn checkout_waits_pass_approval_until_the_checkout_finishes() {
     let (progress, receiver) = watch::channel(CheckoutProgress::Starting);
-    let waiting = tokio::spawn(wait_for_checkout(receiver.clone(), 0));
+    let waiting = tokio::spawn({
+        let receiver = receiver.clone();
+        async move { wait_for_checkout(receiver, &PollWindow::after_ms(0)).await }
+    });
     tokio::task::yield_now().await;
     assert!(!waiting.is_finished());
 
@@ -99,7 +102,9 @@ async fn checkout_waits_pass_approval_until_the_checkout_finishes() {
         json!({ "status": "approved" }),
     )));
     assert_eq!(
-        wait_for_checkout(receiver, 10_000).await.unwrap(),
+        wait_for_checkout(receiver, &PollWindow::after_ms(10_000))
+            .await
+            .unwrap(),
         json!({ "status": "approved" })
     );
 }

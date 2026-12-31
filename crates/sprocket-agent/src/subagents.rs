@@ -113,6 +113,8 @@ pub struct SubagentControlResponse {
 pub struct SubagentMonitorInfo {
     pub status: RunStatus,
     #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
     pub last_error: Option<String>,
     pub active: bool,
     pub pending_questions: Vec<SubagentQuestion>,

@@ -39,7 +39,7 @@ fn chunk_start(number: u32) -> u32 {
 struct ThreadIndex {
     numbers: BTreeSet<u32>,
     sources: HashMap<String, u32>,
-    // Only `poll_subagent` pairs patches, so opening a thread reads just numbers and source keys.
+    // Only subagent polls pair patches, so opening a thread reads just numbers and source keys.
     patches: Option<PatchIdentities>,
 }
 

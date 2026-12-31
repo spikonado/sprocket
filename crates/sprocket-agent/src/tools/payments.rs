@@ -13,9 +13,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sprocket_workspace::WorkspaceCancellation;
+use sprocket_workspace::async_tools::PollWindow;
 use tokio::process::Command;
 use tokio::sync::watch;
-use tokio::time::{Instant, sleep, sleep_until, timeout};
+use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use self::cdp::{Interceptor, PausedPayment};
@@ -40,8 +41,6 @@ const MAX_CONVEX_FAILURES: u32 = 3;
 #[derive(Clone)]
 pub(crate) struct CardCheckoutTool(pub(super) AgentToolContext);
 #[derive(Clone)]
-pub(crate) struct PollCheckoutTool(pub(super) AgentToolContext);
-#[derive(Clone)]
 pub(crate) struct ReportOrderTool(pub(super) AgentToolContext);
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -63,15 +62,8 @@ pub(crate) struct CardCheckoutArgs {
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct PollCheckoutArgs {
-    /// From card_checkout.
-    purchase_id: String,
-    #[serde(
-        default = "default_yield_ms",
-        skip_serializing_if = "is_default_yield_ms"
-    )]
-    #[schemars(default = "default_yield_ms")]
-    yield_time_ms: u64,
+pub(crate) struct PolledCheckout {
+    pub(super) purchase_id: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -130,55 +122,30 @@ impl rig::tool::Tool for CardCheckoutTool {
         execute_tool_job(&self.0, Self::NAME, payload, |cancellation| {
             let progress = start_checkout(self.0.clone(), args);
             async move {
-                cancellable(&cancellation, wait_for_checkout(progress, yield_time_ms)).await
+                let window = &PollWindow::after_ms(yield_time_ms);
+                cancellable(&cancellation, wait_for_checkout(progress, window)).await
             }
         })
         .await
     }
 }
 
-impl rig::tool::Tool for PollCheckoutTool {
-    const NAME: &'static str = "poll_checkout";
-    type Error = ToolExecutionError;
-    type Args = PollCheckoutArgs;
-    type Output = Value;
-
-    fn description(&self) -> String {
-        "Used by $paying-at-checkout.".to_string()
+pub(super) async fn poll_checkout(
+    context: &AgentToolContext,
+    checkout: &PolledCheckout,
+    window: &PollWindow,
+    cancellation: &WorkspaceCancellation,
+) -> Result<Value, ToolExecutionError> {
+    let purchase_id = &checkout.purchase_id;
+    let result = match context.checkouts.get(purchase_id) {
+        Some(progress) => cancellable(cancellation, wait_for_checkout(progress, window)).await,
+        None => end_orphaned_checkout(context, cancellation, purchase_id).await,
+    }?;
+    let mut polled = json!({ "status": result["status"] });
+    if let Some(reason) = result.get("reason") {
+        polled["reason"] = reason.clone();
     }
-
-    fn parameters(&self) -> Value {
-        let mut schema = json!(schemars::schema_for!(PollCheckoutArgs));
-        schema["properties"]["yieldTimeMs"] = yield_time_schema(
-            YieldMode::Poll,
-            self.0.max_yield_ms,
-            "Maximum time to wait for the user's approval before returning the tool call. Zero returns an immediate status snapshot.",
-        );
-        schema
-    }
-
-    async fn call(
-        &self,
-        _context: &mut rig::tool::ToolContext,
-        args: Self::Args,
-    ) -> Result<Self::Output, Self::Error> {
-        let payload = serde_json::to_value(&args).map_err(|error| tool_error(error.into()))?;
-        let yield_time_ms = YieldMode::Poll.normalize(args.yield_time_ms, self.0.max_yield_ms);
-        execute_tool_job(&self.0, Self::NAME, payload, |cancellation| async move {
-            let result = match self.0.checkouts.get(&args.purchase_id) {
-                Some(progress) => {
-                    cancellable(&cancellation, wait_for_checkout(progress, yield_time_ms)).await
-                }
-                None => end_orphaned_checkout(&self.0, &cancellation, &args.purchase_id).await,
-            }?;
-            let mut polled = json!({ "status": result["status"] });
-            if let Some(reason) = result.get("reason") {
-                polled["reason"] = reason.clone();
-            }
-            Ok(polled)
-        })
-        .await
-    }
+    Ok(polled)
 }
 
 impl rig::tool::Tool for ReportOrderTool {
@@ -395,9 +362,8 @@ async fn cancel_when_run_ends(context: AgentToolContext, cancellation: Workspace
 
 async fn wait_for_checkout(
     mut progress: watch::Receiver<CheckoutProgress>,
-    yield_time_ms: u64,
+    window: &PollWindow,
 ) -> Result<Value, ToolExecutionError> {
-    let deadline = Instant::now() + Duration::from_millis(yield_time_ms);
     loop {
         let state = progress.borrow_and_update().clone();
         let changed = match state {
@@ -405,7 +371,7 @@ async fn wait_for_checkout(
             CheckoutProgress::Starting => progress.changed().await,
             CheckoutProgress::AwaitingApproval { purchase_id } => tokio::select! {
                 changed = progress.changed() => changed,
-                _ = sleep_until(deadline) => {
+                _ = window.closed() => {
                     return Ok(finished("awaiting_approval", &purchase_id, None));
                 }
             },

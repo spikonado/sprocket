@@ -509,6 +509,21 @@ export const vPollSubagentsPayload = vPollSubagentPayload.pick('yieldTimeMs').ex
 	threads: v.array(vPollSubagentPayload.pick('cursor').extend(vPolledSubagentTarget))
 });
 
+const vPolledCommandTarget = { sessionId: v.string() };
+
+const vPolledQuestionTarget = { questionId: v.string() };
+
+const vPolledCheckoutTarget = { purchaseId: v.string() };
+
+export const vPollPayload = v.object({
+	commands: v.optional(v.array(v.object(vPolledCommandTarget))),
+	subagents: v.optional(vPollSubagentsPayload.fields.threads),
+	pullRequests: v.optional(vPollPrsPayload.fields.pullRequests),
+	questions: v.optional(v.array(v.object(vPolledQuestionTarget))),
+	checkouts: v.optional(v.array(v.object(vPolledCheckoutTarget))),
+	yieldTimeMs: v.optional(v.number())
+});
+
 export const vListSubagentsPayload = v.object({
 	parentThreadId: v.optional(v.id('threadRecords')),
 	cursor: v.optional(v.string())
@@ -538,6 +553,7 @@ export const vCurrentExecutorJobPayload = v.union(
 	vControlSubagentPayload,
 	vPollSubagentPayload,
 	vPollSubagentsPayload,
+	vPollPayload,
 	vListSubagentsPayload,
 	vListThreadsPayload,
 	vDownloadThreadsPayload,
@@ -642,7 +658,7 @@ export const vCommandStdinResult = vCommandOutput.extend({
 	workdir: v.string()
 });
 
-export const vPollCommandsResult = vPollEntries({ sessionId: v.string() }, vCommandStdinResult);
+export const vPollCommandsResult = vPollEntries(vPolledCommandTarget, vCommandStdinResult);
 
 export const vPageOutline = v.object({
 	title: v.optional(v.string()),
@@ -952,6 +968,7 @@ const vSubagentMonitorEntry = v.union(
 
 export const vSubagentActionResult = v.object({
 	status: vRunStatus,
+	title: v.optional(v.string()),
 	lastError: v.optional(v.union(v.string(), v.null())),
 	pendingQuestions: v.optional(v.array(vSubagentPendingQuestion))
 });
@@ -963,6 +980,14 @@ export const vSubagentSnapshotResult = vSubagentActionResult.extend({
 });
 
 export const vPollSubagentsResult = vPollEntries(vPolledSubagentTarget, vSubagentSnapshotResult);
+
+export const vPollResult = v.object({
+	commands: v.optional(vPollCommandsResult),
+	subagents: v.optional(vPollSubagentsResult),
+	pullRequests: v.optional(vPollPrsResult),
+	questions: v.optional(vPollEntries(vPolledQuestionTarget, vPollQuestionResult)),
+	checkouts: v.optional(vPollEntries(vPolledCheckoutTarget, vPollCheckoutResult))
+});
 
 const vSubagentResultSettings = v.object({
 	model: v.string(),
@@ -1181,6 +1206,7 @@ export const vExecutorJobResult = v.union(
 	vControlSubagentResult,
 	vSubagentSnapshotResult,
 	vPollSubagentsResult,
+	vPollResult,
 	vListSubagentsResult,
 	vListThreadsResult,
 	vListModelsResult,
@@ -1270,7 +1296,8 @@ export const vCurrentExecutorJobKind = v.union(
 	v.literal('save_artifact'),
 	v.literal('spawn_subagent'),
 	v.literal('control_subagent'),
-	v.literal('poll_subagent')
+	v.literal('poll_subagent'),
+	v.literal('poll')
 );
 
 export const vExecutorJobKind = v.union(

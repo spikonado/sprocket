@@ -1,5 +1,13 @@
 import type { Id } from '@convex/_generated/dataModel';
 import type { SchematicNets } from '$lib/kicad-viewer/scene';
+import type {
+	McpToolDisplay,
+	PollTargetDisplay,
+	PollTargetKind,
+	TranscriptEvent,
+	TranscriptRow,
+	TranscriptSnapshot
+} from '$lib/local/transcript-schema';
 import type { IntegrationPackage } from '../../../../../integrations/catalog';
 import type { Infer } from 'convex/values';
 import {
@@ -9,6 +17,15 @@ import {
 } from '@convex/lib/validators';
 
 export type LocalAttachmentAvailability = 'available' | 'unavailable';
+
+export type {
+	McpToolDisplay,
+	PollTargetDisplay,
+	PollTargetKind,
+	TranscriptEvent,
+	TranscriptRow,
+	TranscriptSnapshot
+};
 
 export type { WorkspaceInstruction };
 
@@ -86,54 +103,6 @@ export type TranscriptScopeRequest = {
 	userId: string;
 	threadId: Id<'threadRecords'>;
 };
-
-export type McpToolDisplay = {
-	server?: string;
-	tool?: string;
-	arguments?: string;
-	result?: string;
-};
-
-export type TranscriptRow = { id: string; runId: string } & (
-	| { kind: 'prompt'; text: string; attachments: MessageAttachment[] }
-	| { kind: 'text'; text: string; running: boolean }
-	| { kind: 'work'; toolCounts: Record<string, number>; running: boolean }
-	| { kind: 'reasoning'; label: string; running: boolean; text?: string }
-	| {
-			kind: 'tool';
-			name: string;
-			label?: string;
-			title?: string;
-			summary: string;
-			commands?: { start: number; text: string }[];
-			hasMore: boolean;
-			status: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
-			error?: string;
-			action?:
-				| { kind: 'openFile'; name: string; path: string; fallbackPath?: string }
-				| { kind: 'openUrl'; url: string }
-				| { kind: 'saveCard' };
-			mcp?: McpToolDisplay;
-	  }
-);
-
-export type TranscriptSnapshot = {
-	type: 'snapshot';
-	rows: TranscriptRow[];
-	nextBefore: number | null;
-	stale: boolean;
-};
-
-export type TranscriptEvent =
-	| TranscriptSnapshot
-	| { type: 'downloading' }
-	| {
-			type: 'batch';
-			updates: Array<
-				| { type: 'row'; row: TranscriptRow }
-				| { type: 'append'; rowId: string; offset: number; text: string }
-			>;
-	  };
 
 export type TranscriptRowsRequest = TranscriptScopeRequest & {
 	before: number;

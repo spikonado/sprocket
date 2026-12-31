@@ -66,6 +66,82 @@ fn multi_target_polls_keep_labels_commands_and_errors() {
 }
 
 #[test]
+fn polls_list_each_target_with_its_outcome() {
+    let input = json!({
+        "commands": [{"sessionId": "s1"}],
+        "subagents": [{"threadId": "child"}],
+        "pullRequests": [{"repository": "github.com/acme/repo", "number": 7}],
+        "questions": [{"questionId": "q1"}],
+    });
+    let output = json!({
+        "commands": [{"sessionId": "s1", "command": "bun test", "title": "Run tests", "running": false, "exitCode": 1, "error": "failed to save command result"}],
+        "subagents": [{"threadId": "child", "title": "Review PR", "status": "running"}],
+        "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": ["newComments", "checksFinished"], "checks": {"passed": 2, "failed": [{"name": "clippy"}], "pending": []}, "newComments": [{}, {}], "moreNewComments": 13}],
+        "questions": [{"questionId": "q1", "error": "Question not found."}],
+    });
+    let mut commands = SessionCommands::new(PathBuf::new());
+    let target =
+        |kind, summary: &str, state, outcome: &str, detail: Option<&str>| PollTargetDisplay {
+            kind,
+            summary: summary.into(),
+            state,
+            outcome: Some(outcome.into()),
+            detail: detail.map(Into::into),
+            command: (kind == PollTargetKind::Command).then(|| "bun test".into()),
+            url: (kind == PollTargetKind::PullRequest)
+                .then(|| "https://github.com/acme/repo/pull/7".into()),
+        };
+
+    let waiting = ToolDisplayInput::new("poll", &input, None, ToolStatus::Running)
+        .poll_display(&mut commands);
+    assert_eq!(waiting.label.as_deref(), Some("Waiting on"));
+    assert_eq!(waiting.summary, "Session s1, child, repo#7, Question");
+    assert!(
+        waiting
+            .targets
+            .iter()
+            .all(|target| target.state == PollTargetState::Waiting && target.outcome.is_none())
+    );
+
+    let done = ToolDisplayInput::new("poll", &input, Some(&output), ToolStatus::Completed)
+        .poll_display(&mut commands);
+    assert_eq!(done.label.as_deref(), Some("Waited on"));
+    assert_eq!(
+        done.targets,
+        [
+            target(
+                PollTargetKind::Command,
+                "Run tests",
+                PollTargetState::Failed,
+                "exited 1",
+                Some("failed to save command result")
+            ),
+            target(
+                PollTargetKind::Subagent,
+                "Review PR",
+                PollTargetState::Unchanged,
+                "still working",
+                None
+            ),
+            target(
+                PollTargetKind::PullRequest,
+                "repo#7",
+                PollTargetState::Failed,
+                "checks failed, 15 new comments",
+                Some("Failed: clippy")
+            ),
+            target(
+                PollTargetKind::Question,
+                "Question",
+                PollTargetState::Failed,
+                "couldn't poll",
+                Some("Question not found.")
+            ),
+        ]
+    );
+}
+
+#[test]
 fn tool_labels_and_summaries() {
     for (name, input, expected_label, expected_summary) in [
         (

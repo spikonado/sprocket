@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::async_tools::{PollWindow, ZeroPollCooldown};
+use crate::async_tools::PollWindow;
 use crate::cancellation::{WorkspaceCancellation, WorkspaceOperationCancelled};
 use crate::command_container::CommandContainer;
 use crate::command_history::{CommandHistory, history_path};
@@ -48,7 +48,6 @@ impl CommandAction {
 enum ObservationMode {
     Metadata,
     Output,
-    ZeroPoll,
 }
 
 impl ObservationMode {
@@ -64,7 +63,6 @@ impl ObservationMode {
 #[derive(Default)]
 struct CommandObservation {
     final_output: Option<CommandOutput>,
-    zero_poll_cooldown: ZeroPollCooldown,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -432,13 +430,14 @@ impl CommandSessionManager {
                 result = self.saved_result(session_id, true, from_offset) => result,
             };
         };
-        let mode = if window.is_immediate() {
-            ObservationMode::ZeroPoll
-        } else {
-            ObservationMode::Output
-        };
         let (result, next_offset) = self
-            .observe_session(session.clone(), cancellation, window, mode, from_offset)
+            .observe_session(
+                session.clone(),
+                cancellation,
+                window,
+                ObservationMode::Output,
+                from_offset,
+            )
             .await?;
         Ok(CommandStdinOutput {
             command: session.command.clone(),
@@ -665,10 +664,7 @@ impl CommandSession {
                 output.output = unreturned.output;
                 (output, unreturned.next_offset)
             }
-            None => {
-                self.snapshot_output(completion, mode, &mut observation, from_offset)
-                    .await?
-            }
+            None => self.snapshot_output(completion, mode, from_offset).await?,
         };
         if let Some(write_error) = write_error {
             output.success = false;
@@ -709,23 +705,16 @@ impl CommandSession {
         &self,
         completion: Option<CommandCompletion>,
         mode: ObservationMode,
-        observation: &mut CommandObservation,
         from_offset: u64,
     ) -> Result<(CommandOutput, u64)> {
         let preview = self.output.lock().await.preview_metadata();
         let completion = completion.or_else(|| self.completion.borrow().clone());
-        let pending_zero_poll = completion.is_none() && matches!(mode, ObservationMode::ZeroPoll);
-        let unreturned = observation
-            .zero_poll_cooldown
-            .observe(
-                pending_zero_poll,
-                |error| anyhow!(error.message("Command is still running.")),
-                self.read_output(
-                    &preview.complete_log_path,
-                    from_offset,
-                    completion.is_some(),
-                    mode,
-                ),
+        let unreturned = self
+            .read_output(
+                &preview.complete_log_path,
+                from_offset,
+                completion.is_some(),
+                mode,
             )
             .await?;
         let running = completion.is_none();

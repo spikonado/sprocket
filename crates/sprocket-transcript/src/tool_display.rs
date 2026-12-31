@@ -7,6 +7,7 @@ use serde_json::Value;
 use sprocket_workspace::simplified_path;
 
 const ROW_SUMMARY_CHARS: usize = 300;
+const POLL_TARGET_PREVIEW_CHARS: usize = 120;
 const MAX_MCP_INLINE_STRING_CHARS: usize = 60;
 const MAX_MCP_INLINE_COMPLEX_CHARS: usize = 40;
 
@@ -71,6 +72,84 @@ impl McpToolDisplay {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PollTargetKind {
+    Command,
+    Subagent,
+    PullRequest,
+    Question,
+    Checkout,
+}
+
+const POLL_TARGET_KINDS: [(&str, PollTargetKind); 5] = [
+    ("commands", PollTargetKind::Command),
+    ("subagents", PollTargetKind::Subagent),
+    ("pullRequests", PollTargetKind::PullRequest),
+    ("questions", PollTargetKind::Question),
+    ("checkouts", PollTargetKind::Checkout),
+];
+
+/// `Changed` targets have news, such as a finished command or a merged PR. `Unchanged` ones
+/// were still working when the poll returned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PollTargetState {
+    Waiting,
+    Changed,
+    Unchanged,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PollTargetDisplay {
+    pub kind: PollTargetKind,
+    pub summary: String,
+    pub state: PollTargetState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// A titled command's text, since its summary is the title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl PollTargetDisplay {
+    fn new(kind: PollTargetKind, state: PollTargetState) -> Self {
+        Self {
+            kind,
+            summary: String::new(),
+            state,
+            outcome: None,
+            detail: None,
+            command: None,
+            url: None,
+        }
+    }
+
+    fn with(mut self, outcome: &str, detail: Option<String>) -> Self {
+        self.outcome = Some(outcome.to_owned());
+        self.detail = detail.filter(|detail| !detail.is_empty());
+        self
+    }
+
+    fn shorten(&mut self) -> bool {
+        let preview = |text: &mut String| {
+            let (short, cut) = truncate_chars(text, POLL_TARGET_PREVIEW_CHARS);
+            *text = short;
+            cut
+        };
+        preview(&mut self.summary)
+            | self.outcome.as_mut().is_some_and(preview)
+            | self.detail.take().is_some()
+            | self.command.take().is_some()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolDisplay {
@@ -88,6 +167,8 @@ pub struct ToolDisplay {
     pub action: Option<Box<ToolDisplayAction>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp: Option<Box<McpToolDisplay>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<PollTargetDisplay>,
 }
 
 impl ToolDisplay {
@@ -95,9 +176,13 @@ impl ToolDisplay {
     pub fn shorten(&mut self) -> bool {
         let dropped_command = !std::mem::take(&mut self.commands).is_empty();
         let dropped_mcp = self.mcp.as_deref_mut().is_some_and(McpToolDisplay::shorten);
+        let shortened_target = self
+            .targets
+            .iter_mut()
+            .fold(false, |cut, target| target.shorten() | cut);
         let cut_summary = keep_preview(&mut self.summary);
         let cut_title = self.title.as_mut().is_some_and(keep_preview);
-        dropped_command || dropped_mcp || cut_summary || cut_title
+        dropped_command || dropped_mcp || shortened_target || cut_summary || cut_title
     }
 }
 
@@ -235,7 +320,51 @@ impl<'a> ToolDisplayInput<'a> {
             error,
             action: action.map(Box::new),
             mcp,
+            targets: Vec::new(),
         }
+    }
+
+    /// Shows each target's latest result, or the requested targets until the poll returns.
+    pub fn poll_display(&self, commands: &mut SessionCommands) -> ToolDisplay {
+        let mut display = self.display(None);
+        if self.status == ToolStatus::Running {
+            display.label = Some("Waiting on".into());
+        }
+        let polled = self.output.filter(|output| {
+            POLL_TARGET_KINDS
+                .iter()
+                .any(|(key, _)| output.get(key).is_some())
+        });
+        let unpolled = if self.status == ToolStatus::Running {
+            PollTargetState::Waiting
+        } else {
+            PollTargetState::Unchanged
+        };
+        for (key, kind) in POLL_TARGET_KINDS {
+            let entries = polled
+                .unwrap_or(self.input)
+                .get(key)
+                .and_then(Value::as_array);
+            for entry in entries.into_iter().flatten() {
+                let mut target = match polled {
+                    Some(_) => poll_target_outcome(kind, entry),
+                    None => PollTargetDisplay::new(kind, unpolled),
+                };
+                name_poll_target(&mut target, entry, commands);
+                target.url = (kind == PollTargetKind::PullRequest)
+                    .then(|| pull_request_ref(entry))
+                    .flatten()
+                    .map(|(repository, number)| format!("https://{repository}/pull/{number}"));
+                display.targets.push(target);
+            }
+        }
+        display.summary = display
+            .targets
+            .iter()
+            .map(|target| target.summary.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        display
     }
 
     fn failure(&self) -> (ToolStatus, Option<String>) {
@@ -282,6 +411,7 @@ impl<'a> ToolDisplayInput<'a> {
                 name if is_session_command(name) => return None,
                 "spawn_subagent" => "Delegated Tasks",
                 "control_subagent" => "Controlled Subagents",
+                "poll" => "Waited on",
                 "poll_subagent" => "Polled Subagents",
                 "poll_pr" => "Polled PRs",
                 "list_subagents" => "Listed Subagents",
@@ -634,6 +764,174 @@ fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
+fn name_poll_target(target: &mut PollTargetDisplay, entry: &Value, commands: &mut SessionCommands) {
+    target.summary = match target.kind {
+        PollTargetKind::Command => {
+            let session_id = string(entry, "sessionId").unwrap_or_default();
+            let session = commands.get(session_id);
+            let command = string(entry, "command")
+                .filter(|command| !command.is_empty())
+                .or_else(|| session.map(|session| session.command.as_str()))
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Session {session_id}"));
+            let title = string(entry, "title")
+                .or_else(|| session.and_then(|session| session.title.as_deref()))
+                .filter(|title| !title.is_empty());
+            match title {
+                Some(title) => {
+                    target.command = Some(command);
+                    title.to_owned()
+                }
+                None => command,
+            }
+        }
+        PollTargetKind::Subagent => string(entry, "title")
+            .or_else(|| string(entry, "threadId"))
+            .unwrap_or("Subagent")
+            .into(),
+        PollTargetKind::PullRequest => match pull_request_ref(entry) {
+            Some((repository, number)) => {
+                let name = repository.rsplit('/').next().unwrap_or(repository);
+                format!("{name}#{number}")
+            }
+            None => "Pull request".into(),
+        },
+        PollTargetKind::Question => "Question".into(),
+        PollTargetKind::Checkout => "Checkout".into(),
+    };
+}
+
+fn poll_target_outcome(kind: PollTargetKind, entry: &Value) -> PollTargetDisplay {
+    use PollTargetState::{Changed, Failed, Unchanged};
+    let target = |state| PollTargetDisplay::new(kind, state);
+    let command_result = kind == PollTargetKind::Command && entry.get("running").is_some();
+    if let Some(error) = string(entry, "error").filter(|_| !command_result) {
+        return target(Failed).with("couldn't poll", Some(summarize_error(error)));
+    }
+    match kind {
+        PollTargetKind::Command => command_outcome(entry, target),
+        PollTargetKind::Subagent => {
+            let question = entry["pendingQuestions"][0]["question"].as_str();
+            match (string(entry, "status"), question) {
+                (_, Some(question)) => {
+                    target(Changed).with("asked a question", Some(question.into()))
+                }
+                (Some("failed"), _) => {
+                    target(Failed).with("failed", string(entry, "lastError").map(summarize_error))
+                }
+                (Some("completed"), _) => target(Changed).with("finished", None),
+                (Some("cancelled"), _) => target(Changed).with("stopped", None),
+                _ => target(Unchanged).with("still working", None),
+            }
+        }
+        PollTargetKind::PullRequest => pull_request_outcome(entry, target),
+        PollTargetKind::Question => match string(entry, "status") {
+            Some("answered") => {
+                let answer = &entry["answer"];
+                let text = string(answer, "text")
+                    .filter(|text| !text.is_empty())
+                    .or_else(|| string(answer, "optionId"));
+                target(Changed).with("answered", text.map(str::to_owned))
+            }
+            Some("timedOut") => target(Changed).with("timed out", None),
+            Some("skipped") => target(Changed).with("skipped", None),
+            _ => target(Unchanged).with("no answer yet", None),
+        },
+        PollTargetKind::Checkout => {
+            let (state, outcome) = match string(entry, "status").unwrap_or_default() {
+                "awaiting_approval" => (Unchanged, "awaiting approval".into()),
+                "approved" => (Changed, "approved".into()),
+                "submitted_on_device" => (Changed, "finish on device".into()),
+                "" => (Failed, "unknown".into()),
+                status => (Failed, status.replace('_', " ")),
+            };
+            target(state).with(&outcome, string(entry, "reason").map(str::to_owned))
+        }
+    }
+}
+
+fn command_outcome(
+    entry: &Value,
+    target: impl Fn(PollTargetState) -> PollTargetDisplay,
+) -> PollTargetDisplay {
+    use PollTargetState::{Changed, Failed, Unchanged};
+    let flag = |key| entry.get(key).and_then(Value::as_bool) == Some(true);
+    if flag("running") {
+        return target(Unchanged).with("still running", None);
+    }
+    let unsuccessful = entry.get("success").and_then(Value::as_bool) == Some(false);
+    let outcome = match entry.get("exitCode").and_then(Value::as_i64) {
+        _ if flag("timedOut") => "timed out".into(),
+        Some(0) => "finished".into(),
+        Some(code) => format!("exited {code}"),
+        None if unsuccessful => "stopped".into(),
+        None => "finished".into(),
+    };
+    let state = if unsuccessful || outcome != "finished" {
+        Failed
+    } else {
+        Changed
+    };
+    target(state).with(&outcome, string(entry, "error").map(summarize_error))
+}
+
+fn pull_request_outcome(
+    entry: &Value,
+    target: impl Fn(PollTargetState) -> PollTargetDisplay,
+) -> PollTargetDisplay {
+    let is_failure = |change: &&str| matches!(*change, "closed" | "checksFailed" | "conflicting");
+    let failed_checks: Vec<_> = entry["checks"]["failed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|check| string(check, "name"))
+        .collect();
+    let mut changes: Vec<_> = entry["changes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    // A check that failed on an earlier poll isn't reported again when the rest finish.
+    if !failed_checks.is_empty() && changes.contains(&"checksFinished") {
+        changes.retain(|change| *change != "checksFinished" && *change != "checksFailed");
+        changes.push("checksFailed");
+    }
+    changes.sort_by_key(|change| !is_failure(change));
+    let detail =
+        (!failed_checks.is_empty()).then(|| format!("Failed: {}", failed_checks.join(", ")));
+    if changes.is_empty() {
+        let outcome = match entry["checks"]["pending"].as_array().map_or(0, Vec::len) {
+            0 => "no news".into(),
+            1 => "1 check running".into(),
+            count => format!("{count} checks running"),
+        };
+        return target(PollTargetState::Unchanged).with(&outcome, detail);
+    }
+    let failed = changes.iter().any(is_failure);
+    let comments = entry["newComments"].as_array().map_or(0, Vec::len)
+        + entry["moreNewComments"].as_u64().unwrap_or(0) as usize;
+    let outcome = changes
+        .iter()
+        .map(|change| match *change {
+            "checksFailed" => "checks failed".into(),
+            "checksFinished" => "checks passed".into(),
+            "requiredChecksPassed" => "required checks passed".into(),
+            "newComments" if comments == 1 => "1 new comment".into(),
+            "newComments" if comments > 1 => format!("{comments} new comments"),
+            "newComments" => "new comments".into(),
+            change => change.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let state = if failed {
+        PollTargetState::Failed
+    } else {
+        PollTargetState::Changed
+    };
+    target(state).with(&outcome, detail)
+}
+
 fn split_tool_path(path: &str) -> Option<(&str, &str)> {
     let (server, tool) = path.split_once('/')?;
     (!server.is_empty() && !tool.is_empty()).then_some((server, tool))
@@ -914,10 +1212,12 @@ fn titleize(name: &str) -> String {
         .join(" ")
 }
 
+fn pull_request_ref(value: &Value) -> Option<(&str, u64)> {
+    Some((string(value, "repository")?, value.get("number")?.as_u64()?))
+}
+
 fn pull_request(input: &Value) -> Option<String> {
-    let repository = string(input, "repository")?;
-    let number = input.get("number")?.as_u64()?;
-    Some(format!("{repository}#{number}"))
+    pull_request_ref(input).map(|(repository, number)| format!("{repository}#{number}"))
 }
 
 fn artifact_list(output: Option<&Value>) -> String {

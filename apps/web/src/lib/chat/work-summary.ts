@@ -3,7 +3,7 @@ import type { vCurrentExecutorJobKind } from '@convex/lib/validators';
 
 type Activity = { verb: string; noun: string; plural?: string };
 
-type SummarizedToolName = Exclude<Infer<typeof vCurrentExecutorJobKind>, `poll_${string}`>;
+type SummarizedToolName = Exclude<Infer<typeof vCurrentExecutorJobKind>, 'poll' | `poll_${string}`>;
 
 const ACTIVITIES: Record<SummarizedToolName | 'edit_artifact' | 'check_docs', Activity> = {
 	read_skill: { verb: 'read', noun: 'skill' },
@@ -53,7 +53,7 @@ const LEGACY_TOOL_NAMES = new Map<string, keyof typeof ACTIVITIES>([
 ]);
 
 function isPoll(name: string): boolean {
-	return name.startsWith('poll_') || name === 'await_question';
+	return name === 'poll' || name.startsWith('poll_') || name === 'await_question';
 }
 
 export function workSummary(counts: Record<string, number>): string | undefined {

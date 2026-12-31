@@ -28,9 +28,7 @@ fn repairs_near_miss_tool_names() {
     assert_repaired("exec-cmd", "exec_cmd");
     assert_repaired("apply-patch", "apply_patch");
     assert_repaired("controlcmd", "control_cmd");
-    assert_repaired("poll-cmd", "poll_cmd");
     assert_repaired("control-subagent", "control_subagent");
-    assert_repaired("poll-subagent", "poll_subagent");
     assert_repaired("parse-file", "parse_file");
 }
 
@@ -40,7 +38,7 @@ fn retries_unknown_tool_names() {
         InvalidToolCallAction::Retry { feedback } => {
             assert!(feedback.contains("exec_cmd"));
             assert!(feedback.contains("control_cmd"));
-            assert!(feedback.contains("poll_cmd"));
+            assert!(feedback.contains("poll"));
             assert!(feedback.contains("apply_patch"));
         }
         other => panic!("expected retry, got {other:?}"),

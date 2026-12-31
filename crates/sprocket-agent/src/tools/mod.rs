@@ -13,6 +13,7 @@ mod parts;
 mod patch;
 mod payments;
 mod pdf_pages;
+mod poll;
 mod pull_requests;
 mod questions;
 mod scrape_files;
@@ -27,21 +28,22 @@ mod wiring;
 use self::artifacts::{BindArtifactTool, DeleteArtifactTool, ListArtifactsTool, SaveArtifactTool};
 pub(crate) use self::async_tools::max_yield_ms;
 pub(crate) use self::commands::CommandCursors;
-use self::commands::{ControlCmdTool, ExecCmdTool, PollCmdTool};
+use self::commands::{ControlCmdTool, ExecCmdTool};
 use self::context::{AgentToolContext, WorkingDirectory};
 use self::cwd::SetCwdTool;
 use self::parse_file::ParseFileTool;
 use self::parts::LookupPartsTool;
 use self::patch::ApplyPatchTool;
-use self::payments::{CardCheckoutTool, PollCheckoutTool, ReportOrderTool};
-use self::pull_requests::{LinkPrsTool, PollPrTool};
-use self::questions::{AskQuestionTool, PollQuestionTool};
+use self::payments::{CardCheckoutTool, ReportOrderTool};
+use self::poll::PollTool;
+use self::pull_requests::LinkPrsTool;
+use self::questions::AskQuestionTool;
 use self::services::{
     RequestIntegrationTool, SearchIntegrationsTool, ServiceCallTool, ServiceDescribeTool,
     ServiceToolDescribeTool,
 };
 use self::skills::ReadSkillTool;
-use self::subagents::{ControlSubagentTool, PollSubagentTool, SpawnSubagentTool};
+use self::subagents::{ControlSubagentTool, SpawnSubagentTool};
 use self::threads::{DownloadThreadsTool, ListThreadsTool};
 use self::web::{ScrapeUrlTool, WebSearchTool};
 use crate::convex::RuntimeClient;
@@ -65,11 +67,7 @@ pub(crate) const AGENT_TOOLS: &[(&str, NormalizeToolArgs)] = &[
     agent_tool::<ListThreadsTool>(),
     agent_tool::<LookupPartsTool>(),
     agent_tool::<ParseFileTool>(),
-    agent_tool::<PollCheckoutTool>(),
-    agent_tool::<PollCmdTool>(),
-    agent_tool::<PollPrTool>(),
-    agent_tool::<PollQuestionTool>(),
-    agent_tool::<PollSubagentTool>(),
+    agent_tool::<PollTool>(),
     agent_tool::<ReadSkillTool>(),
     agent_tool::<ReportOrderTool>(),
     agent_tool::<RequestIntegrationTool>(),
@@ -104,7 +102,6 @@ where
 pub(crate) struct AgentToolSet {
     pub(crate) apply_patch: ApplyPatchTool,
     pub(crate) ask_question: AskQuestionTool,
-    pub(crate) poll_question: PollQuestionTool,
     pub(crate) control_cmd: ControlCmdTool,
     pub(crate) exec_cmd: ExecCmdTool,
     pub(crate) control_subagent: ControlSubagentTool,
@@ -112,11 +109,10 @@ pub(crate) struct AgentToolSet {
     pub(crate) download_threads: DownloadThreadsTool,
     pub(crate) lookup_parts: LookupPartsTool,
     pub(crate) parse_file: ParseFileTool,
-    pub(crate) poll_cmd: PollCmdTool,
+    pub(crate) poll: PollTool,
     pub(crate) read_skill: ReadSkillTool,
     pub(crate) scrape_url: ScrapeUrlTool,
     pub(crate) spawn_subagent: SpawnSubagentTool,
-    pub(crate) poll_subagent: PollSubagentTool,
     pub(crate) web_search: WebSearchTool,
     pub(crate) bind_artifact: BindArtifactTool,
     pub(crate) list_artifacts: ListArtifactsTool,
@@ -124,10 +120,8 @@ pub(crate) struct AgentToolSet {
     pub(crate) delete_artifact: DeleteArtifactTool,
     pub(crate) set_cwd: SetCwdTool,
     pub(crate) link_prs: LinkPrsTool,
-    pub(crate) poll_pr: PollPrTool,
     pub(crate) cwd: WorkingDirectory,
     pub(crate) card_checkout: CardCheckoutTool,
-    pub(crate) poll_checkout: PollCheckoutTool,
     pub(crate) report_order: ReportOrderTool,
     pub(crate) search_integrations: SearchIntegrationsTool,
     pub(crate) service_describe: ServiceDescribeTool,
@@ -222,9 +216,7 @@ pub(crate) fn agent_tools(
         command_sessions: request.command_sessions.clone(),
         command_cursors: request.command_cursors.clone(),
         max_yield_ms,
-        question_polls: questions::QuestionPolls::default(),
         checkouts: payments::Checkouts::default(),
-        subagent_polls: subagents::SubagentPolls::default(),
         subagent_models: request.subagent_models.clone(),
         subagent_launcher: request.subagent_launcher.clone(),
         service_hub: request.service_hub.clone(),
@@ -236,7 +228,6 @@ pub(crate) fn agent_tools(
     AgentToolSet {
         apply_patch: ApplyPatchTool(context.clone()),
         ask_question: AskQuestionTool(context.clone()),
-        poll_question: PollQuestionTool(context.clone()),
         control_cmd: ControlCmdTool(context.clone()),
         exec_cmd: ExecCmdTool(context.clone()),
         control_subagent: ControlSubagentTool {
@@ -251,16 +242,18 @@ pub(crate) fn agent_tools(
         },
         parse_file: ParseFileTool(context.clone()),
         lookup_parts: LookupPartsTool(context.clone()),
-        poll_cmd: PollCmdTool(context.clone()),
+        poll: PollTool {
+            context: context.clone(),
+            questions: request.offers_questions(),
+            checkouts: !request.is_child,
+            zero_polls: Default::default(),
+        },
         read_skill: ReadSkillTool {
             context: context.clone(),
             skills: request.skills.clone(),
         },
         scrape_url: ScrapeUrlTool(context.clone()),
         spawn_subagent: SpawnSubagentTool {
-            context: context.clone(),
-        },
-        poll_subagent: PollSubagentTool {
             context: context.clone(),
         },
         web_search: WebSearchTool(context.clone()),
@@ -270,10 +263,8 @@ pub(crate) fn agent_tools(
         delete_artifact: DeleteArtifactTool(context.clone()),
         set_cwd: SetCwdTool(context.clone()),
         link_prs: LinkPrsTool(context.clone()),
-        poll_pr: PollPrTool(context.clone()),
         cwd: context.cwd.clone(),
         card_checkout: CardCheckoutTool(context.clone()),
-        poll_checkout: PollCheckoutTool(context.clone()),
         search_integrations: SearchIntegrationsTool(context.clone()),
         service_describe: ServiceDescribeTool(context.clone()),
         service_tool_describe: ServiceToolDescribeTool(context.clone()),
