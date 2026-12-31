@@ -876,19 +876,24 @@ fn pull_request_outcome(
     target: impl Fn(PollTargetState) -> PollTargetDisplay,
 ) -> PollTargetDisplay {
     let is_failure = |change: &&str| matches!(*change, "closed" | "checksFailed" | "conflicting");
-    let mut changes: Vec<_> = entry["changes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    changes.sort_by_key(|change| !is_failure(change));
     let failed_checks: Vec<_> = entry["checks"]["failed"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|check| string(check, "name"))
         .collect();
+    let mut changes: Vec<_> = entry["changes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    // A check that failed on an earlier poll isn't reported again when the rest finish.
+    if !failed_checks.is_empty() && changes.contains(&"checksFinished") {
+        changes.retain(|change| *change != "checksFinished" && *change != "checksFailed");
+        changes.push("checksFailed");
+    }
+    changes.sort_by_key(|change| !is_failure(change));
     let detail =
         (!failed_checks.is_empty()).then(|| format!("Failed: {}", failed_checks.join(", ")));
     if changes.is_empty() {
@@ -900,18 +905,18 @@ fn pull_request_outcome(
         return target(PollTargetState::Unchanged).with(&outcome, detail);
     }
     let failed = changes.iter().any(is_failure);
-    let comments = entry["newComments"].as_array().map_or(0, Vec::len);
+    let comments = entry["newComments"].as_array().map_or(0, Vec::len)
+        + entry["moreNewComments"].as_u64().unwrap_or(0) as usize;
     let outcome = changes
         .iter()
-        .filter_map(|change| match *change {
-            "checksFailed" => Some("checks failed".into()),
-            "checksFinished" if failed_checks.is_empty() => Some("checks passed".into()),
-            "checksFinished" => None,
-            "requiredChecksPassed" => Some("required checks passed".into()),
-            "newComments" if comments == 1 => Some("1 new comment".into()),
-            "newComments" if comments > 1 => Some(format!("{comments} new comments")),
-            "newComments" => Some("new comments".into()),
-            change => Some(change.to_owned()),
+        .map(|change| match *change {
+            "checksFailed" => "checks failed".into(),
+            "checksFinished" => "checks passed".into(),
+            "requiredChecksPassed" => "required checks passed".into(),
+            "newComments" if comments == 1 => "1 new comment".into(),
+            "newComments" if comments > 1 => format!("{comments} new comments"),
+            "newComments" => "new comments".into(),
+            change => change.to_owned(),
         })
         .collect::<Vec<_>>()
         .join(", ");

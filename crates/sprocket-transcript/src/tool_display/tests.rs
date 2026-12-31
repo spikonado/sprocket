@@ -76,7 +76,7 @@ fn polls_list_each_target_with_its_outcome() {
     let output = json!({
         "commands": [{"sessionId": "s1", "command": "bun test", "title": "Run tests", "running": false, "exitCode": 1}],
         "subagents": [{"threadId": "child", "title": "Review PR", "status": "running"}],
-        "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": ["newComments", "checksFailed"], "checks": {"passed": 2, "failed": [{"name": "clippy"}], "pending": []}, "newComments": [{}, {}]}],
+        "pullRequests": [{"repository": "github.com/acme/repo", "number": 7, "changes": ["newComments", "checksFinished"], "checks": {"passed": 2, "failed": [{"name": "clippy"}], "pending": []}, "newComments": [{}, {}], "moreNewComments": 13}],
         "questions": [{"questionId": "q1", "error": "Question not found."}],
     });
     let mut commands = SessionCommands::new(PathBuf::new());
@@ -127,7 +127,7 @@ fn polls_list_each_target_with_its_outcome() {
                 PollTargetKind::PullRequest,
                 "repo#7",
                 PollTargetState::Failed,
-                "checks failed, 2 new comments",
+                "checks failed, 15 new comments",
                 Some("Failed: clippy")
             ),
             target(

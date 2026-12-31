@@ -99,7 +99,7 @@ function PollTargetsInline({ targets }: { targets: PollTargetDisplay[] }) {
 			<span className="flex min-w-0 items-start gap-3 overflow-hidden">
 				{shown.map((target, index) => (
 					<span
-						key={index}
+						key={targets.indexOf(target)}
 						className={`flex items-start gap-1 ${index === shown.length - 1 ? 'min-w-0' : 'shrink-0'} ${POLL_NAME_CLASSES[target.state]}`}
 					>
 						<PollTargetIcon kind={target.kind} className="mt-1.5 size-3 shrink-0" />
@@ -124,8 +124,8 @@ function PollTargetsDetail({ targets }: { targets: PollTargetDisplay[] }) {
 		<div data-work-detail className="ml-5 max-h-80 overflow-y-auto">
 			<table className="text-xs leading-5">
 				<tbody>
-					{byImportance(targets).map((target, index) => (
-						<tr key={index} className="align-top">
+					{byImportance(targets).map((target) => (
+						<tr key={targets.indexOf(target)} className="align-top">
 							<td className="py-0.5 pr-6">
 								<div className="flex min-w-0 items-start gap-1.5">
 									<PollTargetIcon
