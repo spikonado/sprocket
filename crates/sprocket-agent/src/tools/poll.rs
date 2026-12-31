@@ -201,11 +201,7 @@ impl rig::tool::Tool for PollTool {
                 self.zero_polls
                     .lock()
                     .await
-                    .observe(
-                        targets,
-                        |error| tool_failure(error.message("These targets were just polled.")),
-                        polled,
-                    )
+                    .observe(targets, |error| tool_failure(error.to_string()), polled)
                     .await
             })
             .await?;

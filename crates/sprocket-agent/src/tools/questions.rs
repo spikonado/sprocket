@@ -1,11 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::future::Future;
 
-use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
-use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
-use super::job::execute_tool_job_with_id;
-use crate::convex::RuntimeClient;
-use crate::services::{CustomMcpServer, IntegrationAccess, IntegrationRequest, ServiceHub};
 use anyhow::Context;
 use convex::Value;
 use futures::{Stream, StreamExt};
@@ -16,6 +11,12 @@ use serde_json::json;
 use sprocket_transcript::{TranscriptAttachmentMeta, TranscriptPromptBody, cache_attachments};
 use sprocket_workspace::async_tools::PollWindow;
 use sprocket_workspace::{WorkspaceCancellation, WorkspaceSkill};
+
+use super::async_tools::{YieldMode, default_yield_ms, is_default_yield_ms, yield_time_schema};
+use super::context::{AgentToolContext, cancelled_read, tool_error, tool_failure};
+use super::job::execute_tool_job_with_id;
+use crate::convex::RuntimeClient;
+use crate::services::{CustomMcpServer, IntegrationAccess, IntegrationRequest, ServiceHub};
 
 pub(super) const MAX_QUESTION_CHARS: usize = 2000;
 pub(super) const MAX_OPTION_ID_CHARS: usize = 20;

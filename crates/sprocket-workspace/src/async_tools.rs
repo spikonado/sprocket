@@ -73,18 +73,11 @@ impl ZeroPollCooldown {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("zero poll is on cooldown for {remaining_seconds}s")]
+#[error(
+    "These targets were just polled. Check again after {remaining_seconds}s or use a higher `yieldTimeMs`."
+)]
 pub struct ZeroPollCooldownError {
     remaining_seconds: u64,
-}
-
-impl ZeroPollCooldownError {
-    pub fn message(&self, pending_message: &str) -> String {
-        format!(
-            "{pending_message} Check again after {}s or use a higher `yieldTimeMs`.",
-            self.remaining_seconds
-        )
-    }
 }
 
 #[cfg(test)]
