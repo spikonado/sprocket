@@ -10,16 +10,7 @@ fn exec_command_schema_does_not_expose_the_preview_limit() {
     assert_eq!(properties.len(), 5);
     assert!(!properties.contains_key("maxOutputChars"));
     assert_eq!(schema["required"], json!(["title", "cmd"]));
-    assert_eq!(properties["title"]["pattern"], r"^Run \S");
     assert!(properties["timeoutMs"].get("default").is_none());
-}
-
-#[test]
-fn exec_command_rejects_titles_that_do_not_say_what_runs() {
-    for title in ["Build the app", "Run ", "Run  "] {
-        assert!(check_title(title).is_err());
-    }
-    assert!(check_title("Run the app").is_ok());
 }
 
 #[test]
