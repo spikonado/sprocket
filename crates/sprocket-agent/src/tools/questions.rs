@@ -166,9 +166,6 @@ pub(super) async fn poll_question(
     cancellation: &WorkspaceCancellation,
 ) -> Result<serde_json::Value, ToolExecutionError> {
     let question_id = &question.question_id;
-    if question_id.trim().is_empty() {
-        return Err(tool_failure("questionId cannot be empty"));
-    }
     cancelled_read(cancellation, async {
         let snapshot =
             fetch_question_snapshot(&context.runtime, &context.run_id, question_id).await?;

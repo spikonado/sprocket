@@ -81,6 +81,7 @@ struct SubagentRequest {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PolledThread {
     #[serde(rename = "threadId")]
+    #[schemars(length(min = 1))]
     pub(crate) thread_id: String,
     /// nextCursor from this thread's previous poll.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -534,9 +535,6 @@ pub(super) async fn poll_subagent(
     cancellation: &WorkspaceCancellation,
 ) -> Result<serde_json::Value, ToolExecutionError> {
     let thread_id = &thread.thread_id;
-    if thread_id.trim().is_empty() {
-        return Err(tool_failure("threadId cannot be empty"));
-    }
     let cursor = thread.cursor.as_deref();
     cancelled_read(cancellation, async {
         let info = wait_for_settlement(context, thread_id, window, cancellation).await?;
