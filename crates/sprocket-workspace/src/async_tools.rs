@@ -1,11 +1,7 @@
-use std::collections::HashMap;
-use std::future::Future;
 use std::time::Duration;
 
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
-
-const ZERO_POLL_COOLDOWN: Duration = Duration::from_secs(10);
 
 /// The wait that every target of one poll shares. It closes at its deadline or
 /// as soon as any target settles, so a poll returns on its first news.
@@ -41,44 +37,3 @@ impl PollWindow {
         }
     }
 }
-
-/// Zero-wait polls of the same targets, keyed by those targets.
-#[derive(Debug, Default)]
-pub struct ZeroPollCooldown {
-    last_success: HashMap<String, Instant>,
-}
-
-impl ZeroPollCooldown {
-    /// Runs `read`, rejecting it while `key` is on cooldown. Only a successful
-    /// read starts the cooldown.
-    pub async fn observe<T, E>(
-        &mut self,
-        key: String,
-        on_cooldown: impl FnOnce(ZeroPollCooldownError) -> E,
-        read: impl Future<Output = Result<T, E>>,
-    ) -> Result<T, E> {
-        let now = Instant::now();
-        self.last_success
-            .retain(|_, success| now.duration_since(*success) < ZERO_POLL_COOLDOWN);
-        if let Some(success) = self.last_success.get(&key) {
-            let remaining = ZERO_POLL_COOLDOWN - now.duration_since(*success);
-            return Err(on_cooldown(ZeroPollCooldownError {
-                remaining_seconds: remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0),
-            }));
-        }
-        let value = read.await?;
-        self.last_success.insert(key, Instant::now());
-        Ok(value)
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "These targets were just polled. Check again after {remaining_seconds}s or use a higher `yieldTimeMs`."
-)]
-pub struct ZeroPollCooldownError {
-    remaining_seconds: u64,
-}
-
-#[cfg(test)]
-mod tests;

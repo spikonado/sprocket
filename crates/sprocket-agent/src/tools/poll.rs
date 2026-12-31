@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures::FutureExt;
 use rig::tool::ToolExecutionError;
@@ -6,8 +9,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sprocket_workspace::WorkspaceCancellation;
-use sprocket_workspace::async_tools::{PollWindow, ZeroPollCooldown};
+use sprocket_workspace::async_tools::PollWindow;
 use tokio::sync::Mutex;
+use tokio::time::Instant;
 
 use super::async_tools::{
     YieldMode, default_yield_ms, is_default_yield_ms, poll_targets, yield_time_schema,
@@ -20,12 +24,44 @@ use super::pull_requests::{PolledPr, poll_pr};
 use super::questions::{PolledQuestion, poll_question};
 use super::subagents::{PolledThread, poll_subagent};
 
+const ZERO_POLL_COOLDOWN: Duration = Duration::from_secs(10);
+
 #[derive(Clone)]
 pub(crate) struct PollTool {
     pub(super) context: AgentToolContext,
     pub(super) questions: bool,
     pub(super) checkouts: bool,
     pub(super) zero_polls: Arc<Mutex<ZeroPollCooldown>>,
+}
+
+/// Zero-wait polls of the same targets, keyed by those targets.
+#[derive(Debug, Default)]
+pub(super) struct ZeroPollCooldown {
+    last_success: HashMap<String, Instant>,
+}
+
+impl ZeroPollCooldown {
+    /// Runs `read`, rejecting it while `targets` are on cooldown. Only a successful read starts
+    /// the cooldown.
+    async fn observe<T>(
+        &mut self,
+        targets: String,
+        read: impl Future<Output = Result<T, ToolExecutionError>>,
+    ) -> Result<T, ToolExecutionError> {
+        let now = Instant::now();
+        self.last_success
+            .retain(|_, success| now.duration_since(*success) < ZERO_POLL_COOLDOWN);
+        if let Some(success) = self.last_success.get(&targets) {
+            let remaining = ZERO_POLL_COOLDOWN - now.duration_since(*success);
+            let seconds = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
+            return Err(tool_failure(format!(
+                "These targets were just polled. Check again after {seconds}s or use a higher `yieldTimeMs`."
+            )));
+        }
+        let value = read.await?;
+        self.last_success.insert(targets, Instant::now());
+        Ok(value)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -198,11 +234,7 @@ impl rig::tool::Tool for PollTool {
                 }
                 let targets =
                     serde_json::to_string(args).map_err(|error| tool_error(error.into()))?;
-                self.zero_polls
-                    .lock()
-                    .await
-                    .observe(targets, |error| tool_failure(error.to_string()), polled)
-                    .await
+                self.zero_polls.lock().await.observe(targets, polled).await
             })
             .await?;
         if let Some(commands) = result.get("commands") {
