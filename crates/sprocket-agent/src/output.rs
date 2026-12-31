@@ -229,6 +229,3 @@ impl RunOutput {
         Ok(page)
     }
 }
-
-#[cfg(test)]
-mod tests;

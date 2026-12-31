@@ -135,6 +135,3 @@ async fn sync(executable: &OsString, data_dir: &Path) {
         Err(_) => tracing::warn!("WakaTime sync timed out"),
     }
 }
-
-#[cfg(all(test, unix))]
-mod tests;

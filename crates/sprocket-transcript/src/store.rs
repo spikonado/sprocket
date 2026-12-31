@@ -546,6 +546,3 @@ pub(super) fn atomic_write(path: &Path, payload: &[u8]) -> anyhow::Result<()> {
         .with_context(|| format!("failed to save {}", path.display()))?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

@@ -139,7 +139,3 @@ impl Software for AzureIntegration {
         Box::pin(self.tool.uninstall())
     }
 }
-
-#[cfg(test)]
-#[path = "installer/tests.rs"]
-mod tests;

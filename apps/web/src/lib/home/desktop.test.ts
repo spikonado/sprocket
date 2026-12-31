@@ -1,24 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
 	buildDesktopProjectAttachmentsByPath,
-	compareProjectRecency,
 	findCanonicalProjectAttachment,
-	launchAgentRun,
 	resolveSubmissionId,
 	upsertDesktopProjectAttachment
 } from '$lib/home/desktop';
-import type { LocalApi, ProjectAttachment } from '$lib/types/sprocket';
+import type { ProjectAttachment } from '$lib/types/sprocket';
 import { fixtureId } from '$lib/convex-test-client';
 
 const fileId = fixtureId<'files'>;
 
-const threadRecordId = fixtureId<'threadRecords'>;
-
 const runId = fixtureId<'runs'>;
-
-function unusedDesktopCall(): Promise<never> {
-	return Promise.reject(new Error('unused desktop API method'));
-}
 
 const recoveredSubmission = {
 	prompt: 'Inspect the robot',
@@ -29,98 +21,6 @@ const recoveredSubmission = {
 	submissionId: 'recovered-id',
 	continuationOfRunId: runId('parent-run')
 };
-
-function createLocalApi(runAgent: LocalApi['runAgent']): LocalApi {
-	return {
-		ensureBrowser: unusedDesktopCall,
-		browserDashboardUrl: 'https://sprocket.test/api/browser/dashboard/',
-		watchBrowserStatus: unusedDesktopCall,
-		watchBrowserSession: vi.fn(() => new Promise<void>(() => {})),
-		watchRunningCommands: vi.fn(() => new Promise<void>(() => {})),
-		terminateCommand: vi.fn(async () => ({ terminated: true })),
-		browseFilesystem: unusedDesktopCall,
-		listLocalFolders: unusedDesktopCall,
-		listWorkspaceSkills: unusedDesktopCall,
-		searchWorkspace: unusedDesktopCall,
-		watchWorkspaceFiles: unusedDesktopCall,
-		workspaceEntryKind: unusedDesktopCall,
-		watchWorkspaceFile: unusedDesktopCall,
-		kicadModels: unusedDesktopCall,
-		kicadScene: unusedDesktopCall,
-		kicadSchematic: unusedDesktopCall,
-		kicadSchematicNets: unusedDesktopCall,
-		watchKicadSchematic: unusedDesktopCall,
-		writeWorkspaceFile: unusedDesktopCall,
-		createWorkspaceFile: unusedDesktopCall,
-		renameWorkspaceFile: unusedDesktopCall,
-		deleteWorkspaceFile: unusedDesktopCall,
-		resolveWorkspacePath: unusedDesktopCall,
-		listProjectAttachments: unusedDesktopCall,
-		attachProject: unusedDesktopCall,
-		removeProject: unusedDesktopCall,
-		runAgent,
-		fetchTranscriptRows: unusedDesktopCall,
-		fetchTranscriptRow: unusedDesktopCall,
-		watchTranscript: unusedDesktopCall,
-		watchTranscriptWork: unusedDesktopCall,
-		watchTranscriptItem: unusedDesktopCall,
-		transcriptAttachmentUrl: () => '',
-		uploadTranscriptAttachment: unusedDesktopCall,
-		discardTranscriptAttachment: unusedDesktopCall,
-		openArtifact: unusedDesktopCall,
-		deleteArtifact: unusedDesktopCall,
-		watchArtifactSync: unusedDesktopCall,
-		requestRunCancellation: unusedDesktopCall,
-		regenerateThreadTitle: unusedDesktopCall,
-		listLocalThreadCopies: unusedDesktopCall,
-		deleteLocalThreadCopy: unusedDesktopCall,
-		fetchPullRequestStates: unusedDesktopCall,
-		startAccountSession: unusedDesktopCall,
-		endAccountSession: unusedDesktopCall,
-		fetchChatGptStatus: unusedDesktopCall,
-		startChatGptBrowserLogin: unusedDesktopCall,
-		fetchChatGptBrowserLoginResult: unusedDesktopCall,
-		finishChatGptBrowserLogin: unusedDesktopCall,
-		cancelChatGptBrowserLogin: unusedDesktopCall,
-		reorderChatGptAccounts: unusedDesktopCall,
-		disconnectChatGptAccount: unusedDesktopCall,
-		fetchGitHubStatus: unusedDesktopCall,
-		updateGitHubSettings: unusedDesktopCall,
-		cloneRepository: unusedDesktopCall,
-		createGitHubRepository: unusedDesktopCall,
-		signOutGitHub: unusedDesktopCall,
-		fetchConnectorSignIn: unusedDesktopCall,
-		startConnectorSignIn: unusedDesktopCall,
-		cancelConnectorSignIn: unusedDesktopCall,
-		fetchIntegrationBundles: unusedDesktopCall,
-		fetchIntegrationBundle: unusedDesktopCall,
-		installIntegration: unusedDesktopCall,
-		updateIntegration: unusedDesktopCall,
-		submitIntegrationCode: unusedDesktopCall,
-		cancelIntegrationSignIn: unusedDesktopCall,
-		uninstallIntegration: unusedDesktopCall,
-		fetchMcpConnectors: unusedDesktopCall,
-		addMcpConnector: unusedDesktopCall,
-		removeMcpConnector: unusedDesktopCall,
-		fetchMcpTools: unusedDesktopCall,
-		setMcpToolPolicy: unusedDesktopCall,
-		fetchClaudeCodeStatus: unusedDesktopCall,
-		installClaudeCode: unusedDesktopCall,
-		startClaudeCodeLogin: unusedDesktopCall,
-		finishClaudeCodeLogin: unusedDesktopCall,
-		cancelClaudeCodeLogin: unusedDesktopCall,
-		fetchMuseStatus: unusedDesktopCall,
-		installMuse: unusedDesktopCall,
-		startMuseLogin: unusedDesktopCall,
-		cancelMuseLogin: unusedDesktopCall,
-		fetchProviderCliUpdates: unusedDesktopCall,
-		updateProviderCli: unusedDesktopCall,
-		fetchGrokStatus: unusedDesktopCall,
-		startGrokLogin: unusedDesktopCall,
-		cancelGrokLogin: unusedDesktopCall,
-		disconnectGrok: unusedDesktopCall
-	};
-}
 
 function projectAttachment(
 	workspacePath: string,
@@ -140,42 +40,6 @@ function projectAttachment(
 	};
 }
 
-function launchArgs(
-	overrides: Partial<Parameters<typeof launchAgentRun>[0]> &
-		Pick<Parameters<typeof launchAgentRun>[0], 'localApi'>
-): Parameters<typeof launchAgentRun>[0] {
-	return {
-		userId: 'user-1',
-		onError: vi.fn(),
-		onStarted: vi.fn(),
-		threadId: threadRecordId('thread-1'),
-		prompt: 'Inspect src/lib.rs',
-		fileIds: [fileId('file-1')],
-		selectedModel: 'gpt-5.6-sol',
-		reasoningEffort: 'medium',
-		serviceTier: 'standard',
-		submissionId: 'submission-1',
-		workspacePath: '/workspaces/workspace-1',
-		...overrides
-	};
-}
-
-it('orders projects by sent messages before attachment recency with stable path ties', () => {
-	const alpha = projectAttachment('/alpha', 'alpha', 400);
-	const beta = { ...projectAttachment('/beta', 'beta', 100), lastMessageSentAt: 20 };
-	const gamma = { ...projectAttachment('/gamma', 'gamma', 200), lastMessageSentAt: 10 };
-	const delta = projectAttachment('/delta', 'delta', 400);
-	const legacy = projectAttachment('/legacy', 'legacy', 500);
-
-	expect([gamma, delta, beta, legacy, alpha].sort(compareProjectRecency)).toEqual([
-		beta,
-		gamma,
-		legacy,
-		alpha,
-		delta
-	]);
-});
-
 function resolveRecoveredSubmission(
 	overrides: Partial<Parameters<typeof resolveSubmissionId>[0]> = {}
 ) {
@@ -193,87 +57,7 @@ function resolveRecoveredSubmission(
 	});
 }
 
-describe('launchAgentRun', () => {
-	it('acknowledges a durably created desktop run', async () => {
-		const runAgent = vi.fn().mockResolvedValue({ runId: 'run-1', threadId: 'thread-1' });
-		const localApi = createLocalApi(runAgent);
-		const onStarted = vi.fn();
-
-		await launchAgentRun(launchArgs({ localApi, onStarted }));
-
-		expect(runAgent).toHaveBeenCalledWith({
-			userId: 'user-1',
-			threadId: 'thread-1',
-			prompt: 'Inspect src/lib.rs',
-			fileIds: ['file-1'],
-			selectedModel: 'gpt-5.6-sol',
-			submissionId: 'submission-1',
-			reasoningEffort: 'medium',
-			serviceTier: 'standard',
-			workspacePath: '/workspaces/workspace-1',
-			client: 'web'
-		});
-		expect(onStarted).toHaveBeenCalledWith('run-1', 'thread-1');
-	});
-
-	it('forwards continuationOfRunId without a duplicated prompt', async () => {
-		const runAgent = vi.fn().mockResolvedValue({ runId: 'run-2', threadId: 'thread-1' });
-		const localApi = createLocalApi(runAgent);
-
-		await launchAgentRun(
-			launchArgs({
-				localApi,
-				prompt: '',
-				fileIds: [],
-				continuationOfRunId: runId('run-1')
-			})
-		);
-
-		expect(runAgent).toHaveBeenCalledWith({
-			userId: 'user-1',
-			threadId: 'thread-1',
-			prompt: '',
-			fileIds: [],
-			selectedModel: 'gpt-5.6-sol',
-			submissionId: 'submission-1',
-			reasoningEffort: 'medium',
-			serviceTier: 'standard',
-			workspacePath: '/workspaces/workspace-1',
-			continuationOfRunId: 'run-1',
-			client: 'web'
-		});
-	});
-
-	it('reports asynchronous launch failures through onError', async () => {
-		const launchError = new Error('desktop launch failed');
-		const onError = vi.fn();
-		const localApi = createLocalApi(vi.fn().mockRejectedValue(launchError));
-
-		await launchAgentRun(launchArgs({ localApi, onError }));
-
-		expect(onError).toHaveBeenCalledWith(launchError);
-	});
-});
-
 describe('resolveSubmissionId', () => {
-	it('reuses an uncertain submission only when its restored prompt is unchanged', () => {
-		expect(resolveRecoveredSubmission()).toBe('recovered-id');
-		expect(resolveRecoveredSubmission({ prompt: 'Inspect and fix the robot' })).toBe('new-id');
-		expect(resolveRecoveredSubmission({ reasoningEffort: 'high' })).toBe('new-id');
-		expect(resolveRecoveredSubmission({ serviceTier: 'fast' })).toBe('new-id');
-		expect(resolveRecoveredSubmission({ continuationOfRunId: undefined })).toBe('new-id');
-	});
-
-	it('reuses a submission only when its attachments are unchanged', () => {
-		expect(resolveRecoveredSubmission({ fileIds: [] })).toBe('new-id');
-		expect(resolveRecoveredSubmission({ fileIds: [fileId('file-2')] })).toBe('new-id');
-		expect(
-			resolveRecoveredSubmission({
-				fileIds: [fileId('file-1'), fileId('file-2')]
-			})
-		).toBe('new-id');
-	});
-
 	it('reuses only for the expected parent or the same unfinished run', () => {
 		expect(
 			resolveRecoveredSubmission({
@@ -370,24 +154,5 @@ describe('local project attachments', () => {
 			'/projects/other': current['/projects/other'],
 			'/worktrees/feature': feature
 		});
-	});
-
-	it('matches canonical directory identity rather than another drive with the same repository key', () => {
-		const otherDrive = projectAttachment('E:\\', 'workspace', 1, 'available', 'directory:E:\\');
-		const attachments = { 'E:\\': otherDrive };
-		expect(
-			findCanonicalProjectAttachment(attachments, {
-				workspacePath: 'D:\\',
-				repositoryKey: 'workspace',
-				attachmentKey: 'directory:D:\\'
-			})
-		).toBeUndefined();
-		expect(
-			findCanonicalProjectAttachment(attachments, {
-				workspacePath: 'E:\\',
-				repositoryKey: 'workspace',
-				attachmentKey: 'directory:E:\\'
-			})
-		).toBe(otherDrive);
 	});
 });

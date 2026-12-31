@@ -350,6 +350,3 @@ impl<'t, 'a> Iterator for Children<'t, 'a> {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

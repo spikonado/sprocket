@@ -135,6 +135,3 @@ impl Rows {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

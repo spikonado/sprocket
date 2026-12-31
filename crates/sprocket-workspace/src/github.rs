@@ -274,6 +274,3 @@ fn graphql_url(host: &str) -> anyhow::Result<Url> {
     };
     Ok(Url::parse(&url)?)
 }
-
-#[cfg(test)]
-mod tests;

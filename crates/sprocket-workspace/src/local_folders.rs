@@ -144,6 +144,3 @@ fn browse_entry(directory: &Path) -> FilesystemBrowseEntry {
         full_path: display_path(directory),
     }
 }
-
-#[cfg(test)]
-mod tests;

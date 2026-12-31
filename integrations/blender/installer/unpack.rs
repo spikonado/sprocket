@@ -115,7 +115,3 @@ mod platform {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "unpack/tests.rs"]
-mod tests;

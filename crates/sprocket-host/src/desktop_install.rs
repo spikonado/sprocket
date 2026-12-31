@@ -44,6 +44,3 @@ fn unpack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     );
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

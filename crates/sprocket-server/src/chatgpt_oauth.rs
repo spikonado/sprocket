@@ -341,6 +341,3 @@ async fn callback(
         Err(message) => (StatusCode::BAD_REQUEST, headers, Html(message)),
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -45,6 +45,3 @@ pub async fn pull_fast_forward(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

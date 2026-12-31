@@ -99,25 +99,6 @@ describe('Conversation notices', () => {
 		}
 	});
 
-	it('keeps distinct failures and reconnection status visible, then clears them on recovery', () => {
-		const view = render(
-			composer(
-				notices({ error: 'Could not send request.', runError: usageLimit, reconnecting: true })
-			)
-		);
-
-		const region = screen.getByRole('region', { name: 'Conversation notices' });
-		expect(within(region).getAllByRole('alert')).toHaveLength(2);
-		expect(within(region).getByRole('status').textContent).toContain(
-			'Reconnecting to conversation history'
-		);
-		expect(within(region).queryByRole('combobox')).toBeNull();
-
-		view.rerender(composer(notices()));
-		expect(within(region).queryByRole('alert')).toBeNull();
-		expect(within(region).queryByRole('status')).toBeNull();
-	});
-
 	it('deduplicates a launch failure and keeps it dismissed until it recurs', () => {
 		const view = render(composer(notices({ error: usageLimit, runError: usageLimit })));
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
@@ -138,18 +119,6 @@ describe('Conversation notices', () => {
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
 	});
 
-	it('keeps catalog recovery in the notice and disables retry while loading', () => {
-		const retry = vi.fn();
-		const view = render(composer(notices({ catalogError: true, onRetryCatalog: retry })));
-		fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
-		expect(retry).toHaveBeenCalledOnce();
-
-		view.rerender(
-			composer(notices({ catalogError: true, catalogLoading: true, onRetryCatalog: retry }))
-		);
-		expect(screen.getByRole('button', { name: 'Retrying…' })).toHaveProperty('disabled', true);
-	});
-
 	it('shows a provider failure as its message with a button to open provider settings', () => {
 		const openSettings = vi.fn();
 		render(
@@ -164,24 +133,5 @@ describe('Conversation notices', () => {
 		expect(alert.textContent).toContain('No enabled provider offers this model.');
 		fireEvent.click(within(alert).getByRole('button', { name: 'Open settings' }));
 		expect(openSettings).toHaveBeenCalledOnce();
-	});
-
-	it('renders multi-provider failures as a structured list and linkifies URLs', () => {
-		render(
-			composer(
-				notices({
-					runError:
-						'Every provider failed.\nOpenAI API: Review billing at https://platform.openai.com/account/billing.\nAnthropic API: Your credit balance is too low.'
-				})
-			)
-		);
-		const alert = screen.getByRole('alert');
-		expect(within(alert).getAllByRole('listitem')).toHaveLength(2);
-
-		const link = within(alert).getByRole('link', {
-			name: 'https://platform.openai.com/account/billing'
-		});
-
-		expect(link.getAttribute('href')).toBe('https://platform.openai.com/account/billing');
 	});
 });

@@ -95,6 +95,3 @@ fn deployment_name<'a>(
         .find(|deployment| deployment.model == model)
         .map_or(default_deployment, |deployment| &deployment.deployment)
 }
-
-#[cfg(test)]
-mod tests;

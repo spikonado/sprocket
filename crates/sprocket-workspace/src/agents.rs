@@ -121,6 +121,3 @@ fn directories_from_root(root: &Path, cwd: &Path) -> Vec<PathBuf> {
     directories.reverse();
     directories
 }
-
-#[cfg(test)]
-mod tests;

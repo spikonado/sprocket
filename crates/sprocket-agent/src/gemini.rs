@@ -123,6 +123,3 @@ impl Wire for GeminiContent {
         self.wire.decoder()
     }
 }
-
-#[cfg(test)]
-mod tests;

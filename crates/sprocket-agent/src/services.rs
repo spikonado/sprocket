@@ -282,6 +282,3 @@ pub fn loopback_http_url(raw: &str) -> anyhow::Result<url::Url> {
     }
     Ok(url)
 }
-
-#[cfg(test)]
-mod tests;

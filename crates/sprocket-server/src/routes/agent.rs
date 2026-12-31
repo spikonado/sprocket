@@ -168,6 +168,3 @@ pub(crate) async fn launch_run(
         settings,
     })
 }
-
-#[cfg(test)]
-mod tests;

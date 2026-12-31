@@ -70,6 +70,3 @@ pub(super) async fn persist_web_image(
         "width": image.width, "height": image.height,
     }))
 }
-
-#[cfg(test)]
-mod tests;

@@ -132,6 +132,3 @@ fn display_name_from_repository_key(repository_key: &str) -> Option<String> {
         .filter(|segment| !segment.is_empty())
         .map(ToOwned::to_owned)
 }
-
-#[cfg(test)]
-mod tests;

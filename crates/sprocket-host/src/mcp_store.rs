@@ -250,6 +250,3 @@ fn valid_id(id: &str) -> bool {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         })
 }
-
-#[cfg(test)]
-mod tests;

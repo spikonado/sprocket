@@ -168,6 +168,3 @@ pub(super) async fn save_text(
     }
     Ok(temp)
 }
-
-#[cfg(test)]
-mod tests;

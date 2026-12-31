@@ -279,11 +279,6 @@ impl<T> Authorized<T> {
     pub(crate) fn into_inner(self) -> T {
         self.0
     }
-
-    #[cfg(test)]
-    pub(crate) fn assume(value: T) -> Self {
-        Self(value)
-    }
 }
 
 async fn authorize(
@@ -354,6 +349,3 @@ fn encode(messages: &[ServerMessage]) -> Message {
             .into(),
     )
 }
-
-#[cfg(test)]
-mod tests;

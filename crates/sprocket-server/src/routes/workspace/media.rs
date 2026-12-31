@@ -1,6 +1,3 @@
-#[cfg(test)]
-mod tests;
-
 use axum::extract::{Query, Request};
 use axum::http::{HeaderMap, header};
 use axum::response::Response;

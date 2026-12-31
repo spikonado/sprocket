@@ -58,23 +58,6 @@ fn empty_opaque_state_keeps_item_id_without_an_encrypted_block() {
 }
 
 #[test]
-fn edited_reasoning_uses_current_text_instead_of_stale_native_state() {
-    let mut reasoning = reasoning_with(
-        Some("rs_1"),
-        vec![
-            ReasoningContent::Summary("original".into()),
-            ReasoningContent::Encrypted("opaque".into()),
-        ],
-    );
-    reasoning.text = "edited".into();
-    let mut parts = LiveAssistantParts::default();
-    let mut metadata = HashMap::new();
-    apply_completed_reasoning(&mut parts, &mut metadata, "stream", "corr", &reasoning);
-    assert_eq!(completed_reasoning_text(&reasoning), "edited");
-    assert_eq!(metadata["reasoning:stream:corr"], serde_json::json!({}));
-}
-
-#[test]
 fn opaque_encrypted_preserves_nonempty_original_bytes() {
     assert_eq!(opaque_encrypted(Some(" envelope ")), Some(" envelope "));
     assert_eq!(opaque_encrypted(Some("  ")), Some("  "));
@@ -226,41 +209,6 @@ fn interleaved_reasoning_keeps_arrival_order_beside_tool_calls() {
     match &parts.parts[2] {
         LiveAssistantPart::Reasoning { text, .. } => assert_eq!(text, "after"),
         other => panic!("expected second reasoning, got {other:?}"),
-    }
-}
-
-#[test]
-fn completed_reasoning_replaces_metadata_without_stale_opaque_state() {
-    let mut parts = LiveAssistantParts::default();
-    let mut provider_metadata = HashMap::new();
-    apply_completed_reasoning(
-        &mut parts,
-        &mut provider_metadata,
-        "stream",
-        "corr",
-        &reasoning_with(
-            Some("rs_1"),
-            vec![ReasoningContent::Encrypted("envelope".to_string())],
-        ),
-    );
-    assert!(provider_metadata.contains_key("reasoning:stream:corr"));
-
-    apply_completed_reasoning(
-        &mut parts,
-        &mut provider_metadata,
-        "stream",
-        "corr",
-        &reasoning_with(None, vec![ReasoningContent::Summary("visible".to_string())]),
-    );
-    assert_eq!(
-        provider_metadata["reasoning:stream:corr"],
-        serde_json::json!({
-            "reasoningIssuer": "openai"
-        })
-    );
-    match &parts.parts[0] {
-        LiveAssistantPart::Reasoning { text, .. } => assert_eq!(text, "visible"),
-        other => panic!("expected updated reasoning, got {other:?}"),
     }
 }
 

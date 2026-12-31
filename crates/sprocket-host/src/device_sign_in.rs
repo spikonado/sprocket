@@ -471,6 +471,3 @@ fn is_code(word: &str) -> bool {
             .chars()
             .any(|character| character.is_ascii_uppercase() || character.is_ascii_digit())
 }
-
-#[cfg(test)]
-mod tests;

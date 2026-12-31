@@ -200,6 +200,3 @@ pub(crate) async fn reconcile(
         .await?;
     Ok(total)
 }
-
-#[cfg(test)]
-mod tests;

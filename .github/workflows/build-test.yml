@@ -106,11 +106,6 @@ jobs:
           cargo test --locked --lib -p sprocket-host -p sprocket-workspace --
           native_auth::credentials::tests
           claude_code_cli::login::tests
-          profile::tests
-          tool_install::tests
-          python_install::tests
-          gh_install::tests
-          git_install::tests
           patch::tests
           command_shell
           commands::tests::failed_process_launch

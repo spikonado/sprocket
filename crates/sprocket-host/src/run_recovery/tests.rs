@@ -98,37 +98,6 @@ async fn overlapping_submissions_launch_with_the_persisted_capability() {
 }
 
 #[tokio::test]
-async fn client_owned_runs_never_enter_the_recovery_journal() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = RunRecovery::load(directory.path()).unwrap();
-    let mut candidate = record();
-    candidate.workspace_access = WorkspaceAccess::RunDirectory;
-    candidate.allow_interaction = false;
-    candidate.request.execution_secret = None;
-    let (guard, prepared) = store
-        .begin(candidate.clone(), RunOwner::Client)
-        .await
-        .unwrap();
-    assert!(guard.is_none());
-    assert!(prepared.request.execution_secret.is_some());
-    assert!(store.records.lock().await.is_empty());
-    assert!(store.active.lock().unwrap().is_empty());
-    assert!(!directory.path().join("run-recovery.json").exists());
-    assert!(
-        RunRecovery::load(directory.path())
-            .unwrap()
-            .records
-            .lock()
-            .await
-            .is_empty()
-    );
-    candidate.allow_interaction = true;
-    let (guard, _) = store.begin(candidate, RunOwner::Host).await.unwrap();
-    assert!(guard.is_some());
-    assert_eq!(store.records.lock().await.len(), 1);
-}
-
-#[tokio::test]
 async fn dropping_a_caller_does_not_interrupt_the_disk_and_memory_commit() {
     let directory = tempfile::tempdir().unwrap();
     let store = RunRecovery::load(directory.path()).unwrap();

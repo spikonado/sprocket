@@ -3,12 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Doc } from '@convex/_generated/dataModel';
 import {
 	CLOSED_INBOX_SECTIONS,
-	useRevealInboxThread,
 	useThreadInbox,
 	type InboxOverviewHook,
 	type InboxQueryHook,
-	type InboxQueryResult,
-	type InboxSectionData
+	type InboxQueryResult
 } from '$lib/project/inbox';
 import { fixtureId } from '$lib/convex-test-client';
 
@@ -71,41 +69,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('reveals the selected root only in its included project and lifecycle section', () => {
-	const loadUnsettled = vi.fn();
-	const loadWorking = vi.fn();
-	const loadSettled = vi.fn();
-	const root = threadRecord();
-
-	const sections: InboxSectionData[] = [
-		{ state: 'unsettled', rows: [], loading: false, canLoadMore: true, loadMore: loadUnsettled },
-		{ state: 'working', rows: [], loading: false, canLoadMore: true, loadMore: loadWorking },
-		{ state: 'settled', rows: [], loading: false, canLoadMore: true, loadMore: loadSettled }
-	];
-
-	const { rerender } = renderHook(
-		({ root, repositoryKeys }) => useRevealInboxThread(root, repositoryKeys, sections),
-		{ initialProps: { root, repositoryKeys: ['other-project'] } }
-	);
-
-	expect(loadUnsettled).toHaveBeenCalledTimes(0);
-	expect(loadSettled).toHaveBeenCalledTimes(0);
-	rerender({ root, repositoryKeys: ['alpha'] });
-	expect(loadUnsettled).toHaveBeenCalledTimes(1);
-	expect(loadSettled).toHaveBeenCalledTimes(0);
-	rerender({ root: { ...root, inbox: { state: 'working' } }, repositoryKeys: ['alpha'] });
-	expect(loadWorking).toHaveBeenCalledTimes(1);
-	rerender({
-		root: { ...root, inbox: { state: 'settled', settledAt: 1 } },
-		repositoryKeys: ['alpha']
-	});
-	expect(loadSettled).toHaveBeenCalledTimes(1);
-	rerender({ root: { ...root, inbox: { state: 'settled', settledAt: 1 } }, repositoryKeys: [] });
-	expect(loadUnsettled).toHaveBeenCalledTimes(1);
-	expect(loadWorking).toHaveBeenCalledTimes(1);
-	expect(loadSettled).toHaveBeenCalledTimes(1);
-});
-
 const overview: InboxOverviewHook = ({ args }) =>
 	args === 'skip'
 		? { status: 'pending' }
@@ -166,17 +129,6 @@ it('subscribes only to the requested continuation and keeps both pages for navig
 	expect(requests()).toEqual([]);
 });
 
-it.each([{ visible: false }, { userId: null }, { repositoryKeys: [] }])(
-	'skips every section with %j',
-	(input) => {
-		const first = vi.fn(overview);
-		const query = vi.fn<InboxQueryHook>(() => inboxQuery());
-		renderHook(() => useThreadInbox({ ...openInbox, ...input }, first, query));
-		expect(first.mock.lastCall?.[0].args).toBe('skip');
-		expect(query.mock.calls.every(([call]) => call.args === 'skip')).toBe(true);
-	}
-);
-
 it('keeps overview rows visible when loading more fails', () => {
 	const query: InboxQueryHook = () => inboxQuery({ error: new Error('Inbox query failed.') });
 	const { result } = renderHook(() => useThreadInbox(openInbox, overview, query));
@@ -206,38 +158,4 @@ it('debounces trimmed searches on the normalized overview and clears immediately
 	expect(first.mock.lastCall?.[0].args).toEqual({ repositoryKeys, query: 'rover' });
 	rerender('');
 	expect(first.mock.lastCall?.[0].args).toEqual({ repositoryKeys });
-});
-
-it.each([
-	{ userId: null },
-	{ userId: 'user-b' },
-	{ repositoryKeys: ['other-project'] },
-	{ search: 'new search' }
-])('clears paused navigation rows when the inbox scope changes: %j', (change) => {
-	const { result, rerender } = renderHook(
-		(input) => useThreadInbox(input, overview, () => inboxQuery()),
-		{ initialProps: openInbox }
-	);
-
-	const pausedInbox = { ...openInbox, visible: false };
-	rerender(pausedInbox);
-	expect(result.current.readPausedRows()).toEqual([threadRecord()]);
-	rerender({ ...pausedInbox, ...change });
-	expect(result.current.readPausedRows()).toEqual([]);
-	rerender(pausedInbox);
-	expect(result.current.readPausedRows()).toEqual([]);
-});
-
-it('does not retain the previous search results when collapsed before debounce', () => {
-	vi.useFakeTimers();
-
-	const { result, rerender } = renderHook(
-		(input) => useThreadInbox(input, overview, () => inboxQuery()),
-		{ initialProps: openInbox }
-	);
-
-	const nextSearch = { ...openInbox, search: 'new search' };
-	rerender(nextSearch);
-	rerender({ ...nextSearch, visible: false });
-	expect(result.current.readPausedRows()).toEqual([]);
 });

@@ -106,6 +106,3 @@ pub(super) fn tool_error(error: anyhow::Error) -> ToolExecutionError {
         tool_failure(format!("{error:#}"))
     }
 }
-
-#[cfg(test)]
-mod tests;

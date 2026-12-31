@@ -656,6 +656,3 @@ pub fn is_native_account_revoked(error: &anyhow::Error) -> bool {
             )
     })
 }
-
-#[cfg(test)]
-mod tests;

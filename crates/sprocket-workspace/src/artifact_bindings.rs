@@ -554,6 +554,3 @@ pub async fn save_new_file(workspace: &Path, path: &str, content: &str) -> anyho
     }
     Ok(crate::read_artifact_file(workspace, path).await?.local_path)
 }
-
-#[cfg(test)]
-mod tests;

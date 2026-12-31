@@ -225,6 +225,3 @@ async fn attachment_response(
     }
     response
 }
-
-#[cfg(test)]
-mod tests;

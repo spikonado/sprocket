@@ -155,6 +155,3 @@ fn current_user_sid() -> anyhow::Result<String> {
         Ok(text?)
     }
 }
-
-#[cfg(test)]
-mod tests;

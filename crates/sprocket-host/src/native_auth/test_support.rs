@@ -65,10 +65,4 @@ impl NativeAuthManager {
             profile_picture_url: None,
         });
     }
-
-    pub async fn expire_login_for_test(&self, login_id: &str) {
-        if let Some(attempt) = self.session.lock().await.logins.get_mut(login_id) {
-            attempt.started_at = Instant::now() - LOGIN_ATTEMPT_TTL - Duration::from_secs(1);
-        }
-    }
 }

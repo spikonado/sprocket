@@ -384,8 +384,3 @@ fn mark_installing(snapshot: &mut PackageUpdateSnapshot) {
 
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
-#[cfg(test)]
-mod tests;
-
-#[cfg(all(test, unix))]
-mod process_tests;

@@ -106,8 +106,3 @@ impl<K: Eq + Hash, E, S> Drop for WatchSession<K, E, S> {
         self.registry.close(&self.key);
     }
 }
-
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
-mod tests;

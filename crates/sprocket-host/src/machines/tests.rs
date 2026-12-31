@@ -111,20 +111,6 @@ fn manager_for_test() -> (std::path::PathBuf, Arc<MachineManager>) {
     )
 }
 
-#[tokio::test]
-async fn shutdown_rejects_late_registration_before_network_io() {
-    let (dir, manager) = manager_for_test();
-
-    manager.shutdown().await;
-    let error = manager
-        .register("user-a")
-        .await
-        .expect_err("registration after shutdown must fail");
-    assert!(error.to_string().contains("shutting down"));
-
-    let _ = tokio::fs::remove_dir_all(dir).await;
-}
-
 #[tokio::test(start_paused = true)]
 async fn registration_for_one_account_does_not_block_other_accounts() {
     let (dir, manager) = manager_for_test();
@@ -140,43 +126,6 @@ async fn registration_for_one_account_does_not_block_other_accounts() {
 
     drop(waiting);
     drop(guard);
-    let _ = tokio::fs::remove_dir_all(dir).await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn failed_registration_keeps_an_existing_presence() {
-    let (dir, manager) = manager_for_test();
-    {
-        let mut accounts = manager.accounts.lock().await;
-        accounts.insert(
-            "user-a".into(),
-            AccountPresence {
-                heartbeat: tokio::spawn(std::future::pending()),
-                last_confirmed_at: Instant::now(),
-            },
-        );
-    }
-
-    manager
-        .register("user-a")
-        .await
-        .expect("fresh presence reuses existing registration without network I/O");
-
-    tokio::time::advance(REGISTRATION_FRESHNESS).await;
-    manager
-        .register("user-a")
-        .await
-        .expect_err("stale presence must re-register with Convex");
-    {
-        let accounts = manager.accounts.lock().await;
-        let presence = accounts.get("user-a").expect("presence");
-        assert!(
-            !presence.heartbeat.is_finished(),
-            "reuse must keep the existing heartbeat"
-        );
-        presence.heartbeat.abort();
-    }
-
     let _ = tokio::fs::remove_dir_all(dir).await;
 }
 

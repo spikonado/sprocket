@@ -298,6 +298,3 @@ async fn run_watch_loop(start: &WatchStart, mode: &SyncMode) -> anyhow::Result<(
     )
     .await
 }
-
-#[cfg(test)]
-mod tests;

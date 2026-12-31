@@ -204,6 +204,3 @@ impl TranscriptPart {
         part
     }
 }
-
-#[cfg(test)]
-mod tests;

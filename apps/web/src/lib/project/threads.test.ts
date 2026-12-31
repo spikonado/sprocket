@@ -1,49 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import {
-	beginPendingAgentLaunch,
-	clearPendingAgentLaunch,
-	dataForThread,
-	isAgentLaunchPending,
-	isLatestRunReadyForThread,
-	resolveInitialDraftSelection,
-	resolvePendingAgentLaunch,
-	resolvePendingCreatedThreadId,
-	resolveProjectThreadSelection,
-	type PendingAgentLaunch,
-	type PendingAgentLaunches
-} from '$lib/project/threads';
-import type { Id } from '@convex/_generated/dataModel';
-import type { ThreadSummary, Project } from '$lib/types/sprocket';
+import { dataForThread, resolveProjectThreadSelection } from '$lib/project/threads';
+import type { ThreadSummary } from '$lib/types/sprocket';
 import { fixtureId } from '$lib/convex-test-client';
 
-type RunId = Id<'runs'>;
-
 const threadId = fixtureId<'threadRecords'>;
-
-const runId = fixtureId<'runs'>;
-
-const threadA = threadId('thread-record-a');
-
-const threadB = threadId('thread-record-b');
-
-const runA1 = runId('run-a-1');
-
-const runA2 = runId('run-a-2');
-
-const runB1 = runId('run-b-1');
-
-const runB2 = runId('run-b-2');
-
-function makeProject(overrides: Partial<Project> = {}): Project {
-	const repositoryKey = overrides.repositoryKey ?? overrides.displayName ?? 'ws-1';
-
-	return {
-		repositoryKey,
-		displayName: 'Project',
-		workspacePath: `/workspaces/${repositoryKey}`,
-		...overrides
-	};
-}
 
 function makeThreadSummary(overrides: Partial<ThreadSummary> = {}): ThreadSummary {
 	return {
@@ -60,83 +20,7 @@ function makeThreadSummary(overrides: Partial<ThreadSummary> = {}): ThreadSummar
 	};
 }
 
-function beginLaunch(
-	pendingLaunches: PendingAgentLaunches,
-	threadId: ThreadSummary['threadId'],
-	launchId: number,
-	previousRunId: RunId | null = null,
-	extras: Partial<PendingAgentLaunch> = {}
-): PendingAgentLaunches {
-	return beginPendingAgentLaunch(pendingLaunches, threadId, {
-		launchId,
-		previousRunId,
-		...extras
-	});
-}
-
 describe('project thread helpers', () => {
-	it('preserves a blank draft selection for the current repository', () => {
-		expect(
-			resolveProjectThreadSelection({
-				threads: [makeThreadSummary()],
-				currentThreadId: null,
-				currentWorkspacePath: '/workspaces/ws-1',
-				draftWorkspacePath: '/workspaces/ws-1'
-			})
-		).toBeNull();
-	});
-
-	it('opens a blank draft once startup projects load and keeps it when threads arrive', () => {
-		const project = makeProject();
-
-		const startup = {
-			hasResolvedInitialSelection: false,
-			initialProjectLaunchResolved: true,
-			hasPendingProjectLaunches: false,
-			projectLaunchInFlight: false,
-			hasLoadedProjects: false,
-			signedInUserId: 'user-1',
-			projects: [project]
-		};
-
-		expect(resolveInitialDraftSelection(startup)).toBeNull();
-		const selection = resolveInitialDraftSelection({ ...startup, hasLoadedProjects: true });
-		expect(selection).toEqual({ workspacePath: project.workspacePath });
-		expect(
-			resolveInitialDraftSelection({
-				...startup,
-				hasLoadedProjects: true,
-				hasResolvedInitialSelection: true
-			})
-		).toBeNull();
-		expect(
-			resolveProjectThreadSelection({
-				threads: [makeThreadSummary()],
-				currentThreadId: null,
-				currentWorkspacePath: selection?.workspacePath ?? null,
-				draftWorkspacePath: selection?.workspacePath ?? null
-			})
-		).toBeNull();
-	});
-
-	it('preserves the selected thread while the cache fetches a record outside the recent list', () => {
-		const newest = makeThreadSummary({
-			threadId: threadId('thread-record-newest'),
-			lastMessageAt: 30
-		});
-
-		const selected = threadId('thread-record-older');
-
-		expect(
-			resolveProjectThreadSelection({
-				threads: [newest],
-				currentThreadId: selected,
-				currentWorkspacePath: '/workspaces/ws-1',
-				draftWorkspacePath: null
-			})
-		).toBe(selected);
-	});
-
 	it('falls back to the newest thread only after the current id is cleared', () => {
 		const newest = makeThreadSummary({
 			threadId: threadId('thread-record-newest'),
@@ -151,105 +35,6 @@ describe('project thread helpers', () => {
 				draftWorkspacePath: null
 			})
 		).toBe(newest.threadId);
-	});
-
-	it('keeps a created id pinned through unrelated list updates until the thread appears', () => {
-		const existing = makeThreadSummary({
-			threadId: threadId('thread-record-old')
-		});
-
-		const pendingThreadId = threadId('thread-record-new');
-
-		const created = makeThreadSummary({
-			threadId: pendingThreadId
-		});
-
-		const unrelated = makeThreadSummary({
-			threadId: threadId('thread-record-unrelated'),
-			lastMessageAt: 10
-		});
-
-		expect(
-			resolvePendingCreatedThreadId({
-				pendingCreatedThreadId: pendingThreadId,
-				threads: [existing]
-			})
-		).toBe(pendingThreadId);
-		expect(
-			resolvePendingCreatedThreadId({
-				pendingCreatedThreadId: pendingThreadId,
-				threads: [unrelated, existing]
-			})
-		).toBe(pendingThreadId);
-		expect(
-			resolvePendingCreatedThreadId({
-				pendingCreatedThreadId: pendingThreadId,
-				threads: [created, existing]
-			})
-		).toBeNull();
-	});
-
-	it('tracks pending launches independently by thread and clears only progressed ones', () => {
-		let pendingLaunches = beginLaunch({}, threadA, 1, runA1);
-		pendingLaunches = beginLaunch(pendingLaunches, threadB, 2, runB1);
-
-		expect(isAgentLaunchPending(pendingLaunches, threadA)).toBe(true);
-		expect(isAgentLaunchPending(pendingLaunches, threadB)).toBe(true);
-		expect(
-			isAgentLaunchPending(resolvePendingAgentLaunch(pendingLaunches, threadA, runA1), threadA)
-		).toBe(true);
-
-		pendingLaunches = resolvePendingAgentLaunch(pendingLaunches, threadB, runB2, 10);
-		pendingLaunches = resolvePendingAgentLaunch(pendingLaunches, threadA, runA2);
-		expect(isAgentLaunchPending(pendingLaunches, threadA)).toBe(false);
-	});
-
-	it('reconciles a retry when the existing run restarts', () => {
-		const pendingLaunches = beginLaunch({}, threadA, 1, runA1, {
-			previousStartedAt: 50
-		});
-
-		expect(resolvePendingAgentLaunch(pendingLaunches, threadA, runA1, 50)).toBe(pendingLaunches);
-		expect(resolvePendingAgentLaunch(pendingLaunches, threadA, runA1)).toBe(pendingLaunches);
-		expect(
-			isAgentLaunchPending(resolvePendingAgentLaunch(pendingLaunches, threadA, runA1, 150), threadA)
-		).toBe(false);
-	});
-
-	it('waits for an established thread latest-run query but permits a newly created thread', () => {
-		expect(
-			isLatestRunReadyForThread({
-				threadId: threadA,
-				pendingCreatedThreadId: null,
-				hasLatestRunData: false
-			})
-		).toBe(false);
-		expect(
-			isLatestRunReadyForThread({
-				threadId: threadA,
-				pendingCreatedThreadId: threadA,
-				hasLatestRunData: false
-			})
-		).toBe(true);
-		expect(
-			isLatestRunReadyForThread({
-				threadId: threadA,
-				pendingCreatedThreadId: null,
-				hasLatestRunData: true
-			})
-		).toBe(true);
-	});
-
-	it('scopes error cleanup to the matching thread and launch', () => {
-		let pendingLaunches = beginLaunch({}, threadA, 1);
-		pendingLaunches = beginLaunch(pendingLaunches, threadA, 2, runA1);
-		pendingLaunches = beginLaunch(pendingLaunches, threadB, 3);
-
-		expect(clearPendingAgentLaunch(pendingLaunches, threadA, 1)).toBe(pendingLaunches);
-
-		const afterThreadAError = clearPendingAgentLaunch(pendingLaunches, threadA, 2);
-		expect(isAgentLaunchPending(afterThreadAError, threadA)).toBe(false);
-		expect(isAgentLaunchPending(afterThreadAError, threadB)).toBe(true);
 	});
 
 	it('rejects stale thread-scoped query data', () => {

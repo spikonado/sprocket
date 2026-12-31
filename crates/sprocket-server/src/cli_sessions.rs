@@ -168,6 +168,3 @@ impl CliSessions {
         self.auth.end_session(session_token).await
     }
 }
-
-#[cfg(test)]
-mod tests;

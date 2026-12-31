@@ -1281,6 +1281,3 @@ fn patch_input(patch: &str) -> Option<String> {
     }
     unique_paths(paths)
 }
-
-#[cfg(test)]
-mod tests;

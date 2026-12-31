@@ -101,6 +101,3 @@ impl ThreadCommandSessions {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

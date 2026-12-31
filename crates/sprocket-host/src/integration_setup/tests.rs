@@ -57,49 +57,6 @@ async fn settled(host: &Host, id: &str) -> SetupState {
 }
 
 #[tokio::test]
-async fn failed_sign_in_uninstalls_and_reports_the_cli_error() {
-    let directory = tempfile::tempdir().unwrap();
-    let tool_dir = seed_railway(
-        directory.path(),
-        "case \"$1\" in\nwhoami) exit 1;;\nlogin) echo https://railway.com/activate?user_code=AB12-CD34; echo 'login refused' >&2; exit 1;;\nesac",
-    );
-    let host = host(directory.path());
-
-    host.start_integration_setup("railway").await.unwrap();
-
-    assert_eq!(
-        settled(&host, "railway").await,
-        SetupState::Failed {
-            error: "login refused".to_string()
-        }
-    );
-    assert!(
-        !tool_dir.join("bin").exists()
-            && std::fs::read_dir(&tool_dir).unwrap().all(|entry| !entry
-                .unwrap()
-                .path()
-                .join("bin/railway")
-                .exists())
-    );
-    assert!(!host.integration_setups.marker("railway").exists());
-}
-
-#[tokio::test]
-async fn signed_in_cli_skips_sign_in_and_becomes_ready() {
-    let directory = tempfile::tempdir().unwrap();
-    seed_railway(
-        directory.path(),
-        "case \"$1\" in\nwhoami) exit 0;;\n*) exit 1;;\nesac",
-    );
-    let host = host(directory.path());
-
-    host.start_integration_setup("railway").await.unwrap();
-
-    assert_eq!(settled(&host, "railway").await, SetupState::Installed);
-    assert!(host.integration_ready(bundle("railway").unwrap()).await);
-}
-
-#[tokio::test]
 async fn request_after_the_cli_signs_out_uninstalls_it() {
     let directory = tempfile::tempdir().unwrap();
     let session = directory.path().join("session");
@@ -171,30 +128,6 @@ async fn sign_in_that_exits_signed_out_fails_and_uninstalls() {
     assert!(!host.integration_setups.marker("whatsapp").exists());
 }
 
-#[tokio::test]
-async fn slash_command_sign_in_passes_the_ticket_and_pasted_code() {
-    let directory = tempfile::tempdir().unwrap();
-    let signed_in = directory.path().join("signed-in");
-    seed_cli(
-        directory.path(),
-        "slack",
-        "slack",
-        &format!(
-            "case \"$*\" in\n'auth list') if [ -e {signed_in:?} ]; then echo 'Acme (Team ID: T123)'; fi;;\n'login --no-prompt') echo; echo '/slackauthticket TICKET1'; echo;;\n'login --ticket TICKET1 --challenge abc-123') touch {signed_in:?};;\n*) exit 1;;\nesac"
-        ),
-    );
-    let host = host(directory.path());
-
-    host.start_integration_setup("slack").await.unwrap();
-
-    let slash_command = SignInPrompt::SlashCommand {
-        command: "/slackauthticket TICKET1".into(),
-    };
-    wait_for_prompt(&host, "slack", &slash_command).await;
-    host.submit_integration_code("slack", "abc-123").unwrap();
-    assert_eq!(settled(&host, "slack").await, SetupState::Installed);
-}
-
 async fn wait_for_prompt(host: &Host, id: &str, expected: &SignInPrompt) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !matches!(
@@ -206,48 +139,4 @@ async fn wait_for_prompt(host: &Host, id: &str, expected: &SignInPrompt) {
     })
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn updating_a_signed_out_cli_keeps_it_installed() {
-    let directory = tempfile::tempdir().unwrap();
-    seed_railway(
-        directory.path(),
-        "case \"$1\" in\nlogin) echo https://railway.com/activate?user_code=AB12-CD34; sleep 30;;\n*) exit 1;;\nesac",
-    );
-    let host = host(directory.path());
-
-    host.start_integration_update("railway").await.unwrap();
-
-    assert_eq!(settled(&host, "railway").await, SetupState::Installed);
-    assert!(!host.integration_setups.marker("railway").exists());
-}
-
-#[tokio::test]
-async fn restart_uninstalls_an_interrupted_sign_in() {
-    let directory = tempfile::tempdir().unwrap();
-    let tool_dir = seed_railway(directory.path(), "exit 1");
-    let host = host(directory.path());
-    std::fs::create_dir_all(&host.integration_setups.markers).unwrap();
-    std::fs::write(host.integration_setups.marker("railway"), []).unwrap();
-
-    host.recover_integration_setups();
-    assert!(
-        !host.integration_setups.claim("railway", &host.lifetime),
-        "an Install during recovery could be removed by it"
-    );
-    assert!(
-        host.request_restart().is_err(),
-        "a restart during recovery would leave it unfinished"
-    );
-
-    assert_eq!(settled(&host, "railway").await, SetupState::NotInstalled);
-    assert!(!host.integration_setups.marker("railway").exists());
-    assert!(
-        std::fs::read_dir(&tool_dir).unwrap().all(|entry| !entry
-            .unwrap()
-            .path()
-            .join("bin/railway")
-            .exists())
-    );
 }

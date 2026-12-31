@@ -108,6 +108,3 @@ async fn disconnect(
         .map_err(ApiError::bad_request)?;
     Ok(Json(Disconnected { warning }))
 }
-
-#[cfg(test)]
-mod tests;

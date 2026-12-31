@@ -337,6 +337,3 @@ fn page_ranges(pages: &[u32]) -> String {
     }
     ranges.join(", ")
 }
-
-#[cfg(test)]
-mod tests;

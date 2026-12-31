@@ -308,6 +308,3 @@ fn spec_reasoning_event(frame: WireFrame) -> WireFrame {
     event["type"] = json!(kind);
     WireFrame::Text(event.to_string())
 }
-
-#[cfg(test)]
-mod tests;

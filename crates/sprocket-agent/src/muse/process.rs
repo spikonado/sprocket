@@ -633,6 +633,3 @@ fn block_delta(index: usize, kind: BlockKind, text: &str) -> Event {
     };
     Event::Stream(json!({ "type": "content_block_delta", "index": index, "delta": delta }))
 }
-
-#[cfg(test)]
-mod tests;

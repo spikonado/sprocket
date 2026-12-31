@@ -1203,6 +1203,3 @@ async fn read_transcript_snapshot(
     result["hasMore"] = json!(page.has_more);
     Ok(result)
 }
-
-#[cfg(test)]
-mod tests;

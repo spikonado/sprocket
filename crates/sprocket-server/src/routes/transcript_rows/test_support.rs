@@ -93,12 +93,3 @@ pub(super) fn text(number: u32, run: &str) -> TranscriptPart {
         json!([{"type": "text", "text": format!("part {number}")}]),
     )
 }
-
-pub(super) fn reasoning(number: u32, run: &str) -> TranscriptPart {
-    completion(
-        number,
-        run,
-        &format!("source:{number}"),
-        json!([{"type": "reasoning", "text": format!("thinking {number}")}]),
-    )
-}

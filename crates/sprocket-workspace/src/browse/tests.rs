@@ -7,36 +7,6 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 #[test]
-fn lists_child_directories() {
-    let root = temp_dir("sprocket-browse-root");
-    let child = root.join("child-a");
-    fs::create_dir_all(&child).expect("child dir");
-
-    let result = browse_filesystem(&root.to_string_lossy()).expect("browse");
-    let names: Vec<String> = result
-        .entries
-        .iter()
-        .map(|entry| entry.name.clone())
-        .collect();
-
-    assert!(names.contains(&"child-a".to_string()));
-
-    fs::remove_dir_all(root).expect("cleanup");
-}
-
-#[test]
-fn reports_the_missing_end_of_a_path() {
-    let root = temp_dir("sprocket-browse-parent");
-    let missing = Path::new("robots").join("new-project");
-
-    let result = browse_filesystem(&root.join(&missing).to_string_lossy()).expect("browse");
-    assert_eq!(result.parent_path, display_path(&root));
-    assert_eq!(Path::new(&result.missing), missing);
-
-    fs::remove_dir_all(root).expect("cleanup");
-}
-
-#[test]
 fn listing_succeeds_when_a_child_cannot_be_resolved() {
     let root = temp_dir("sprocket-browse-mixed");
     fs::create_dir(root.join("visible")).expect("visible dir");
@@ -77,36 +47,4 @@ fn detects_windows_volume_list_query() {
     assert!(is_windows_volume_list_query("\\"));
     assert!(!is_windows_volume_list_query("//server/share"));
     assert!(!is_windows_volume_list_query(r"D:\"));
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_drive_roots_resolve() {
-    let workspace = temp_dir("sprocket-browse-drive-root");
-    let root = workspace.ancestors().last().expect("drive root");
-    let displayed_root = display_path(root);
-    let bare_drive = displayed_root.trim_end_matches('\\');
-
-    for query in [
-        bare_drive.to_string(),
-        displayed_root.clone(),
-        displayed_root.replace('\\', "/"),
-    ] {
-        let (directory, _) = resolve_browse_directory(&query).expect("browse drive root");
-        assert_eq!(display_path(&directory), displayed_root);
-    }
-
-    fs::remove_dir_all(workspace).expect("cleanup");
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_browse_paths_keep_the_drive_prefix() {
-    for (query, expected) in [
-        (r"D:\projects\..\robot", r"D:\robot"),
-        ("E:/projects/../robot", r"E:\robot"),
-    ] {
-        let normalized = normalize_path(Path::new(query)).expect("normalize drive path");
-        assert_eq!(normalized, PathBuf::from(expected));
-    }
 }

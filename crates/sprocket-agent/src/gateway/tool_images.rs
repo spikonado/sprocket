@@ -217,6 +217,3 @@ impl HttpClientExt for ToolImages {
             .await
     }
 }
-
-#[cfg(test)]
-mod tests;

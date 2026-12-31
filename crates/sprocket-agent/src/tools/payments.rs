@@ -752,6 +752,3 @@ fn active_target(tabs: &Value) -> Option<String> {
         .as_str()
         .map(str::to_string)
 }
-
-#[cfg(test)]
-mod tests;

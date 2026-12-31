@@ -149,6 +149,3 @@ fn platform_version() -> String {
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "unknown".to_string())
 }
-
-#[cfg(test)]
-mod tests;

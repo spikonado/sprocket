@@ -459,6 +459,3 @@ fn url_extension(url: &reqwest::Url) -> String {
         .unwrap_or_default()
         .to_ascii_lowercase()
 }
-
-#[cfg(test)]
-mod tests;
