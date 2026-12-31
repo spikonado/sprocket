@@ -30,6 +30,7 @@ load_dev_env() {
 		echo "$env_file points VITE_CONVEX_URL at prod ($prod_convex_url). Ask the user for the dev env file." >&2
 		exit 1
 	fi
+	dev_gateway_url="$(nix develop "$repo_root" -c bun "$repo_root/scripts/run-dev.mjs" --env-file="$env_file" --print-gateway-url)"
 }
 
 port_filter() {

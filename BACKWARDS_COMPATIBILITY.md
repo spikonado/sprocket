@@ -10,6 +10,10 @@ The `tiers.storageBytes` field and `storageUsage` table stay in the schema so `m
 
 A usesprocket.dev build from before the quota was removed crashes its pricing page without `storageBytes`, so `pricing:getPublicCatalog` returns it as `null`. Remove it once the site is deployed without it.
 
+### Gateway URL in run and title grants
+
+`agentRuntime:createRun` and the `threadTitles` request functions return `gatewayUrl`, which released clients send model requests to. Current clients use their built-in `PUBLIC_MODEL_GATEWAY_URL`. Remove the field once the minimum supported release does.
+
 ### Gateway quota checks and debits
 
 Keep the app-token endpoints `gateway:checkQuota` and `gateway:consumeQuota` until every deployed gateway and rollback target uses the signed `gateway:authorize` and `gateway:charge` calls.

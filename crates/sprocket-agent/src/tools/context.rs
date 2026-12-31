@@ -63,7 +63,7 @@ pub(super) struct AgentToolContext {
     pub(super) workspace_root: PathBuf,
     pub(super) cwd: WorkingDirectory,
     pub(super) transcript_dir: PathBuf,
-    pub(super) gateway_url: String,
+    pub(super) gateway: Arc<crate::ModelGateway>,
     pub(super) transcript_store: Option<Arc<sprocket_transcript::TranscriptStore>>,
     pub(super) artifact_bindings: sprocket_workspace::artifact_bindings::ArtifactBindings,
     pub(super) supports_images: bool,

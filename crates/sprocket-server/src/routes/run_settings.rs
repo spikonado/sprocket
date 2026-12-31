@@ -5,7 +5,7 @@ use anyhow::Context;
 use convex::Value;
 use serde::Deserialize;
 use sprocket_agent::{
-    CompletionProvider, ModelSettings, SettingsOverrides, model_catalog, resolve_settings,
+    CompletionProvider, ModelGateway, ModelSettings, SettingsOverrides, resolve_settings,
 };
 use sprocket_host::Host;
 use sprocket_host::transcript_client::{THREAD_NOT_FOUND, UserConvexClient};
@@ -47,24 +47,13 @@ pub(crate) async fn thread_settings(
     .context(THREAD_NOT_FOUND)
 }
 
-pub(crate) fn gateway_url() -> anyhow::Result<String> {
-    let url = std::env::var("PUBLIC_MODEL_GATEWAY_URL")
-        .ok()
-        .filter(|url| !url.trim().is_empty())
-        .or_else(|| {
-            crate::repo_env::compile_time_env_var("PUBLIC_MODEL_GATEWAY_URL").map(str::to_owned)
-        })
-        .filter(|url| !url.trim().is_empty())
-        .context("PUBLIC_MODEL_GATEWAY_URL must be set for model discovery")?;
-    Ok(url.trim().trim_end_matches('/').to_owned())
-}
-
 pub(crate) async fn convex_client(host: &Host, user_id: &str) -> anyhow::Result<UserConvexClient> {
     host.native_auth.require_user(user_id).await?;
     host.convex_client_for(user_id).await
 }
 
 pub(crate) async fn resolve(
+    gateway: &ModelGateway,
     rpc: &UserConvexClient,
     saved: Option<&ModelSettings>,
     overrides: &SettingsOverrides,
@@ -76,7 +65,7 @@ pub(crate) async fn resolve(
             CompletionProvider::known_providers_arg(),
         )]),
     );
-    let catalog = async { model_catalog(&gateway_url()?).await };
+    let catalog = gateway.model_catalog();
     let (providers, catalog) = tokio::time::timeout(RESOLVE_TIMEOUT, async {
         tokio::try_join!(providers, catalog)
     })

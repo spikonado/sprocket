@@ -124,7 +124,7 @@ async fn run_agent_handler(
         ),
         None => None,
     };
-    let settings = run_settings::resolve(&rpc, saved.as_ref(), &overrides)
+    let settings = run_settings::resolve(&state.host.gateway, &rpc, saved.as_ref(), &overrides)
         .await
         .map_err(ApiError::bad_request)?;
     payload.completion_provider = settings.provider;

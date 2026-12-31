@@ -6,7 +6,6 @@ use anyhow::Context;
 use serde::Deserialize;
 use sprocket_transcript::TranscriptPart;
 
-use crate::catalog::model_catalog;
 use crate::convex::{CredentialSource, ThreadTitleGrant};
 use crate::provider::AgentProvider;
 use crate::run_settings::{SettingsOverrides, resolve_settings};
@@ -26,7 +25,6 @@ pub struct ThreadTitleRequest {
     reasoning_effort: String,
     service_tier: String,
     enabled_providers: Vec<CompletionProvider>,
-    gateway_url: String,
 }
 
 pub enum ThreadTitleInput {
@@ -43,6 +41,7 @@ pub struct ThreadTitleProviders {
     pub claude_code: crate::ClaudeCode,
     pub muse: crate::Muse,
     pub cwd: PathBuf,
+    pub gateway: Arc<crate::ModelGateway>,
 }
 
 /// Names a thread with the user's title model through the same providers runs use.
@@ -63,7 +62,7 @@ async fn generate(
     input: ThreadTitleInput,
     providers: ThreadTitleProviders,
 ) -> anyhow::Result<()> {
-    let catalog = model_catalog(&request.gateway_url).await?;
+    let catalog = providers.gateway.model_catalog().await?;
     let settings = resolve_settings(
         &catalog,
         &request.enabled_providers,
@@ -94,7 +93,6 @@ async fn generate(
         &request.enabled_providers,
         &settings.service_tier,
         model,
-        request.gateway_url,
         request.request_id,
         providers,
     )

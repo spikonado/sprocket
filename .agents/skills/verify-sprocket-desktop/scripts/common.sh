@@ -31,6 +31,6 @@ desktop_env() {
 	while IFS= read -r -d '' entry; do
 		export "$entry"
 	done < <(nix develop "$repo_root" -c node -e 'const fs = require("node:fs"); const { parseEnv } = require("node:util"); for (const [k, v] of Object.entries(parseEnv(fs.readFileSync(process.argv[1], "utf8")))) process.stdout.write(`${k}=${v}\0`)' "$env_file")
-	export PUBLIC_CONVEX_URL="$dev_convex_url" PUBLIC_POSTHOG_KEY= SPROCKET_DATA_DIR="$data_dir"
+	export PUBLIC_CONVEX_URL="$dev_convex_url" PUBLIC_MODEL_GATEWAY_URL="$dev_gateway_url" PUBLIC_POSTHOG_KEY= SPROCKET_DATA_DIR="$data_dir"
 	export XDG_SESSION_TYPE=x11 PATH="$desktop_scripts/bin:$PATH" SPROCKET_VERIFY_OPENED_URLS="$opened_urls"
 }

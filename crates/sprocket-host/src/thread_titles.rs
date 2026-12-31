@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use convex::Value;
 use sprocket_agent::{
@@ -96,6 +97,7 @@ async fn generate(
             claude_code: host.claude_code.clone(),
             muse: host.muse.clone(),
             cwd: std::env::temp_dir(),
+            gateway: Arc::clone(&host.gateway),
         },
     )
     .await

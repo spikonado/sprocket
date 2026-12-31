@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use anyhow::Context;
 use clap::Parser;
 
 use crate::repo_env::compile_time_env_var;
@@ -32,32 +33,24 @@ pub struct ServerConfig {
     pub convex_deployment_url: Option<String>,
 }
 
+fn required_url(flag: Option<&str>, name: &str) -> anyhow::Result<String> {
+    let env = std::env::var(name).ok();
+    [flag, env.as_deref(), compile_time_env_var(name)]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|url| !url.is_empty())
+        .map(str::to_owned)
+        .with_context(|| format!("{name} must be set for the local agent runtime"))
+}
+
 impl ServerConfig {
     pub fn resolve_convex_deployment_url(&self) -> anyhow::Result<String> {
-        if let Some(url) = self
-            .convex_deployment_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            return Ok(url.to_string());
-        }
+        required_url(self.convex_deployment_url.as_deref(), "PUBLIC_CONVEX_URL")
+    }
 
-        if let Ok(url) = std::env::var("PUBLIC_CONVEX_URL") {
-            let url = url.trim();
-            if !url.is_empty() {
-                return Ok(url.to_string());
-            }
-        }
-
-        if let Some(url) = compile_time_env_var("PUBLIC_CONVEX_URL")
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            return Ok(url.to_string());
-        }
-
-        anyhow::bail!("PUBLIC_CONVEX_URL must be set for the local agent runtime")
+    pub fn resolve_model_gateway_url(&self) -> anyhow::Result<String> {
+        required_url(None, "PUBLIC_MODEL_GATEWAY_URL")
     }
 
     pub fn bind_address(&self) -> String {

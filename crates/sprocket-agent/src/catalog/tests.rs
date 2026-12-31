@@ -251,8 +251,10 @@ async fn saved_catalog_survives_failed_fetches() {
     let gateway = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 
-    saved_catalog(&gateway).await.unwrap();
-    assert!(refresh_catalog(&gateway).await.is_err());
-    saved_catalog(&gateway).await.unwrap();
+    let gateway = ModelGateway::new(gateway);
+
+    gateway.saved_catalog().await.unwrap();
+    assert!(gateway.refresh_catalog().await.is_err());
+    gateway.saved_catalog().await.unwrap();
     assert_eq!(requests.load(Ordering::SeqCst), 2 + FETCH_ATTEMPTS as usize);
 }

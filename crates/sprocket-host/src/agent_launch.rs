@@ -234,6 +234,7 @@ async fn launch_agent_inner(
         allow_interaction,
         cancellation,
         deployment_url: host.convex.deployment_url().to_owned(),
+        gateway: Arc::clone(&host.gateway),
         user_convex,
         run_convex,
         execution_secret: saved

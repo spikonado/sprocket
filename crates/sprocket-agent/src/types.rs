@@ -285,6 +285,7 @@ pub struct RunAgentRequest {
     pub allow_interaction: bool,
     pub cancellation: sprocket_workspace::WorkspaceCancellation,
     pub deployment_url: String,
+    pub gateway: Arc<crate::ModelGateway>,
     /// Signed in as the user. Only submitting the run needs it.
     pub user_convex: sprocket_convex::Client,
     /// Signed out. Everything after submission authenticates with `execution_secret`.
@@ -321,7 +322,6 @@ pub struct CreateRunResponse {
     pub run_id: String,
     pub thread_id: String,
     pub user_id: String,
-    pub gateway_url: String,
     #[serde(deserialize_with = "deserialize_convex_u64")]
     pub protocol_version: u64,
 }

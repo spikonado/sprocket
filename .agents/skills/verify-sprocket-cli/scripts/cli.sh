@@ -41,6 +41,7 @@ mkdir -p "$evidence_root"
 exec env \
 	PATH="$cli_scripts/stubs:$PATH" \
 	PUBLIC_CONVEX_URL="$dev_convex_url" \
+	PUBLIC_MODEL_GATEWAY_URL="$dev_gateway_url" \
 	SPROCKET_DATA_DIR="$data_dir" \
 	SPROCKET_DESKTOP_EXECUTABLE="$cli_scripts/stubs/sprocket-desktop" \
 	SPROCKET_PORT="$cli_port" \

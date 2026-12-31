@@ -27,6 +27,7 @@ async fn uninstall_stops_all_local_mcp_processes_before_removing_software() {
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
         convex_deployment_url: "https://example.convex.cloud".into(),
+        model_gateway_url: "http://127.0.0.1:9".to_owned(),
         native_login_callback_url: "http://localhost/auth/callback".into(),
         browser_sessions: None,
         temporary: true,
@@ -71,6 +72,7 @@ async fn stdio_connect_times_out_waiting_for_the_process_gate() {
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
         convex_deployment_url: "https://example.convex.cloud".into(),
+        model_gateway_url: "http://127.0.0.1:9".to_owned(),
         native_login_callback_url: "http://localhost/auth/callback".into(),
         browser_sessions: None,
         temporary: true,
@@ -960,6 +962,7 @@ async fn managed_stdio_command_does_not_fall_back_to_unmanaged_path() {
     let host = Host::load(crate::HostConfig {
         data_dir: directory.path().into(),
         convex_deployment_url: "https://example.convex.cloud".into(),
+        model_gateway_url: "http://127.0.0.1:9".to_owned(),
         native_login_callback_url: "http://localhost/auth/callback".into(),
         browser_sessions: None,
         temporary: true,
