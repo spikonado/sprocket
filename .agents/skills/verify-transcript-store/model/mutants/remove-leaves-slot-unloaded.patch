@@ -1,0 +1,14 @@
+Breaks: NoResurrection
+Mirrors remove_thread setting `SlotState::Unloaded` instead of `SlotState::Removed` after it deletes.
+
+--- a/TranscriptStore.tla
++++ b/TranscriptStore.tla
+@@ -98,7 +98,7 @@ CallFails(p, next) ==
+ RemoveBody(p, next) ==
+     /\ Ready(p)
+     /\ disk' = EmptyDir
+-    /\ slot' = [slot EXCEPT ![S(p)].state = "removed"]
++    /\ slot' = [slot EXCEPT ![S(p)].state = "unloaded"]
+     /\ removedSlots' = removedSlots \cup {S(p)}
+     /\ arc' = [arc EXCEPT ![p] = None]
+     /\ Goto(p, next)
