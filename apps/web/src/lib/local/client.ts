@@ -147,6 +147,7 @@ const runningCommandsSchema = z.array(
 	z.object({
 		sessionId: z.string(),
 		command: z.string(),
+		title: z.string().optional(),
 		workdir: z.string(),
 		startedAt: z.number()
 	})
@@ -228,6 +229,7 @@ const transcriptRowSchema: z.ZodType<TranscriptRow> = z.discriminatedUnion('kind
 		kind: z.literal('tool'),
 		name: z.string(),
 		label: z.string().optional(),
+		title: z.string().optional(),
 		summary: z.string(),
 		commands: z.array(z.object({ start: z.int().nonnegative(), text: z.string() })).optional(),
 		hasMore: z.boolean(),

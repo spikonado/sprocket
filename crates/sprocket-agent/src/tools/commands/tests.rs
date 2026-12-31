@@ -7,9 +7,9 @@ const MAX_YIELD_MS: u64 = 1_770_000;
 fn exec_command_schema_does_not_expose_the_preview_limit() {
     let schema = exec_command_parameters(MAX_YIELD_MS);
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), 4);
+    assert_eq!(properties.len(), 5);
     assert!(!properties.contains_key("maxOutputChars"));
-    assert_eq!(schema["required"], json!(["cmd"]));
+    assert_eq!(schema["required"], json!(["title", "cmd"]));
     assert!(properties["timeoutMs"].get("default").is_none());
 }
 
@@ -184,12 +184,16 @@ fn exec_and_control_advertise_the_same_yield_window() {
 #[test]
 fn removed_arguments_are_not_replayed_as_tool_arguments() {
     let args: ExecCommandArgs = serde_json::from_value(json!({
+        "title": "Run pwd",
         "cmd": "pwd",
         "maxOutputChars": 1,
         "workdir": "apps/web",
     }))
     .unwrap();
-    assert_eq!(serde_json::to_value(args).unwrap(), json!({"cmd": "pwd"}));
+    assert_eq!(
+        serde_json::to_value(args).unwrap(),
+        json!({"title": "Run pwd", "cmd": "pwd"})
+    );
 }
 
 fn command_part(

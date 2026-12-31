@@ -103,6 +103,7 @@ export type TranscriptRow = { id: string; runId: string } & (
 			kind: 'tool';
 			name: string;
 			label?: string;
+			title?: string;
 			summary: string;
 			commands?: { start: number; text: string }[];
 			hasMore: boolean;
@@ -386,6 +387,7 @@ export type WorkspaceFileTarget = { workspacePath: string; path: string };
 export type RunningCommand = {
 	sessionId: string;
 	command: string;
+	title?: string;
 	workdir: string;
 	startedAt: number;
 };

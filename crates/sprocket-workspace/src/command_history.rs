@@ -13,6 +13,8 @@ const INTERRUPTED_ERROR: &str =
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct CommandHistory {
     pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub workdir: String,
     pub max_output_chars: usize,
     pub result: CommandOutput,
