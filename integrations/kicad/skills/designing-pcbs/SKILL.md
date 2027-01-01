@@ -63,6 +63,8 @@ ERC passes on designs that would damage parts. Before calling the schematic done
 - Each order in which the user can plug in cables, batteries, and supplies.
 - Current limits and fuses at the minimum of their tolerance.
 
+Simulate filters, regulators' compensation, timing networks, and analog front ends with `pcb-sim circuit` from the PCB Simulation integration, whose `simulating-pcbs` skill covers it.
+
 ## Custom library parts
 
 Draw a part only when the stock libraries lack it.

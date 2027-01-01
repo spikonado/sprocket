@@ -15,6 +15,7 @@ mod text;
 
 pub use models::ModelsBoard;
 pub use schematic::{Connectivity, Read, SchematicNets};
+pub use text::{HAlign, VAlign};
 
 /// Parses a `.kicad_pcb` file and encodes its drawable geometry as an `SPKS` scene.
 pub fn pcb_scene(bytes: &[u8]) -> Result<Vec<u8>> {
@@ -26,6 +27,30 @@ pub fn pcb_scene(bytes: &[u8]) -> Result<Vec<u8>> {
 /// connectivity names the scene's nets once KiCad's netlist is ready.
 pub fn schematic_scene(root: &str, read: &mut Read) -> Result<(Vec<u8>, Connectivity)> {
     schematic::scene(root, read)
+}
+
+/// `text` in KiCad's stroke font as polylines of `(x, y)` points, `height` tall, y down.
+pub fn text_strokes(
+    text: &str,
+    anchor: (f64, f64),
+    height: f64,
+    h_align: HAlign,
+    v_align: VAlign,
+) -> Vec<Vec<(f64, f64)>> {
+    let style = text::TextStyle {
+        size: geometry::point(height, height),
+        pen_width: height / 8.0,
+        degrees: 0.0,
+        mirrored: false,
+        italic: false,
+        h_align,
+        v_align,
+        line_spacing: 1.0,
+    };
+    text::stroke_text(text, geometry::point(anchor.0, anchor.1), &style)
+        .into_iter()
+        .map(|stroke| stroke.into_iter().map(|p| (p.x, p.y)).collect())
+        .collect()
 }
 
 /// The board reduced to what KiCad's glTF export needs to place component models, or `None`

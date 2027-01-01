@@ -43,6 +43,8 @@ pub mod native_auth;
 mod node_install;
 pub mod npm_integration;
 pub mod package_update;
+#[path = "../../../integrations/pcb-simulation/installer.rs"]
+pub mod pcb_simulation_integration;
 pub mod profile;
 pub mod project_attachments;
 mod python_install;
@@ -92,6 +94,7 @@ use crate::muse_cli::MuseCli;
 use crate::native_auth::{BrowserSessions, NativeAuthManager};
 use crate::npm_integration::NpmIntegration;
 use crate::package_update::PackageUpdateManager;
+use crate::pcb_simulation_integration::PcbSimulationIntegration;
 use crate::project_attachments::{ProjectAttachmentRecord, ProjectAttachmentStore};
 use crate::python_install::PythonTools;
 use crate::run_recovery::RunRecovery;
@@ -161,6 +164,7 @@ pub struct Host {
     pub blender: Arc<BlenderIntegration>,
     pub godot: Arc<GodotIntegration>,
     pub kicad: Arc<KiCadIntegration>,
+    pub pcb_simulation: Arc<PcbSimulationIntegration>,
     pub solidcraft: Arc<SolidCraftIntegration>,
     pub cli_integrations: BTreeMap<&'static str, Arc<CliIntegration>>,
     pub kicad_scenes: Arc<KiCadScenes>,
@@ -271,6 +275,7 @@ impl Host {
             blender: Arc::new(BlenderIntegration::new(data_dir)?),
             godot: Arc::new(GodotIntegration::new(data_dir)?),
             kicad: Arc::new(KiCadIntegration::new(data_dir, Arc::clone(&python))?),
+            pcb_simulation: Arc::new(PcbSimulationIntegration::new(data_dir)?),
             solidcraft: Arc::new(SolidCraftIntegration::new(data_dir)?),
             cli_integrations: cli_integration::load_all(data_dir)?,
             kicad_scenes: Arc::default(),
@@ -316,6 +321,7 @@ impl Host {
                     self.blender.bin_dir(),
                     self.godot.bin_dir(),
                     self.kicad.bin_dir(),
+                    self.pcb_simulation.bin_dir(),
                     self.solidcraft.bin_dir(),
                     self.desktop.bin_dir(),
                     self.gh.bin_dir(),

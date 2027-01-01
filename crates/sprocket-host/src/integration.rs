@@ -247,6 +247,7 @@ impl Host {
             "azure" => Some(self.azure.as_ref()),
             "google-cloud" => Some(self.google_cloud.as_ref()),
             "kicad" => Some(self.kicad.as_ref()),
+            "pcb-simulation" => Some(self.pcb_simulation.as_ref()),
             "posthog" => Some(self.posthog.as_ref()),
             "solidcraft" => Some(self.solidcraft.as_ref()),
             _ => self

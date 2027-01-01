@@ -45,6 +45,7 @@ jobs:
             "railway:Railway CLI" \
             "slack:Slack CLI" \
             "stripe:Stripe CLI" \
+            "pcb-simulation:PCB Simulation engines" \
             "whatsapp:wacli"; do
             id="${entry%%:*}"
             label="${entry#*:}"
