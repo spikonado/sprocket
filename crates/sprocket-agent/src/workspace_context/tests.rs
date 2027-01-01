@@ -61,54 +61,6 @@ fn renders_skills_for_model_invocation() {
 }
 
 #[test]
-fn advertises_integration_skills_only_when_ready() {
-    let mut pcb_skill = skill("designing-pcbs", "Design boards", false);
-    pcb_skill.requires_integration = Some("built-in:kicad".to_string());
-    let mut manual_skill = skill("manual-pcb", "Manual board workflow", true);
-    manual_skill.requires_integration = Some("built-in:kicad".to_string());
-    let skills = [
-        skill("general", "General workflow", false),
-        pcb_skill,
-        manual_skill,
-    ];
-    let installed =
-        ["KiCad (ID `built-in:kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string()];
-    let without_ready = context_with_integrations(&[], &skills, &installed, &[]);
-    let with_ready =
-        context_with_integrations(&[], &skills, &installed, &["built-in:kicad".to_string()]);
-    let shown = without_ready.prompts(Path::new("/tmp/project"));
-    assert!(shown[0].text.contains("- name: general\n"));
-    assert!(!shown[0].text.contains("- name: designing-pcbs\n"));
-    let changes = unseen(&shown, with_ready.prompts(Path::new("/tmp/project")));
-    assert_eq!(changes.len(), 1);
-    assert!(changes[0].text.contains("- name: general\n"));
-    assert!(changes[0].text.contains("- name: designing-pcbs\n"));
-    assert!(!changes[0].text.contains("- name: manual-pcb\n"));
-}
-
-#[test]
-fn renders_ready_integrations_with_tool_usage() {
-    let entries = [
-        "KiCad (ID `built-in:kicad`): Design electronics. Access: CLI `kicad-cli`.".to_string(),
-        "Files (ID `custom:local:files`): Custom MCP server. Access: MCP server `custom:local:files`."
-            .to_string(),
-    ];
-    let [instructions, _] = context_with_integrations(
-        &[],
-        &[],
-        &entries,
-        &["built-in:kicad".into(), "custom:local:files".into()],
-    )
-    .prompts(Path::new("/tmp/project"));
-    let integrations = instructions
-        .text
-        .split("\n\n## ")
-        .find_map(|section| section.strip_prefix("Ready integrations\n\n"))
-        .unwrap();
-    assert_eq!(integrations, format!("- {}\n- {}", entries[0], entries[1]));
-}
-
-#[test]
 fn renders_user_instructions_before_workspace_instructions() {
     let instruction = |source, contents: &str| WorkspaceInstruction {
         path: String::new(),

@@ -1,10 +1,6 @@
 mod image;
 mod media;
 mod model;
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
-mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;

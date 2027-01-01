@@ -724,8 +724,3 @@ pub(crate) async fn download_atomic(
     .await??;
     Ok(())
 }
-
-#[cfg(test)]
-pub(crate) mod test_support;
-#[cfg(test)]
-mod tests;

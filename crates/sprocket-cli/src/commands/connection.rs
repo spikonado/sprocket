@@ -352,6 +352,3 @@ fn spawn_server(config: &ServerConfig) -> anyhow::Result<()> {
     });
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

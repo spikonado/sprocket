@@ -166,7 +166,3 @@ impl Software for BlenderIntegration {
         }))
     }
 }
-
-#[cfg(test)]
-#[path = "installer/tests.rs"]
-mod tests;

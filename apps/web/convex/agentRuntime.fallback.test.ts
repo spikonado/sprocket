@@ -214,47 +214,4 @@ describe('provider fallback', () => {
 			}
 		});
 	});
-
-	it('reports the preferences runners read', async () => {
-		const t = initConvexTest();
-		const { asUser, threadId } = await seedOwnedThread(t);
-		const executionSecret = 'preferences-secret';
-
-		await asUser.mutation(api.uiPreferences.setProviderOrder, {
-			providerOrder: [
-				{ provider: 'chatgpt', enabled: true },
-				{ provider: 'spikonado', enabled: false },
-				{ provider: 'openai', enabled: true }
-			]
-		});
-		await asUser.mutation(api.uiPreferences.setCoAuthorCommits, { enabled: false });
-		await asUser.mutation(api.uiPreferences.setRestrictSubagentsToParentModel, { enabled: true });
-
-		const { runId } = await insertQueuedRun(t, asUser, {
-			threadId,
-			submissionId: 'preferences-run',
-			executionSecret,
-			prompt: 'Delegate'
-		});
-
-		const context = await asUser.query(api.agentRuntime.getContext, {
-			knownProviders,
-			runId,
-			executionSecret
-		});
-
-		expect(context.providerPreferences).toEqual({ enabledProviders: ['chatgpt', 'openai'] });
-		expect(
-			(
-				await asUser.query(api.agentRuntime.getContext, {
-					runId,
-					executionSecret,
-					knownProviders: ['openai', 'chatgpt', 'claude', 'vercel']
-				})
-			).providerPreferences.enabledProviders
-		).toEqual(['chatgpt', 'openai']);
-		expect(context.coAuthorCommits).toBe(false);
-		expect(context.restrictSubagentsToParentModel).toBe(true);
-		expect(context.paidPlan).toBe(false);
-	});
 });

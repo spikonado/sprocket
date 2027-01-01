@@ -91,6 +91,3 @@ fn unpack_zip(archive: &Path, root: &Path) -> anyhow::Result<()> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

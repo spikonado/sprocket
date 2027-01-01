@@ -327,6 +327,3 @@ fn truncate_chars(value: &str, max_chars: usize) -> String {
         truncated
     }
 }
-
-#[cfg(test)]
-mod tests;

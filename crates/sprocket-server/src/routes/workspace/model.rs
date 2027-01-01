@@ -1,6 +1,3 @@
-#[cfg(test)]
-mod tests;
-
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};

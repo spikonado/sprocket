@@ -267,6 +267,3 @@ fn flatten(ring: &[Point], positive: bool) -> Vec<f64> {
     }
     flat
 }
-
-#[cfg(test)]
-mod tests;

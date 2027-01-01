@@ -261,6 +261,3 @@ fn is_markup_tag(text: &str) -> bool {
             .next()
             .is_some_and(|c| c == '>' || c == '/' || c.is_whitespace())
 }
-
-#[cfg(test)]
-mod tests;

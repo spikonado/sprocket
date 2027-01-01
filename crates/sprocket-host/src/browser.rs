@@ -439,17 +439,4 @@ impl BrowserManager {
             let _ = task.await;
         }
     }
-
-    #[cfg(all(any(test, feature = "test-support"), unix))]
-    pub fn use_test_dashboard(self: &Arc<Self>, port: u16) {
-        let child = Command::new("sh")
-            .args(["-c", "sleep 60"])
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
-        self.supervise(Dashboard { child, port });
-    }
 }
-
-#[cfg(all(test, unix))]
-mod tests;

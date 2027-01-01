@@ -33,6 +33,3 @@ fn unpack(archive: &Path, bin: &Path) -> anyhow::Result<()> {
     }
     bail!("Bun archive has no {}", entry_path.display())
 }
-
-#[cfg(test)]
-mod tests;

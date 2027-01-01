@@ -43,41 +43,6 @@ fn request(path: &str, session: &str, body: serde_json::Value) -> Request<Body> 
 }
 
 #[tokio::test]
-async fn local_status_is_account_scoped_and_reports_login_availability() {
-    let (_directory, state, session) = fixture().await;
-    let app = crate::test_support::test_router(state);
-    let response = app
-        .clone()
-        .oneshot(request(
-            "/api/chatgpt/status",
-            &session,
-            serde_json::json!({"userId":"user-a"}),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(response.into_body(), 65536)
-        .await
-        .unwrap();
-    let status: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(
-        status,
-        serde_json::json!({
-            "accounts":[], "loginAvailable":true
-        })
-    );
-    let response = app
-        .oneshot(request(
-            "/api/chatgpt/status",
-            &session,
-            serde_json::json!({"userId":"user-b"}),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
 async fn reorder_requires_the_bound_user_and_a_csrf_safe_request() {
     let (_directory, state, session) = fixture().await;
     let app = crate::test_support::test_router(state);

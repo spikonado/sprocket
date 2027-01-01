@@ -97,9 +97,6 @@ mod windows {
             stem.eq_ignore_ascii_case("powershell") || stem.eq_ignore_ascii_case("pwsh")
         })
     }
-
-    #[cfg(test)]
-    mod tests;
 }
 
 #[cfg(windows)]

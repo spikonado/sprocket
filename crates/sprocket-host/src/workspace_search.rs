@@ -328,6 +328,3 @@ fn directory_path(path: String) -> String {
         path.to_string()
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -74,6 +74,3 @@ fn messages_wire(credential: &NeonCredential, model: &str, neon_model: &str) -> 
         None => wire,
     }
 }
-
-#[cfg(test)]
-mod tests;

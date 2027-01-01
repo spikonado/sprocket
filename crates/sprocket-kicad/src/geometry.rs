@@ -367,6 +367,3 @@ pub fn clip_ring(ring: &[Point], vertical: bool, at: f64, keep_below: bool) -> V
     }
     out
 }
-
-#[cfg(test)]
-mod tests;

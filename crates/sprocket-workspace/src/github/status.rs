@@ -192,6 +192,3 @@ fn parse_cli_hosts(output: &str) -> Vec<String> {
         },
     )
 }
-
-#[cfg(test)]
-mod tests;

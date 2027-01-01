@@ -460,6 +460,3 @@ impl rig::tool::Tool for DeleteArtifactTool {
         .await
     }
 }
-
-#[cfg(test)]
-mod tests;

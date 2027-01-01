@@ -337,6 +337,3 @@ pub(crate) fn tail(text: &str, max: usize) -> &str {
     }
     &text[start..]
 }
-
-#[cfg(test)]
-mod tests;

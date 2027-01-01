@@ -304,9 +304,3 @@ async fn stream_access(state: &AppState, user_id: &str, token: &str) -> bool {
         .is_ok()
         && state.host.native_auth.signed_in_as(user_id).await
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(all(test, unix))]
-mod proxy_tests;

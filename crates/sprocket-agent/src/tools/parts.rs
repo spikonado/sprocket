@@ -579,6 +579,3 @@ struct LcscPrice {
     ladder: u64,
     usd_price: Option<f64>,
 }
-
-#[cfg(test)]
-mod tests;

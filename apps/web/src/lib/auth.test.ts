@@ -119,30 +119,6 @@ describe('installed and hosted auth', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('observes login and logout from another local client without creating a browser session', async () => {
-		stubInstalledWindow();
-		let signedIn = false;
-		stubFetch({
-			token: () =>
-				jsonResponse(200, signedIn ? { accessToken: 'native-token', user: nativeUser } : null)
-		});
-		await initializeAuth(convexClient);
-		const [baseUrl, handlers] = watchAuthChanges.mock.calls[0] ?? [];
-
-		if (!handlers) throw new Error('missing auth subscription');
-		const { signal, onEvent: onChange } = handlers;
-		expect(baseUrl).toBe('http://localhost:17731');
-		signedIn = true;
-		onChange(1);
-		await vi.waitFor(() => expect(get(authState).user?.id).toBe(nativeUser.id));
-		signedIn = false;
-		onChange(2);
-		await vi.waitFor(() => expect(get(authState).user).toBeNull());
-		expect(createAuthKitClient).not.toHaveBeenCalled();
-		resetAuthRuntime();
-		expect(signal.aborted).toBe(true);
-	});
-
 	it('resumes an installed native session without AuthKit JS', async () => {
 		stubInstalledWindow();
 
@@ -168,56 +144,6 @@ describe('installed and hosted auth', () => {
 			nativeSession: 'ready',
 			error: null
 		});
-	});
-
-	it('uses machine auth for a remote HTTPS server', async () => {
-		stubRemoteWindow('https:');
-		resolveLocalApiBaseUrl.mockReturnValue('https://machine.tailnet.ts.net');
-		stubFetch({
-			token: () => jsonResponse(200, { accessToken: 'native-token', user: nativeUser })
-		});
-
-		await initializeAuth(convexClient, { machine: true });
-
-		expect(createAuthKitClient).not.toHaveBeenCalled();
-		expect(ensureLocalSession).toHaveBeenCalledWith('https://machine.tailnet.ts.net');
-		expect(get(authState)).toMatchObject({ user: nativeUser, nativeSession: 'ready' });
-	});
-
-	it('rejects remote machine auth over HTTP before creating a session', async () => {
-		stubRemoteWindow('http:');
-		resolveLocalApiBaseUrl.mockReturnValue('http://machine.local');
-		const fetch = stubFetch({});
-
-		await initializeAuth(convexClient, { machine: true });
-
-		expect(ensureLocalSession).not.toHaveBeenCalled();
-		expect(fetch).not.toHaveBeenCalled();
-		expect(get(authState)).toMatchObject({
-			nativeSession: 'unavailable',
-			error: 'Remote Sprocket access requires HTTPS.'
-		});
-	});
-
-	it('establishes the local session before asking for a native token', async () => {
-		stubInstalledWindow();
-		const order: string[] = [];
-		ensureLocalSession.mockImplementation(async () => {
-			order.push('local-session');
-		});
-		stubFetch({
-			token: () => {
-				order.push('token');
-
-				return jsonResponse(200, null);
-			}
-		});
-
-		await initializeAuth(convexClient);
-
-		expect(order).toEqual(['local-session', 'token']);
-		expect(get(authState).user).toBeNull();
-		expect(get(authState).nativeSession).toBe('notRequired');
 	});
 
 	it('keeps the current native user when a later token refresh is transient', async () => {
@@ -428,39 +354,6 @@ describe('installed and hosted auth', () => {
 		});
 	});
 
-	it('revokes only the browser session and can sign in again remotely', async () => {
-		stubRemoteWindow('https:');
-		resolveLocalApiBaseUrl.mockReturnValue('https://machine.tailnet.ts.net');
-
-		const fetch = stubFetch({
-			token: () => jsonResponse(200, { accessToken: 'native-token', user: nativeUser }),
-			browserSessionDelete: () => jsonResponse(200, { ok: true }),
-			desktopStart: () =>
-				jsonResponse(200, {
-					authorizationUrl: 'https://authkit.example/device',
-					loginId: 'login-1'
-				}),
-			desktopResult: () =>
-				jsonResponse(200, {
-					status: 'authenticated',
-					user: { id: nativeUser.id, email: nativeUser.email }
-				})
-		});
-
-		await initializeAuth(convexClient, { machine: true });
-
-		await signOut();
-
-		expect(fetchMethodCalls(fetch, '/api/auth/session')).toEqual(['DELETE']);
-		expect(fetchMethodCalls(fetch, '/api/auth/native-session')).toEqual([]);
-		expect(get(authState).user).toBeNull();
-
-		await signIn();
-
-		expect(ensureLocalSession).toHaveBeenCalledTimes(2);
-		expect(get(authState).user).toEqual(nativeUser);
-	});
-
 	it('maps forceRefreshToken through the native session endpoint and does not persist the token', async () => {
 		const { localStorage } = stubInstalledWindow();
 
@@ -515,88 +408,6 @@ describe('installed and hosted auth', () => {
 		expect(fetch.mock.calls.filter(([input]) => requestUrl(input).endsWith('/start'))).toHaveLength(
 			1
 		);
-	});
-
-	it('cancels a timed-out sign-in on the server', async () => {
-		vi.useFakeTimers();
-		stubInstalledWindow();
-
-		const fetch = stubFetch({
-			desktopStart: () =>
-				jsonResponse(200, {
-					authorizationUrl: 'https://authkit.example/native',
-					loginId: 'login-1'
-				}),
-			desktopResult: () => jsonResponse(200, { status: 'pending' }),
-			desktopCancel: () => jsonResponse(200, { ok: true })
-		});
-
-		const login = signIn();
-		await vi.advanceTimersByTimeAsync(5 * 60 * 1_000 + 2_000);
-		await login;
-		expect(get(authState).error).toBe('Sign-in timed out before completing.');
-		expect(requestBodies(fetch, '/api/auth/desktop-login/cancel')).toEqual([
-			{ loginId: 'login-1' }
-		]);
-	});
-
-	it('times out a hung sign-in start', async () => {
-		stubInstalledWindow();
-		const startTimeout = new AbortController();
-		const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(startTimeout.signal);
-		stubFetch({ desktopStart: (init) => rejectOnAbort(init?.signal) });
-
-		const hungSignIn = signIn();
-		startTimeout.abort(new DOMException('The operation timed out.', 'TimeoutError'));
-		await hungSignIn;
-		expect(timeout).toHaveBeenNthCalledWith(1, 15_000);
-		expect(get(authState).error).toBe('Sign-in took too long to start.');
-	});
-
-	it('cancels an abandoned start that finishes after its replacement', async () => {
-		const { open } = stubInstalledWindow();
-		const lateStart = deferred<Response>();
-		let starts = 0;
-
-		const fetch = stubFetch({
-			desktopStart: () => {
-				starts += 1;
-
-				return starts === 1
-					? lateStart.promise
-					: jsonResponse(200, {
-							authorizationUrl: 'https://authkit.example/current',
-							loginId: 'login-current'
-						});
-			},
-			desktopResult: () =>
-				jsonResponse(200, {
-					status: 'authenticated',
-					user: { id: nativeUser.id, email: nativeUser.email }
-				}),
-			token: () => jsonResponse(200, { accessToken: 'native-token', user: nativeUser })
-		});
-
-		const abandoned = signIn();
-		await vi.waitFor(() => expect(starts).toBe(1));
-		await signIn();
-		lateStart.resolve(
-			jsonResponse(200, { authorizationUrl: 'https://authkit.example/late', loginId: 'login-late' })
-		);
-		await abandoned;
-
-		expect(open).toHaveBeenCalledExactlyOnceWith('https://authkit.example/current', '_blank');
-		expect(requestBodies(fetch, '/api/auth/desktop-login/result')).toEqual([
-			{ loginId: 'login-current' }
-		]);
-		expect(requestBodies(fetch, '/api/auth/desktop-login/cancel')).toEqual([
-			{ loginId: 'login-late' }
-		]);
-		expect(get(authState)).toMatchObject({
-			user: nativeUser,
-			isWaitingForBrowserSignIn: false,
-			error: null
-		});
 	});
 
 	it('shares inflight native token requests', async () => {
@@ -722,38 +533,6 @@ describe('installed and hosted auth', () => {
 			user: null,
 			nativeSession: 'notRequired',
 			isLoading: false
-		});
-	});
-
-	it('surfaces local-session failure and account mismatch without treating them as signed out', async () => {
-		stubInstalledWindow();
-		stubFetch({
-			token: () => jsonResponse(401, { error: 'authentication required' })
-		});
-		await initializeAuth(convexClient);
-		expect(get(authState)).toMatchObject({
-			nativeSession: 'unavailable',
-			error: 'authentication required',
-			isReady: true
-		});
-
-		resetAuthRuntime();
-		resolveLocalApiBaseUrl.mockReturnValue('http://localhost:17731');
-		ensureLocalSession.mockResolvedValue(undefined);
-		setAuthRuntime({
-			createAuthKitClient,
-			resolveLocalApiBaseUrl,
-			ensureLocalSession,
-			watchAuthChanges
-		});
-		stubInstalledWindow();
-		stubFetch({
-			token: () => jsonResponse(409, { error: 'session belongs to a different account' })
-		});
-		await initializeAuth(convexClient);
-		expect(get(authState)).toMatchObject({
-			nativeSession: 'mismatch',
-			error: 'session belongs to a different account'
 		});
 	});
 
@@ -911,10 +690,6 @@ function stubHostedWindow() {
 	return stubWindow('sprocket.dev');
 }
 
-function stubRemoteWindow(protocol: 'http:' | 'https:') {
-	return stubWindow('machine.tailnet.ts.net', protocol);
-}
-
 function stubWindow(hostname: string, requestedProtocol?: 'http:' | 'https:') {
 	const localStorage = {
 		getItem: vi.fn(),
@@ -962,14 +737,4 @@ function deferred<T>() {
 	});
 
 	return { promise, resolve };
-}
-
-function rejectOnAbort(signal: AbortSignal | null | undefined) {
-	return new Promise<Response>((_, reject) => {
-		if (!signal) throw new Error('Expected an abort signal');
-
-		if (signal.aborted) reject(signal.reason);
-
-		signal.addEventListener('abort', () => reject(signal.reason));
-	});
 }

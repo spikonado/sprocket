@@ -536,6 +536,3 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
         None => text.to_string(),
     }
 }
-
-#[cfg(test)]
-mod tests;

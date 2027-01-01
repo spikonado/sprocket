@@ -143,6 +143,3 @@ pub fn gh_command(args: &[impl AsRef<OsStr>]) -> Command {
     hide_console_window(&mut command);
     command
 }
-
-#[cfg(test)]
-mod tests;

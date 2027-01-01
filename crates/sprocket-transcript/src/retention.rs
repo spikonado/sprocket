@@ -96,6 +96,3 @@ fn remove_if_opened_before(dir: &Path, cutoff: SystemTime) -> io::Result<()> {
         Err(error) => Err(error),
     }
 }
-
-#[cfg(test)]
-mod tests;

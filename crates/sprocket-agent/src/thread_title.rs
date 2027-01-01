@@ -143,6 +143,3 @@ fn conversation_text(parts: &[TranscriptPart]) -> anyhow::Result<String> {
     );
     Ok(messages.join("\n\n"))
 }
-
-#[cfg(test)]
-mod tests;

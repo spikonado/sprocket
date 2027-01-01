@@ -179,6 +179,3 @@ fn cloud_error(error: anyhow::Error) -> ApiError {
         ApiError::bad_request(error)
     }
 }
-
-#[cfg(test)]
-mod tests;

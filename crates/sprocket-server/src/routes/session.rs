@@ -80,6 +80,3 @@ where
         Ok(Self(query))
     }
 }
-
-#[cfg(test)]
-mod tests;

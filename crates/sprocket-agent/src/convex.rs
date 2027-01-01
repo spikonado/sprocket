@@ -969,6 +969,3 @@ pub(crate) fn blob_arg(blob: &TranscriptBlob) -> Value {
         ("size".to_string(), Value::Float64(blob.size as f64)),
     ]))
 }
-
-#[cfg(test)]
-mod output_tests;

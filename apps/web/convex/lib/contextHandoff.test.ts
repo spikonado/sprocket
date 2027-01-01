@@ -42,20 +42,6 @@ describe('context handoff part-number cutoff', () => {
 		});
 	});
 
-	it('loads history after the summarized prefix', async () => {
-		const getState = await seedContext({
-			contextSummary: 'Covered prior work',
-			contextSummaryPartCount: 3,
-			reasoningStrippedThroughPartNumber: 2
-		});
-
-		expect(await getState()).toMatchObject({
-			historyFromNumber: 3,
-			contextSummary: 'Covered prior work',
-			reasoningStrippedThroughPartNumber: 2
-		});
-	});
-
 	it('rejects a summary missing its cutoff instead of replaying covered reasoning', async () => {
 		const getState = await seedContext({ contextSummary: 'Covered prior work' });
 

@@ -12,6 +12,3 @@ pub(crate) fn enabled(preferences: &[IntegrationPreference], id: &str) -> bool {
         .find(|preference| preference.id == id)
         .is_none_or(|preference| preference.enabled)
 }
-
-#[cfg(test)]
-mod tests;

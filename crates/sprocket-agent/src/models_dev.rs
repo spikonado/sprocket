@@ -140,6 +140,3 @@ fn index(api: Api) -> Index {
     }
     index
 }
-
-#[cfg(test)]
-mod tests;

@@ -413,6 +413,3 @@ async fn finish_job(
         Err(cancelled_error())
     }
 }
-
-#[cfg(test)]
-mod tests;

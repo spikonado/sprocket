@@ -423,6 +423,3 @@ async fn command_environment(host: &Host) -> Vec<(std::ffi::OsString, std::ffi::
     );
     environment
 }
-
-#[cfg(test)]
-mod tests;

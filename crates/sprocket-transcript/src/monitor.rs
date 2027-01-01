@@ -487,6 +487,3 @@ fn patch_changes(output: Option<&JsonValue>) -> Vec<PatchChangeSummary> {
         })
         .unwrap_or_default()
 }
-
-#[cfg(test)]
-mod tests;

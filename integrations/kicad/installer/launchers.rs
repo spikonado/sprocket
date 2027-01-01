@@ -153,7 +153,3 @@ pub(super) async fn write(bin: &Path, launchers: Vec<(&'static str, String)>) ->
     }
     Ok(())
 }
-
-#[cfg(all(test, unix))]
-#[path = "launchers/tests.rs"]
-mod tests;

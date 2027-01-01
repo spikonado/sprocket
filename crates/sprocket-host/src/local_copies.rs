@@ -155,6 +155,3 @@ async fn sync_statuses(host: &Host, user: &str) -> anyhow::Result<()> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

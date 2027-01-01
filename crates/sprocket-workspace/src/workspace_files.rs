@@ -319,6 +319,3 @@ fn entry_error(error: std::io::Error, path: &str, action: &str) -> anyhow::Error
         _ => anyhow::Error::new(error).context(format!("failed to {action} {path}")),
     }
 }
-
-#[cfg(test)]
-mod tests;

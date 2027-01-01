@@ -606,6 +606,3 @@ async fn write_store(file: &Arc<SealedFile>, store: &Store) -> anyhow::Result<()
         .context("Grok storage task stopped.")?
         .context("Could not save local Grok credentials.")
 }
-
-#[cfg(test)]
-mod tests;

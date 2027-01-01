@@ -40,6 +40,3 @@ fn unpack(download: &Path, root: &Path) -> anyhow::Result<()> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

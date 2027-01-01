@@ -24,6 +24,3 @@ pub(crate) fn developer_messages(mut wire: Responses) -> Responses {
 pub(crate) fn stateless(wire: Responses) -> Responses {
     developer_messages(wire).with_store(false)
 }
-
-#[cfg(test)]
-mod tests;

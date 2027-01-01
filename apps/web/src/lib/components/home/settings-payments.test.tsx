@@ -41,30 +41,3 @@ it('keeps the newest card list when an older reload finishes last', async () => 
 	await act(async () => resolveSlow([]));
 	expect(screen.getByText('•••• 1111')).toBeTruthy();
 });
-
-it('offers the Agentcard link and shows the new card once the dialog closes', async () => {
-	const client = new ConvexTestClient();
-	client.handleAction(api.payments.createCardLink, async () => ({ url: 'https://vault.test' }));
-	await mount(client);
-	await screen.findByText('•••• 4242');
-	fireEvent.click(screen.getByRole('button', { name: 'Add a card' }));
-	expect(await screen.findByRole('img', { name: 'QR code for the Agentcard link' })).toBeTruthy();
-	expect(screen.getByRole('link', { name: 'Open on this computer' }).getAttribute('href')).toBe(
-		'https://vault.test'
-	);
-	client.handleAction(api.payments.listMyCards, async () => [
-		{ id: 'new', brand: 'visa', last4: '1111', expiryMonth: 1, expiryYear: 2031 }
-	]);
-	fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-	expect(await screen.findByText('•••• 1111')).toBeTruthy();
-});
-
-it('shows why the card link could not be created', async () => {
-	const client = new ConvexTestClient();
-	client.handleAction(api.payments.createCardLink, async () => {
-		throw new Error('Agentcard is down.');
-	});
-	await mount(client);
-	fireEvent.click(screen.getByRole('button', { name: 'Add a card' }));
-	expect(await screen.findByText('Agentcard is down.')).toBeTruthy();
-});

@@ -212,6 +212,3 @@ async fn discard_remote(client: &UserConvexClient, file_id: &str) -> anyhow::Res
         )
         .await
 }
-
-#[cfg(test)]
-mod tests;

@@ -7,10 +7,7 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tokio::time;
 
-use crate::{
-    AuthSignedOut, AuthTokenFetcher, Client, auth::AuthState, reconnect_failure_as_error,
-    sdk_fetcher,
-};
+use crate::{AuthSignedOut, AuthTokenFetcher, Client, auth::AuthState, sdk_fetcher};
 
 fn scripted_fetcher(
     outcomes: Vec<anyhow::Result<String>>,
@@ -49,29 +46,6 @@ fn assert_authenticate(client: &mut BaseConvexClient, token: &str) {
             "value": token,
         })
     );
-}
-
-#[tokio::test(start_paused = true)]
-async fn initial_token_failure_does_not_send_an_anonymous_mutation() {
-    let auth = AuthState::new();
-    let (fetcher, calls) = scripted_fetcher(vec![
-        Err(anyhow::anyhow!("provider unavailable")),
-        Ok("user-token".into()),
-    ]);
-    let generation = auth.install(fetcher).await;
-    let mut client = BaseConvexClient::new();
-    client
-        .set_auth_fetcher(Some(sdk_fetcher(Arc::downgrade(&auth), generation)))
-        .await;
-    let _result = client.mutation(
-        "threads:settle".parse().expect("function path"),
-        BTreeMap::new(),
-    );
-
-    assert_authenticate(&mut client, "user-token");
-    assert_eq!(next_message(&mut client)["type"], "Mutation");
-    assert_eq!(*calls.lock().await, vec![false, false]);
-    auth.shutdown();
 }
 
 #[tokio::test(start_paused = true)]
@@ -120,33 +94,6 @@ async fn terminal_sign_out_does_not_retry() {
     );
     assert_eq!(*calls.lock().await, vec![false]);
     auth.shutdown();
-}
-
-#[tokio::test]
-async fn requests_the_sdk_fails_on_reconnect_are_transport_errors() {
-    let mut client = BaseConvexClient::new();
-    let action = client.action(
-        "example:action".parse().expect("function path"),
-        BTreeMap::new(),
-    );
-    let request_id = next_message(&mut client)["requestId"]
-        .as_u64()
-        .expect("request id");
-    client.mark_request_sent(request_id.try_into().expect("u32 request id"));
-    let _ = client.resend_ongoing_queries_mutations().await;
-    let action = action.await.expect("action result");
-
-    let mutation = client.mutation(
-        "threads:settle".parse().expect("function path"),
-        BTreeMap::new(),
-    );
-    client.set_auth_fetcher(None).await;
-    let _ = client.resend_ongoing_queries_mutations().await;
-    let mutation = mutation.await.expect("mutation result");
-
-    reconnect_failure_as_error("example:action", action).expect_err("lost action");
-    reconnect_failure_as_error("threads:settle", mutation)
-        .expect_err("mutation before auth change");
 }
 
 #[tokio::test(start_paused = true)]

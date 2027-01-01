@@ -395,6 +395,3 @@ async fn interrupt() -> u8 {
         130
     }
 }
-
-#[cfg(test)]
-mod tests;

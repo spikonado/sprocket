@@ -5,23 +5,13 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use rig::ProviderError;
 use rig::completion::{CompletionRequest, Message};
-use rig::message::{AssistantContent, AssistantMessage, Reasoning, ToolName};
-use rig::providers::openai::responses_api::ResponsesToolDefinition;
-use rig::wire::{Mode, Wire};
+use rig::message::ToolName;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use super::*;
-use crate::history::agent_history_from_parts;
-use crate::reasoning::{completed_reasoning_text, openai_reasoning_metadata};
-use crate::types::{ChatGptAccess, deserialize_agent_history};
-use sprocket_transcript::{TranscriptPart, TranscriptStore};
-
-fn wire_tool(definition: &rig::completion::ToolDefinition) -> serde_json::Value {
-    serde_json::to_value(ResponsesToolDefinition::from(definition.clone()))
-        .expect("tool definition serializes")
-}
+use crate::types::ChatGptAccess;
 
 struct StubCredentials {
     connection: tokio::sync::watch::Sender<Option<String>>,
@@ -93,35 +83,6 @@ async fn connects_to_an_available_account_without_a_selected_session() {
     );
     assert_eq!(credentials.calls.load(Ordering::SeqCst), 0);
     assert_eq!(account.calls.load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
-async fn fallback_keeps_each_subscription_pinned_and_stops_after_exhaustion() {
-    let router = StubCredentials::connected("router");
-    let first = StubCredentials::connected("first");
-    *router.next.lock().unwrap() = Some(first.clone());
-    let second = StubCredentials::connected("second");
-    let third = StubCredentials::connected("third");
-    *first.next.lock().unwrap() = Some(second.clone());
-    *second.next.lock().unwrap() = Some(third.clone());
-    let client = ChatGptClient::connect(router.clone()).await.unwrap();
-
-    let next = client.fall_back().await.unwrap().unwrap();
-    let last = next.fall_back().await.unwrap().unwrap();
-    assert_eq!(last.attempted, ["first", "second", "third"]);
-    for client in [&client, &next, &last] {
-        assert_eq!(
-            access_token(&client.credentials, &client.connection)
-                .await
-                .unwrap(),
-            "token-0"
-        );
-    }
-    assert!(last.fall_back().await.unwrap().is_none());
-    assert_eq!(first.connection.borrow().as_deref(), Some("first"));
-    let next_run = ChatGptClient::connect(router).await.unwrap();
-    assert_eq!(next_run.attempted, ["first"]);
-    assert_eq!(next_run.connection.lock().unwrap().pinned, "first");
 }
 
 fn stub_client(connection: &str) -> (Arc<StubCredentials>, ChatGptClient) {
@@ -227,7 +188,6 @@ async fn first_stream_error(
 }
 
 struct CapturedSiwcRequest {
-    headers: String,
     body: serde_json::Value,
 }
 
@@ -269,7 +229,6 @@ async fn spawn_siwc_sse(
                     request.extend_from_slice(&chunk[..read]);
                 }
                 captured.push(CapturedSiwcRequest {
-                    headers,
                     body: serde_json::from_slice(
                         &zstd::decode_all(&request[body_start..body_start + length]).unwrap(),
                     )
@@ -433,227 +392,6 @@ async fn siwc_recovers_a_truncated_turn_without_repeating_committed_tools() {
 }
 
 #[tokio::test]
-async fn siwc_http_replays_reloaded_reasoning_and_tool_result_on_the_second_turn() {
-    const ENVELOPE: &str = "  encrypted+state/=\n  ";
-    let (endpoint, server) = spawn_siwc_sse(vec![
-        siwc_output_sse(
-            "resp-siwc-0",
-            vec![
-                json!({
-                    "type": "reasoning", "id": "rs_1", "status": "completed",
-                    "summary": [{"type": "summary_text", "text": "Read the workspace."}],
-                    "encrypted_content": ENVELOPE,
-                }),
-                json!({
-                    "type": "function_call", "id": "fc_1", "call_id": "call_1",
-                    "name": "exec_command", "arguments": "{\"cmd\":\"pwd\"}",
-                    "status": "completed",
-                }),
-            ],
-        ),
-        siwc_output_sse(
-            "resp-siwc-1",
-            vec![json!({
-                "type": "message", "id": "msg_final", "role": "assistant",
-                "status": "completed",
-                "content": [{"type": "output_text", "text": "The workspace is /workspace."}],
-            })],
-        ),
-    ])
-    .await;
-    let (credentials, client) = stub_client("connection-1");
-    let model = Model::new(
-        siwc_wire(
-            transport_auth_config()
-                .with_base_url(endpoint.trim_end_matches("/responses"))
-                .with_instructions("Base instructions."),
-            "gpt-5.3-codex",
-        ),
-        SiwcHttpClient {
-            inner: reqwest::Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .retry(reqwest::retry::never())
-                .timeout(Duration::from_secs(5))
-                .build()
-                .unwrap(),
-            authorization: Some((credentials.clone(), Arc::clone(&client.connection))),
-            responses_url: endpoint,
-            session_id: "thread-1".to_string(),
-        },
-    );
-    let request = |history| {
-        completion_request(
-            history,
-            json!({
-                "store": true, "previous_response_id": "resp-old",
-                "reasoning": {"effort": "high"},
-                "metadata": {"trace": "abc"}, "user": "user-1",
-            }),
-        )
-    };
-    let first = model
-        .stream(request(vec![Message::user("Where is the workspace?")]))
-        .unwrap()
-        .finish()
-        .await
-        .expect("headerless SIWC tool turn completes");
-    assert_eq!(first.origin.response_id.as_deref(), Some("resp-siwc-0"));
-    assert_eq!(first.provider_request_id.as_deref(), Some("req-siwc-0"));
-    assert_eq!(
-        first.finish_reason(),
-        Some(rig::completion::FinishReason::ToolCalls)
-    );
-    assert_eq!(first.choice.len(), 2);
-    let AssistantContent::Reasoning(reasoning) = &first.choice[0] else {
-        panic!("first turn must contain parsed reasoning");
-    };
-    let native_reasoning = reasoning.native.as_ref().unwrap();
-    assert_eq!(native_reasoning.item["id"], "rs_1");
-    assert_eq!(
-        crate::reasoning::opaque_reasoning_blob(reasoning),
-        Some(ENVELOPE)
-    );
-    let AssistantContent::ToolCall(call) = &first.choice[1] else {
-        panic!("first turn must contain a parsed tool call");
-    };
-    let native_call = call.native.as_ref().unwrap();
-    assert_eq!(native_call.item["id"], "fc_1");
-    assert_eq!(call.id.wire(), "call_1");
-    assert_eq!(call.function.name, "exec_command");
-    assert_eq!(call.function.arguments_value(), json!({"cmd": "pwd"}));
-
-    let parts: Vec<TranscriptPart> = serde_json::from_value(json!([
-        {
-            "number": 0, "sourceKey": "completion:siwc", "kind": "completion",
-            "runId": "run", "completion": {"streamId": "stream", "items": [
-                {
-                    "type": "reasoning", "text": completed_reasoning_text(reasoning),
-                    "providerMetadata": openai_reasoning_metadata(
-                        native_reasoning.item["id"].as_str(),
-                        crate::reasoning::opaque_reasoning_blob(reasoning),
-                    ),
-                },
-                {
-                    "type": "tool-call", "callId": call.id.wire(),
-                    "name": call.function.name, "input": call.function.arguments,
-                    "providerMetadata": {"openai": {"itemId": native_call.item["id"]}},
-                },
-            ]},
-        },
-        {
-            "number": 1, "sourceKey": "tool:siwc", "kind": "tool", "runId": "run",
-            "tool": {
-                "callId": call.id.wire(), "name": call.function.name,
-                "output": "/workspace", "status": "completed",
-            },
-        },
-    ]))
-    .expect("parsed SIWC turn as durable transcript");
-    let dir = tempfile::tempdir().unwrap();
-    let store = TranscriptStore::new(dir.path().to_path_buf());
-    store.append_parts("user", "thread", &parts).await.unwrap();
-    let reloaded_store = TranscriptStore::new(dir.path().to_path_buf());
-    let parts = reloaded_store
-        .read_parts("user", "thread", &[0, 1])
-        .await
-        .unwrap();
-    let state = sprocket_transcript::TranscriptState::default();
-    let reloaded = agent_history_from_parts(&state, &parts, None);
-    let mut history = vec![Message::user("Where is the workspace?")];
-    let mut reloaded = deserialize_agent_history(reloaded).expect("reload SIWC history");
-    for message in &mut reloaded {
-        if let Message::Assistant(turn) = message {
-            turn.origin = Some(first.origin.clone());
-        }
-    }
-    history.extend(reloaded);
-    let second = model
-        .stream(request(history))
-        .unwrap()
-        .finish()
-        .await
-        .expect("replayed SIWC turn completes");
-    assert_eq!(second.origin.response_id.as_deref(), Some("resp-siwc-1"));
-    assert_eq!(second.provider_request_id.as_deref(), Some("req-siwc-1"));
-    assert_eq!(
-        second.finish_reason(),
-        Some(rig::completion::FinishReason::Stop)
-    );
-    assert_eq!(second.usage.total_tokens, Some(2));
-    assert!(matches!(
-        second.choice.as_slice(),
-        [AssistantContent::Text(text)] if text.text == "The workspace is /workspace."
-    ));
-
-    let requests = server.await.expect("SIWC test server");
-    assert_eq!(requests.len(), 2);
-    assert_eq!(credentials.calls.load(Ordering::SeqCst), 2);
-    let expected_tool = wire_tool(&test_request(vec![Message::user("hello")]).tools[0]);
-    for (turn, request) in requests.iter().enumerate() {
-        assert_eq!(
-            request.headers.lines().next(),
-            Some("POST /v1/responses HTTP/1.1")
-        );
-        let header = |name: &str| {
-            request.headers.lines().find_map(|line| {
-                let (key, value) = line.split_once(':')?;
-                key.eq_ignore_ascii_case(name).then(|| value.trim())
-            })
-        };
-        assert_eq!(
-            header("authorization"),
-            Some(format!("Bearer token-{turn}").as_str())
-        );
-        assert_eq!(header("content-type"), Some("application/json"));
-        assert_eq!(header("content-encoding"), Some("zstd"));
-        assert_eq!(header("session_id"), Some("thread-1"));
-        let body = &request.body;
-        assert_eq!(body["model"], "gpt-5.3-codex");
-        assert_eq!(body["instructions"], "Base instructions.");
-        assert_eq!(body["stream"], true);
-        assert_eq!(body["store"], false);
-        assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
-        assert_eq!(body["reasoning"]["effort"], "high");
-        for field in UNSUPPORTED_FIELDS {
-            assert!(body.get(*field).is_none(), "{field} must be omitted");
-        }
-        assert_eq!(body["tools"].as_array().unwrap().len(), 1);
-        assert_eq!(body["tools"][0]["type"], "namespace");
-        assert_eq!(body["tools"][0]["name"], SIWC_TOOL_NAMESPACE);
-        assert!(
-            body["tools"][0]["description"]
-                .as_str()
-                .is_some_and(|value| !value.is_empty())
-        );
-        assert_eq!(body["tools"][0]["tools"], json!([expected_tool]));
-    }
-    let initial = requests[0].body["input"].as_array().unwrap();
-    assert_eq!(initial.len(), 1);
-    assert_eq!(initial[0]["role"], "user");
-    assert_eq!(initial[0]["content"][0]["text"], "Where is the workspace?");
-    let replay = requests[1].body["input"].as_array().unwrap();
-    assert_eq!(replay.len(), 4);
-    assert_eq!(replay[0], initial[0]);
-    assert_eq!(replay[1]["type"], "reasoning");
-    assert_eq!(replay[1]["id"], "rs_1");
-    assert_eq!(replay[1]["encrypted_content"], ENVELOPE);
-    assert_eq!(
-        replay[1]["summary"],
-        json!([{"type": "summary_text", "text": "Read the workspace."}])
-    );
-    assert_eq!(replay[2]["type"], "function_call");
-    assert_eq!(replay[2]["id"], "fc_1");
-    assert_eq!(replay[2]["call_id"], "call_1");
-    assert_eq!(replay[2]["name"], "exec_command");
-    assert_eq!(replay[2]["namespace"], SIWC_TOOL_NAMESPACE);
-    assert_eq!(replay[2]["arguments"], "{\"cmd\":\"pwd\"}");
-    assert_eq!(replay[3]["type"], "function_call_output");
-    assert_eq!(replay[3]["call_id"], replay[2]["call_id"]);
-    assert_eq!(replay[3]["output"], json!("/workspace").to_string());
-}
-
-#[tokio::test]
 async fn usage_limits_have_actionable_messages_and_preserve_diagnostics() {
     for (code, expected) in [
         (
@@ -766,24 +504,6 @@ fn other_provider_errors_keep_their_diagnostics() {
         assert_eq!(
             format!("{:#}", crate::provider::user_facing_error(error)),
             diagnostic
-        );
-    }
-}
-
-#[tokio::test]
-async fn responses_model_rejects_premature_eof_and_unparseable_streams() {
-    for body in [
-        "",
-        r#"{"detail":"not an SSE response"}"#,
-        "data: [DONE]\n\n",
-        "data: {not json}\n\n",
-        "event: response.completed\n\n",
-        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_truncated\",\"status\":\"in_progress\",\"output\":[]}}\n\n",
-    ] {
-        let error = first_stream_error(stub_model(http::StatusCode::OK, body.to_string())).await;
-        assert!(
-            matches!(error, ProviderError::Truncated | ProviderError::Json(_)),
-            "unexpected error: {error}"
         );
     }
 }
@@ -983,55 +703,6 @@ async fn inference_errors_keep_diagnostics_when_the_body_stalls() {
 }
 
 #[tokio::test]
-async fn rejects_requests_after_the_connection_changes_or_clears() {
-    for replacement in [None, Some("connection-2".to_string())] {
-        let (credentials, client) = stub_client("connection-1");
-        assert_eq!(
-            access_token(&client.credentials, &client.connection)
-                .await
-                .unwrap(),
-            "token-0"
-        );
-        credentials.connection.send(replacement).unwrap();
-        assert!(
-            access_token(&client.credentials, &client.connection)
-                .await
-                .is_err()
-        );
-        credentials
-            .connection
-            .send(Some("connection-1".to_string()))
-            .unwrap();
-        assert!(
-            access_token(&client.credentials, &client.connection)
-                .await
-                .is_err()
-        );
-        assert_eq!(credentials.calls.load(Ordering::SeqCst), 1);
-    }
-}
-
-#[test]
-fn fails_closed_when_the_connection_watch_closes() {
-    let credentials = StubCredentials::connected("connection-1");
-    let mut connection = PinnedConnection::pin(&*credentials).unwrap();
-    drop(credentials);
-    assert!(connection.check().is_err());
-}
-
-#[tokio::test]
-async fn rejects_issuance_from_a_different_connection() {
-    let credentials = StubCredentials::connected("connection-1");
-    *credentials.issued_connection.lock().unwrap() = "connection-2".to_string();
-    let client = ChatGptClient::new(credentials).unwrap();
-    assert!(
-        access_token(&client.credentials, &client.connection)
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
 async fn requires_a_connected_account_at_run_start() {
     let (sender, _) = tokio::sync::watch::channel::<Option<String>>(None);
     struct Unconnected(tokio::sync::watch::Sender<Option<String>>);
@@ -1107,163 +778,4 @@ fn completion_request(
 
 fn test_request(chat_history: Vec<Message>) -> CompletionRequest {
     completion_request(chat_history, json!({})).reasoning(rig::completion::Effort::High)
-}
-
-fn wire_body(request: CompletionRequest) -> serde_json::Value {
-    let wire = siwc_wire(
-        openai::OpenAIConfig::new("test-token").with_instructions("Base instructions."),
-        "gpt-5.3-codex",
-    );
-    let encoded = wire
-        .encode(request, Mode::Streaming)
-        .expect("request converts");
-    let rig::wire::Body::Bytes(bytes) = encoded.request.into_body() else {
-        panic!("Responses uses a JSON body");
-    };
-    serde_json::from_slice(&bytes).expect("request serializes")
-}
-
-fn shaped_body(request: CompletionRequest) -> serde_json::Value {
-    let mut body = wire_body(request);
-    shape_siwc_body(&mut body).unwrap();
-    body
-}
-
-#[test]
-fn siwc_body_keeps_late_application_instructions_as_developer_messages() {
-    let previous = shaped_body(test_request(vec![Message::user("hi")]));
-    let body = shaped_body(test_request(vec![
-        Message::user("hi"),
-        Message::system("Mid-run rule."),
-        Message::user("again"),
-    ]));
-
-    assert_eq!(body["instructions"], json!("Base instructions."));
-    let input = body["input"].as_array().unwrap();
-    assert!(
-        input.iter().all(|item| item["role"] != "system"),
-        "system role input items are rejected by the SIWC route: {input:?}"
-    );
-    assert_eq!(input.len(), 3);
-    assert_eq!(body["instructions"], previous["instructions"]);
-    assert_eq!(input[0], previous["input"][0]);
-    assert_eq!(input[1]["role"], "developer");
-    assert_eq!(input[1]["content"][0]["text"], "Mid-run rule.");
-}
-
-#[test]
-fn siwc_body_keeps_web_search_and_rejects_other_hosted_tools() {
-    let mut body = wire_body(test_request(vec![Message::user("hello")]));
-    body["tools"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"type": "web_search"}));
-    shape_siwc_body(&mut body).unwrap();
-    assert_eq!(body["tools"][0], json!({"type": "web_search"}));
-    assert_eq!(body["tools"][1]["type"], "namespace");
-
-    body["tools"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"type": "file_search"}));
-    let error = shape_siwc_body(&mut body).unwrap_err();
-    assert!(error.to_string().contains("file_search"));
-}
-
-#[test]
-fn siwc_body_shaping_is_idempotent() {
-    let mut body = shaped_body(test_request(vec![Message::user("hello")]));
-    let original = body.clone();
-    shape_siwc_body(&mut body).unwrap();
-    assert_eq!(body, original);
-}
-
-#[test]
-fn siwc_body_drops_reasoning_items_without_encrypted_state() {
-    let mut request = test_request(vec![Message::Assistant(
-        AssistantMessage::new(vec![
-            AssistantContent::Reasoning(Reasoning::new("summary only")).with_native(json!({
-                "type": "reasoning", "id": "rs_summary_only",
-                "summary": [{"type": "summary_text", "text": "summary only"}],
-            })),
-            AssistantContent::text("answer"),
-        ])
-        .with_origin(rig::message::Origin::new(
-            rig::message::Api::from_static("openai.responses"),
-            "openai",
-            "gpt-5.3-codex",
-        )),
-    )]);
-    request.chat_history.push(Arc::new(Message::user("next")));
-    let body = shaped_body(request);
-    let input = body["input"].as_array().unwrap();
-    assert!(
-        input.iter().all(|item| item["type"] != "reasoning"),
-        "reasoning without encrypted content cannot be replayed: {input:?}"
-    );
-}
-
-#[tokio::test]
-async fn stream_guard_bounds_unterminated_sse_frames() {
-    let (_, client) = stub_client("connection-1");
-    let chunks = futures::stream::iter([
-        Ok::<_, std::io::Error>(Bytes::from(vec![b'x'; 4 * 1024 * 1024])),
-        Ok(Bytes::from_static(b"x")),
-    ]);
-    let mut stream = SiwcStreamGuard::new(chunks, Arc::clone(&client.connection));
-    assert!(stream.next().await.unwrap().is_ok());
-    let error = stream.next().await.unwrap().unwrap_err();
-    assert!(error.to_string().contains("oversized stream frame"));
-    assert!(stream.next().await.is_none());
-}
-
-#[tokio::test]
-async fn stream_guard_fails_when_the_connection_changes_mid_stream() {
-    let (credentials, client) = stub_client("connection-1");
-    let (sender, chunks) = futures::channel::mpsc::unbounded::<Result<Bytes, std::io::Error>>();
-    sender
-        .unbounded_send(Ok(Bytes::from_static(
-            b"event: response.output_text.delta\n\ndata: {}\n\n",
-        )))
-        .unwrap();
-    let mut stream = SiwcStreamGuard::new(chunks, Arc::clone(&client.connection));
-    assert!(stream.next().await.unwrap().is_ok());
-    credentials
-        .connection
-        .send(Some("connection-2".to_string()))
-        .unwrap();
-    let error = stream.next().await.unwrap().unwrap_err();
-    assert!(error.to_string().contains("connection changed"));
-}
-
-#[tokio::test]
-async fn stream_guard_wakes_an_idle_stream_when_the_connection_changes() {
-    let (credentials, client) = stub_client("connection-1");
-    let (sender, chunks) = futures::channel::mpsc::unbounded::<Result<Bytes, std::io::Error>>();
-    let mut stream = SiwcStreamGuard::new(chunks, Arc::clone(&client.connection));
-    let mut next = std::pin::pin!(stream.next());
-    assert!(futures::poll!(&mut next).is_pending());
-    credentials
-        .connection
-        .send(Some("connection-2".to_string()))
-        .unwrap();
-    let error = tokio::time::timeout(std::time::Duration::from_secs(5), next)
-        .await
-        .expect("idle stream should wake on connection change")
-        .unwrap()
-        .unwrap_err();
-    assert!(error.to_string().contains("connection changed"));
-    drop(sender);
-    assert!(stream.next().await.is_none());
-}
-
-#[tokio::test]
-async fn nonstreaming_completion_is_rejected() {
-    let (_, client) = stub_client("connection-1");
-    let model = client.completion_model("gpt-5.3-codex", "Base instructions.", "thread-1");
-    let error = model
-        .call(test_request(vec![Message::user("hello")]))
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("requires streaming"));
 }

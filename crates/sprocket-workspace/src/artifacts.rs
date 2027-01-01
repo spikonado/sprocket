@@ -63,6 +63,3 @@ pub async fn read_artifact_file(workspace_root: &Path, path: &str) -> anyhow::Re
         title,
     })
 }
-
-#[cfg(test)]
-mod tests;

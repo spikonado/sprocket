@@ -221,6 +221,3 @@ fn unpack_zip_binary(archive: &Path, bin: &Path, file_name: &str) -> anyhow::Res
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

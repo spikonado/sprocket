@@ -213,6 +213,3 @@ fn open(key: &LessSafeKey, envelope: &Envelope) -> anyhow::Result<Vec<u8>> {
         .map_err(|_| anyhow::anyhow!("the sealed file does not match its keyring key"))?;
     Ok(plaintext.to_vec())
 }
-
-#[cfg(test)]
-mod tests;

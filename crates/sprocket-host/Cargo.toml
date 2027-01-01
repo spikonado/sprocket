@@ -65,5 +65,4 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 [dev-dependencies]
 axum.workspace = true
 gix.workspace = true
-sevenz-rust2 = { version = "0.24.2", default-features = false, features = ["compress", "util"] }
 tokio = { workspace = true, features = ["test-util"] }

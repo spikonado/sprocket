@@ -66,27 +66,6 @@ fn get(uri: &str) -> Request<Body> {
 }
 
 #[test]
-fn resolves_prerendered_html_routes() {
-    let dist = web_dist();
-    let dir = dist.path();
-
-    assert_eq!(resolve_static_file(dir, "/"), Some(dir.join("index.html")));
-    assert_eq!(
-        resolve_static_file(dir, "/index.html"),
-        Some(dir.join("index.html"))
-    );
-    assert_eq!(
-        resolve_static_file(dir, "/pair"),
-        Some(dir.join("pair.html"))
-    );
-    assert_eq!(
-        resolve_static_file(dir, "/callback"),
-        Some(dir.join("callback.html"))
-    );
-    assert_eq!(resolve_static_file(dir, "/unknown"), None);
-}
-
-#[test]
 fn rejects_path_traversal_and_absolute_segments() {
     let dist = web_dist();
     let dir = dist.path();

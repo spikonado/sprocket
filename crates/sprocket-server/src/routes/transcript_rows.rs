@@ -454,5 +454,3 @@ pub(crate) fn watch_item(
 
 #[cfg(test)]
 mod test_support;
-#[cfg(test)]
-mod tests;

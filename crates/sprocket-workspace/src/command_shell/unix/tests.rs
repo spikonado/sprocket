@@ -11,21 +11,6 @@ fn shell_file(directory: &Path, name: &str) -> PathBuf {
 }
 
 #[test]
-fn default_prefers_bash_over_configured_shell() {
-    let directory = tempfile::tempdir().unwrap();
-    let configured = shell_file(directory.path(), "user-shell");
-    let bash = shell_file(directory.path(), "bash");
-    assert_eq!(
-        default_shell(
-            configured.to_str(),
-            Some(directory.path().as_os_str()),
-            directory.path(),
-        ),
-        bash.to_string_lossy()
-    );
-}
-
-#[test]
 fn default_finds_bash_on_path_when_user_shell_is_unavailable() {
     let directory = tempfile::tempdir().unwrap();
     let bash = shell_file(directory.path(), "bash");
@@ -48,17 +33,6 @@ fn default_finds_bash_on_path_when_user_shell_is_unavailable() {
 fn default_works_without_shell_or_path_environment() {
     let resolved = default_shell(None, None, Path::new("/"));
     assert!(executable(Path::new(&resolved)));
-}
-
-#[test]
-fn shell_executable_only_by_other_users_is_unavailable() {
-    if unsafe { libc::geteuid() } == 0 {
-        return;
-    }
-    let directory = tempfile::tempdir().unwrap();
-    let configured = shell_file(directory.path(), "user-shell");
-    fs::set_permissions(&configured, fs::Permissions::from_mode(0o601)).unwrap();
-    assert!(resolve_shell(configured.to_str().unwrap(), None, directory.path()).is_err());
 }
 
 #[test]

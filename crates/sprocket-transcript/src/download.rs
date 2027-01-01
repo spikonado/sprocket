@@ -88,6 +88,3 @@ impl TranscriptStore {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

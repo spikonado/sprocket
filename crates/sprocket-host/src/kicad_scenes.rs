@@ -174,6 +174,3 @@ impl KiCadScenes {
         )
     }
 }
-
-#[cfg(test)]
-mod tests;

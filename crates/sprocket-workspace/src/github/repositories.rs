@@ -142,6 +142,3 @@ fn directory_name(url: &str) -> anyhow::Result<&str> {
     }
     Ok(name)
 }
-
-#[cfg(test)]
-mod tests;

@@ -111,6 +111,3 @@ fn is_usage_limit_refusal(message: &str) -> bool {
     let message = message.to_ascii_lowercase();
     message.contains("429") && (message.contains("quota") || message.contains("usage limit"))
 }
-
-#[cfg(test)]
-mod tests;

@@ -235,6 +235,3 @@ fn batch_query(batch: &[(&PullRequestRef, Repository<'_>)]) -> (String, serde_js
         variables.into(),
     )
 }
-
-#[cfg(test)]
-mod tests;

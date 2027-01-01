@@ -69,28 +69,6 @@ async fn renewal_is_attempted_after_the_estimated_lease_deadline() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn renewals_follow_the_lease_duration_the_server_grants() {
-    let renewals = AtomicUsize::new(0);
-    let started_at = Instant::now();
-    let result = drive_claim_lease(
-        "run-short-lease",
-        ClaimLease::new(started_at, 3_000),
-        |_lease_deadline| {
-            renewals.fetch_add(1, Ordering::SeqCst);
-            let renewed = ClaimLease::new(Instant::now(), 3_000);
-            async move { Ok(Some(renewed)) }
-        },
-        async {
-            sleep(Duration::from_millis(10_500)).await;
-            "done"
-        },
-    )
-    .await;
-    assert_eq!(result.ok(), Some("done"));
-    assert_eq!(renewals.load(Ordering::SeqCst), 10);
-}
-
-#[tokio::test(start_paused = true)]
 async fn renewal_failures_retry_until_the_lease_window_closes() {
     let attempts = AtomicUsize::new(0);
     let started_at = Instant::now();

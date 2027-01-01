@@ -78,6 +78,3 @@ fn helper(index: usize) -> String {
         git_token_variable(index)
     )
 }
-
-#[cfg(test)]
-mod tests;

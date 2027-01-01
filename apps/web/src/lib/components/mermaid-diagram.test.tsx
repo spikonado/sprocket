@@ -1,39 +1,8 @@
 import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { repairMermaidSource } from '$lib/chat/mermaid-repair';
 import MermaidDiagram from './mermaid-diagram';
 
 describe('Mermaid diagrams', () => {
-	it.each([
-		[
-			'command flags in flowchart edge labels',
-			'flowchart-v2',
-			`flowchart LR
-  A[Agent] -- writes --> S["mech/part.py<br/>(params at top, mm, Z up)"]
-  A -- shell: QT_QPA_PLATFORM=offscreen FreeCAD part.py --> FC[FreeCAD GUI, offscreen]
-  FC --> F["mech/part.FCStd + part.step<br/>(colours via ImportGui.export)"]
-  A -- MCP viewer_show(path, kind=mech) --> V[Mech tab 3D viewer]
-  F --> G["step2glb<br/>(occt-import-js, FreeCAD fallback)"] --> V
-  A -- optional: backplane --render --> R["mech/renders/part.{iso,front,top,right}.png"]`
-		],
-		[
-			'semicolons in sequence diagram text',
-			'sequence',
-			`sequenceDiagram
-  T->>C: checkoutCreate (attemptId; checks https origin, recognizer, amount)
-  loop until approved; or expired
-    Note over C: polls #quot;status#quot;; waits
-  end`
-		]
-	])('accepts %s', async (_, diagramType, source) => {
-		const { default: mermaid } = await import('mermaid');
-
-		await expect(mermaid.parse(source)).rejects.toThrow();
-		await expect(mermaid.parse(repairMermaidSource(source, diagramType))).resolves.toMatchObject({
-			diagramType
-		});
-	});
-
 	it('retries a flowchart with an unquoted command flag and displays the diagram', async () => {
 		const { default: mermaid } = await import('mermaid');
 

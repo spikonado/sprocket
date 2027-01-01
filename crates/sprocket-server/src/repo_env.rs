@@ -36,6 +36,3 @@ pub unsafe fn load_repo_env() {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

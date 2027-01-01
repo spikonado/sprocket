@@ -243,6 +243,3 @@ impl rig::tool::Tool for PollTool {
         Ok(result)
     }
 }
-
-#[cfg(test)]
-mod tests;

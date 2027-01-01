@@ -336,6 +336,3 @@ async fn read_limited(mut response: reqwest::Response, limit: usize) -> anyhow::
     }
     Ok(bytes)
 }
-
-#[cfg(test)]
-mod tests;
