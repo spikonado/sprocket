@@ -24,6 +24,7 @@ Preconditions:
 - **Conflicts.** Each exits 1:
   - `$C/cli.sh serve --api-only` while the Launch session runs: another server owns the data directory.
   - `$C/cli.sh $SIDE serve` with no `SPROCKET_STATIC_DIR`, from `/tmp`: web app files not found.
+  - `$C/cli.sh SPROCKET_DATA_DIR=/tmp/verify-sprocket-cli-profile serve --api-only` while the Launch session holds 7731: failed to bind, set `SPROCKET_PORT`.
 
 ## Gotchas
 
@@ -31,3 +32,4 @@ Preconditions:
 - Without `--api-only`, the server also finds a built `apps/web/dist` above the cwd. Run from `/tmp` or the scratch repo so a stray build in the worktree doesn't mask the error.
 - A temporary server that was never used exits after 30 s. One that served a client exits about a second after the last one leaves.
 - A quiet temporary server sends only its stderr to `cli-server.log`. The log stays empty unless startup fails, so it is no proof that the server ran.
+- End each side server by terminating its command session, since `$C/stop.sh` also kills the Launch `serve`.
